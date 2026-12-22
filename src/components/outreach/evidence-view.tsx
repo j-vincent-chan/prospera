@@ -1,5 +1,6 @@
 "use client";
 
+import {EligibilityEvidence} from "@/components/fit/eligibility-evidence";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { JudgedMark } from "@/components/fit/judged-mark";
@@ -336,7 +337,8 @@ export function EvidenceView({
       <div className={SECTION_BOX}><p className={SECTION_LABEL}>Sponsor requirement</p><p>{a.requirement}</p><blockquote className="border-l-2 border-teal pl-3">“{a.notice_quote}”</blockquote></div>
       <div className={SECTION_BOX}><p className={SECTION_LABEL}>Investigator evidence</p><p>{a.capability}</p>
         <ul>{fit.panel.items.map(i=><li key={i.id} className="mb-2">{i.href?<a href={i.href} className="text-teal underline">{i.title}</a>:i.title}</li>)}</ul></div>
-      <div className={SECTION_BOX}><p className={SECTION_LABEL}>Gap and eligibility</p><p>{a.gap}</p><p>{fit.verdicts.eligibility.text}</p></div>
+      <div className={SECTION_BOX}><p className={SECTION_LABEL}>Scientific gap</p><p>{a.gap}</p></div>
+      <EligibilityEvidence value={v}/>
     </section>;
   }
   const flag = onFlag && flagLabel ? { onFlag, flagLabel } : null;

@@ -101,7 +101,11 @@ const base = z.strictObject({
   outputTokens: z.number().int().nonnegative().nullable(),
 });
 export const runSchema = z.discriminatedUnion("mode", [
-  base.extend({ mode: z.literal("direct"), answer: basic }),
+  base.extend({
+    mode: z.literal("direct"),
+    answer: basic,
+    batchInstructions: z.string().min(1).max(12000).optional(),
+  }),
   base.extend({ mode: z.literal("structured"), answer: detailed }),
   base.extend({
     mode: z.literal("challenge"),

@@ -1,6 +1,12 @@
+import type { Screening } from "./eligibility";
 import type { Assessment } from "./review";
 export type DirectEvidence = {
   answer: Assessment;
+  screening?: Screening | null;
+  status?: Screening["status"] | null;
+  review?: { status: Screening["status"]; reason: string; at: string; career_timing: string } | null;
+  parent?: boolean;
+  route?: "Pass" | "Parent only" | "Review" | "Hold" | "Suppress";
   model: string;
   citations: Record<string, string>;
   source: "batch" | "browser";

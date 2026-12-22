@@ -237,6 +237,7 @@ export default async function OpportunityDetailPage({ params }: { params: { id: 
               sits above whichever of the two is showing, and carries no
               Reassess here because nothing on this page re-runs the sweep. */}
           <SectionCard title="Suggested recipients" aside={aside.when ? <span className="text-meta text-ink-muted">{aside.when}</span> : <span className="inline-flex h-[22px] items-center rounded-full bg-teal-tint px-2 text-micro font-semibold text-teal">Best fit</span>}>
+            {data.fit.engine==="fit-v3" && <Link className="block px-5 py-3 text-dense text-teal hover:underline" href={`/team/fit-review/eligibility?opportunity=${params.id}`}>All assessments and eligibility →</Link>}
             {data.fit.matches.length === 0 ? (
               aside.state ? (
                 <FitStatePanel state={aside.state} />

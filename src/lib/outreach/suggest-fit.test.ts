@@ -121,7 +121,7 @@ it("uses verified Fit-v3 rows without reopening the old scoring or eligibility p
   const t = tables({
     teams: [{ id: "t1", fit_engine: "fit-v3" }],
     opportunity_fit_profiles: [],
-    fit_v3_results: [{
+    fit_v3_recommendations: [{
       investigator_id: "p2", opportunity_id: "o1", tier: "moderate", score: 2, engine_version: "fit-v3",
       provenance: {engine:"fit-v3"}, flags:["fit-v3"], caps:[], rationale:"A relevant publication",
       components:{v3:{model:"Claude",citations:{P1:"Publication"},answer:{reason:"A relevant publication",record_ids:["P1"],gap:"Check access",eligibility:"unknown"}}}

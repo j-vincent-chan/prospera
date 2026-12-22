@@ -44,7 +44,7 @@ it("uses direct judgments, source evidence and uncertainty even without a v1 pro
   expect(panel.items[0].href).toContain("12345");
   expect(panel.why).toContain(answer.notice_quote);
   expect(auditView(input).components).toEqual([]);
-  expect(resultTable(cronFitEngine(["fit-v3"]))).toBe("fit_v3_results");
+  expect(resultTable(cronFitEngine(["fit-v3"]))).toBe("fit_v3_recommendations");
   expect(resultTable("fit-v1")).toBe("fit_results");
 });
 it("scales selection without assigning grades or selecting missing evidence", () => {

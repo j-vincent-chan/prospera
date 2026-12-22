@@ -2,8 +2,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { loadPair } from "../v2/load";
 import { inventory, candidates } from "./candidates";
-import { jobRef, save, verifiedRow } from "./save";
-import { messageParams, parseResult } from "./claude";
+import { jobRef, save } from "./save";
+import { screenedParams, screenedRow } from "./screened-batch";
+import { awardRecords } from "./eligibility";
 import { production, readBudget, reserve, settle } from "./budget";
 import { loadCronFitEngine } from "../flag";
 
@@ -37,6 +38,7 @@ async function submit(db: SupabaseClient) {
   if (error || data !== rows.length) throw Error("Could not synchronize the Fit-v3 inventory");
   const index = new Map(rows.map((p) => [[p.investigator_id, p.opportunity_id, p.token].join("/"), p]));
   const requests = [];
+  const awards = new Map<string, Record<string, string>>();
   const started = Date.now();
   for (let offset = 0; Date.now() - started < 90000 && requests.length < 64; offset += 250) {
     const pending = await db
@@ -54,7 +56,13 @@ async function submit(db: SupabaseClient) {
       const key = [row.investigator_id, row.opportunity_id, row.token].join("/");
       const pair = index.get(key);
       if (!pair) continue;
-      const params = await messageParams({ mode: "direct", dossier: pair.evidence });
+      if (!awards.has(pair.investigator_id))
+        awards.set(pair.investigator_id, await awardRecords(db, pair.investigator_id));
+      const params = await screenedParams(
+        pair,
+        awards.get(pair.investigator_id)!,
+        new Date().toISOString().slice(0, 10),
+      );
       const id = await reserve(db, JSON.stringify(params), key);
       if (id) requests.push({ custom_id: id, params });
       if (requests.length >= 64 || Date.now() - started >= 90000) break;
@@ -82,7 +90,7 @@ async function submit(db: SupabaseClient) {
 async function poll(db: SupabaseClient) {
   const { data, error } = await db
     .from("fit_v3_ledger")
-    .select("id,job_key,batch_id")
+    .select("id,job_key,batch_id,created_at")
     .not("batch_id", "is", null)
     .is("processed_at", null)
     .order("created_at")
@@ -102,17 +110,15 @@ async function poll(db: SupabaseClient) {
         await settle(db, item.id, result.message, true);
         const [investigator_id, opportunity_id, token] = item.job_key.split("/");
         const { evidence } = await loadPair(db, investigator_id, opportunity_id);
-        const parsed = await parseResult({ mode: "direct", dossier: evidence }, result.message);
-        if (
-          parsed.ok &&
-          !(parsed.run.answer.eligibility === "excluded" && parsed.run.answer.grade !== "Poor")
-        ) {
-          saved += await save(
-            db,
-            [await verifiedRow({ investigator_id, opportunity_id, token, evidence }, parsed.run, false)],
-            false,
-          );
-        } else invalid++;
+        const awards = await awardRecords(db, investigator_id);
+        const row = await screenedRow(
+          { investigator_id, opportunity_id, token, evidence },
+          awards,
+          item.created_at.slice(0, 10),
+          result.message,
+        ).catch(() => null);
+        if (row) saved += await save(db, [row], false);
+        else invalid++;
       } else invalid++;
       const completed = await db
         .from("fit_v3_ledger")
