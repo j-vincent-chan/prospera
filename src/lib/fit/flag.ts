@@ -61,4 +61,4 @@ export async function loadCronFitEngine(db: SupabaseClient): Promise<FitEngine> 
   return cronFitEngine(((data ?? []) as Array<{ fit_engine?: unknown }>).map((r) => r.fit_engine));
 }
 
-export const resultTable = (engine?: FitEngine) => engine === "fit-v3" ? "fit_v3_results" : "fit_results";
+export const resultTable = (engine?: FitEngine) => engine === "fit-v3" ? "fit_v3_recommendations" : "fit_results";

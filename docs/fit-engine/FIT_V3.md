@@ -74,3 +74,32 @@ Treat reviewer grades as a comparison point. Disagreement alone does not establi
 The December 2026 comparison included 205 distinct pairs. The direct assessment returned 204 grades. All three modes returned grades for the same 191 pairs. On that subset, each mode recommended contact for the same 24 of 30 pairs rated Strong by reviewers. The critique changed three contact decisions, two toward reviewer judgments and one away. Most critiques were collected through the browser while the initial assessments used the API. Model interfaces and instructions both differed.
 
 Keep coverage separate from agreement, retain model switches with their labels, and evaluate on new pairs before changing automatic rankings. Keep the private review files out of source control.
+
+## Parent announcements and eligibility
+
+Open **Discover → Parent announcements & eligibility**. The inventory defaults to Strong. Choose another grade or All, and filter by announcement type, eligibility or outreach screening. The notice and investigator pages link to the same inventory with their own selection applied.
+
+The original judgment is retained in `fit_v3_jobs.run`. The full `fit_v3_results` view includes all current assessments. The default readers use `fit_v3_recommendations`, which only passes rows cleared by the eligibility and Parent rules. Existing grade, deadline and workflow filters still apply. No message is sent.
+
+| Eligibility | Outreach screening |
+| --- | --- |
+| Confirmed | Pass when all mandatory conditions are documented |
+| Likely eligible | Pass when there is no material concern |
+| Verification needed | Review the specific unresolved sponsor condition |
+| Likely ineligible | Hold pending resolution of contrary evidence |
+| Ineligible | Suppress from recommendations |
+
+A title designation such as **(Parent R01 …)** or **(Type 7 Parent …)** identifies a Parent notice. A PA number alone has no effect. Parent pairs stay available through the filter. Only a Confirmed Parent K with documented career stage and timing can pass. A recorded admin or owner decision supersedes screening for the exact current pair and evidence token across teams. It preserves the previous reviews and original rating. The original assessment editor still edits an export copy only.
+
+The launch review covers all 200 Strong pairs. Other older rows with supported eligibility display Likely eligible and those with confirmed exclusion display Ineligible. Older unknowns without a new screen remain pending in the review inventory. Pending describes missing work and makes no claim about a sponsor condition. No automatic paid backfill runs. New production assessments include a separate eligibility response in the same metered batch request under the existing monthly limit. RePORTER dates, roles, mechanism and institute help check awards. Verify extensions, renewals and other changes with a current source before acting. An evidence check validates the quoted text and record keys. A strategist evaluates whether the cited facts justify the conclusion.
+
+Use one private folder per grade to repeat the browser process. The last argument defaults to Strong. Run prepare once and keep its snapshot unchanged.
+
+```sh
+node --env-file=.env.local --import tsx scripts/fit-v3-eligibility.ts prepare "../Fit-v3 launch" "../Fit-v3 eligibility" Strong
+node --import tsx scripts/fit-v3-eligibility.ts serve "../Fit-v3 launch" "../Fit-v3 eligibility" Strong
+node --import tsx scripts/fit-v3-eligibility.ts validate "../Fit-v3 launch" "../Fit-v3 eligibility" Strong
+node --env-file=.env.local --import tsx scripts/fit-v3-eligibility.ts import "../Fit-v3 launch" "../Fit-v3 eligibility" Strong
+```
+
+Use the same browser envelope format as the original intake. The import verifies the full set and rejects stale tokens or conflicting earlier screens. The monthly ledger covers the entire batch request. Browser intake never uses a model API.

@@ -6,7 +6,18 @@ import { instructions, outputSchema } from "../src/lib/fit/v3/prompt";
 import { acceptBrowser } from "../src/lib/fit/v3/browser";
 import type { Candidate } from "../src/lib/fit/v3/candidates";
 import { verifiedRow } from "../src/lib/fit/v3/save";
-export async function collect(folder: string, pairs: Candidate[]) {
+import { z } from "zod";
+import type { Screening } from "../src/lib/fit/v3/eligibility";
+export async function collect(
+  folder: string,
+  pairs: Candidate[],
+  screen?: {
+    instructions: string;
+    schema: z.ZodType;
+    check: (p: Candidate, run: Screening) => unknown;
+    accept: (p: Candidate, row: unknown, model: string, effort: string) => Screening;
+  },
+) {
   process.umask(0o077);
   const prompts = folder + "/prompts/",
     answers = folder + "/answers/";
@@ -15,7 +26,9 @@ export async function collect(folder: string, pairs: Candidate[]) {
     refused = new Set<string>();
   for (const p of pairs) {
     if (existsSync(answers + p.token + ".json")) {
-      await verifiedRow(p, JSON.parse(readFileSync(answers + p.token + ".json", "utf8")), true);
+      const saved = JSON.parse(readFileSync(answers + p.token + ".json", "utf8"));
+      if (screen) screen.check(p, saved);
+      else await verifiedRow(p, saved, true);
       continue;
     }
     const group = jobs.get(p.opportunity_id) ?? [];
@@ -28,10 +41,10 @@ export async function collect(folder: string, pairs: Candidate[]) {
     const { notice, title, sponsor_document } = group[0].evidence;
     const file = group[0].token + ".txt";
     const prompt = [
-      instructions("direct"),
+      screen?.instructions ?? instructions("direct"),
       "Assess each candidate independently against the same sponsor document. Keep record keys separate by request. Do not rank candidates against one another. Write one JSON array with one object per candidate in order. Use short sentences. Aim for 80 words per assessment. Use a single JSON code block. Do not use tools.",
       "Schema for EACH array item",
-      JSON.stringify(outputSchema("direct")),
+      JSON.stringify(screen ? z.toJSONSchema(screen.schema) : outputSchema("direct")),
       JSON.stringify({
         notice,
         title,
@@ -65,17 +78,20 @@ export async function collect(folder: string, pairs: Candidate[]) {
       const rows = replies.filter((a) => a?.request === p.token);
       try {
         if (rows.length !== 1) throw Error("Missing or duplicate");
-        const run = await acceptBrowser(
-          { mode: "direct", dossier: p.evidence },
-          JSON.stringify(rows[0]),
-          x.model,
-          x.effort,
-        );
-        await verifiedRow(p, run, true);
+        const run = screen
+          ? screen.accept(p, rows[0], x.model, x.effort)
+          : await acceptBrowser(
+              { mode: "direct", dossier: p.evidence },
+              JSON.stringify(rows[0]),
+              x.model,
+              x.effort,
+            );
+        if ("answer" in run) await verifiedRow(p, run, true);
         const path = answers + p.token + ".json";
         writeFileSync(path + ".tmp", JSON.stringify(run));
         renameSync(path + ".tmp", path);
-      } catch {
+      } catch (err) {
+        if (screen) console.log(p.token, (err as Error).message.slice(0, 90));
         missing.push(p);
       }
     }

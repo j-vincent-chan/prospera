@@ -359,7 +359,7 @@ export async function runSuggestions(db: SupabaseClient, itemId: string, actor?:
         // No surfaced pair: unscored (no row at all), or scored with every pair Poor — a legitimate empty result.
         const any = await loadFitResultsForNotice(db, it.opportunity_id, { engine, limit: 1 });
         if (any.error) throw new Error(`fit_results: ${any.error}`);
-        if (!any.rows.length && engine === "fit-v3") throw new Error("Fit-v3 assessment pending.");
+        if (!any.rows.length && engine === "fit-v3") throw new Error("No matches cleared outreach screening. Check Parent announcements and eligibility in Discover.");
         if (!any.rows.length) throw new Error("fit-v1: this notice has not been scored yet — the nightly fit-results run scores it after the profile runs; try again after the next run.");
       }
       for (const row of read.rows) fitByPerson.set(row.investigator_id, fromFitResultRow(row));

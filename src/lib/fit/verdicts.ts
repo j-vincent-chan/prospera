@@ -1584,11 +1584,13 @@ export function fitVerdicts(input: VerdictInput): FitVerdicts {
   if (direct) {
     const a = direct.answer;
     const label = input.row.tier === "poor" ? "ruled_out" : input.row.tier;
-    const unknown = a.eligibility === "unknown", excluded = a.eligibility === "excluded";
+    const status = direct.status ?? (a.eligibility === "excluded" ? "Ineligible" : a.eligibility === "supported" ? "Likely eligible" : "Assessment pending");
+    const excluded = status === "Ineligible" || status === "Likely ineligible";
+    const unknown = status === "Verification needed" || status === "Assessment pending";
     return {
       label, reason:a.reason,
       approach:{text:a.bridge,tone:label==="ruled_out"?"blocking":label==="exploratory"?"caution":"ok"},
-      eligibility:{text:unknown?"Eligibility unverified":excluded?"Excluded by sponsor":"Eligibility supported",tone:unknown?"caution":excluded?"blocking":"ok"},
+      eligibility:{text:status,tone:unknown?"caution":excluded?"blocking":"ok"},
       evidence:{text:a.capability,tone:"ok"},
       caveat:{text:a.gap,tone:excluded?"blocking":"caution"},
       action:actionOf(label,input.audience,input.row),

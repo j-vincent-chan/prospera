@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { FitStateCard } from "@/components/fit/fit-state-card";
 import { VerdictList, type VerdictListRow } from "@/components/fit/verdict-list";
 import { provenanceLine } from "@/components/fit/verdict-list-view";
@@ -81,6 +82,8 @@ export function FitOpportunities({ surface, viewerIsAdmin = false }: { surface: 
   // claims about an assessment that has not happened.
   if (state?.id === "no_profile") return <FitStateCard title="Funding that fits" state={state} investigatorId={surface.investigatorId} />;
   return (
+    <>
+    {surface.engine==="fit-v3" && surface.audience==="strategist" && <Link className="text-dense text-teal hover:underline" href={`/team/fit-review/eligibility?investigator=${surface.investigatorId}`}>Browse Parent announcements and eligibility for this investigator →</Link>}
     <VerdictList
       title="Funding that fits"
       rows={rows}
@@ -89,7 +92,7 @@ export function FitOpportunities({ surface, viewerIsAdmin = false }: { surface: 
       viewerIsAdmin={viewerIsAdmin}
       pairInvestigatorId={surface.investigatorId}
       empty={state ?? undefined}
-    />
+    /></>
   );
 }
 

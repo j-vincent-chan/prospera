@@ -95,7 +95,7 @@ function Findings({ d, run }: { d: Dossier; run: Run }) {
         )}
       </section>
       <section className="fv-card">
-        <h2>Eligibility · {a.eligibility}</h2>
+        <h2>Original fit assessment · eligibility {a.eligibility}</h2>
         <small>Claude’s interpretation. Verify applicant restrictions separately before contact.</small>
         {"eligibility_reason" in a && (
           <>
@@ -141,7 +141,7 @@ function Findings({ d, run }: { d: Dossier; run: Run }) {
             Focus · {run.focus} · Reviewed request {run.parent}
           </p>
         )}
-        <pre>{run.instructions}</pre>
+        <pre>{run.mode === "direct" ? run.batchInstructions ?? run.instructions : run.instructions}</pre>
       </details>
     </>
   );

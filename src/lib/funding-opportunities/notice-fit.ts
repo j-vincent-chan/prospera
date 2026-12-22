@@ -167,7 +167,7 @@ export function noticeIsScorable(statusBucket: FundingListRowBucket): boolean {
 /** Pure. The sentence a surface shows when there is no list. */
 export function noticeFitEmptyText(fit: Pick<NoticeFit, "state"> & Partial<Pick<NoticeFit, "engine">>): string {
   if(fit.engine === "fit-v3"){
-    if(fit.state==="unscored") return "No verified Fit-v3 assessments yet. Unassessed pairs remain unrated.";
+    if(fit.state==="unscored") return "No Fit-v3 recommendations available. Check Parent announcements and eligibility review for other assessments.";
     if(fit.state==="none") return "No recommended matches among the candidates assessed so far.";
   }
   switch (fit.state) {
@@ -224,7 +224,7 @@ export function noticeAsideStates(
 ): NoticeAsideStates {
   if ((fit.engine !== "fit-v1" && fit.engine !== "fit-v3")) return { banner: null, state: null, when: null };
   const shown = Math.min(fit.matches.length, Math.max(0, opts.rows));
-  const state = noticeSurfaceState({ coverage: fit.coverage, shown });
+  const state = fit.engine === "fit-v3" && !shown ? null : noticeSurfaceState({ coverage: fit.coverage, shown });
   // B9: **both** conditions, not the timestamp alone. `updated_at` says a row
   // was written; `guide_html_hash` says the notice text moved. The banner
   // claims "Eligibility and required designs may have changed", which only the
@@ -290,7 +290,7 @@ export async function loadNoticeFit(
     // unprofiled is not the same answer as an empty list over a profiled one,
     // and the surface cannot tell them apart without the two counts.
     const [{ count }, coverage] = await Promise.all([
-      db.from(resultTable(engine)).select("investigator_id", { count: "exact", head: true }).eq("opportunity_id", opts.opportunityId),
+      db.from(engine === "fit-v3" ? "fit_v3_results" : resultTable(engine)).select("investigator_id", { count: "exact", head: true }).eq("opportunity_id", opts.opportunityId),
       mode === "verdicts" ? loadDirectoryCoverage(db) : Promise.resolve(EMPTY_DIRECTORY_COVERAGE),
     ]);
     if (coverage.error) console.warn(`[fit] ${coverage.error}`);

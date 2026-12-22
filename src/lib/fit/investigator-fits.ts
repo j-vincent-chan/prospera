@@ -229,7 +229,7 @@ export async function loadInvestigatorFitSurface(db: SupabaseClient, investigato
   }
   const groups = groupFitRows([...rows.slice(0, wantRecommended), ...exploratoryRows], (r) => r.opportunity_id, opts.audience);
   const shown = [...groups.recommended, ...groups.exploratory];
-  const scored = shown.length > 0 || ruledOut.total > 0 || (!strategist && (await hasAnyRow(db, investigatorId, opts.engine)));
+  const scored = shown.length > 0 || ruledOut.total > 0 || ((!strategist || opts.engine === "fit-v3") && (await hasAnyRow(db, investigatorId, opts.engine)));
   if (!shown.length && !ruledOut.rows.length) return { ...base, scored, profilesDegraded: profilesDegraded(investigatorProfiles) };
 
   const all = [...shown, ...ruledOut.rows];
@@ -360,7 +360,7 @@ export function investigatorCardState(surface: InvestigatorFitSurface): FitState
     return {
       id: "nothing_clears", when: "Fit-v3",
       headline: surface.scored ? "No current recommendations" : "No Fit-v3 assessments yet",
-      body: "Prospera assesses a shortlist for each opportunity. Pairs without a verified assessment remain unrated.",
+      body: "Parent announcements and pairs awaiting eligibility review are listed separately. Unassessed pairs remain unrated.",
       actions: surface.ruledOut.length ? [{id:"show_nearest",label:"Review assessed pairs",kind:"secondary"}] : [],
     };
   }
@@ -375,7 +375,7 @@ export function investigatorCardState(surface: InvestigatorFitSurface): FitState
 
 /** A PI sees no Poor count, so "scored at all" needs its own head count (one read) when nothing surfaced. */
 async function hasAnyRow(db: SupabaseClient, investigatorId: string, engine?: InvestigatorFitOptions["engine"]): Promise<boolean> {
-  const { count, error } = await db.from(resultTable(engine)).select("opportunity_id", { count: "exact", head: true }).eq("investigator_id", investigatorId);
+  const { count, error } = await db.from(engine === "fit-v3" ? "fit_v3_results" : resultTable(engine)).select("opportunity_id", { count: "exact", head: true }).eq("investigator_id", investigatorId);
   if (error) {
     if (MISSING_TABLE.test(error.message)) return false;
     throw new Error(`fit_results: ${error.message}`);
