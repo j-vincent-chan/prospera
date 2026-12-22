@@ -28,6 +28,8 @@ Copy `.env.example` to `.env.local`:
 | `SIMPLER_GRANTS_API_KEY` | No | Simpler sync into `funding_opportunities` (server-only) |
 | `SIMPLER_GRANTS_API_BASE_URL` | No | Default `https://api.simpler.grants.gov` |
 | `OPENAI_API_KEY` | No | Optional narrative on **Community Snapshot** |
+| `ANTHROPIC_API_KEY` | No | Server key for explicit [Fit-v2 evidence reviews](docs/fit-engine/v2/README.md) with Claude |
+| `FIT_V2_TEAM_IDS` | For production Claude reviews | Comma-separated team UUIDs allowed to use the server key |
 | `NCBI_CONTACT_EMAIL` | No | Politeness header for PubMed E-utilities on PI pages |
 | `CRON_SECRET` | No | Bearer secret for Vercel Cron / `POST` or `GET /api/cron/*` |
 

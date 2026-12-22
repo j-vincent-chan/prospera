@@ -1,0 +1,253 @@
+.fp {
+  font:
+    15px/1.55 system-ui,
+    sans-serif;
+  color: #1c3642;
+  margin: 24px auto 80px;
+  max-width: 1020px;
+  overflow-wrap: anywhere;
+}
+.fp * {
+  box-sizing: border-box;
+}
+.fp h1,
+.fp h2,
+.fp h3,
+.fp p {
+  margin: 7px 0 12px;
+  line-height: 1.45;
+}
+.fp h1 {
+  font:
+    normal 38px/1.15 Georgia,
+    serif;
+  letter-spacing: -1px;
+}
+.fp h2 {
+  font-size: 20px;
+  line-height: 1.35;
+  font-weight: 650;
+}
+.fp h3 {
+  font-size: 17px;
+  font-weight: 620;
+}
+.fp small {
+  text-transform: uppercase;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  font-size: 11px;
+  color: #116962;
+}
+.fp-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.fp header {
+  padding-bottom: 12px;
+  border-bottom: 1px solid #bad3da;
+}
+.fp article,
+.fp aside,
+.fp details {
+  border: 1px solid #d2dfe2;
+  border-radius: 10px;
+  background: #fff;
+  padding: 18px 22px;
+  margin: 12px 0;
+  scroll-margin: 100px;
+}
+.fp aside {
+  background: #10394a;
+  color: white;
+  padding: 24px;
+}
+.fp aside small,
+.fp aside a {
+  color: #a5e6d5;
+}
+.fp aside strong {
+  display: block;
+  text-transform: capitalize;
+  font:
+    normal 28px/1.5 Georgia,
+    serif;
+}
+.fp .fp-verdict {
+  display: grid;
+  gap: 22px;
+  grid-template-columns: 145px 1fr 165px;
+  border-top: 1px solid #42717f;
+  padding-top: 18px;
+  margin-top: 20px;
+}
+.fp aside button {
+  margin-top: 8px;
+  font-size: 13px;
+  padding: 6px;
+}
+.fp .fp-decisive {
+  border-left: 4px solid #c9842f;
+}
+.fp details {
+  padding: 11px 16px;
+}
+.fp summary {
+  cursor: pointer;
+  font-weight: 580;
+  color: #166660;
+}
+.fp .fp-setup,
+.fp .fp-claude {
+  background: #edf7f4;
+  border: 1px solid #bcdad4;
+  border-radius: 10px;
+  padding: 16px;
+}
+.fp .fp-claude h2 {
+  margin-top: 0;
+}
+.fp .fp-claude .fp-row,
+.fp .fp-connection {
+  justify-content: flex-start;
+  gap: 14px;
+}
+.fp .fp-claude [role="status"] {
+  color: #135a5b;
+  font-size: 14px;
+}
+.fp .fp-findings {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.fp blockquote {
+  margin: 14px 0;
+  border-left: 2px solid #b1c9d6;
+  padding: 0 12px;
+  font-family: Georgia, serif;
+  font-size: 17px;
+}
+.fp button,
+.fp-file {
+  cursor: pointer;
+  position: relative;
+  display: inline-block;
+  border: 1px solid #becfd4;
+  border-radius: 7px;
+  padding: 8px 13px;
+  background: white;
+  color: #135a5b;
+  font:
+    600 14px/1.4 system-ui,
+    sans-serif;
+}
+.fp-file input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  cursor: pointer;
+}
+.fp-file:focus-within {
+  outline: 2px solid #1b6071;
+}
+.fp button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.fp button:hover,
+.fp-file:hover {
+  background: #e5f2ef;
+  color: #133f47;
+}
+.fp button.fp-link {
+  padding: 5px 0;
+  border: none;
+  font-size: 13px;
+}
+.fp button.fp-primary,
+.fp button[aria-pressed="true"] {
+  background: #0b6762;
+  color: white;
+  border-color: #0b6762;
+}
+.fp nav {
+  margin: 24px 0 18px;
+  justify-content: flex-start;
+}
+.fp form {
+  width: 100%;
+  padding: 16px;
+  background: #f0f5f6;
+  margin: 12px 0;
+  border-radius: 8px;
+}
+.fp form label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  margin: 12px 0;
+}
+.fp select,
+.fp form input,
+.fp textarea {
+  background: white;
+  color: #143840;
+  border: 1px solid #a6bfc9;
+  border-radius: 6px;
+  padding: 8px;
+  font: normal 14px/1.5 system-ui;
+}
+.fp form input,
+.fp textarea,
+.fp form select {
+  display: block;
+  width: 100%;
+  margin-top: 3px;
+}
+.fp textarea {
+  min-height: 78px;
+}
+.fp .fp-muted {
+  color: #576d75;
+  font-size: 14px;
+}
+.fp pre,
+.fp-document {
+  white-space: pre-wrap;
+  max-height: 450px;
+  overflow: auto;
+}
+.fp [role="alert"] {
+  background: #fff0de;
+  color: #84371d;
+  padding: 12px;
+}
+@media (max-width: 720px) {
+  .fp .fp-verdict {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .fp article,
+  .fp aside {
+    padding: 15px;
+  }
+  .fp h1 {
+    font-size: 30px;
+  }
+}
+.fp mark {
+  background: #fae9b8;
+  color: inherit;
+}
+.fp aside .fp-verdict a {
+  text-decoration: underline;
+}
+.fp a {
+  text-underline-offset: 3px;
+}

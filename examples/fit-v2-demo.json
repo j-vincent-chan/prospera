@@ -1,0 +1,10 @@
+{
+  "case": "DemoRuralAccess",
+  "notice": "DEMO-001",
+  "title": "Travel time and access to rural primary care (fictional example)",
+  "records": {
+    "P1": "Fictional publication, lead author. Estimated how travel time relates to missed primary care visits in rural communities using linked clinic and travel survey data.",
+    "G1": "Fictional completed grant. The investigator served as principal investigator for a study of rural access to care using existing administrative records."
+  },
+  "sponsor_document": "This fictional funding opportunity supports research on travel time and access to rural primary care. Projects must examine the relationship between travel time and missed primary care visits in rural communities. Studies must analyze existing survey or administrative data. Applicants must have led a prior funded research project as principal investigator. Mapping travel routes is an optional example."
+}

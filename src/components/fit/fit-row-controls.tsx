@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { flagFitPair, requestFitConsult, undoFitPairFlag, withdrawFitConsult } from "@/app/actions/fit-row-actions";
@@ -94,6 +95,12 @@ export function FitRowControls({
         >
           {pairFlagVerb(audience)}
         </button>
+        {audience === "strategist" && (
+          <Link prefetch={false} href={{ pathname: "/team/fit-review/v2", query: { investigator: investigatorId, opportunity: opportunityId } }}
+            className="whitespace-nowrap rounded-control px-2 py-1 text-meta text-teal hover:bg-line-row">
+            Fit-v2 pilot
+          </Link>
+        )}
         {verb ? (
           <Button
             variant={VERB_VARIANT[verb.kind]}

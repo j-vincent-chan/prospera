@@ -17,6 +17,7 @@
     "backfill-investigator-sources": "tsx scripts/backfill-investigator-sources.ts",
     "embed-corpus": "tsx scripts/embed-corpus.ts",
     "sync-awards": "tsx scripts/sync-awards.ts",
+    "fit:v2": "node --import tsx scripts/fit-v2.ts",
     "fit:inventory": "tsx scripts/fit-inventory.ts",
     "fit:non-nih-inventory": "tsx scripts/fit-non-nih-inventory.ts",
     "fit:nih-invariant": "tsx scripts/fit-nih-invariant.ts",
