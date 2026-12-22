@@ -96,9 +96,9 @@ export function FitRowControls({
           {pairFlagVerb(audience)}
         </button>
         {audience === "strategist" && (
-          <Link prefetch={false} href={{ pathname: "/team/fit-review/v2", query: { investigator: investigatorId, opportunity: opportunityId } }}
+          <Link prefetch={false} href={{ pathname: "/team/fit-review/v3", query: { investigator: investigatorId, opportunity: opportunityId } }}
             className="whitespace-nowrap rounded-control px-2 py-1 text-meta text-teal hover:bg-line-row">
-            Fit-v2 pilot
+            Fit-v3 pilot
           </Link>
         )}
         {verb ? (

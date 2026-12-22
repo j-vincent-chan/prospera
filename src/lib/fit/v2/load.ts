@@ -10,7 +10,7 @@ export async function loadPair(db: SupabaseClient, investigator: string, opportu
     db.from("investigators").select("full_name").eq("id", investigator).is("archived_at", null).maybeSingle(),
     db
       .from("funding_opportunities")
-      .select("title, opportunity_number, guide_sections")
+      .select("title, opportunity_number, guide_sections, status, forecasted, close_date, next_due, expiration_date")
       .eq("id", opportunity)
       .maybeSingle(),
     db
@@ -66,6 +66,12 @@ export async function loadPair(db: SupabaseClient, investigator: string, opportu
   if (!Object.keys(records).length) throw Error("No verified public records were found.");
   return {
     name: String(pi.data.full_name),
+    availability: {
+      status: notice.data.status,
+      forecasted: notice.data.forecasted,
+      close_date: notice.data.next_due ?? notice.data.close_date,
+      expiration: notice.data.expiration_date,
+    },
     limited: (pubs.data?.length ?? 0) > 100 || (grants.data?.length ?? 0) > 50 || (trials.data?.length ?? 0) > 50,
     evidence: dossier.parse({
       case: "F" + investigator + "-" + opportunity,
