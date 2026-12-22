@@ -6,7 +6,8 @@ import { claudeSetup } from "@/lib/fit/anthropic";
 import { gateReviewPage } from "@/lib/fit/review/guard";
 import { loadPair } from "@/lib/fit/v2/load";
 import { availability } from "@/lib/fit/v3/availability";
-import { start } from "@/lib/fit/v3/review";
+import { production, readBudget } from "@/lib/fit/v3/budget";
+import { openReview, start } from "@/lib/fit/v3/review";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -20,12 +21,20 @@ export default async function FitV3Page({
   const client = createClient();
   const gate = await gateReviewPage(client);
   if (!gate.ok) redirect(gate.redirect);
-  const browser = process.env.VERCEL !== "1";
+  const browser = !production() || !(await readBudget())?.ready;
   const setup = browser ? undefined : claudeSetup(gate.teamId);
-  let pair, error;
+  let pair, error, saved;
   if (searchParams.investigator && searchParams.opportunity) {
     try {
       pair = await loadPair(client, searchParams.investigator, searchParams.opportunity);
+      const { data } = await client
+        .from("fit_v3_jobs")
+        .select("run")
+        .eq("active", true)
+        .eq("investigator_id", searchParams.investigator)
+        .eq("opportunity_id", searchParams.opportunity)
+        .maybeSingle();
+      if (data?.run) saved = await openReview({ ...start(pair.evidence), runs: [data.run] });
     } catch (e) {
       error = e instanceof Error ? e.message : "Unable to load pair.";
     }
@@ -43,7 +52,7 @@ export default async function FitV3Page({
       {error && <p role="alert">{error}</p>}
       <FitV3
         key={pair?.evidence.case}
-        initial={pair ? start(pair.evidence) : undefined}
+        initial={saved ?? (pair ? start(pair.evidence) : undefined)}
         name={pair?.name}
         limited={pair?.limited}
         availability={pair ? availability(pair.availability, new Date()) : undefined}

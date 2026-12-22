@@ -190,7 +190,7 @@ export async function loadDraftSet(
     loadNoticeProfiles(db, oppIds),
     db.from("limited_submission_overlays").select("opportunity_id, cap").in("opportunity_id", oppIds).eq("status", "published").is("deleted_at", null),
     db.from("outreach_suggestions").select("item_id, investigator_id, reasons").in("item_id", usedItems.map((i) => i.id)),
-    fitEngine === "fit-v1"
+    (fitEngine === "fit-v1" || fitEngine === "fit-v3")
       ? Promise.all(oppIds.map((id) => loadNoticeFit(db, { opportunityId: id, statusBucket: "open", fitEngine, limit: 500, audience: "strategist", mode: "summary" }).then((f) => [id, f] as const).catch(() => [id, null] as const)))
       : Promise.resolve([] as ReadonlyArray<readonly [string, Awaited<ReturnType<typeof loadNoticeFit>> | null]>),
     loadRecipientCommunities(db, {

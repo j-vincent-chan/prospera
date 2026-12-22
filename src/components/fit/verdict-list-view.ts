@@ -245,7 +245,7 @@ export const PROFILES_DEGRADED_NOTE = "fit profiles could not be read, so approa
  * that path so §2.5 holds even while degraded.
  */
 export function fitRowsDegradedNote(opts: { engine: FitEngine; readFailed: boolean; missing: number; shown: number }): string | null {
-  if (opts.engine !== "fit-v1") return null;
+  if ((opts.engine !== "fit-v1" && opts.engine !== "fit-v3")) return null;
   if (opts.readFailed) return "The fit assessment could not be read for this notice, so these rows show the stored Outreach snapshot instead of the verdicts.";
   if (opts.missing <= 0) return null;
   const which = opts.missing === opts.shown ? "these rows show" : opts.missing === 1 ? "one row shows" : `${opts.missing} rows show`;
@@ -267,7 +267,7 @@ export function fitRowsDegradedNote(opts: { engine: FitEngine; readFailed: boole
  * the engine flag gates the de-numbering rather than the shape of the text.
  */
 export function fallbackReasonLines<R extends { text: string }>(reasons: readonly R[], engine: FitEngine): R[] {
-  if (engine !== "fit-v1") return [...reasons];
+  if ((engine !== "fit-v1" && engine !== "fit-v3")) return [...reasons];
   return reasons.map((r) => ({ ...r, text: plainOrNull(r.text) ?? "" })).filter((r) => r.text.length > 0);
 }
 

@@ -21,7 +21,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-export const FIT_ENGINES = ["legacy", "fit-v1"] as const;
+export const FIT_ENGINES = ["legacy", "fit-v1", "fit-v3"] as const;
 
 export type FitEngine = (typeof FIT_ENGINES)[number];
 
@@ -47,6 +47,7 @@ export async function loadTeamFitEngine(db: SupabaseClient, teamId: string | nul
 /** Pure: the engine a run that acts for no team should use — `fit-v1` only when every team is on it and at least one team exists. */
 export function cronFitEngine(values: readonly unknown[]): FitEngine {
   if (!values.length) return DEFAULT_FIT_ENGINE;
+  if (values.every(v => v === "fit-v3")) return "fit-v3";
   return values.every((v) => v === "fit-v1") ? "fit-v1" : DEFAULT_FIT_ENGINE;
 }
 
@@ -59,3 +60,5 @@ export async function loadCronFitEngine(db: SupabaseClient): Promise<FitEngine> 
   }
   return cronFitEngine(((data ?? []) as Array<{ fit_engine?: unknown }>).map((r) => r.fit_engine));
 }
+
+export const resultTable = (engine?: FitEngine) => engine === "fit-v3" ? "fit_v3_results" : "fit_results";

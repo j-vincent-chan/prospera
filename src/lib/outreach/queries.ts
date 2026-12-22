@@ -276,11 +276,11 @@ export async function loadWorkspace(db: SupabaseClient, teamId: string, itemId: 
     db.from("outreach_suggestions").select("investigator_id, status").eq("item_id", itemId),
     loadTeamFitEngine(db, teamId),
   ]).then(async ([keys, engine]): Promise<FitReads> => {
-    if (engine !== "fit-v1") return { engine, ids: [], read: EMPTY_VERDICTS, notices: EMPTY_NOTICE_PROFILES, investigators: EMPTY_INVESTIGATOR_PROFILES };
+    if ((engine !== "fit-v1" && engine !== "fit-v3")) return { engine, ids: [], read: EMPTY_VERDICTS, notices: EMPTY_NOTICE_PROFILES, investigators: EMPTY_INVESTIGATOR_PROFILES };
     const ids = rowsForFitVerdicts((keys.data ?? []) as Array<{ investigator_id: string; status: string }>);
     if (!ids.length) return { engine, ids, read: EMPTY_VERDICTS, notices: EMPTY_NOTICE_PROFILES, investigators: EMPTY_INVESTIGATOR_PROFILES };
     const [read, notices, investigators] = await Promise.all([
-      loadFitVerdictsForNoticeInvestigators(db, String(fo.id), ids),
+      loadFitVerdictsForNoticeInvestigators(db, String(fo.id), ids, { engine }),
       loadNoticeProfiles(db, [String(fo.id)]),
       loadInvestigatorProfiles(db, ids),
     ]);
@@ -338,12 +338,12 @@ export async function loadWorkspace(db: SupabaseClient, teamId: string, itemId: 
   // coverage line and `fit_results.rationale` whole, values and `Caps — …`
   // included — with no signal anywhere on the page. The tab states it.
   let fitReadFailed = false;
-  const fits = await fitReads.catch((e: unknown): FitReads => {
+  const fits = await fitReads.catch(async (e: unknown): Promise<FitReads> => {
     console.warn(`[outreach] fit reads: ${e instanceof Error ? e.message : String(e)}`);
-    return { engine: "fit-v1", ids: [], read: { rows: [], available: true, error: "fit reads failed" }, notices: EMPTY_NOTICE_PROFILES, investigators: EMPTY_INVESTIGATOR_PROFILES };
+    return { engine: await loadTeamFitEngine(db,teamId), ids: [], read: { rows: [], available: true, error: "fit reads failed" }, notices: EMPTY_NOTICE_PROFILES, investigators: EMPTY_INVESTIGATOR_PROFILES };
   });
   const fitEngine = fits.engine;
-  if (fitEngine === "fit-v1") {
+  if ((fitEngine === "fit-v1" || fitEngine === "fit-v3")) {
     try {
       const { read, notices: noticeProfiles, investigators: investigatorProfiles } = fits;
       if (read.error) console.warn(`[outreach] fit_results verdicts: ${read.error}`);
@@ -416,7 +416,11 @@ export async function loadWorkspace(db: SupabaseClient, teamId: string, itemId: 
     };
   });
 
-  const suggestions: WorkspaceSuggestion[] = ((sugRows ?? []) as Array<Record<string, unknown>>).map((s) => {
+  const suggestions: WorkspaceSuggestion[] = ((sugRows ?? []) as Array<Record<string, unknown>>).filter(s => {
+    if(fitEngine !== "fit-v3") return true;
+    const live = fitByPerson.get(String(s.investigator_id));
+    return !!live && live.tier !== "poor" && (live.tier==="moderate"?"potential":live.tier)===s.tier && live.verdicts.reason === (s.summary as string) && (s.reasons as {source:string}[] | null)?.[0]?.source === "Fit-v3";
+  }).map((s) => {
     const inv = (Array.isArray(s.investigators) ? s.investigators[0] : s.investigators) as Record<string, unknown> | null;
     const name = inv ? String(inv.full_name) : "Investigator";
     const rawProfile = (inv?.raw_profile_json ?? {}) as Record<string, unknown>;

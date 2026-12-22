@@ -1,3 +1,4 @@
+import {directEvidence} from "./v3/display";
 /**
  * The row view model the redesigned fit surfaces render (fit-UX PR 1; brief:
  * `docs/fit-ux/AUDIT_AND_DECISIONS.md` §3a–§3b and §5 "PR 1"). Pure: it takes
@@ -1579,6 +1580,20 @@ function plainVerdicts(verdicts: FitVerdicts): FitVerdicts {
 
 /** Pure. One scored pair as the redesigned surfaces render it. */
 export function fitVerdicts(input: VerdictInput): FitVerdicts {
+  const direct = directEvidence(input.row);
+  if (direct) {
+    const a = direct.answer;
+    const label = input.row.tier === "poor" ? "ruled_out" : input.row.tier;
+    const unknown = a.eligibility === "unknown", excluded = a.eligibility === "excluded";
+    return {
+      label, reason:a.reason,
+      approach:{text:a.bridge,tone:label==="ruled_out"?"blocking":label==="exploratory"?"caution":"ok"},
+      eligibility:{text:unknown?"Eligibility unverified":excluded?"Excluded by sponsor":"Eligibility supported",tone:unknown?"caution":excluded?"blocking":"ok"},
+      evidence:{text:a.capability,tone:"ok"},
+      caveat:{text:a.gap,tone:excluded?"blocking":"caution"},
+      action:actionOf(label,input.audience,input.row),
+    };
+  }
   const label = verdictLabelOf(input.row, noticeIsComplete(input));
   return plainVerdicts(
     coherent(label, {

@@ -1,3 +1,4 @@
+import {directEvidence} from "./v3/display";
 /**
  * What a shown pair says for itself (plan § PR 3.2; spec §10 "Exploratory is
  * a feature", "Poor is hidden but never deleted"; §16 "Explanation: every
@@ -83,7 +84,7 @@ export function leadLineOf(row: { tier: Tier; gap: string | null }, rationaleTex
  * view both read this, so the gap line is the same line in both.
  */
 export function orderedReasons(s: { tier: SuggestionTier; reasons: readonly SuggestionReason[] }, engine: FitEngine): SuggestionReason[] {
-  if (engine !== "fit-v1" || s.tier !== "exploratory") return [...s.reasons];
+  if ((engine !== "fit-v1" && engine !== "fit-v3") || s.tier !== "exploratory") return [...s.reasons];
   const gap = s.reasons.findIndex((r) => r.title === GAP_REASON_TITLE);
   return gap > 0 ? [s.reasons[gap]!, ...s.reasons.filter((_, i) => i !== gap)] : [...s.reasons];
 }
@@ -91,7 +92,7 @@ export function orderedReasons(s: { tier: SuggestionTier; reasons: readonly Sugg
 /** Pure. The gap line a fit-v1 Exploratory row leads with, or null (no gap reason, another tier, a legacy team). */
 export function gapReasonOf(s: { tier: SuggestionTier; reasons: readonly SuggestionReason[] }, engine: FitEngine): SuggestionReason | null {
   const first = orderedReasons(s, engine)[0];
-  return engine === "fit-v1" && s.tier === "exploratory" && first?.title === GAP_REASON_TITLE ? first : null;
+  return (engine === "fit-v1" || engine === "fit-v3") && s.tier === "exploratory" && first?.title === GAP_REASON_TITLE ? first : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -185,6 +186,7 @@ export function profileFallbackIds(provenance: ReadonlyArray<AxisProvenance> | n
  * reads "No rationale stored." so the fallback below it still names an item.
  */
 export function rationaleView(row: RationaleInput, lookup: EvidenceLookup, opts: RationaleOptions = {}): RationaleView {
+  if(directEvidence(row)) return {text:row.rationale ?? "",source:"engine",evidence:[],fallback:"none"};
   const max = Math.max(1, opts.max ?? 3);
   const source: RationaleSource = row.judged_at ? "judged" : "engine";
   const raw = row.rationale?.trim() || "";
@@ -236,6 +238,7 @@ export function evidenceIdsToResolve(row: RationaleInput, opts: Pick<RationaleOp
 
 /** Pure. True when a row can cite nothing without the profile's provenance — the caller reads it only then. */
 export function needsProfileFallback(row: RationaleInput): boolean {
+  if(directEvidence(row)) return false;
   if (row.judged_at && (citedJudgedRefs(row.rationale, row.judged_evidence).length || row.judged_evidence?.length)) return false;
   return !citedEvidenceIds(row.rationale).length && !(row.top_items?.length ?? 0);
 }

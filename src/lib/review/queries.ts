@@ -1,3 +1,4 @@
+import { resultTable } from "@/lib/fit/flag";
 /**
  * The Review page's reads (README §2 and §"State management" "Data fetching").
  *
@@ -98,10 +99,10 @@ export type QueuePairsRead = {
 const EMPTY_TIERS = (): Record<Tier, number> => ({ strong: 0, moderate: 0, exploratory: 0, poor: 0 });
 
 /** `cap`: how many Exploratory rows a queued notice keeps — `exploratoryCapFor(viewer's switch)`, 0 for the badge. */
-export async function loadQueuePairs(db: SupabaseClient, today: string, cap: number): Promise<QueuePairsRead> {
+export async function loadQueuePairs(db: SupabaseClient, today: string, cap: number, engine?: FitEngine): Promise<QueuePairsRead> {
   const empty: QueuePairsRead = { available: true, pairs: [], notices: new Map(), byTier: new Map() };
   const sm = await db
-    .from("fit_results")
+    .from(resultTable(engine))
     .select(`investigator_id, opportunity_id, tier, score, funding_opportunities!inner(${NOTICE_COLUMNS})`)
     .in("tier", QUEUE_TIERS)
     .limit(1000);
@@ -124,7 +125,7 @@ export async function loadQueuePairs(db: SupabaseClient, today: string, cap: num
   // keeps the head of each notice's list, so a truncated read loses only the
   // rows the cap would have dropped anyway.
   const ex = await db
-    .from("fit_results")
+    .from(resultTable(engine))
     .select("investigator_id, opportunity_id, tier, score")
     .in("opportunity_id", Array.from(notices.keys()))
     .eq("tier", "exploratory")
@@ -196,9 +197,9 @@ export type ReviewBadges = { review: number; outreach: number };
 
 export async function loadReviewBadges(db: SupabaseClient, opts: { teamId: string; today: string }): Promise<ReviewBadges> {
   const engine = await loadTeamFitEngine(db, opts.teamId);
-  if (engine !== "fit-v1") return { review: 0, outreach: 0 };
+  if ((engine !== "fit-v1" && engine !== "fit-v3")) return { review: 0, outreach: 0 };
   // The badge counts what needs a decision by policy — Strong and Moderate — whatever any viewer's leads switch says (R32).
-  const [queue, decisions] = await Promise.all([loadQueuePairs(db, opts.today, 0), loadTeamDecisions(db, opts.teamId)]);
+  const [queue, decisions] = await Promise.all([loadQueuePairs(db, opts.today, 0, engine), loadTeamDecisions(db, opts.teamId)]);
   if (!queue.available) return { review: 0, outreach: 0 };
   const dnc = await loadDoNotContact(db, queue.pairs.map((p) => p.investigatorId));
   const review = queue.pairs.filter((p) => !effectiveDecision(decisions.byKey.get(matchKey(p.opportunityId, p.investigatorId)), opts.today) && !dnc.has(p.investigatorId)).length;
@@ -233,9 +234,9 @@ export type ReviewQueue = {
 
 export async function loadReviewQueue(db: SupabaseClient, opts: { teamId: string; today: string; fitEngine: FitEngine; /** `exploratoryCapFor(the viewer's switch)`. */ exploratoryCap: number; /** R35: whose call a disagreement is. */ viewer: Viewer }): Promise<ReviewQueue> {
   const none: ReviewQueue = { engine: opts.fitEngine, available: true, decisionsAvailable: true, notices: [], undecided: 0, confirmed: 0, pairs: { available: true, pairs: [], notices: new Map(), byTier: new Map() }, decisions: new Map(), doNotContact: new Set(), limited: new Set(), exploratoryCap: opts.exploratoryCap };
-  if (opts.fitEngine !== "fit-v1") return none;
+  if ((opts.fitEngine !== "fit-v1" && opts.fitEngine !== "fit-v3")) return none;
   const [pairs, decisions, limitedRows] = await Promise.all([
-    loadQueuePairs(db, opts.today, opts.exploratoryCap),
+    loadQueuePairs(db, opts.today, opts.exploratoryCap, opts.fitEngine),
     loadTeamDecisions(db, opts.teamId),
     db.from("limited_submission_overlays").select("opportunity_id").eq("status", "published").is("deleted_at", null).not("opportunity_id", "is", null),
   ]);
@@ -379,8 +380,8 @@ export async function loadReviewNotice(
     db.from("limited_submission_overlays").select("cap").eq("opportunity_id", opts.opportunityId).eq("status", "published").is("deleted_at", null).maybeSingle(),
     loadNoticeProfiles(db, [opts.opportunityId]),
     loadNoticeFit(db, { opportunityId: opts.opportunityId, statusBucket: bucketOf(fo, today), fitEngine: queue.engine, limit: 500, exploratoryCap: queue.exploratoryCap, audience: "strategist", mode: "verdicts" }),
-    db.from("fit_results").select("investigator_id", { count: "exact", head: true }).eq("opportunity_id", opts.opportunityId).eq("tier", "poor"),
-    db.from("fit_results").select("investigator_id", { count: "exact", head: true }).eq("opportunity_id", opts.opportunityId).eq("tier", "poor").eq("components->>E", "0"),
+    db.from(resultTable(queue.engine)).select("investigator_id", { count: "exact", head: true }).eq("opportunity_id", opts.opportunityId).eq("tier", "poor"),
+    db.from(resultTable(queue.engine)).select("investigator_id", { count: "exact", head: true }).eq("opportunity_id", opts.opportunityId).eq("tier", "poor").eq("components->>E", "0"),
     db.from("outreach_items").select("id").eq("team_id", opts.teamId).eq("opportunity_id", opts.opportunityId).maybeSingle(),
   ]);
   const itemId = (item.data as { id?: string } | null)?.id ?? null;

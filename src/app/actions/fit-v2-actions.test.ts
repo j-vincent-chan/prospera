@@ -6,6 +6,12 @@ import { append, latest, openReview, start } from "@/lib/fit/v2/review";
 import { score } from "@/lib/fit/v2/rules";
 import { checkClaudeConnection, interpretFitEvidence } from "./fit-v2-actions";
 
+vi.mock("@/lib/fit/v3/budget", () => ({
+  production: () => true,
+  reserve: async () => "mock-ticket",
+  settle: async () => undefined,
+}));
+vi.mock("@/lib/supabase/admin-service", () => ({ createServiceRoleClient: () => ({}) }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: () => ({}) }));
 vi.mock("@/lib/fit/review/guard", () => ({ gateReviewPage: vi.fn() }));
 

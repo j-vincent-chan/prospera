@@ -330,7 +330,7 @@ export async function runSuggestions(db: SupabaseClient, itemId: string, actor?:
     const n = notice as NoticeForProfile & NoticeDeadlineFacts & { updated_at: string };
 
     let profile = parseProfile(it.profile);
-    if (profileIsEmpty(profile)) {
+    if (engine !== "fit-v3" && profileIsEmpty(profile)) {
       profile = await extractOpportunityProfile(db, n, it.profile_version);
       await db.from("outreach_items").update({ profile, profile_version: profile.version }).eq("id", itemId);
     }
@@ -339,27 +339,30 @@ export async function runSuggestions(db: SupabaseClient, itemId: string, actor?:
     const fitByPerson = new Map<string, FitResult>();
     /** fit-v1: investigators the notice's eligibility rules exclude (E = 0 — such a pair has no fit_results row), with the failed rules. */
     const ineligible = new Map<string, string[]>();
-    if (engine === "fit-v1") {
+    if ((engine === "fit-v1" || engine === "fit-v3")) {
       // The pairs were scored by the nightly fit-results sweep (src/lib/fit/service.ts); nothing is computed here. Poor rows are not read: they are not surfaced.
-      const read = await loadFitResultsForNotice(db, it.opportunity_id, { tiers: ["strong", "moderate", "exploratory"] });
+      const read = await loadFitResultsForNotice(db, it.opportunity_id, { engine, tiers: ["strong", "moderate", "exploratory"] });
       if (!read.available) throw new Error(`fit-v1: fit_results is not on the database yet (apply ${FIT_RESULTS_MIGRATION}) — switch the team to legacy until it is.`);
       if (read.error) throw new Error(`fit_results: ${read.error}`);
-      const { data: prof, error: profErr } = await db.from("opportunity_fit_profiles").select("profile").eq("opportunity_id", it.opportunity_id).maybeSingle();
-      if (profErr) throw new Error(`opportunity_fit_profiles: ${profErr.message}`);
-      const noticeProfile = (prof as { profile: OpportunityFitProfile } | null)?.profile ?? null;
-      if (!noticeProfile) throw new Error("fit-v1: this notice has no fit profile yet — only open NIH notices with Guide sections are profiled by the nightly fit-opportunity-profiles run.");
+      // The excluded list: a pure eligibility pass over every stored investigator profile against the notice profile (one read), the same stage-1 rule the sweep applies, so every ineligible person is listed with the failed rule.
+      if (engine === "fit-v1") {
+        const { data: prof, error: profErr } = await db.from("opportunity_fit_profiles").select("profile").eq("opportunity_id", it.opportunity_id).maybeSingle();
+        if (profErr) throw new Error(`opportunity_fit_profiles: ${profErr.message}`);
+        const noticeProfile = (prof as { profile: OpportunityFitProfile } | null)?.profile ?? null;
+        if (!noticeProfile) throw new Error("fit-v1: this notice has no fit profile yet — only open NIH notices with Guide sections are profiled by the nightly fit-opportunity-profiles run.");
+        const profiles = await loadInvestigatorFitProfiles(db);
+        if (profiles.error) throw new Error(`investigator_fit_profiles: ${profiles.error}`);
+        const today = new Date().toISOString().slice(0, 10);
+        for (const x of ineligibleForNotice(noticeProfile, runwayWeeks(n, today), profiles.rows.map((r) => r.profile))) ineligible.set(x.investigator_id, x.failed);
+      }
       if (!read.rows.length) {
         // No surfaced pair: unscored (no row at all), or scored with every pair Poor — a legitimate empty result.
-        const any = await loadFitResultsForNotice(db, it.opportunity_id, { limit: 1 });
+        const any = await loadFitResultsForNotice(db, it.opportunity_id, { engine, limit: 1 });
         if (any.error) throw new Error(`fit_results: ${any.error}`);
+        if (!any.rows.length && engine === "fit-v3") throw new Error("Fit-v3 assessment pending.");
         if (!any.rows.length) throw new Error("fit-v1: this notice has not been scored yet — the nightly fit-results run scores it after the profile runs; try again after the next run.");
       }
       for (const row of read.rows) fitByPerson.set(row.investigator_id, fromFitResultRow(row));
-      // The excluded list: a pure eligibility pass over every stored investigator profile against the notice profile (one read), the same stage-1 rule the sweep applies, so every ineligible person is listed with the failed rule.
-      const profiles = await loadInvestigatorFitProfiles(db);
-      if (profiles.error) throw new Error(`investigator_fit_profiles: ${profiles.error}`);
-      const today = new Date().toISOString().slice(0, 10);
-      for (const x of ineligibleForNotice(noticeProfile, runwayWeeks(n, today), profiles.rows.map((r) => r.profile))) ineligible.set(x.investigator_id, x.failed);
     } else {
       const query = await embedText(profileQueryText(profile, n));
       const { data: matchRows, error: matchErr } = await db.rpc("match_evidence", { query_embedding: toVector(query), match_count: MATCH_ROWS, min_similarity: SIM.exploratory - 0.06 });
@@ -411,7 +414,7 @@ export async function runSuggestions(db: SupabaseClient, itemId: string, actor?:
     const computed: SuggestionComputed[] = [];
     for (const p of (people ?? []) as Person[]) {
       let s: SuggestionComputed | null;
-      if (engine === "fit-v1") {
+      if ((engine === "fit-v1" || engine === "fit-v3")) {
         const fit = fitByPerson.get(p.id);
         const failed = ineligible.get(p.id);
         const personInput = {

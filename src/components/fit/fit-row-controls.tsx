@@ -98,7 +98,7 @@ export function FitRowControls({
         {audience === "strategist" && (
           <Link prefetch={false} href={{ pathname: "/team/fit-review/v3", query: { investigator: investigatorId, opportunity: opportunityId } }}
             className="whitespace-nowrap rounded-control px-2 py-1 text-meta text-teal hover:bg-line-row">
-            Fit-v3 pilot
+            Fit-v3 review
           </Link>
         )}
         {verb ? (

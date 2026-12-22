@@ -1,3 +1,5 @@
+import {production,reserve,settle} from "./v3/budget";
+import {createServiceRoleClient} from "../supabase/admin-service";
 // Server-only transport shared by the Fit pilots.
 import { z } from "zod";
 export const CLAUDE_MODEL = "claude-opus-5-6";
@@ -34,6 +36,9 @@ export async function anthropicRequest(payload?: string) {
   if (!key) return failure("Set ANTHROPIC_API_KEY on the Prospera server to enable Claude.");
   const path = payload ? "messages" : "models/" + CLAUDE_MODEL;
   try {
+    const db = payload && production() ? createServiceRoleClient() : null;
+    const ticket = payload && db ? await reserve(db,payload,null) : null;
+    if (payload && !ticket) return failure("Paid review unavailable. Check browser import and the monthly matching budget.");
     const response = await fetch("https://api.anthropic.com/v1/" + path, {
       method: payload ? "POST" : "GET",
       cache: "no-store",
@@ -47,7 +52,9 @@ export async function anthropicRequest(payload?: string) {
       body: payload,
     });
     if (!response.ok) return httpFailure(response.status);
-    return { ok: true as const, body: (await response.json()) as unknown };
+    const body:unknown = await response.json();
+    if(ticket && db) await settle(db,ticket,body,false);
+    return { ok: true as const, body };
   } catch (err) {
     // Never echo raw provider errors, HTTP headers or evidence to the client or logs.
     if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError"))

@@ -68,8 +68,8 @@ async function writeRows(db: SupabaseClient, communityId: string, rows: Communit
 }
 
 /** The fit-v1 path: the members' Strong and Moderate `fit_results` rows (four columns) over the open notices. */
-async function refreshFromFitResults(db: SupabaseClient, communityId: string, ids: string[]): Promise<FitsRefresh> {
-  const results = ids.length ? await loadFitResultsForInvestigators(db, ids, { tiers: ["strong", "moderate"] }) : { rows: [], available: true, error: null };
+async function refreshFromFitResults(db: SupabaseClient, communityId: string, ids: string[], engine: FitEngine): Promise<FitsRefresh> {
+  const results = ids.length ? await loadFitResultsForInvestigators(db, ids, { engine, tiers: ["strong", "moderate"] }) : { rows: [], available: true, error: null };
   if (!results.available) return { ok: false, error: "fit_results is not on the database yet — apply the fit-results migration, then wait for the nightly fit-results run." };
   if (results.error) return { ok: false, error: results.error };
   const noticeIds = Array.from(new Set(results.rows.map((r) => r.opportunity_id)));
@@ -85,14 +85,14 @@ async function refreshFromFitResults(db: SupabaseClient, communityId: string, id
   const err = await writeRows(db, communityId, rows, now);
   if (err) return { ok: false, error: err };
   const scored = new Set(results.rows.map((r) => r.investigator_id)).size;
-  return { ok: true, communityId, members: ids.length, embedded: scored, notices: rows.length, engine: "fit-v1" };
+  return { ok: true, communityId, members: ids.length, embedded: scored, notices: rows.length, engine };
 }
 
 export async function refreshCommunityFits(db: SupabaseClient, communityId: string, opts: RefreshFitsOptions = {}): Promise<FitsRefresh> {
   const engine = opts.engine ?? (await loadCronFitEngine(db));
   const { data: members } = await db.from("community_members").select("investigator_id, investigators!inner(id, archived_at)").eq("community_id", communityId).is("investigators.archived_at", null);
   const ids = ((members ?? []) as Array<{ investigator_id: string }>).map((m) => m.investigator_id);
-  if (engine === "fit-v1") return refreshFromFitResults(db, communityId, ids);
+  if ((engine === "fit-v1" || engine === "fit-v3")) return refreshFromFitResults(db, communityId, ids, engine);
 
   const { data: embeds } = ids.length ? await db.from("investigator_embeddings").select("investigator_id").in("investigator_id", ids) : { data: [] };
   const embedded = ((embeds ?? []) as Array<{ investigator_id: string }>).map((e) => e.investigator_id);

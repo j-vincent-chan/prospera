@@ -21,7 +21,7 @@ export const FIT_TIER_LABEL: Record<SuggestionTier, string> = { strong: "Strong 
 
 /** The pill's label under the given engine. */
 export function tierLabel(tier: SuggestionTier, engine: FitEngine): string {
-  return engine === "fit-v1" ? FIT_TIER_LABEL[tier] : TIER_LABEL[tier];
+  return (engine === "fit-v1" || engine === "fit-v3") ? FIT_TIER_LABEL[tier] : TIER_LABEL[tier];
 }
 
 /**
@@ -51,5 +51,5 @@ export function tierLabel(tier: SuggestionTier, engine: FitEngine): string {
  * about cosine similarity and is the legacy path's own explanation of itself.
  */
 export function tierHelp(tier: SuggestionTier, engine: FitEngine): string | undefined {
-  return engine === "fit-v1" ? undefined : TIER_HELP[tier];
+  return (engine === "fit-v1" || engine === "fit-v3") ? undefined : TIER_HELP[tier];
 }

@@ -74,7 +74,7 @@ export type DismissReasonOption = { id: Exclude<DismissReason, "">; label: strin
 
 /** The reasons a team's Dismiss menu offers: legacy keeps its five with their labels; fit-v1 the taxonomy's dismissal reasons in taxonomy order. */
 export function dismissReasonOptions(engine: FitEngine): DismissReasonOption[] {
-  if (engine !== "fit-v1") {
+  if ((engine !== "fit-v1" && engine !== "fit-v3")) {
     const legacyLabel: Record<(typeof LEGACY_DISMISS_REASONS)[number], string> = { not_relevant: "Not relevant to this notice", wrong_area: "Wrong research area", wrong_person: "Wrong person (fixes the profile)", already_aware: "Already aware", do_not_contact: "Do not contact (all opportunities)" };
     return LEGACY_DISMISS_REASONS.map((id) => ({ id, label: legacyLabel[id], axis: false, destructive: id === "do_not_contact" }));
   }

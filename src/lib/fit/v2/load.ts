@@ -6,13 +6,46 @@ import { dossier } from "./evidence";
 export async function loadPair(db: SupabaseClient, investigator: string, opportunity: string) {
   if (!z.uuid().safeParse(investigator).success || !z.uuid().safeParse(opportunity).success)
     throw Error("Invalid pair.");
-  const [pi, notice, pubs, grants, trials] = await Promise.all([
+  const [pi, notice, { records, limited }] = await Promise.all([
     db.from("investigators").select("full_name").eq("id", investigator).is("archived_at", null).maybeSingle(),
     db
       .from("funding_opportunities")
-      .select("title, opportunity_number, guide_sections, status, forecasted, close_date, next_due, expiration_date")
+      .select(
+        "title, opportunity_number, guide_sections, status, forecasted, close_date, next_due, expiration_date",
+      )
       .eq("id", opportunity)
       .maybeSingle(),
+    loadPublicRecords(db, investigator),
+  ]);
+  if ([pi, notice].some((r) => r.error) || !pi.data || !notice.data)
+    throw Error("Pair data unavailable. Check team access or import a public evidence file.");
+  const sections = z
+    .array(z.object({ heading: z.string(), text: z.string() }))
+    .safeParse(notice.data.guide_sections);
+  if (!sections.success || !sections.data.some((x) => x.text.trim()))
+    throw Error("A full announcement is needed. Import a public evidence file with the sponsor text.");
+  if (!Object.keys(records).length) throw Error("No verified public records were found.");
+  return {
+    name: String(pi.data.full_name),
+    availability: {
+      status: notice.data.status,
+      forecasted: notice.data.forecasted,
+      close_date: notice.data.next_due ?? notice.data.close_date,
+      expiration: notice.data.expiration_date,
+    },
+    limited,
+    evidence: dossier.parse({
+      case: "F" + investigator + "-" + opportunity,
+      title: notice.data.title,
+      notice: notice.data.opportunity_number,
+      records,
+      sponsor_document: sections.data.map((s) => s.heading + "\n" + s.text).join("\n\n"),
+    }),
+  };
+}
+
+export async function loadPublicRecords(db: SupabaseClient, investigator: string) {
+  const [pubs, grants, trials] = await Promise.all([
     db
       .from("investigator_publications")
       .select("title, publication_date, pmid, author_position")
@@ -37,11 +70,7 @@ export async function loadPair(db: SupabaseClient, investigator: string, opportu
       .order("nct_id")
       .limit(51),
   ]);
-  if ([pi, notice, pubs, grants, trials].some((r) => r.error) || !pi.data || !notice.data)
-    throw Error("Pair data unavailable. Check team access or import a public evidence file.");
-  const sections = z.array(z.object({ heading: z.string(), text: z.string() })).safeParse(notice.data.guide_sections);
-  if (!sections.success || !sections.data.some((x) => x.text.trim()))
-    throw Error("A full announcement is needed. Import a public evidence file with the sponsor text.");
+  if ([pubs, grants, trials].some((r) => r.error)) throw Error("Public records unavailable.");
   const records: Record<string, string> = {};
   const add = (key: string, values: unknown[]) => {
     const value = values.filter((v) => v != null && v !== "").join(" | ");
@@ -59,26 +88,17 @@ export async function loadPair(db: SupabaseClient, investigator: string, opportu
         g.fiscal_year,
         g.project_title,
         g.project_num,
-        g.is_contact_pi === true ? "contact PI" : g.is_contact_pi === false ? "not contact PI" : "role unknown",
+        g.is_contact_pi === true
+          ? "contact PI"
+          : g.is_contact_pi === false
+            ? "not contact PI"
+            : "role unknown",
       ]),
     );
   trials.data?.slice(0, 50).forEach((t, i) => add("T" + (i + 1), [t.nct_id, t.title, t.investigator_role]));
-  if (!Object.keys(records).length) throw Error("No verified public records were found.");
   return {
-    name: String(pi.data.full_name),
-    availability: {
-      status: notice.data.status,
-      forecasted: notice.data.forecasted,
-      close_date: notice.data.next_due ?? notice.data.close_date,
-      expiration: notice.data.expiration_date,
-    },
-    limited: (pubs.data?.length ?? 0) > 100 || (grants.data?.length ?? 0) > 50 || (trials.data?.length ?? 0) > 50,
-    evidence: dossier.parse({
-      case: "F" + investigator + "-" + opportunity,
-      title: notice.data.title,
-      notice: notice.data.opportunity_number,
-      records,
-      sponsor_document: sections.data.map((s) => s.heading + "\n" + s.text).join("\n\n"),
-    }),
+    records,
+    limited:
+      (pubs.data?.length ?? 0) > 100 || (grants.data?.length ?? 0) > 50 || (trials.data?.length ?? 0) > 50,
   };
 }

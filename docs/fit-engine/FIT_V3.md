@@ -1,10 +1,39 @@
-# Fit-v3 pilot
+# Fit-v3 review
 
-The question is whether the available evidence justifies a conversation with this investigator as a potential lead. Claude assigns Strong, Moderate, Exploratory or Poor. Prospera checks references and presents the judgment for review. This pilot writes no production grades, queues no outreach and runs no background requests.
+The question is whether the available evidence justifies a conversation with this investigator as a potential lead. Claude assigns Strong, Moderate, Exploratory or Poor. Prospera checks references and presents the judgment for review. The default engine uses direct judgments and never sends outreach.
 
-## Use the pilot
+## Default matching
 
-Select **Fit-v3 pilot** on a strategist opportunity row or open **Team → Fit review → Fit-v3 pilot** and load a public dossier. Fit-v2 remains available from the review page and the selected pair.
+The initial cohort is frozen in `fit_v3_jobs`. Each open profiled announcement has ten candidates at a roster size of 144. The count grows proportionally, rounded to the nearest whole number, with a minimum of ten where available. Retrieval combines existing embedding similarity and weighted public-record terms by reciprocal rank. It excludes profiles without verified public records. Retrieval and reviewer ratings never determine a grade. The result view exposes only active verified assessments. Its values 3, 2, 1 and 0 order the four grades and have no interpretation as percentages.
+
+The browser intake shares a sponsor document across the candidates for that notice. Each assessment carries a token for the specific public evidence and direct rubric. Prospera verifies the token, source references and a contiguous sponsor quotation. It stores the original model label, timestamp, judgment, eligibility, gap and cited records. Check scientific interpretation manually. A missing assessment carries no grade.
+
+### Operating the browser intake
+
+Use a private directory outside the repository and run from the application root. Prefer an existing inventory when resuming. Never overwrite it. The commands below use the default sibling directory `Fit-v3 launch`.
+
+```sh
+mkdir -p "../Fit-v3 launch"
+node --env-file=.env.local --import tsx scripts/fit-v3-initial.ts prepare
+node --env-file=.env.local --import tsx scripts/fit-v3-initial.ts bootstrap
+node --import tsx scripts/fit-v3-initial.ts serve
+node --env-file=.env.local --import tsx scripts/fit-v3-initial.ts import
+```
+
+Run prepare and bootstrap once. The local intake lists the remaining public-only prompt files. Attach one file per fresh Claude browser session. Submit a JSON array of envelopes containing file, raw, model and effort. Use refusal=true for a declined notice and leave it for manual resolution. Import rechecks completed answers and can be repeated safely. Unresolved initial requests keep paid calls locked. Local and preview deployments cannot dispatch Claude requests.
+
+### Production
+
+Apply the migration and deploy before switching an existing team to `fit-v3`. New teams default to Fit-v3. For rollback set `teams.fit_engine` to `fit-v1`, then refresh the shared community and suggestion caches. The prior results remain in place. Single-pair review edits are private to the exported copy. Review decisions remain team scoped.
+
+After the browser import, the production fit-results cron refreshes candidates daily. It considers the profiled corpus and new Guide notices created after bootstrap. Only missing or changed evidence tokens qualify. A run submits up to 64 requests to the Anthropic Message Batches API. The hourly fit-v3 cron reconciles by reservation ID. Confirm the actual provider outcome before manually resolving an orphaned hold or an invalid result. Never retry ambiguous charges automatically.
+
+Team Settings shows the global Claude matching ledger. It includes manual Claude reviews. It excludes unrelated application services. All reservations are serialized in PostgreSQL, in USD microdollars. Open holds carry across UTC months. At $150 the admin page alerts, from $180 only newly seen notices can reserve, and $200 stops paid matching. Check the Opus 5.6 tariff in `budget.ts` against Anthropic before changing models or enabling additional features. Unknown usage and changed models retain their full hold.
+
+
+## Review a single pair
+
+Select **Fit-v3 review** on a strategist opportunity row or open **Team → Fit review → Fit-v3 review** and load a public dossier. Fit-v2 remains available from the review page and the selected pair.
 
 When running locally, choose the assessment, download its prompt and attach it in a fresh Claude chat. Copy the JSON response, confirm the displayed model and effort and choose **Verify and add assessment**. Use public evidence only. The local page and CLI make no paid model requests. On Vercel the team-authorized API controls remain available.
 
@@ -17,11 +46,11 @@ When running locally, choose the assessment, download its prompt and attach it i
 ## Guardrails and interpretation
 
 - The server rechecks team membership and uses the existing Claude pilot allowlist, FIT_V2_TEAM_IDS. Configure this and ANTHROPIC_API_KEY on the server. Production requires a listed team. No key is included in an exported review or browser bundle.
-- On Vercel each API assessment is one paid request. Opening the pilot and reviewing saved opinions are free. Requests default to Claude Opus 5.6 at medium effort. A valid reply from a changed model is retained and labeled with the actual model. Failures and refusals leave prior grades intact.
+- On Vercel each API assessment is one paid request. Opening a review and reviewing saved opinions are free. Requests default to Claude Opus 5.6 at medium effort. A valid reply from a changed model is retained and labeled with the actual model. Failures and refusals leave prior grades intact.
 - The app loads up to 100 verified publications, 50 grants and 50 trials and requires sponsor text. Inputs from a public dossier can differ from the live database. Only import public evidence. The file format is the Fit-v2 dossier with case, notice, title, records keyed by ID, and sponsor_document. An imported review sends its public source fields only when a request is made, plus the structured answer and focus for a challenge.
 - The quotation check accepts a contiguous passage of at least four words after normalizing whitespace and typographic quotes. The preferred length is 4–18 words. Record checks require an existing ID. Neither check proves that a source supports the interpretation. Confidence is the model's own estimate.
 - Eligibility is a separate model opinion. Disagreements and possible exclusions prompt human verification. A strategist can record an exclusion independently of fit. Availability uses the stored notice status, expiration and deadline. Imported evidence has no verified live status. Closed notices can be assessed historically.
-- The API caps each request at 512 KiB and a review at 30 assessments. There are no automatic retries. The pilot is isolated from the Fit-v1 matching engine.
+- The API caps each request at 512 KiB and a review at 30 assessments. There are no automatic retries.
 
 ## Local comparison
 

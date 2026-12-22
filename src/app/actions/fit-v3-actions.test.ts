@@ -3,6 +3,12 @@ import { gateReviewPage } from "@/lib/fit/review/guard";
 import { openReview, requestFor, start, type Action, type Request } from "@/lib/fit/v3/review";
 import { availability } from "@/lib/fit/v3/availability";
 import { assessFitV3 } from "./fit-v3-actions";
+vi.mock("@/lib/fit/v3/budget", () => ({
+  production: () => true,
+  reserve: async () => "mock-ticket",
+  settle: async () => undefined,
+}));
+vi.mock("@/lib/supabase/admin-service", () => ({ createServiceRoleClient: () => ({}) }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: () => ({}) }));
 vi.mock("@/lib/fit/review/guard", () => ({ gateReviewPage: vi.fn() }));
 const http = vi.fn<typeof fetch>();

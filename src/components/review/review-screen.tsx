@@ -404,14 +404,14 @@ export function ReviewScreen({ engine, available, decisionsAvailable, notices, c
   // On a limited submission the choice is which one, so the comparison leads and Focus mode follows.
   const limited = notice?.header.flag === "Limited submission";
   const cap = notice?.header.detail.facts.find((f) => f.label === "Submissions")?.value ?? null;
-  const ready = engine === "fit-v1" && available && notices.length > 0;
+  const ready = (engine === "fit-v1" || engine === "fit-v3") && available && notices.length > 0;
 
   return (
     <div className={PAGE}>
       <div className={PAGE_HEADER}>
         <h1 className={H1}>Discover</h1>
         <div className={HEADER_ACTIONS_GROUP}>
-          {engine === "fit-v1" && available ? (
+          {(engine === "fit-v1" || engine === "fit-v3") && available ? (
             <button type="button" role="switch" aria-checked={showExploratory} onClick={toggleLeads} disabled={switching} className={cn(LEADS_SWITCH, showExploratory ? LEADS_SWITCH_TONE.on : LEADS_SWITCH_TONE.off)} title="Off: a notice lists its Strong and Moderate matches. On: the three best Exploratory leads too. Your setting only.">
               {`Exploratory leads · ${showExploratory ? "on" : "off"}`}
             </button>
@@ -467,7 +467,7 @@ export function ReviewScreen({ engine, available, decisionsAvailable, notices, c
         </nav>
       ) : null}
 
-      {engine !== "fit-v1" ? (
+      {(engine !== "fit-v1" && engine !== "fit-v3") ? (
         <StateCard title="Discover needs the fit engine." body="This team is on the legacy suggestion engine, which ranks people per notice inside Outreach. Discover reads the fit engine's nightly results." />
       ) : !available ? (
         <StateCard title="Fit results are not available yet." body="The nightly fit-results run has not written anything this page can read." />
@@ -598,7 +598,7 @@ export function ReviewScreen({ engine, available, decisionsAvailable, notices, c
         </div>
       )}
 
-      {confirmedTotal > 0 && engine === "fit-v1" ? (
+      {confirmedTotal > 0 && (engine === "fit-v1" || engine === "fit-v3") ? (
         <div className={QUEUED_BAR} role="status">
           <p className={QUEUED_TEXT}>{queuedLine(confirmedTotal)}</p>
           <div className="flex gap-2">

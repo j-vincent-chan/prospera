@@ -319,6 +319,26 @@ export function EvidenceView({
 }: EvidenceViewProps) {
   const verdicts = fit?.verdicts ?? null;
   const audit = fit?.audit ?? null;
+  if (fit && audit?.direct) {
+    const v=audit.direct, a=v.answer;
+    return <section className={AUDIT_CARD}>
+      <div className={PROVENANCE_STRIP}>
+        <button type="button" className={BACK_LINK} onClick={onBack}>{backLabel}</button>
+        <span className={PROVENANCE_NOTE}>Fit-v3 · {v.model} · {v.source}</span>
+      </div>
+      <header className={AUDIT_HEADER}>
+        <div><Pill variant={VERDICT_LABEL_PILL[fit.verdicts.label]}>{a.grade}</Pill>
+        <h2 className={AUDIT_TITLE}>{href?<Link href={href}>{title}</Link>:title}</h2>
+        <p className={AUDIT_META}>{meta}</p></div>
+        {onFlag && flagLabel && <button type="button" className={QUIET_LINK} onClick={onFlag}>{flagLabel}</button>}
+      </header>
+      <div className={SECTION_BOX}><p className={SECTION_LABEL}>Why this rating</p><p>{a.reason}</p><p>{a.bridge}</p></div>
+      <div className={SECTION_BOX}><p className={SECTION_LABEL}>Sponsor requirement</p><p>{a.requirement}</p><blockquote className="border-l-2 border-teal pl-3">“{a.notice_quote}”</blockquote></div>
+      <div className={SECTION_BOX}><p className={SECTION_LABEL}>Investigator evidence</p><p>{a.capability}</p>
+        <ul>{fit.panel.items.map(i=><li key={i.id} className="mb-2">{i.href?<a href={i.href} className="text-teal underline">{i.title}</a>:i.title}</li>)}</ul></div>
+      <div className={SECTION_BOX}><p className={SECTION_LABEL}>Gap and eligibility</p><p>{a.gap}</p><p>{fit.verdicts.eligibility.text}</p></div>
+    </section>;
+  }
   const flag = onFlag && flagLabel ? { onFlag, flagLabel } : null;
   const sections = verdicts ? disclosureSections(verdicts.label, subject, { gaps: fit?.panel.gaps, checks }) : [];
 
