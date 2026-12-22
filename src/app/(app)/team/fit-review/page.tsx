@@ -51,6 +51,7 @@ export default async function FitReviewPage() {
             ]}
           />
         </div>
+        <Link href="/team/fit-review/v3" className="text-dense font-medium text-teal hover:text-navy">Fit-v3 pilot →</Link>
         <Link href="/team/fit-review/v2" className="text-dense font-medium text-teal hover:text-navy">Fit-v2 pilot →</Link>
         <Link href="/team" className="whitespace-nowrap text-dense font-medium text-teal hover:text-navy">
           Team settings →

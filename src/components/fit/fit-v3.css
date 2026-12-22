@@ -1,0 +1,252 @@
+.fv {
+  max-width: 1140px;
+  margin: 18px auto 64px;
+  color: #173747;
+  font:
+    15px/1.5 system-ui,
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+.fv * {
+  box-sizing: border-box;
+}
+.fv .fv-banner {
+  background: #11394a;
+  color: white;
+  border-radius: 16px;
+  padding: clamp(18px, 3vw, 32px);
+}
+.fv .fv-bar,
+.fv .fv-line,
+.fv nav {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.fv .fv-bar {
+  justify-content: space-between;
+}
+.fv .fv-kicker {
+  font-weight: 650;
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  color: #a5e0d8;
+}
+.fv h1,
+.fv h2,
+.fv h3,
+.fv p {
+  margin: 0;
+}
+.fv h1 {
+  font:
+    normal clamp(30px, 4vw, 42px)/1.15 Georgia,
+    serif;
+  margin: 12px 0 4px;
+  color: white;
+}
+.fv h2 {
+  font:
+    normal 24px/1.2 Georgia,
+    serif;
+  margin: 0 0 8px;
+  color: #11394a;
+}
+.fv h3 {
+  font-size: 15px;
+  margin-top: 18px;
+  font-weight: 650;
+}
+.fv p {
+  margin: 5px 0 10px;
+}
+.fv .fv-banner > div:last-child {
+  color: #f5d197;
+  font-size: 14px;
+}
+.fv small,
+.fv .fv-sub {
+  color: #536775;
+  font-size: 13px;
+}
+.fv .fv-sub {
+  margin: 14px 0 18px;
+}
+.fv .fv-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 32%);
+  gap: 18px;
+  align-items: start;
+}
+.fv fieldset {
+  min-width: 0;
+}
+.fv .fv-plain {
+  padding: 0;
+  border: 0;
+  margin: 0;
+}
+.fv .fv-card {
+  border: 1px solid #cedcdd;
+  border-radius: 12px;
+  padding: clamp(16px, 2vw, 24px);
+  background: white;
+  margin: 0 0 16px;
+  min-width: 0;
+}
+.fv .fv-highlight,
+.fv .fv-warn {
+  margin: 14px 0;
+  border-radius: 9px;
+  background: #ecf6f4;
+  padding: 16px;
+}
+.fv .fv-highlight h3:first-child {
+  margin-top: 0;
+}
+.fv .fv-warn {
+  background: #fff2dd;
+  color: #773b09;
+}
+.fv .fv-grade {
+  font:
+    normal 34px Georgia,
+    serif;
+  color: #006962;
+}
+.fv .fv-lead {
+  font-size: 17px;
+  line-height: 1.48;
+  margin-top: 10px;
+}
+.fv .fv-citation {
+  background: #f3f6f6;
+  border-left: 3px solid #68b2aa;
+  padding: 13px 16px;
+  margin: 10px 0;
+}
+.fv blockquote {
+  margin: 0 0 6px;
+  font:
+    normal 17px/1.5 Georgia,
+    serif;
+}
+.fv summary {
+  color: #006460;
+  cursor: pointer;
+  font-weight: 600;
+  padding: 4px 0;
+}
+.fv pre {
+  font: inherit;
+  white-space: pre-wrap;
+  max-height: 420px;
+  overflow: auto;
+}
+.fv label {
+  font-weight: 600;
+  font-size: 14px;
+  display: block;
+  margin-top: 12px;
+}
+.fv button,
+.fv select,
+.fv textarea,
+.fv .fv-file {
+  display: block;
+  cursor: pointer;
+  border: 1px solid #b6cecc;
+  padding: 9px 13px;
+  border-radius: 8px;
+  background: white;
+  color: #005d58;
+  font:
+    600 14px/1.4 system-ui,
+    sans-serif;
+  text-align: center;
+}
+.fv .fv-file {
+  position: relative;
+  overflow: hidden;
+  color: white;
+  background: transparent;
+  margin: 0;
+}
+.fv .fv-file:focus-within {
+  outline: 2px solid white;
+}
+.fv .fv-file input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  width: 100%;
+}
+.fv aside button,
+.fv select,
+.fv textarea {
+  width: 100%;
+  margin-top: 9px;
+}
+.fv textarea,
+.fv select {
+  color: #173747;
+  font-weight: 400;
+  text-align: left;
+}
+.fv textarea {
+  cursor: text;
+}
+.fv aside p {
+  font-size: 14px;
+}
+.fv nav {
+  margin: 0 0 16px;
+}
+.fv nav button {
+  flex: 1;
+  min-width: 136px;
+  text-align: left;
+  font-weight: 400;
+}
+.fv nav b {
+  display: block;
+  font-size: 17px;
+}
+.fv button:hover,
+.fv .fv-primary,
+.fv button[aria-pressed="true"] {
+  color: white;
+  background: #006761;
+  border-color: #006761;
+}
+.fv button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+@media (max-width: 780px) {
+  .fv .fv-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fv aside {
+    display: contents;
+  }
+  .fv aside > fieldset:first-child.fv-card,
+  .fv [role="status"] {
+    grid-row: 1;
+  }
+}
+.fv label input:not([type="file"]) {
+  width: 100%;
+  padding: 9px;
+  border: 1px solid #b6cecc;
+  background: white;
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 400;
+}
+.fv aside a {
+  color: #006460;
+  text-decoration: underline;
+}
