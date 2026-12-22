@@ -60,16 +60,16 @@ function reasonFor(items: ScoredItem[], tier: SuggestionTier): string {
 }
 
 /** fit-v1: the three groups from `fit_results` (PR 3.2), flattened into `matches` for the legacy shape. */
-async function rankFromFitResults(db: SupabaseClient, investigatorId: string, topN: number, audience: FitAudience): Promise<OpportunityFits> {
-  const surface = await loadInvestigatorFitSurface(db, investigatorId, { audience, recommended: Math.max(topN, 1), exploratory: Math.max(topN, 1), ruledOut: Math.max(topN, 1) });
-  if (surface.unavailable) return { matches: [], embedded: false, openNotices: surface.openNotices, engine: "fit-v1", unavailable: true, surface };
+async function rankFromFitResults(db: SupabaseClient, investigatorId: string, topN: number, audience: FitAudience, engine: "fit-v1" | "fit-v3"): Promise<OpportunityFits> {
+  const surface = await loadInvestigatorFitSurface(db, investigatorId, { engine, audience, recommended: Math.max(topN, 1), exploratory: Math.max(topN, 1), ruledOut: Math.max(topN, 1) });
+  if (surface.unavailable) return { matches: [], embedded: false, openNotices: surface.openNotices, engine, unavailable: true, surface };
   // Only the surfaced tiers reach `matches`; a Poor row has no snapshot tier and never enters a group.
   const matches: OpportunityFit[] = [...surface.recommended, ...surface.exploratory].flatMap((r) => (r.tier ? [{ opportunityId: r.opportunityId, title: r.title, agency: r.agency, tier: r.tier, similarity: r.score / 100, why: r.why }] : []));
-  return { matches, embedded: surface.scored, openNotices: surface.openNotices, engine: "fit-v1", surface };
+  return { matches, embedded: surface.scored, openNotices: surface.openNotices, engine, surface };
 }
 
 export async function rankOpportunitiesForInvestigator(db: SupabaseClient, investigatorId: string, topN = 5, opts: { fitEngine?: FitEngine; /** D7: who is looking (default strategist); a PI gets Recommended only. */ audience?: FitAudience } = {}): Promise<OpportunityFits> {
-  if (opts.fitEngine === "fit-v1") return rankFromFitResults(db, investigatorId, topN, opts.audience ?? "strategist");
+  if ((opts.fitEngine === "fit-v1" || opts.fitEngine === "fit-v3")) return rankFromFitResults(db, investigatorId, topN, opts.audience ?? "strategist",opts.fitEngine);
 
   let { data: doc } = await db.from("investigator_embeddings").select("embedding").eq("investigator_id", investigatorId).maybeSingle();
   if (!doc && process.env.OPENAI_API_KEY) {

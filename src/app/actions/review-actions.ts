@@ -1,5 +1,6 @@
 "use server";
 
+import {loadTeamFitEngine,resultTable,type FitEngine} from "@/lib/fit/flag";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -57,9 +58,9 @@ function revalidate() {
 }
 
 /** The pairs among `investigatorIds` the engine produced for this notice — a decision about anything else is refused. */
-async function knownPairs(db: SupabaseClient, opportunityId: string, investigatorIds: readonly string[]): Promise<Set<string>> {
+async function knownPairs(db: SupabaseClient, engine: FitEngine, opportunityId: string, investigatorIds: readonly string[]): Promise<Set<string>> {
   if (!investigatorIds.length) return new Set();
-  const { data } = await db.from("fit_results").select("investigator_id").eq("opportunity_id", opportunityId).in("investigator_id", investigatorIds);
+  const { data } = await db.from(resultTable(engine)).select("investigator_id").eq("opportunity_id", opportunityId).in("investigator_id", investigatorIds);
   return new Set(((data ?? []) as Array<{ investigator_id: string }>).map((r) => r.investigator_id));
 }
 
@@ -112,7 +113,8 @@ export async function decideMatchAction(input: z.input<typeof decideInput>): Pro
   const { admin, actor } = guard;
   const today = isoToday();
 
-  const known = await knownPairs(admin, v.opportunityId, [v.investigatorId, ...(v.alsoClear ?? [])]);
+  const engine = await loadTeamFitEngine(admin, actor.teamId);
+  const known = await knownPairs(admin, engine, v.opportunityId, [v.investigatorId, ...(v.alsoClear ?? [])]);
   if (!known.has(v.investigatorId)) return { ok: false, error: "That match is not one the engine produced for this notice." };
   const scope: DecisionScope = v.status === "rejected" ? scopeOfReason(reason) : "pair";
   const also = scope === "notice" ? (v.alsoClear ?? []).filter((id) => id !== v.investigatorId && known.has(id)) : [];
@@ -188,7 +190,7 @@ export async function decideMatchAction(input: z.input<typeof decideInput>): Pro
     }
     if (reasonTrainsEngine(reason)) {
       // The tapped pair only: the auto-cleared rows are inferences, not labels.
-      await admin.from("fit_labels").insert({ investigator_id: v.investigatorId, opportunity_id: v.opportunityId, tier: "poor", reason, axis_reason: null, labeler: actor.userId, engine_version: TAXONOMY_VERSION, source: "dismissal" });
+      await admin.from("fit_labels").insert({ investigator_id: v.investigatorId, opportunity_id: v.opportunityId, tier: "poor", reason, axis_reason: null, labeler: actor.userId, engine_version: engine === "fit-v3" ? engine : TAXONOMY_VERSION, source: "dismissal" });
     }
   }
 
@@ -212,7 +214,8 @@ export async function dismissNoticeAction(input: z.input<typeof dismissNoticeInp
   const guard = await requireTeamRole("member");
   if (!guard.ok) return guard;
   const { admin, actor } = guard;
-  const known = await knownPairs(admin, v.opportunityId, v.investigatorIds);
+  const engine = await loadTeamFitEngine(admin, actor.teamId);
+  const known = await knownPairs(admin, engine, v.opportunityId, v.investigatorIds);
   const ids = v.investigatorIds.filter((id) => known.has(id));
   if (!ids.length) return { ok: false, error: "None of those matches belongs to this notice." };
   const now = new Date().toISOString();

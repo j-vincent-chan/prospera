@@ -1,6 +1,15 @@
 import { z } from "zod";
 import { anthropicRequest, CLAUDE_EFFORT, CLAUDE_MODEL } from "../anthropic";
-import { evidenceFor, requestSchema, runSchema, tokenFor, validFocus, verify, type Action } from "./review";
+import {
+  evidenceFor,
+  requestSchema,
+  runSchema,
+  tokenFor,
+  validFocus,
+  verify,
+  type Action,
+  type Request,
+} from "./review";
 
 import { instructions, outputSchema } from "./prompt";
 export { instructions, outputSchema } from "./prompt";
@@ -26,19 +35,29 @@ export const assess: Action = async (input) => {
       return fail("Check the earlier citations before requesting a second review.");
     }
   }
+  const params = await messageParams(req);
+  const result = await anthropicRequest(JSON.stringify(params));
+  if (!result.ok) return result;
+  return parseResult(req, result.body);
+};
+
+export async function messageParams(req: Request) {
+  const { mode } = req;
   const system = instructions(mode);
   const token = await tokenFor(req, system);
-  const result = await anthropicRequest(
-    JSON.stringify({
-      model: CLAUDE_MODEL,
-      system,
-      max_tokens: mode === "direct" ? 3000 : 6000,
-      messages: [{ role: "user", content: JSON.stringify({ request: token, ...evidenceFor(req) }) }],
-      output_config: { effort: CLAUDE_EFFORT, format: { type: "json_schema", schema: outputSchema(mode) } },
-    }),
-  );
-  if (!result.ok) return result;
-  const parsedMessage = message.safeParse(result.body);
+  return {
+    model: CLAUDE_MODEL,
+    system,
+    max_tokens: mode === "direct" ? 3000 : 6000,
+    messages: [{ role: "user", content: JSON.stringify({ request: token, ...evidenceFor(req) }) }],
+    output_config: { effort: CLAUDE_EFFORT, format: { type: "json_schema", schema: outputSchema(mode) } },
+  };
+}
+export async function parseResult(req: Request, body: unknown) {
+  const { mode, dossier } = req;
+  const system = instructions(mode);
+  const token = await tokenFor(req, system);
+  const parsedMessage = message.safeParse(body);
   if (!parsedMessage.success) return fail("Claude returned an unreadable response.");
   const { model, stop_reason, content, usage } = parsedMessage.data;
   const blocks = content.filter((b) => b.type === "text");
@@ -65,7 +84,7 @@ export const assess: Action = async (input) => {
       ...(mode === "challenge" ? { focus: req.focus, parent: req.parent } : {}),
     });
     verify(dossier, run.answer);
-    return { ok: true, run };
+    return { ok: true as const, run };
   } catch (err) {
     if (err instanceof z.ZodError)
       return fail(
@@ -73,4 +92,4 @@ export const assess: Action = async (input) => {
       );
     return fail("Claude’s answer failed a record, quotation or format check. No grade was saved.");
   }
-};
+}

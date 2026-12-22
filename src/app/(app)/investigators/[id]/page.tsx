@@ -113,7 +113,7 @@ export default async function InvestigatorDetailPage({ params }: { params: { id:
     })(),
     requireAdmin(supabase).then((r) => r.ok),
     // PR 3.2: "wrong type of research" dismissals awaiting their one-click profile correction (fit-v1 only; three bounded reads, none when there is no such dismissal).
-    fitEngine === "fit-v1" ? loadPendingProposals(supabase, id, audience === "investigator" ? "investigator" : "strategist") : Promise.resolve(null),
+    (fitEngine === "fit-v1" || fitEngine === "fit-v3") ? loadPendingProposals(supabase, id, audience === "investigator" ? "investigator" : "strategist") : Promise.resolve(null),
   ]);
   const proposalCards: ProposalCard[] = (proposals?.pending ?? []).map((p) => ({ investigatorId: id, name: String(inv.full_name), axisReason: p.signal.axisReason, suggestionId: p.signal.suggestionId, preview: p.preview, noticeTitle: p.signal.noticeTitle }));
 
@@ -276,7 +276,7 @@ export default async function InvestigatorDetailPage({ params }: { params: { id:
         <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
             <div className="flex flex-col gap-4">
               {/* fit-UX PR 3: the redesigned card draws its own header (title, data-derived filter chips, compare) and its own footer (the ruled-out toggle, provenance once), so it is not wrapped in a SectionCard. The legacy engine's list keeps the old chrome. */}
-              {fit.engine === "fit-v1" && fit.surface ? (
+              {(fit.engine === "fit-v1" || fit.engine === "fit-v3") && fit.surface ? (
                 <FitOpportunities surface={fit.surface} viewerIsAdmin={viewerIsAdmin} />
               ) : (
                 <SectionCard title="Opportunities that fit" aside={`Fit tier · evidence similarity vs ${new Intl.NumberFormat("en-US").format(openNotices)} open notices · computed when you open this page`}>

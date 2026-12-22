@@ -105,7 +105,7 @@ function Unavailable() {
       <div className="flex items-center justify-between gap-4 border-b border-line px-5 py-3">
         <h2 className="m-0 text-[15px] font-semibold text-ink">Funding that fits</h2>
       </div>
-      <p className="m-0 px-5 py-4 text-dense leading-normal text-ink-muted">Fit results are not available yet; the team is on fit-v1.</p>
+      <p className="m-0 px-5 py-4 text-dense leading-normal text-ink-muted">Fit results are not available yet.</p>
     </section>
   );
 }

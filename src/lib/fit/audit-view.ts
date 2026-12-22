@@ -1,3 +1,4 @@
+import {directEvidence} from "./v3/display";
 /**
  * What the audit layer says (fit-UX PR 4; brief: `docs/fit-ux/README.md`
  * §"Screens / views" 4, `AUDIT_AND_DECISIONS.md` §3d–§3e). Pure: it takes the
@@ -164,6 +165,7 @@ export type AuditInternals = {
 };
 
 export type AuditContent = {
+  direct?: import("./v3/display").DirectEvidence;
   notice: ApproachRow[];
   evidence: ApproachRow[];
   eligibility: EligibilityRule[];
@@ -693,6 +695,8 @@ export function auditInternals(row: FitResultVerdictRow): AuditInternals {
 
 /** Pure. One scored pair as the audit layer renders it. */
 export function auditView(input: AuditInput & { row: FitResultVerdictRow }): AuditContent {
+  const direct = directEvidence(input.row);
+  if(direct) return {direct,notice:[],evidence:[],eligibility:[],requirements:[],components:[],internals:{score:null,caps:"",judged:null},scored:false};
   return {
     notice: noticeApproachRows(input),
     evidence: evidenceApproachRows(input),

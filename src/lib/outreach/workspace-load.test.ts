@@ -73,7 +73,7 @@ describe("loadWorkspace issues the fit reads beside the block, not after it (L2)
 
   it("runs the three fit reads together, and narrows their id list", () => {
     expect(QUERIES).toContain("const ids = rowsForFitVerdicts(");
-    expect(QUERIES).toContain("loadFitVerdictsForNoticeInvestigators(db, String(fo.id), ids),");
+    expect(QUERIES).toContain("loadFitVerdictsForNoticeInvestigators(db, String(fo.id), ids, { engine }),");
     expect(QUERIES).toContain("loadNoticeProfiles(db, [String(fo.id)]),");
     expect(QUERIES).toContain("loadInvestigatorProfiles(db, ids),");
   });

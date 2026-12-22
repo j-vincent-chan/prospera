@@ -1,3 +1,4 @@
+import {loadCronFitEngine} from "@/lib/fit/flag";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { authorizeCronRequest } from "@/lib/cron/authorize-cron-request";
@@ -100,6 +101,7 @@ async function handle(req: Request) {
 
   const supabase = createServiceRoleClient();
   if (!supabase) return NextResponse.json({ error: "SUPABASE_SERVICE_ROLE_KEY not configured" }, { status: 503 });
+  if (await loadCronFitEngine(supabase) === "fit-v3") return NextResponse.json({skipped:"Fit-v3 uses verified records and Guide text directly."});
 
   let params: { limit?: number; cursor?: string; only?: string[]; force?: boolean; dryRun?: boolean; maxModelCalls?: number } = {};
   if (req.method === "POST") {

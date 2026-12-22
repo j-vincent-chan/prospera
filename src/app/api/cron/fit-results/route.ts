@@ -1,3 +1,5 @@
+import {worker} from "@/lib/fit/v3/worker";
+import { loadCronFitEngine } from "@/lib/fit/flag";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { authorizeCronRequest } from "@/lib/cron/authorize-cron-request";
@@ -63,6 +65,13 @@ async function handle(req: Request) {
 
   const supabase = createServiceRoleClient();
   if (!supabase) return NextResponse.json({ error: "SUPABASE_SERVICE_ROLE_KEY not configured" }, { status: 503 });
+  if (await loadCronFitEngine(supabase) === "fit-v3") {
+    if(req.method === "GET"){
+      try {return NextResponse.json(await worker(supabase,"submit"));}
+      catch {return NextResponse.json({error:"Check Fit-v3 submissions."},{status:502});}
+    }
+    return NextResponse.json({ skipped:"Fit-v3 is active" });
+  }
 
   let params: { limit?: number; cursor?: string; investigatorIds?: string[]; dryRun?: boolean; refreshIdf?: boolean } = {};
   if (req.method === "POST") {

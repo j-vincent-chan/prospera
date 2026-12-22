@@ -1,3 +1,4 @@
+import { resultTable, type FitEngine } from "./flag";
 /**
  * `fit_results` rows (plan § PR 2.2): the stored shape of the pure engine's
  * FitResult, the converters both ways, the reads the three surfaces do under
@@ -272,11 +273,11 @@ const PAGE = 1000;
 
 type Builder = ReturnType<ReturnType<SupabaseClient["from"]>["select"]>;
 
-async function readRows<Row extends Pick<FitResultRow, "score">>(db: SupabaseClient, columns: string, build: (q: Builder) => Builder, max: number): Promise<FitResultsRead<Row>> {
+async function readRows<Row extends Pick<FitResultRow, "score">>(db: SupabaseClient, columns: string, build: (q: Builder) => Builder, max: number, engine?: FitEngine): Promise<FitResultsRead<Row>> {
   const rows: Row[] = [];
   for (let from = 0; from < max; from += PAGE) {
     const to = Math.min(from + PAGE, max) - 1;
-    const { data, error } = await build(db.from("fit_results").select(columns)).range(from, to);
+    const { data, error } = await build(db.from(resultTable(engine)).select(columns)).range(from, to);
     if (error) {
       if (MISSING_TABLE.test(error.message)) return { rows: [], available: false, error: null };
       return { rows: [], available: true, error: error.message };
@@ -289,7 +290,7 @@ async function readRows<Row extends Pick<FitResultRow, "score">>(db: SupabaseCli
 }
 
 /** The scored notices of one investigator, best first; `tiers` narrows (default: every tier). */
-export async function loadFitResultsForInvestigator(db: SupabaseClient, investigatorId: string, opts: { tiers?: Tier[]; limit?: number } = {}): Promise<FitResultsRead> {
+export async function loadFitResultsForInvestigator(db: SupabaseClient, investigatorId: string, opts: { engine?: FitEngine; tiers?: Tier[]; limit?: number } = {}): Promise<FitResultsRead> {
   const limit = Math.max(1, opts.limit ?? 5000);
   return readRows<FitResultRow>(
     db,
@@ -299,12 +300,12 @@ export async function loadFitResultsForInvestigator(db: SupabaseClient, investig
       if (opts.tiers?.length) b = b.in("tier", opts.tiers);
       return b.order("score", { ascending: false }).order("opportunity_id");
     },
-    limit
+    limit, opts.engine
   );
 }
 
 /** The scored investigators of one notice, best first; `tiers` narrows (default: every tier). */
-export async function loadFitResultsForNotice(db: SupabaseClient, opportunityId: string, opts: { tiers?: Tier[]; limit?: number } = {}): Promise<FitResultsRead> {
+export async function loadFitResultsForNotice(db: SupabaseClient, opportunityId: string, opts: { engine?: FitEngine; tiers?: Tier[]; limit?: number } = {}): Promise<FitResultsRead> {
   const limit = Math.max(1, opts.limit ?? 5000);
   return readRows<FitResultRow>(
     db,
@@ -314,12 +315,12 @@ export async function loadFitResultsForNotice(db: SupabaseClient, opportunityId:
       if (opts.tiers?.length) b = b.in("tier", opts.tiers);
       return b.order("score", { ascending: false }).order("investigator_id");
     },
-    limit
+    limit, opts.engine
   );
 }
 
 /** The list columns of one notice's scored investigators (the opportunity page and peek); `tiers` narrows (default: every tier). Score order from the database; callers sort with `compareFitRows`. */
-export async function loadFitListForNotice(db: SupabaseClient, opportunityId: string, opts: { tiers?: Tier[]; limit?: number } = {}): Promise<FitResultsRead<FitResultListRow>> {
+export async function loadFitListForNotice(db: SupabaseClient, opportunityId: string, opts: { engine?: FitEngine; tiers?: Tier[]; limit?: number } = {}): Promise<FitResultsRead<FitResultListRow>> {
   const limit = Math.max(1, opts.limit ?? 5000);
   return readRows<FitResultListRow>(
     db,
@@ -329,12 +330,12 @@ export async function loadFitListForNotice(db: SupabaseClient, opportunityId: st
       if (opts.tiers?.length) b = b.in("tier", opts.tiers);
       return b.order("score", { ascending: false }).order("investigator_id");
     },
-    limit
+    limit, opts.engine
   );
 }
 
 /** The list columns of one investigator's scored notices (the investigator page); `tiers` narrows (default: every tier). Score order from the database, then `opportunity_id` — a caller that reads one tier at a time in `TIER_RANK` order gets `compareFitRows`' order. */
-export async function loadFitListForInvestigator(db: SupabaseClient, investigatorId: string, opts: { tiers?: Tier[]; limit?: number } = {}): Promise<FitResultsRead<FitResultListRow>> {
+export async function loadFitListForInvestigator(db: SupabaseClient, investigatorId: string, opts: { engine?: FitEngine; tiers?: Tier[]; limit?: number } = {}): Promise<FitResultsRead<FitResultListRow>> {
   const limit = Math.max(1, opts.limit ?? 5000);
   return readRows<FitResultListRow>(
     db,
@@ -344,7 +345,7 @@ export async function loadFitListForInvestigator(db: SupabaseClient, investigato
       if (opts.tiers?.length) b = b.in("tier", opts.tiers);
       return b.order("score", { ascending: false }).order("opportunity_id");
     },
-    limit
+    limit, opts.engine
   );
 }
 
@@ -355,7 +356,7 @@ export async function loadFitListForInvestigator(db: SupabaseClient, investigato
  * and `why_not` — so the decision surface can say which floor, gate or rule
  * binds instead of only that the pair scored where it did.
  */
-export async function loadFitVerdictsForInvestigator(db: SupabaseClient, investigatorId: string, opts: { tiers?: Tier[]; limit?: number } = {}): Promise<FitResultsRead<FitResultVerdictRow>> {
+export async function loadFitVerdictsForInvestigator(db: SupabaseClient, investigatorId: string, opts: { engine?: FitEngine; tiers?: Tier[]; limit?: number } = {}): Promise<FitResultsRead<FitResultVerdictRow>> {
   const limit = Math.max(1, opts.limit ?? 5000);
   return readRows<FitResultVerdictRow>(
     db,
@@ -365,12 +366,12 @@ export async function loadFitVerdictsForInvestigator(db: SupabaseClient, investi
       if (opts.tiers?.length) b = b.in("tier", opts.tiers);
       return b.order("score", { ascending: false }).order("opportunity_id");
     },
-    limit
+    limit, opts.engine
   );
 }
 
 /** The verdict columns of one notice's scored investigators (fit-UX PR 3; the opportunity aside and the Outreach workspace). */
-export async function loadFitVerdictsForNotice(db: SupabaseClient, opportunityId: string, opts: { tiers?: Tier[]; limit?: number } = {}): Promise<FitResultsRead<FitResultVerdictRow>> {
+export async function loadFitVerdictsForNotice(db: SupabaseClient, opportunityId: string, opts: { engine?: FitEngine; tiers?: Tier[]; limit?: number } = {}): Promise<FitResultsRead<FitResultVerdictRow>> {
   const limit = Math.max(1, opts.limit ?? 5000);
   return readRows<FitResultVerdictRow>(
     db,
@@ -380,7 +381,7 @@ export async function loadFitVerdictsForNotice(db: SupabaseClient, opportunityId
       if (opts.tiers?.length) b = b.in("tier", opts.tiers);
       return b.order("score", { ascending: false }).order("investigator_id");
     },
-    limit
+    limit, opts.engine
   );
 }
 
@@ -398,8 +399,8 @@ export type RuledOutRead = FitResultsRead<FitResultVerdictRow> & { /** Every Poo
  * that excluded it. `loadWhyNotForInvestigator` is still what the pre-redesign
  * "Why not?" disclosure reads.
  */
-export async function loadRuledOutForInvestigator(db: SupabaseClient, investigatorId: string, limit = 5): Promise<RuledOutRead> {
-  const { data, error, count } = await db.from("fit_results").select(FIT_RESULT_VERDICT_COLUMNS, { count: "exact" }).eq("investigator_id", investigatorId).eq("tier", "poor").order("score", { ascending: false }).order("opportunity_id").limit(Math.max(1, limit));
+export async function loadRuledOutForInvestigator(db: SupabaseClient, investigatorId: string, limit = 5, engine?: FitEngine): Promise<RuledOutRead> {
+  const { data, error, count } = await db.from(resultTable(engine)).select(FIT_RESULT_VERDICT_COLUMNS, { count: "exact" }).eq("investigator_id", investigatorId).eq("tier", "poor").order("score", { ascending: false }).order("opportunity_id").limit(Math.max(1, limit));
   if (error) {
     if (MISSING_TABLE.test(error.message)) return { rows: [], available: false, error: null, total: 0 };
     return { rows: [], available: true, error: error.message, total: 0 };
@@ -449,7 +450,7 @@ export async function loadFitComponentsForNotice(db: SupabaseClient, opportunity
  * `Range: 0-999` on a list of 83 — a read whose ceiling had nothing to do
  * with the list the surface shows. `slice.length` is the real bound.
  */
-export async function loadFitVerdictsForNoticeInvestigators(db: SupabaseClient, opportunityId: string, investigatorIds: readonly string[], opts: { tiers?: Tier[] } = {}): Promise<FitResultsRead<FitResultVerdictRow>> {
+export async function loadFitVerdictsForNoticeInvestigators(db: SupabaseClient, opportunityId: string, investigatorIds: readonly string[], opts: { engine?: FitEngine; tiers?: Tier[] } = {}): Promise<FitResultsRead<FitResultVerdictRow>> {
   const all: FitResultVerdictRow[] = [];
   const ids = Array.from(new Set(investigatorIds));
   for (let i = 0; i < ids.length; i += 200) {
@@ -462,7 +463,7 @@ export async function loadFitVerdictsForNoticeInvestigators(db: SupabaseClient, 
         if (opts.tiers?.length) b = b.in("tier", opts.tiers);
         return b.order("investigator_id");
       },
-      slice.length
+      slice.length, opts.engine
     );
     if (!r.available || r.error) return r;
     all.push(...r.rows);
@@ -487,7 +488,7 @@ export async function loadInvestigatorFitProfiles(db: SupabaseClient): Promise<{
 }
 
 /** The (investigator, notice, tier, score) rows of a set of investigators — the four columns the community fits cache aggregates — in chunks. */
-export async function loadFitResultsForInvestigators(db: SupabaseClient, investigatorIds: readonly string[], opts: { tiers?: Tier[] } = {}): Promise<FitResultsRead<FitResultKeyRow>> {
+export async function loadFitResultsForInvestigators(db: SupabaseClient, investigatorIds: readonly string[], opts: { engine?: FitEngine; tiers?: Tier[] } = {}): Promise<FitResultsRead<FitResultKeyRow>> {
   const all: FitResultKeyRow[] = [];
   for (let i = 0; i < investigatorIds.length; i += 50) {
     const slice = investigatorIds.slice(i, i + 50);
@@ -499,7 +500,7 @@ export async function loadFitResultsForInvestigators(db: SupabaseClient, investi
         if (opts.tiers?.length) b = b.in("tier", opts.tiers);
         return b.order("investigator_id").order("opportunity_id");
       },
-      100_000
+      100_000, opts.engine
     );
     if (!r.available || r.error) return r;
     all.push(...r.rows);

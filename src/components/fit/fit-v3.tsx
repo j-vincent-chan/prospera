@@ -336,8 +336,7 @@ export function FitV3({
         </div>
       </header>
       <p className="fv-sub">
-        Scientific fit for an initial conversation. This pilot does not update production rankings or send
-        outreach.{" "}
+        Scientific fit for an initial conversation. Changes made in this review stay in your copy. No outreach is sent.{" "}
         {dirty ? "Export to keep your changes before leaving." : "Export a copy to keep your review."}
       </p>
       {!imported && limited && (

@@ -1,3 +1,4 @@
+import { resultTable } from "@/lib/fit/flag";
 /**
  * "Suggested recipients" (plan § PR 2.3; redesigned in fit-UX PR 3): who in
  * the directory fits one notice, read from `fit_results` — the nightly
@@ -164,7 +165,11 @@ export function noticeIsScorable(statusBucket: FundingListRowBucket): boolean {
 }
 
 /** Pure. The sentence a surface shows when there is no list. */
-export function noticeFitEmptyText(fit: Pick<NoticeFit, "state">): string {
+export function noticeFitEmptyText(fit: Pick<NoticeFit, "state"> & Partial<Pick<NoticeFit, "engine">>): string {
+  if(fit.engine === "fit-v3"){
+    if(fit.state==="unscored") return "No verified Fit-v3 assessments yet. Unassessed pairs remain unrated.";
+    if(fit.state==="none") return "No recommended matches among the candidates assessed so far.";
+  }
   switch (fit.state) {
     case "legacy":
       return "Your team ranks people per notice in Outreach — open the notice there for suggested recipients with tiers and evidence.";
@@ -217,7 +222,7 @@ export function noticeAsideStates(
   fit: Pick<NoticeFit, "engine" | "matches" | "assessedAt" | "assessedGuideHash" | "coverage">,
   opts: { updatedAt: string | null; /** B9: `funding_opportunities.guide_html_hash` as it stands now. */ guideHtmlHash: string | null; rows: number; today?: string }
 ): NoticeAsideStates {
-  if (fit.engine !== "fit-v1") return { banner: null, state: null, when: null };
+  if ((fit.engine !== "fit-v1" && fit.engine !== "fit-v3")) return { banner: null, state: null, when: null };
   const shown = Math.min(fit.matches.length, Math.max(0, opts.rows));
   const state = noticeSurfaceState({ coverage: fit.coverage, shown });
   // B9: **both** conditions, not the timestamp alone. `updated_at` says a row
@@ -267,13 +272,13 @@ export async function loadNoticeFit(
   const audience: FitAudience = opts.audience ?? "strategist";
   const mode: NoticeFitMode = opts.mode ?? "verdicts";
   const empty = { matches: [], total: 0, profilesDegraded: false, assessedAt: null, assessedGuideHash: null, coverage: EMPTY_DIRECTORY_COVERAGE };
-  if (opts.fitEngine !== "fit-v1") return { engine: "legacy", state: "legacy", ...empty };
-  const engine: FitEngine = "fit-v1";
+  if ((opts.fitEngine !== "fit-v1" && opts.fitEngine !== "fit-v3")) return { engine: "legacy", state: "legacy", ...empty };
+  const engine = opts.fitEngine;
   if (!noticeIsScorable(opts.statusBucket)) return { engine, state: "closed", ...empty };
 
   // The verdict columns only where a verdict is built: `summary` takes the list
   // six plus the slim JSON paths, which is what its one line needs.
-  const read = mode === "verdicts" ? await loadFitVerdictsForNotice(db, opts.opportunityId, { tiers: SURFACED_TIERS }) : await loadFitListForNotice(db, opts.opportunityId, { tiers: SURFACED_TIERS });
+  const read = mode === "verdicts" || engine === "fit-v3" ? await loadFitVerdictsForNotice(db, opts.opportunityId, { engine, tiers: SURFACED_TIERS }) : await loadFitListForNotice(db, opts.opportunityId, { engine, tiers: SURFACED_TIERS });
   if (!read.available) return { engine, state: "unavailable", ...empty };
   if (read.error) throw new Error(`fit_results: ${read.error}`);
 
@@ -285,7 +290,7 @@ export async function loadNoticeFit(
     // unprofiled is not the same answer as an empty list over a profiled one,
     // and the surface cannot tell them apart without the two counts.
     const [{ count }, coverage] = await Promise.all([
-      db.from("fit_results").select("investigator_id", { count: "exact", head: true }).eq("opportunity_id", opts.opportunityId),
+      db.from(resultTable(engine)).select("investigator_id", { count: "exact", head: true }).eq("opportunity_id", opts.opportunityId),
       mode === "verdicts" ? loadDirectoryCoverage(db) : Promise.resolve(EMPTY_DIRECTORY_COVERAGE),
     ]);
     if (coverage.error) console.warn(`[fit] ${coverage.error}`);

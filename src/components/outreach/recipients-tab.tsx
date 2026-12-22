@@ -129,7 +129,7 @@ export function RecipientsTab({ data, evidenceFor, onEvidence, viewer }: { data:
   const allDismissed = state === "ready" && main.length === 0 && expl.length === 0 && dismissed.length > 0 && !showDismissed;
   const none = state === "ready" && active.length === 0 && dismissed.length === 0;
   /** PR 3.2: a fit-v1 team sees Exploratory under its own heading, always; legacy keeps the toggle. */
-  const fit = data.team.fitEngine === "fit-v1";
+  const fit = (data.team.fitEngine === "fit-v1" || data.team.fitEngine === "fit-v3");
   const explShown = fit || showExpl || onlyExploratory;
   const visible = [...main, ...(explShown ? expl : []), ...(showDismissed ? dismissed : [])];
   // B6: whether the rows below are the verdicts or the stored snapshot
@@ -713,7 +713,7 @@ function CommunityLine({ c, pending, onTag, onRestore }: { c: WorkspaceCommunity
  */
 function SuggestionRow({ s, engine, checked, status, open, onOpen, onCheck, onAdd, onDismiss, onWrongType, onRestore, onEvidence }: { s: WorkspaceSuggestion; engine: FitEngine; checked: boolean; status: DueField | null; open: boolean; onOpen: () => void; onCheck: (v: boolean) => void; onAdd: () => void; onDismiss: (reason: DismissReason) => void; onWrongType: () => void; onRestore: () => void; onEvidence: () => void }) {
   const dismissed = s.status === "dismissed";
-  const fit = engine === "fit-v1";
+  const fit = (engine === "fit-v1" || engine === "fit-v3");
   const rationale = fit ? snapshotRationale(s) : null;
   const options = dismissReasonOptions(engine);
   const actions = (

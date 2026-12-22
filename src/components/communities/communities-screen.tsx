@@ -73,7 +73,7 @@ export function CommunitiesScreen({ data, options, tab, today, viewer, linkable 
     start(async () => {
       const r = await refreshCommunityFitsAction({ communityId: c.id });
       if (!r.ok) return toast({ message: r.error, tone: "error" });
-      toast({ message: `${r.notices} open notice${r.notices === 1 ? "" : "s"} fit · ${r.embedded} of ${r.members} members ${r.engine === "fit-v1" ? "scored by the fit engine" : "have embedded evidence"}` });
+      toast({ message: `${r.notices} open notice${r.notices === 1 ? "" : "s"} fit · ${r.embedded} of ${r.members} members ${(r.engine === "fit-v1" || r.engine === "fit-v3") ? "scored by the fit engine" : "have embedded evidence"}` });
       router.refresh();
     });
   const removeMember = (row: RosterRow) =>
@@ -259,7 +259,7 @@ function FitsSection({ rows, total, refreshedAt, engine, embedded, members, comm
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3.5">
         <h2 className="m-0 text-section font-semibold uppercase text-ink">Open opportunities that fit this community</h2>
         <span className="flex items-center gap-3 text-dense">
-          {compact && total > rows.length ? <Link href={href(communityId, "opportunities")} className="text-teal hover:text-navy">All {total} →</Link> : <span className="text-meta text-ink-muted">{refreshedAt ? `Refreshed ${fmtMonD(refreshedAt.slice(0, 10), today)} · ${engine === "fit-v1" ? "fit" : "similarity"}` : "Not computed yet"}</span>}
+          {compact && total > rows.length ? <Link href={href(communityId, "opportunities")} className="text-teal hover:text-navy">All {total} →</Link> : <span className="text-meta text-ink-muted">{refreshedAt ? `Refreshed ${fmtMonD(refreshedAt.slice(0, 10), today)} · ${(engine === "fit-v1" || engine === "fit-v3") ? "fit" : "similarity"}` : "Not computed yet"}</span>}
           <Button variant="ghost" size={28} onClick={onRefresh} disabled={pending}>Refresh</Button>
         </span>
       </div>
@@ -280,7 +280,7 @@ function FitsSection({ rows, total, refreshedAt, engine, embedded, members, comm
             : engine === "legacy" && embedded === 0
               ? "No roster member has embedded evidence yet. Run the corpus embedding job, then refresh."
               : refreshedAt
-                ? engine === "fit-v1"
+                ? (engine === "fit-v1" || engine === "fit-v3")
                   ? "No open notice reaches Moderate for any roster member in the nightly fit results right now."
                   : "No open notice clears the Potential threshold for this roster right now."
                 : "Fits haven't been computed yet. Refresh to match the roster against open notices."}
@@ -288,7 +288,7 @@ function FitsSection({ rows, total, refreshedAt, engine, embedded, members, comm
       )}
       {!compact ? (
         <div className="border-t border-line px-5 py-3 text-meta leading-normal text-ink-muted">
-          {engine === "fit-v1"
+          {(engine === "fit-v1" || engine === "fit-v3")
             ? "A notice fits when at least one roster member is Strong or Moderate for it in the nightly fit results (paradigm, design and topic); names list who fits, best first. Refreshed nightly after the fit-results sweep."
             : "A notice fits when at least one roster member's evidence embedding clears the suggestion engine's Potential threshold; names list who fits. Refreshed nightly with suggestions."}
         </div>

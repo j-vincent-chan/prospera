@@ -23,7 +23,7 @@ export type FieldTone = "normal" | "urgent" | "quiet";
 // ---------------------------------------------------------------------------
 
 /** The four things that rule a pair out, in the engine's own precedence. */
-export type RuledOutReason = "eligibility" | "a different field" | "unit of analysis" | "the floors";
+export type RuledOutReason = "scientific fit" | "eligibility" | "a different field" | "unit of analysis" | "the floors";
 
 type RuledOutRow = { caps?: readonly string[] | null; components?: { E?: number } | null };
 
@@ -35,6 +35,7 @@ type RuledOutRow = { caps?: readonly string[] | null; components?: { E?: number 
  */
 export function ruledOutReasonOf(row: RuledOutRow): RuledOutReason {
   if (row.components?.E === 0) return "eligibility";
+  if (row.components && "v3" in row.components) return "scientific fit";
   const caps = new Set(row.caps ?? []);
   if (caps.has("paradigm_gate") || Array.from(caps).some((c) => c.startsWith("paradigm_gate_relaxed_"))) return "a different field";
   if (caps.has("unit_gate")) return "unit of analysis";

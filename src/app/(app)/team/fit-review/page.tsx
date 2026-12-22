@@ -47,11 +47,11 @@ export default async function FitReviewPage() {
             parts={[
               `${queue.total} item${queue.total === 1 ? "" : "s"} waiting`,
               `${queue.counts.leads} leads · ${queue.counts.notice_corrections} notice corrections · ${queue.counts.dissents} dissents · ${queue.counts.profile_corrections} profile weights`,
-              engine === "fit-v1" ? null : `${gate.teamName} still reads legacy matching — decisions here apply institution-wide`,
+              (engine === "fit-v1" || engine === "fit-v3") ? null : `${gate.teamName} still reads legacy matching — decisions here apply institution-wide`,
             ]}
           />
         </div>
-        <Link href="/team/fit-review/v3" className="text-dense font-medium text-teal hover:text-navy">Fit-v3 pilot →</Link>
+        <Link href="/team/fit-review/v3" className="text-dense font-medium text-teal hover:text-navy">Fit-v3 review →</Link>
         <Link href="/team/fit-review/v2" className="text-dense font-medium text-teal hover:text-navy">Fit-v2 pilot →</Link>
         <Link href="/team" className="whitespace-nowrap text-dense font-medium text-teal hover:text-navy">
           Team settings →

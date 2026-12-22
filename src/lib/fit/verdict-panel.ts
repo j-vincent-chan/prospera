@@ -1,3 +1,4 @@
+import {directEvidence, citationItems} from "./v3/display";
 /**
  * What the row's disclosure says (fit-UX PR 3; `AUDIT_AND_DECISIONS.md` §3c,
  * `IMPLEMENTATION_DECISIONS.md` D-k). Pure: it takes the records the surface
@@ -232,6 +233,8 @@ export function panelItems(rationale: RationaleView): PanelEvidence[] {
  * because the call sites are loaders, and a fourth one is a copy of the rule.
  */
 export function verdictPanel(input: PanelInput): PanelContent {
+  const v = directEvidence(input.row);
+  if (v) return {why:v.answer.reason+" "+v.answer.requirement+" “"+v.answer.notice_quote+"”", gaps:[v.answer.gap],items:citationItems(v)};
   const why = plainOrNull(panelWhy(input));
   return {
     why: why ?? "The stored reasoning for this pair is component values only; the assessment above is what they say.",

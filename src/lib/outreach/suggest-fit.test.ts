@@ -116,3 +116,21 @@ describe("runSuggestions · fit-v1 (fake client)", () => {
     });
   });
 });
+
+it("uses verified Fit-v3 rows without reopening the old scoring or eligibility path", async () => {
+  const t = tables({
+    teams: [{ id: "t1", fit_engine: "fit-v3" }],
+    opportunity_fit_profiles: [],
+    fit_v3_results: [{
+      investigator_id: "p2", opportunity_id: "o1", tier: "moderate", score: 2, engine_version: "fit-v3",
+      provenance: {engine:"fit-v3"}, flags:["fit-v3"], caps:[], rationale:"A relevant publication",
+      components:{v3:{model:"Claude",citations:{P1:"Publication"},answer:{reason:"A relevant publication",record_ids:["P1"],gap:"Check access",eligibility:"unknown"}}}
+    }],
+  });
+  const db=fakeDb(t);
+  expect(await runSuggestions(db,"item1",{id:"u1",name:"Vincent"})).toMatchObject({ok:true,suggested:1});
+  const rows=db.log.writes.find(w=>w.table==="outreach_suggestions"&&w.op==="upsert")!.rows;
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({investigator_id:"p2",tier:"potential",summary:"A relevant publication",checklist:[]});
+  expect(db.log.reads.some(x=>x.startsWith("fit_results:"))).toBe(false);
+});

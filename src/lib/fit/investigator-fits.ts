@@ -1,3 +1,4 @@
+import { resultTable } from "@/lib/fit/flag";
 /**
  * The investigator page's "Funding that fits" under `fit_engine = 'fit-v1'`
  * (plan § PR 3.2; redesigned in fit-UX PR 3): the nightly `fit_results` read
@@ -80,7 +81,7 @@ export type InvestigatorFitRow = {
 };
 
 export type InvestigatorFitSurface = {
-  engine: "fit-v1";
+  engine: "fit-v1" | "fit-v3";
   /** Whose surface this is. §3i's first state offers "Refresh sources", and the action needs the id it acts on. */
   investigatorId: string;
   audience: FitAudience;
@@ -146,6 +147,7 @@ export type InvestigatorFitSurface = {
 };
 
 export type InvestigatorFitOptions = {
+  engine?: "fit-v1" | "fit-v3";
   audience: FitAudience;
   /** Group sizes. */
   recommended?: number;
@@ -165,7 +167,7 @@ export async function loadInvestigatorFitSurface(db: SupabaseClient, investigato
   const wantExploratory = Math.max(0, opts.exploratory ?? 5);
   const wantRuledOut = Math.max(0, opts.ruledOut ?? 5);
   const strategist = showsWhyNot(opts.audience);
-  const base: InvestigatorFitSurface = { engine: "fit-v1", investigatorId, audience: opts.audience, unavailable: false, openNotices: 0, openNoticesCounted: true, scored: false, profileBuilt: false, recommended: [], exploratory: [], ruledOut: [], poorTotal: 0, profilesDegraded: false, profileGaps: [] };
+  const base: InvestigatorFitSurface = { engine: opts.engine ?? "fit-v1", investigatorId, audience: opts.audience, unavailable: false, openNotices: 0, openNoticesCounted: true, scored: false, profileBuilt: false, recommended: [], exploratory: [], ruledOut: [], poorTotal: 0, profilesDegraded: false, profileGaps: [] };
 
   const today = isoToday();
   // The corpus count and the person's own fit profile, together: the profile
@@ -204,7 +206,7 @@ export async function loadInvestigatorFitSurface(db: SupabaseClient, investigato
   const rows: FitResultVerdictRow[] = [];
   for (const tier of ["strong", "moderate"] as const) {
     if (rows.length >= wantRecommended) break;
-    const read = await loadFitVerdictsForInvestigator(db, investigatorId, { tiers: [tier], limit: wantRecommended });
+    const read = await loadFitVerdictsForInvestigator(db, investigatorId, { engine: opts.engine, tiers: [tier], limit: wantRecommended });
     if (!read.available) return { ...base, unavailable: true };
     if (read.error) throw new Error(`fit_results: ${read.error}`);
     rows.push(...read.rows);
@@ -214,20 +216,20 @@ export async function loadInvestigatorFitSurface(db: SupabaseClient, investigato
   let ruledOut: Awaited<ReturnType<typeof loadRuledOutForInvestigator>> = { rows: [], available: true, error: null, total: 0 };
   if (strategist) {
     if (wantExploratory > 0) {
-      const read = await loadFitVerdictsForInvestigator(db, investigatorId, { tiers: ["exploratory"], limit: wantExploratory });
+      const read = await loadFitVerdictsForInvestigator(db, investigatorId, { engine: opts.engine, tiers: ["exploratory"], limit: wantExploratory });
       if (!read.available) return { ...base, unavailable: true };
       if (read.error) throw new Error(`fit_results: ${read.error}`);
       exploratoryRows = read.rows;
     }
     if (wantRuledOut > 0) {
-      ruledOut = await loadRuledOutForInvestigator(db, investigatorId, wantRuledOut);
+      ruledOut = await loadRuledOutForInvestigator(db, investigatorId, wantRuledOut, opts.engine);
       if (!ruledOut.available) return { ...base, unavailable: true };
       if (ruledOut.error) throw new Error(`fit_results: ${ruledOut.error}`);
     }
   }
   const groups = groupFitRows([...rows.slice(0, wantRecommended), ...exploratoryRows], (r) => r.opportunity_id, opts.audience);
   const shown = [...groups.recommended, ...groups.exploratory];
-  const scored = shown.length > 0 || ruledOut.total > 0 || (!strategist && (await hasAnyRow(db, investigatorId)));
+  const scored = shown.length > 0 || ruledOut.total > 0 || (!strategist && (await hasAnyRow(db, investigatorId, opts.engine)));
   if (!shown.length && !ruledOut.rows.length) return { ...base, scored, profilesDegraded: profilesDegraded(investigatorProfiles) };
 
   const all = [...shown, ...ruledOut.rows];
@@ -354,6 +356,14 @@ export function investigatorRow(
 export const corpusOf = (surface: Pick<InvestigatorFitSurface, "openNotices" | "openNoticesCounted">): number | null => (surface.openNoticesCounted ? surface.openNotices : null);
 
 export function investigatorCardState(surface: InvestigatorFitSurface): FitState | null {
+  if (surface.engine === "fit-v3" && !surface.recommended.length && !surface.exploratory.length) {
+    return {
+      id: "nothing_clears", when: "Fit-v3",
+      headline: surface.scored ? "No current recommendations" : "No Fit-v3 assessments yet",
+      body: "Prospera assesses a shortlist for each opportunity. Pairs without a verified assessment remain unrated.",
+      actions: surface.ruledOut.length ? [{id:"show_nearest",label:"Review assessed pairs",kind:"secondary"}] : [],
+    };
+  }
   return investigatorSurfaceState({
     audience: surface.audience,
     profileBuilt: surface.profileBuilt,
@@ -364,8 +374,8 @@ export function investigatorCardState(surface: InvestigatorFitSurface): FitState
 }
 
 /** A PI sees no Poor count, so "scored at all" needs its own head count (one read) when nothing surfaced. */
-async function hasAnyRow(db: SupabaseClient, investigatorId: string): Promise<boolean> {
-  const { count, error } = await db.from("fit_results").select("opportunity_id", { count: "exact", head: true }).eq("investigator_id", investigatorId);
+async function hasAnyRow(db: SupabaseClient, investigatorId: string, engine?: InvestigatorFitOptions["engine"]): Promise<boolean> {
+  const { count, error } = await db.from(resultTable(engine)).select("opportunity_id", { count: "exact", head: true }).eq("investigator_id", investigatorId);
   if (error) {
     if (MISSING_TABLE.test(error.message)) return false;
     throw new Error(`fit_results: ${error.message}`);

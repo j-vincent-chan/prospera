@@ -76,7 +76,7 @@ export default async function OpportunityDetailPage({ params }: { params: { id: 
   // The aside's Status column is a claim ("Not contacted"), so the surface
   // looks before it makes one: one bounded read over the shown people only,
   // and none at all until this notice has an Outreach item.
-  const contactStates = data.fit.engine === "fit-v1" ? await loadContactStates(supabase, outreachItemId, data.fit.matches.slice(0, ASIDE_ROWS).map((m) => m.investigatorId)) : new Map();
+  const contactStates = (data.fit.engine === "fit-v1" || data.fit.engine === "fit-v3") ? await loadContactStates(supabase, outreachItemId, data.fit.matches.slice(0, ASIDE_ROWS).map((m) => m.investigatorId)) : new Map();
   const today = isoToday();
   // fit-UX PR 5 (§3i): the aside's two states. No new read — `assessedAt` and
   // `coverage` come back with the fit rows and `updatedAt` is already here —
@@ -243,7 +243,7 @@ export default async function OpportunityDetailPage({ params }: { params: { id: 
               ) : (
                 <div className="px-5 py-3 text-dense leading-normal text-ink-muted">{noticeFitEmptyText(data.fit)}</div>
               )
-            ) : data.fit.engine === "fit-v1" ? (
+            ) : (data.fit.engine === "fit-v1" || data.fit.engine === "fit-v3") ? (
               <VerdictStack
                 opportunityId={data.id}
                 itemId={outreachItemId}
@@ -289,7 +289,7 @@ export default async function OpportunityDetailPage({ params }: { params: { id: 
               ) : null}
               <OpenInOutreachButton opportunityId={data.id} itemId={outreachItemId} label="Review in Outreach" size={32} className="w-full" />
               <p className="m-0 text-meta leading-normal text-ink-muted">
-                {data.fit.engine === "fit-v1" ? "Fit · paradigm, design and topic · refreshed nightly · from your directory only. " : "From your directory only. "}
+                {data.fit.engine === "fit-v3" ? "Fit-v3 · assessed candidates only · unassessed pairs are unrated. " : data.fit.engine === "fit-v1" ? "Fit · paradigm, design and topic · refreshed nightly · from your directory only. " : "From your directory only. "}
                 The Outreach workspace ranks everyone with tiers and evidence; nothing is contacted until you decide.
                 {/* Said once, not per row: without it a failed profile read is
                     indistinguishable from three people who happen to have no
