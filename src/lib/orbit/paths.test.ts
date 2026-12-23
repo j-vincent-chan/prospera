@@ -21,6 +21,10 @@ describe("Orbit and the session middleware", () => {
     const dev = { ORBIT_FIXTURES: "1", NODE_ENV: "development" };
     expect(skipsSessionForFixtures("/orbit", dev)).toBe(true);
     expect(skipsSessionForFixtures("/orbit/pipeline", dev)).toBe(true);
+    // An investigator's own page is looked at in fixtures mode too.
+    expect(skipsSessionForFixtures("/i/some-token", dev)).toBe(true);
+    expect(skipsSessionForFixtures("/investigators", dev)).toBe(false);
+    expect(skipsSessionForFixtures("/i/some-token", { ...dev, VERCEL: "1" })).toBe(false);
     for (const p of ["/", "/review", "/outreach", "/orbital", "/api/cron/sync"]) expect(skipsSessionForFixtures(p, dev), p).toBe(false);
   });
 
