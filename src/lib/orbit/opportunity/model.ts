@@ -1,0 +1,507 @@
+/**
+ * One opportunity, as its Orbit page shows it (spec sections 4 and 5). Pure:
+ * the records the loader read go in, the page comes out. No Supabase, no
+ * clock, nothing stored.
+ *
+ * The page is: the notice's facts, a block for its kind, then the people.
+ *
+ * What it will not do:
+ *
+ *   - show a score, a percentage or a probability. A person has a tier, in
+ *     Orbit's words, or "Not assessed yet" and no tier at all;
+ *   - call someone a poor fit because nothing is on file. "Ruled out" is only
+ *     for a stored Poor grade or a person's own ruling (trap 7);
+ *   - say anything about a person or a notice that the records do not hold.
+ *     The reason is the assessment's own sentence, the records are the ones
+ *     it cites, and a value that is not on file is left out or named as such;
+ *   - propose a campus deadline. See `campus.ts`.
+ *
+ * A decision made here is the same record Discover and Outreach read
+ * (`fit_match_decisions`), so this model only reads where a match stands. It
+ * never changes the assessment.
+ */
+import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
+import { calendarDaysBetween, countOf, shortDate, workingDaysBetween, type HolidayCalendar } from "@/lib/orbit/dates";
+import { askDraft, campusBlock, LSP, type AskDraft, type CampusCheck, type CampusResult, type PublishedOverlay } from "@/lib/orbit/opportunity/campus";
+import type { LimitFinding } from "@/lib/orbit/opportunity/limited-detect";
+import { RUNUP_DAYS, runupSizeOf, type RunupSize } from "@/lib/orbit/runup";
+import { matchState, STATE_WORD, type OrbitState, type RecipientRecord, type StoredTier } from "@/lib/orbit/state";
+import { orbitTier, TIER_LOOK, type OrbitTier } from "@/lib/orbit/tiers";
+import type { MatchDecision } from "@/lib/review/decisions";
+import { reasonWords, REVIEW_REASONS } from "@/lib/review/reasons";
+
+// ---------------------------------------------------------------------------
+// What goes in
+// ---------------------------------------------------------------------------
+
+/** A record an assessment cites, as the existing fit surfaces resolve it (`PanelEvidence`). */
+export type CitedInput = { id: string; title: string; meta?: string | null; source?: string | null; href?: string | null };
+
+/** One line of a conversation, as the Outreach board composes it (`ThreadEntry`). */
+export type ThreadLine = { when: string; kind: "sent" | "reply" | "note"; head: string; body: string | null };
+
+export type PersonRecipient = RecipientRecord & { id: string; contactedAt: string | null; repliedAt: string | null };
+
+export type PersonFacts = {
+  id: string;
+  name: string;
+  /** The line under the name: department, community, rank. */
+  role: string | null;
+  /** The stored tier of the current assessment. Null when the pair has none. */
+  tier: StoredTier | null;
+  /** The assessment exists but is not one to act on, because the notice text on file is incomplete. */
+  cannotAssess: boolean;
+  /** The verdict label the classic screens carry for the pair, kept on a decision for calibration. */
+  label: string | null;
+  /** The assessment's reason, in its own words. */
+  why: string | null;
+  /** The assessment's main gap. */
+  gap: string | null;
+  /** Further gaps the assessment lists. */
+  gaps: readonly string[];
+  /** What the assessment says about eligibility; `settled` is false when it is unknown or against. */
+  eligibility: { text: string; settled: boolean } | null;
+  cited: readonly CitedInput[];
+  /** The team's decision as stored. Whether a snooze is over is worked out here. */
+  decision: MatchDecision | null;
+  recipient: PersonRecipient | null;
+  doNotContact: boolean;
+  /** A teammate's standing flag that this match is wrong. */
+  flag: { reason: string; by: string | null } | null;
+  /** The latest year in the award record; null when the record holds none. */
+  lastFundedYear: number | null;
+  /** False when the award record could not be read, which is not the same as holding nothing. */
+  awardsRead: boolean;
+  thread: readonly ThreadLine[];
+};
+
+export type Matching =
+  | "ready"
+  /** The team is on the legacy engine: there are no assessments to read. */
+  | "not_set_up"
+  /** The results could not be read. */
+  | "unavailable"
+  /** A closed notice: closed notices are not assessed. */
+  | "closed"
+  /** Open, and nobody has been read against it yet. */
+  | "unassessed";
+
+export type PageFacts = {
+  today: string;
+  calendar: HolidayCalendar;
+  notice: CatalogNotice;
+  /** The notice's own summary, as stored. */
+  summary: string | null;
+  /** Stored facts that name the notice's kind. */
+  standing: boolean;
+  teamAward: boolean;
+  targeted: boolean;
+  /** The day the office routes to OSR, from the team's own rule; null where there is no sponsor date or no rule. */
+  routing: string | null;
+  links: { notice: string | null; classic: string | null };
+  watched: boolean;
+  matching: Matching;
+  /** Decisions can be recorded: the table is there, and the team has assessments. */
+  canDecide: boolean;
+  /** Everyone with an assessment in range or a place on the notice in Outreach, best first. */
+  people: readonly PersonFacts[];
+  /** Stored Poor grades, nearest first, with the assessment's reason. */
+  ruledOut: ReadonlyArray<{ id: string; name: string; reason: string }>;
+  /** There are more ruled-out pairs than were read. */
+  ruledOutMore: boolean;
+  /** Investigators who asked their strategist about this notice themselves. */
+  askedThemselves: ReadonlyArray<{ id: string; name: string; on: string; note: string | null }>;
+  overlay: PublishedOverlay | null;
+  check: CampusCheck | null;
+  finding: LimitFinding | null;
+  viewer: { id: string; name: string | null };
+  office: string | null;
+  /** Links into the classic Outreach screens can work. */
+  outreachLinks: boolean;
+  /** The notice's Outreach item, once it has one. */
+  itemId: string | null;
+  community: { label: string; members: ReadonlySet<string> } | null;
+};
+
+// ---------------------------------------------------------------------------
+// What comes out
+// ---------------------------------------------------------------------------
+
+export type CitedKind = "paper" | "award" | "trial" | "record";
+
+export type CitedRecord = { title: string; meta: string | null; kind: CitedKind; kindWord: string; href: string | null };
+
+export type SetAsideReason = { id: string; label: string; hint: string | null };
+
+export type Evidence = {
+  /** The assessment's reason. */
+  reason: string;
+  cited: CitedRecord[];
+  /** What the reason rests on, in words. Says so when no paper is cited. */
+  rests: string;
+  /** Against, or to check: the gap, unsettled eligibility, days short of the usual run-up. */
+  against: string[];
+  conversation: Array<{ head: string; body: string | null }>;
+  /** Which decisions the panel offers. They never change the assessment. */
+  decide: { shortlist: boolean; snooze: boolean; setAside: boolean; back: "Back to New" | null };
+  /** Why no decision is offered, when none is. */
+  undecidable: string | null;
+};
+
+export type PersonRow = {
+  id: string;
+  name: string;
+  firstName: string;
+  role: string | null;
+  tier: OrbitTier;
+  /** Under the tier: "Eligibility not settled". */
+  tierNote: string | null;
+  /** The verdict label a decision records. */
+  label: string | null;
+  why: string;
+  /** "2027", or "None on record". */
+  lastFunded: string;
+  state: OrbitState | null;
+  stateWord: string;
+  stateNote: string | null;
+  /** The row's one main action. */
+  next: { kind: "shortlist" } | { kind: "link"; label: string; href: string } | null;
+  evidence: Evidence;
+};
+
+export type OpportunityPage = {
+  id: string;
+  title: string;
+  /** "NIH · NIDDK · R01 · Targeted". */
+  eyebrow: string;
+  /** The opening of the notice's own summary. */
+  lead: string | null;
+  /** "NIH · NIDDK · R01", "Up to $500,000", the date the office works to. */
+  facts: string[];
+  /** True when the working days left are fewer than the usual run-up. */
+  short: boolean;
+  /** Stored rules that hold for everyone: the trial rule, the career stage. */
+  rule: string | null;
+  links: { notice: string | null; classic: string | null };
+  watched: boolean;
+  /** A sentence for a kind that has one: a letter first, a standing announcement. */
+  kindNotes: string[];
+  campus: CampusResult & { ask: AskDraft | null; sponsorDate: string | null; program: { name: string; how: string } };
+  askedThemselves: Array<{ id: string; line: string; note: string | null }>;
+  people: {
+    heading: string;
+    /** Said under the heading: why nobody is listed, or which community is shown. */
+    note: string | null;
+    /** A value that is the same for everyone, said once. */
+    same: string | null;
+    showFit: boolean;
+    showStands: boolean;
+    rows: PersonRow[];
+  };
+  /** Set aside or snoozed, with Bring back. */
+  put: PersonRow[];
+  ruledOut: { rows: Array<{ id: string; name: string; reason: string }>; more: boolean };
+  reasons: SetAsideReason[];
+  canDecide: boolean;
+};
+
+// ---------------------------------------------------------------------------
+// Words
+// ---------------------------------------------------------------------------
+
+const NUMBER_WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"];
+const money = (n: number): string => `$${Math.round(n).toLocaleString("en-US")}`;
+const firstNameOf = (full: string): string => full.trim().split(/\s+/)[0] || full;
+const sentence = (s: string): string => {
+  const t = s.trim();
+  return /[.!?…”"]$/.test(t) ? t : `${t}.`;
+};
+
+const LEAD_MAX = 320;
+
+/** Pure. The opening of the notice's own summary: whole sentences up to a few lines, never text of ours. */
+export function leadOf(summary: string | null | undefined): string | null {
+  const text = summary?.replace(/\s+/g, " ").trim();
+  if (!text) return null;
+  if (text.length <= LEAD_MAX) return text;
+  const head = text.slice(0, LEAD_MAX);
+  const stop = Math.max(head.lastIndexOf(". "), head.lastIndexOf("? "), head.lastIndexOf("! "));
+  return stop > 80 ? head.slice(0, stop + 1) : `${head.slice(0, head.lastIndexOf(" ")).trim()}…`;
+}
+
+/** The reasons a person can give for setting a match aside: the classic vocabulary, without the two that are about the whole notice. */
+export const SET_ASIDE_REASONS: readonly SetAsideReason[] = REVIEW_REASONS.filter((r) => r.scope !== "notice").map((r) => ({ id: r.id, label: r.label, hint: r.scope === "person" ? "Saved to the profile. It applies to every notice." : null }));
+
+/** Pure. What kind of record a citation is, from where it came. */
+export function citedKind(item: CitedInput): CitedKind {
+  const where = `${item.source ?? ""} ${item.href ?? ""}`.toLowerCase();
+  const text = `${item.id} ${item.title}`;
+  if (/pubmed|publication|paper/.test(where) || /\bPMID\b/i.test(text) || /^pub/i.test(item.id)) return "paper";
+  if (/clinicaltrials|trial/.test(where) || /\bNCT\d{6,}/.test(text)) return "trial";
+  if (/reporter|grant|award/.test(where) || /^grant/i.test(item.id)) return "award";
+  return "record";
+}
+
+const KIND_WORD: Record<CitedKind, string> = { paper: "Paper", award: "Award", trial: "Trial", record: "Record" };
+const KIND_MANY: Record<CitedKind, [string, string]> = { paper: ["paper", "papers"], award: ["award", "awards"], trial: ["trial", "trials"], record: ["record", "records"] };
+
+/** Pure. "Rests on two papers and an award." With no paper among them, it says so. */
+export function restsOn(cited: readonly CitedRecord[]): string {
+  if (!cited.length) return "No record is cited for this reading.";
+  const parts: string[] = [];
+  for (const kind of ["paper", "award", "trial", "record"] as const) {
+    const n = cited.filter((c) => c.kind === kind).length;
+    if (n) parts.push(n === 1 ? `${kind === "award" ? "an" : "a"} ${KIND_MANY[kind][0]}` : `${(NUMBER_WORDS[n] ?? String(n)).toLowerCase()} ${KIND_MANY[kind][1]}`);
+  }
+  const list = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0]!;
+  return cited.some((c) => c.kind === "paper") ? `Rests on ${list}.` : `Rests on ${list}. No paper is cited.`;
+}
+
+type Timing = { control: string | null; internal: boolean; size: RunupSize; working: number | null; slack: number | null };
+
+/** Pure. The date the office works to: the internal deadline where the campus program gave one that is still ahead, else the sponsor's. */
+function timingOf(notice: CatalogNotice, internalDue: string | null, today: string, calendar: HolidayCalendar): Timing {
+  const internal = Boolean(internalDue && internalDue >= today);
+  const control = internal ? internalDue : notice.due;
+  const size: RunupSize = notice.loi != null && notice.loi === notice.due ? "letter" : runupSizeOf(notice);
+  const working = control && notice.bucket !== "closed" ? workingDaysBetween(today, control, calendar) : null;
+  return { control, internal, size, working, slack: working == null ? null : working - RUNUP_DAYS[size] };
+}
+
+function dateFact(notice: CatalogNotice, t: Timing, today: string): string {
+  if (notice.bucket === "closed") return notice.dueNote ?? "Closed";
+  if (!t.control) return notice.dueNote ?? "No sponsor date listed";
+  const days = calendarDaysBetween(today, t.control);
+  const label = t.internal ? "Internal deadline" : notice.loi != null && notice.loi === notice.due ? "Letter of intent" : "Sponsor date";
+  return `${label} ${shortDate(t.control, today)} · ${days === 0 ? "today" : countOf(days, "day")} · ${t.working ?? 0} working`;
+}
+
+function stateNoteOf(p: PersonFacts, state: OrbitState | null, ms: ReturnType<typeof matchState>, today: string): string | null {
+  const first = firstNameOf(p.name);
+  const since = (iso: string | null): string | null => {
+    if (!iso) return null;
+    const d = calendarDaysBetween(iso.slice(0, 10), today);
+    return d <= 0 ? "since today" : countOf(d, "day");
+  };
+  if (p.doNotContact && (state === "new" || state == null)) return "Do not contact · on the profile";
+  switch (state) {
+    case "shortlisted":
+      return "Not written to yet";
+    case "asked": {
+      const d = since(p.recipient?.contactedAt ?? null);
+      return d ? `Waiting on ${first}, ${d}` : `Waiting on ${first}`;
+    }
+    case "question":
+    case "interested": {
+      const d = since(p.recipient?.repliedAt ?? null);
+      return d ? `Waiting on you, ${d}` : "Waiting on you";
+    }
+    case "not_now":
+    case "not_for_me":
+      return p.recipient?.repliedAt ? `Answered ${shortDate(p.recipient.repliedAt.slice(0, 10), today)}` : null;
+    case "address_failed":
+      return "The message did not arrive";
+    case "snoozed":
+      return ms?.resurfaceOn ? `Comes back ${shortDate(ms.resurfaceOn, today)}` : "Until someone brings it back";
+    case "set_aside": {
+      const words = reasonWords(ms?.reason);
+      return words ? `Reason: ${words}` : null;
+    }
+    case "outcome":
+      return ms?.outcome ? String(ms.outcome).replace(/_/g, " ") : ms?.note ?? null;
+    case "parked":
+    case "closed":
+    case "developing":
+    case "submitted":
+      return ms?.note ?? null;
+    default:
+      return null;
+  }
+}
+
+function evidenceOf(p: PersonFacts, state: OrbitState | null, ms: ReturnType<typeof matchState>, facts: PageFacts, timing: Timing): Evidence {
+  const first = firstNameOf(p.name);
+  const cited: CitedRecord[] = p.cited.map((c) => {
+    const kind = citedKind(c);
+    return { title: c.title.trim(), meta: c.meta?.trim() || null, kind, kindWord: KIND_WORD[kind], href: c.href && /^https:\/\//i.test(c.href) ? c.href : null };
+  });
+  const assessed = p.tier != null;
+  const reason = !assessed
+    ? `Prospera has not read this notice against ${first}’s record. Nothing here says whether it fits.`
+    : p.cannotAssess
+      ? "The notice text on file is incomplete, so this reading is not one to act on yet."
+      : p.why?.trim()
+        ? sentence(p.why)
+        : "The assessment gives no reason in words.";
+
+  const against: string[] = [];
+  const add = (s: string | null | undefined) => {
+    const t = s?.trim();
+    if (t && !against.some((a) => a.toLowerCase() === sentence(t).toLowerCase())) against.push(sentence(t));
+  };
+  if (assessed) {
+    add(p.gap);
+    for (const g of p.gaps) add(g);
+    if (p.eligibility && !p.eligibility.settled) add(`Eligibility is not settled: ${p.eligibility.text.replace(/[.]$/, "")}`);
+  }
+  if (timing.slack != null && timing.slack < 0) add(`${countOf(-timing.slack, "working day")} short of the ${RUNUP_DAYS[timing.size]} an application like this usually takes`);
+  if (p.doNotContact) add(`${first} is marked do not contact on the profile`);
+  if (p.flag) add(`A teammate flagged this match${p.flag.by ? ` (${p.flag.by})` : ""}: ${p.flag.reason.replace(/_/g, " ")}`);
+
+  // A decision is offered only on a pair the assessment placed in range, and only before a conversation has started.
+  const inRange = p.tier === "strong" || p.tier === "moderate" || p.tier === "exploratory";
+  const talking = Boolean(p.recipient && !p.recipient.removedAt && p.recipient.status !== "selected") || Boolean(p.recipient?.pursuitStage);
+  // Someone put on the notice by hand in Outreach is shortlisted with no decision behind it. There is nothing here to take back.
+  const byHand = state === "shortlisted" && p.decision?.status !== "confirmed";
+  const decided = ms?.source === "decision" || state === "shortlisted";
+  const open = facts.canDecide && inRange && !p.cannotAssess && !talking && !byHand;
+  const undecidable = !facts.canDecide
+    ? "Decisions cannot be recorded here yet."
+    : !assessed
+      ? "There is no assessment to decide on."
+      : p.cannotAssess
+        ? "This reading has to be completed before it can be decided on."
+        : !inRange
+          ? "The assessment ruled this pair out."
+          : talking
+            ? `The conversation with ${first} has started, so this is no longer a decision. It carries on in Outreach.`
+            : byHand
+              ? `${first} was put on this notice in Outreach, not by a decision here. To change that, remove them there.`
+              : null;
+
+  return {
+    reason,
+    cited,
+    rests: assessed ? restsOn(cited) : "No record is cited, because there is no assessment.",
+    against,
+    conversation: p.thread.map((t) => ({ head: t.head, body: t.body })),
+    decide: { shortlist: open && !decided && !p.doNotContact, snooze: open && !decided, setAside: open && !decided, back: open && decided ? "Back to New" : null },
+    undecidable,
+  };
+}
+
+function rowOf(p: PersonFacts, facts: PageFacts, timing: Timing): { row: PersonRow; fold: "range" | "put" | "out" } {
+  // Everyone listed counts, leads included: the loader has already left out the leads this person chose not to see.
+  const ms = matchState({ tier: p.tier, decision: p.decision, recipient: p.recipient }, { today: facts.today, includeLeads: true });
+  const state = ms?.state ?? null;
+  const live = p.recipient && !p.recipient.removedAt ? p.recipient : null;
+  const flaggedOut = Boolean(p.flag) && !live && ms?.source !== "decision";
+  const tier: OrbitTier = p.cannotAssess ? "not_assessed" : orbitTier(p.tier, { ruledOutByPerson: flaggedOut });
+  const evidence = evidenceOf(p, state, ms, facts, timing);
+
+  let next: PersonRow["next"] = null;
+  if (live && facts.outreachLinks) next = state === "shortlisted" ? { kind: "link", label: "Write in Outreach", href: `/outreach/draft?match=${live.id}` } : facts.itemId ? { kind: "link", label: "Open in Outreach", href: `/outreach?item=${facts.itemId}` } : null;
+  else if (evidence.decide.shortlist) next = { kind: "shortlist" };
+
+  const row: PersonRow = {
+    id: p.id,
+    name: p.name,
+    firstName: firstNameOf(p.name),
+    role: p.role?.trim() || null,
+    tier,
+    tierNote: p.tier != null && !p.cannotAssess && p.eligibility && !p.eligibility.settled ? "Eligibility not settled" : null,
+    label: p.label,
+    why: p.tier == null ? "Not assessed against this notice." : p.cannotAssess ? "The notice text on file is incomplete." : p.why?.trim() ? sentence(p.why) : "No reason on file.",
+    lastFunded: p.lastFundedYear != null ? String(p.lastFundedYear) : p.awardsRead ? "None on record" : "Could not be read",
+    state,
+    stateWord: state ? STATE_WORD[state] : "No place yet",
+    stateNote: stateNoteOf(p, state, ms, facts.today),
+    next,
+    evidence,
+  };
+  const put = ms?.source === "decision" && (state === "set_aside" || state === "snoozed");
+  return { row, fold: flaggedOut || (p.tier === "poor" && !live) ? "out" : put ? "put" : "range" };
+}
+
+const peopleCount = (n: number): string => `${NUMBER_WORDS[n] ?? String(n)} ${n === 1 ? "person" : "people"} in range`;
+
+const EMPTY_NOTE: Record<Exclude<Matching, "ready">, { heading: string; note: string }> = {
+  not_set_up: { heading: "Matching is not set up", note: "This team has no assessments to read, so nobody is listed here." },
+  unavailable: { heading: "The assessments could not be read", note: "Nothing is wrong with the notice. Try again in a moment." },
+  closed: { heading: "Not assessed", note: "This notice is closed, and closed notices are not read against anyone." },
+  unassessed: { heading: "Not assessed yet", note: "Nobody has been read against this notice yet. That is not the same as nobody fitting it." },
+};
+
+/** Pure. The page for one opportunity. */
+export function buildOpportunityPage(facts: PageFacts): OpportunityPage {
+  const n = facts.notice;
+  const { today } = facts;
+  const members = facts.community?.members ?? null;
+  const letterFirst = n.loi != null && n.loi >= today;
+  const sponsor = { date: n.due, letter: n.loi != null && n.loi === n.due };
+
+  const peopleAsked = facts.people.some((p) => p.recipient && !p.recipient.removedAt && p.recipient.status !== "selected");
+  const campus = campusBlock({ overlay: facts.overlay, check: facts.check, finding: facts.finding, sponsor, peopleAsked, viewerId: facts.viewer.id, today, calendar: facts.calendar });
+  const block = campus.block;
+  const timing = timingOf(n, block?.step === "known" ? block.internalDue : null, today, facts.calendar);
+
+  // The kinds, from stored fields only. A limit read from the notice's words is a suggestion, so it is not named as a kind.
+  const cap = facts.overlay?.cap ?? null;
+  const limitedKind = block && block.basis !== "notice" ? (cap === 1 ? "One per institution" : cap && cap > 1 ? `${NUMBER_WORDS[cap] ?? cap} per institution` : "Limited submission") : null;
+  const kinds = [limitedKind, letterFirst ? "Letter first" : null, facts.standing ? "Standing announcement" : null, facts.teamAward ? "Team award" : null, facts.targeted ? "Targeted" : null, n.early ? "Early-career" : null].filter((k): k is string => Boolean(k));
+  const sponsorPart = n.ics.length && n.ics.length <= 2 ? `${n.funder} · ${n.ics.join(", ")}` : n.funder;
+  const mechanism = n.code ?? n.mechanism;
+
+  const kindNotes: string[] = [];
+  if (!block && letterFirst) kindNotes.push(n.loi === n.due ? `The first step is small: a letter of intent by ${shortDate(n.loi!, today)}. A full proposal comes later.` : `A letter of intent is due ${shortDate(n.loi!, today)}, ahead of the application.`);
+  if (facts.standing) kindNotes.push(n.due ? `This announcement stays open and takes applications on the sponsor’s standard dates. ${shortDate(n.due, today)} is the next one.` : "This announcement stays open and takes applications on the sponsor’s standard dates.");
+
+  const rules = [n.trial === "required" ? "A clinical trial is required." : n.trial === "not_allowed" ? "Clinical trials are not allowed." : null, n.early ? "For early-stage or new investigators." : null].filter(Boolean);
+
+  const factsLine = [[sponsorPart, mechanism].filter(Boolean).join(" · "), n.ceiling != null ? `Up to ${money(n.ceiling)}` : null, dateFact(n, timing, today), block && timing.internal && n.due ? `${sponsor.letter ? "Letter of intent" : "Sponsor date"} ${shortDate(n.due, today)}` : null, facts.routing && n.bucket !== "closed" ? `OSR routing ${shortDate(facts.routing, today)}` : null].filter((f): f is string => Boolean(f));
+
+  const lead = leadOf(facts.summary);
+
+  // The people.
+  const shown = facts.people.filter((p) => !members || members.has(p.id));
+  const range: PersonRow[] = [];
+  const put: PersonRow[] = [];
+  const flagged: Array<{ id: string; name: string; reason: string }> = [];
+  for (const p of shown) {
+    const { row, fold } = rowOf(p, facts, timing);
+    if (fold === "range") range.push(row);
+    else if (fold === "put") put.push(row);
+    else flagged.push({ id: p.id, name: p.name, reason: p.flag ? `A teammate flagged this match${p.flag.by ? ` (${p.flag.by})` : ""}: ${p.flag.reason.replace(/_/g, " ")}.` : row.why });
+  }
+  // Shortlisted first, then the order the assessments came in.
+  const rows = [...range.filter((r) => r.state === "shortlisted"), ...range.filter((r) => r.state !== "shortlisted")];
+
+  const listedIds = new Set([...range, ...put, ...flagged].map((r) => r.id));
+  const ruledOut = [...flagged, ...facts.ruledOut.filter((r) => !listedIds.has(r.id) && (!members || members.has(r.id)))];
+
+  const sameTier = rows.length > 1 && new Set(rows.map((r) => `${r.tier}|${r.tierNote ?? ""}`)).size === 1;
+  const sameState = rows.length > 1 && new Set(rows.map((r) => `${r.stateWord}|${r.stateNote ?? ""}`)).size === 1;
+  const sameParts = [sameTier ? `${TIER_LOOK[rows[0]!.tier].word}${rows[0]!.tierNote ? `, ${rows[0]!.tierNote.toLowerCase()}` : ""}.` : null, sameState ? `${rows[0]!.stateWord}${rows[0]!.stateNote ? `, ${rows[0]!.stateNote.toLowerCase()}` : ""}.` : null].filter(Boolean);
+
+  const inCommunity = facts.community ? ` in ${facts.community.label}` : "";
+  let heading: string;
+  let note: string | null = null;
+  if (facts.matching !== "ready") ({ heading, note } = EMPTY_NOTE[facts.matching]);
+  else if (rows.length) {
+    heading = `${peopleCount(rows.length)}${inCommunity}`;
+    note = facts.community ? `Only people in ${facts.community.label} are listed. Choose all communities to see everyone.` : null;
+  } else {
+    heading = `Nobody is in range${inCommunity}`;
+    note = put.length ? "Everyone in range has been set aside or snoozed." : ruledOut.length ? "Everyone who was read against this notice was ruled out." : facts.community ? `Nobody in ${facts.community.label} has been placed in range for this notice.` : "Nobody has been placed in range for this notice.";
+  }
+
+  return {
+    id: n.id,
+    title: n.title,
+    eyebrow: [sponsorPart, mechanism, n.number && n.number !== mechanism ? n.number : null, ...kinds].filter(Boolean).join(" · "),
+    lead,
+    facts: factsLine,
+    short: timing.slack != null && timing.slack < 0,
+    rule: rules.length ? rules.join(" ") : null,
+    links: facts.links,
+    watched: facts.watched,
+    kindNotes,
+    campus: { ...campus, ask: block?.canAsk ? askDraft({ title: n.title, number: n.number, cap, sponsor, sender: { name: facts.viewer.name, office: facts.office }, today }) : null, sponsorDate: n.due, program: { name: LSP.name, how: LSP.how } },
+    askedThemselves: facts.askedThemselves.filter((a) => !members || members.has(a.id)).map((a) => ({ id: a.id, line: `${a.name} found this and asked about it, ${shortDate(a.on.slice(0, 10), today)}.`, note: a.note?.trim() || null })),
+    people: { heading, note, same: sameParts.length ? sameParts.join(" ") : null, showFit: !sameTier, showStands: !sameState, rows },
+    put,
+    ruledOut: { rows: ruledOut, more: facts.ruledOutMore },
+    reasons: [...SET_ASIDE_REASONS],
+    canDecide: facts.canDecide,
+  };
+}

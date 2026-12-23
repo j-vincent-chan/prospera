@@ -18,6 +18,7 @@
     "backfill-investigator-sources": "tsx scripts/backfill-investigator-sources.ts",
     "embed-corpus": "tsx scripts/embed-corpus.ts",
     "sync-awards": "tsx scripts/sync-awards.ts",
+    "orbit:limited-report": "tsx scripts/orbit-limited-report.ts",
     "fit:v3": "node --import tsx scripts/fit-v3.ts",
     "fit:v2": "node --import tsx scripts/fit-v2.ts",
     "fit:inventory": "tsx scripts/fit-inventory.ts",

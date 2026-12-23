@@ -111,7 +111,7 @@ async function loadIdSet(db: SupabaseClient, table: "opportunity_watches" | "dis
   return new Set(data.map((r) => r.opportunity_id));
 }
 
-async function loadMembers(db: SupabaseClient, communityId: string): Promise<Set<string>> {
+export async function loadMembers(db: SupabaseClient, communityId: string): Promise<Set<string>> {
   const { data, error } = await fetchAllRows<{ investigator_id: string }>(async (from, to) => await db.from("community_members").select("investigator_id").eq("community_id", communityId).order("investigator_id", { ascending: true }).range(from, to));
   if (error) console.warn(`[orbit] community_members: ${error}`);
   return new Set(data.map((r) => r.investigator_id));

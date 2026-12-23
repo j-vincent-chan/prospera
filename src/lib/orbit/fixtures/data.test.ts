@@ -75,6 +75,6 @@ describe("where the invented matches stand", () => {
   it("counts what the prototype's opening day shows", () => {
     const states = FIXTURE_MATCHES.map((m) => orbitState(m.records, { today: FIXTURE_TODAY, includeLeads: false }));
     const count = (s: string) => states.filter((x) => x === s).length;
-    expect({ interested: count("interested"), question: count("question"), asked: count("asked"), new: count("new") }).toEqual({ interested: 1, question: 1, asked: 2, new: 12 });
+    expect({ interested: count("interested"), question: count("question"), asked: count("asked"), new: count("new"), snoozed: count("snoozed"), setAside: count("set_aside") }).toEqual({ interested: 1, question: 1, asked: 2, new: 10, snoozed: 1, setAside: 1 });
   });
 });

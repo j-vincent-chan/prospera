@@ -144,7 +144,8 @@ describe("a row", () => {
     expect(rows.get(id("tolerance"))!.stands).toBe("1 asked");
     expect(rows.get(id("early"))!.stands).toBe("1 interested");
     expect(rows.get(id("spatial"))!.stands).toBe("1 question");
-    expect(rows.get(id("memory"))!.stands).toBe("Nobody asked");
+    expect(rows.get(id("memory"))!.stands).toBe("1 snoozed · 1 set aside");
+    expect(rows.get(id("repair"))!.stands).toBe("Nobody asked");
     expect(standsLine([])).toBe("");
     expect(standsLine([{ personId: "a", tier: "strong", state: "interested" }, { personId: "b", tier: "moderate", state: "asked" }, { personId: "c", tier: "moderate", state: "asked" }])).toBe("2 asked · 1 interested");
   });

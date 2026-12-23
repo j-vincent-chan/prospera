@@ -1,0 +1,278 @@
+/**
+ * One opportunity's page in fixtures mode (Orbit plan, PR 3). Every person,
+ * record, reason, date and sentence here is invented, most of it taken from
+ * the Orbit prototype. No real investigator or notice belongs in this file:
+ * the repository is public.
+ *
+ * The facts are built in the shape the live loader builds them
+ * (`PageFacts`), so a fixtures page runs the same pure model a live one does.
+ */
+import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
+import { fixtureCatalog } from "@/lib/orbit/fixtures/catalog";
+import { FIXTURE_COMMUNITIES, FIXTURE_MATCHES, FIXTURE_NOTICES, FIXTURE_PEOPLE, FIXTURE_TEAM, FIXTURE_TODAY, FIXTURE_VIEWER, type FixtureNoticeKey, type FixturePersonKey } from "@/lib/orbit/fixtures/data";
+import { fixtureAssessed, fixtureCatalogIndex, FIXTURE_WATCHED } from "@/lib/orbit/fixtures/opportunities";
+import type { CampusCheck, PublishedOverlay } from "@/lib/orbit/opportunity/campus";
+import { detectInstitutionLimit } from "@/lib/orbit/opportunity/limited-detect";
+import type { CitedInput, PageFacts, PersonFacts, ThreadLine } from "@/lib/orbit/opportunity/model";
+import { internalRoutingDate } from "@/lib/funding-opportunities/receipt-cycles";
+import type { MatchDecision } from "@/lib/review/decisions";
+
+type Records = { papers: ReadonlyArray<readonly [title: string, meta: string]>; award: readonly [title: string, years: string]; lastFunded: number; trial?: readonly [title: string, role: string] };
+
+/** What is on record for each invented person. */
+const RECORDS: Record<FixturePersonKey, Records> = {
+  maya: {
+    papers: [["Regulatory T cells preserve tolerance in pancreatic islets", "Last author · 2026"], ["Single-cell profiles of autoreactive T cells in type 1 diabetes", "First author · 2025"], ["Immune signals that protect beta cells from stress", "Last author · 2024"], ["Resident memory T cells at the islet boundary", "Co-author · 2023"]],
+    award: ["Regulatory T cells and beta cell survival", "2023 to 2027"],
+    lastFunded: 2027,
+    trial: ["Immune monitoring after islet transplantation", "Sub-investigator"],
+  },
+  eli: {
+    papers: [["Cellular routes to repair in the injured islet", "First author · 2026"], ["Stress responses in surviving beta cells", "Last author · 2025"], ["A tolerance checkpoint in islet repair", "Last author · 2024"], ["Autoimmune injury and tissue memory", "Co-author · 2023"]],
+    award: ["Beta cell repair after immune injury", "2021 to 2026"],
+    lastFunded: 2026,
+  },
+  sana: {
+    papers: [["Tissue niches that sustain resident T cells", "First author · 2026"], ["Memory T cell states after injury", "Last author · 2025"], ["Imaging the geography of inflammation", "First author · 2024"], ["Local repair and immune tolerance", "Co-author · 2023"]],
+    award: ["Cellular memory in inflamed tissue", "2024 to 2028"],
+    lastFunded: 2028,
+  },
+  omar: {
+    papers: [["Autoantibodies before childhood diabetes onset", "Last author · 2026"], ["Risk scores across pediatric cohorts", "Last author · 2025"], ["Ten years of follow-up in childhood diabetes", "First author · 2024"], ["Preventing metabolic decline in youth", "Co-author · 2023"]],
+    award: ["Tracking metabolic risk in children", "2022 to 2026"],
+    lastFunded: 2026,
+    trial: ["Follow-up care for children at risk of diabetes", "Sub-investigator"],
+  },
+  ines: {
+    papers: [["Safety of engineered cells in refractory autoimmunity", "Last author · 2026"], ["Restoring tolerance in relapsing disease", "Last author · 2025"], ["Dose selection in early-phase immune therapy", "First author · 2024"], ["Biomarkers in pediatric diabetes follow-up", "Co-author · 2023"]],
+    award: ["Engineered cells for immune tolerance", "2023 to 2028"],
+    lastFunded: 2028,
+    trial: ["Dose escalation of regulatory T cells", "Principal investigator"],
+  },
+  theo: {
+    papers: [["Beta cell stress during autoimmune attack", "First author · 2026"], ["A spatial atlas of the inflamed islet", "Last author · 2025"], ["Single-cell perturbations in type 1 diabetes", "First author · 2024"], ["Repair after local tissue injury", "Co-author · 2023"]],
+    award: ["Spatial signals of beta cell stress", "2025 to 2027"],
+    lastFunded: 2027,
+  },
+};
+
+/** The assessment's reason for each pair in range, and the records it cites: 0 to 3 are the person's papers, g the award, t the trial. */
+const WHY: Partial<Record<FixtureNoticeKey, Partial<Record<FixturePersonKey, readonly [reason: string, cites: string]>>>> = {
+  tolerance: {
+    maya: ["Her single-cell studies show how regulatory T cells protect pancreatic islets, the central question here.", "01g"],
+    theo: ["His single-cell experiments track beta cell survival during autoimmune attack.", "02"],
+    eli: ["His experiments connect immune checkpoints to the recovery of injured islets.", "2g"],
+    sana: ["Her studies explain local immune tolerance, although they focus on tissues outside the pancreas.", "3"],
+  },
+  repair: {
+    maya: ["Her work on stress signals in beta cells suggests a mechanism for repair after immune injury.", "2g"],
+    eli: ["His perturbation experiments test how damaged islets recover after an immune attack.", "0g"],
+    theo: ["His studies of beta cell stress provide a way to test which cells survive injury.", "03"],
+  },
+  memory: {
+    maya: ["Her study of resident memory T cells in islets provides a starting point for the single-cell comparison.", "3"],
+    sana: ["Her single-cell work tracks the persistence of memory T cells after injury.", "10"],
+    theo: ["His imaging and cell assays could reveal how tissue injury shapes local immunity.", "3"],
+    eli: ["His models address immune injury, with less work on single-cell assays.", "3"],
+  },
+  cohort: {
+    omar: ["His pediatric cohorts track the biomarkers this study would test.", "012"],
+    ines: ["Her follow-up studies include children with diabetes, but most of her experience is in intervention trials.", "3"],
+  },
+  early: {
+    sana: ["Her lab maps early immune changes in inflamed tissues using single-cell assays.", "02"],
+    theo: ["His tissue injury studies show how early stress changes the local cell population.", "3"],
+  },
+  spatial: {
+    theo: ["His spatial imaging maps inflamed islets and shows where beta cells are under stress.", "1"],
+    sana: ["Her spatial methods map inflammation. Her current models focus on tissue immunity rather than beta cell damage.", "2"],
+    maya: ["Her islet studies identify the immune cells this project would map.", "3"],
+    eli: ["His beta cell experiments identify the stress signals this project would map.", "1"],
+  },
+  therapy: {
+    ines: ["Her early-phase trial establishes experience with dose escalation and safety monitoring.", "t"],
+    omar: ["His cohorts provide follow-up expertise, but the lead role calls for trial experience.", "2"],
+  },
+};
+
+/** The main gap each assessment names. One sentence for the notice, unless a person has their own. */
+const GAP: Partial<Record<FixtureNoticeKey, string>> = {
+  tolerance: "Clinical trials are excluded, so the proposal has to stay on mechanisms.",
+  repair: "The record shows the methods, and less work on repair itself.",
+  memory: "The lead applicant must be a current society member, and membership is not on file.",
+  cohort: "The study must be observational, and a clinician must lead.",
+  early: "Only early-stage investigators may lead.",
+  spatial: "The concept note has to name the imaging platform.",
+  therapy: "The lead role calls for early-phase trial experience.",
+};
+
+const OWN_GAP: Record<string, string> = {
+  "tolerance~sana": "Her work is on tissues outside the pancreas.",
+  "spatial~maya": "Spatial imaging is required, and nothing in the record shows it.",
+  "spatial~eli": "Spatial imaging is required, and nothing in the record shows it.",
+  "therapy~omar": "No early-phase trial is on record.",
+};
+
+/** Pairs whose eligibility the assessment could not settle. */
+const UNSETTLED: Record<string, string> = {
+  "tolerance~eli": "an independent appointment is required, and none is on file",
+  "memory~maya": "society membership is not on file",
+  "memory~theo": "society membership is not on file",
+};
+
+/** Why a stored Poor grade was given. */
+const POOR: Partial<Record<FixtureNoticeKey, string>> = {
+  tolerance: "The research approach differs from what the notice asks for.",
+  repair: "The record has too little overlap with the topic.",
+  memory: "The record has too little overlap with the topic.",
+  cohort: "The study design the notice requires is not in the record.",
+  early: "Early-stage investigators only, and an earlier R01-equivalent award is on record.",
+  spatial: "The study design the notice requires is not in the record.",
+  therapy: "The lead role calls for a clinician with trial experience, which the record does not show.",
+  pilot: "The record has too little overlap with the topic.",
+};
+
+/** What was said so far, by pair. Subjects only, as the Outreach board lists them. */
+const THREADS: Record<string, ThreadLine[]> = {
+  "tolerance~maya": [{ when: "2026-12-17T17:00:00Z", kind: "sent", head: "Dec 17 · you sent", body: "An R01 on immune tolerance in type 1 diabetes" }],
+  "cohort~omar": [{ when: "2026-12-12T17:00:00Z", kind: "sent", head: "Dec 12 · you sent", body: "An R01 on predicting diabetes onset in children" }],
+  "early~sana": [
+    { when: "2026-12-15T17:00:00Z", kind: "sent", head: "Dec 15 · you sent", body: "An R21 for new investigators in autoimmunity" },
+    { when: "2026-12-19T17:00:00Z", kind: "reply", head: "Dec 19 · Sana replied interested", body: "Yes, this is close to what the lab is doing. Can we talk in January?" },
+  ],
+  "spatial~theo": [
+    { when: "2026-12-14T17:00:00Z", kind: "sent", head: "Dec 14 · you sent", body: "A pilot on spatial maps of inflamed tissue" },
+    { when: "2026-12-20T17:00:00Z", kind: "reply", head: "Dec 20 · Theo replied maybe", body: "Does the concept note need preliminary imaging data, or is naming the platform enough?" },
+  ],
+};
+
+/** Notice text that exists only to give the limited-submission detector something to read. */
+const SECTIONS: Partial<Record<FixtureNoticeKey, unknown>> = {
+  spatial: [
+    { part: 1, section: "overview", heading: "Purpose", text: "The fund supports pilot projects that map cell neighborhoods in damaged tissue." },
+    { part: 2, section: "III", heading: "Who may apply", text: "Academic research groups may apply.\nEach institution may submit one concept note." },
+  ],
+  tolerance: [{ part: 2, section: "III", heading: "Eligibility Information", text: "Applicant organizations may submit more than one application, provided that each application is scientifically distinct." }],
+};
+
+const SUMMARY: Partial<Record<FixtureNoticeKey, string>> = {
+  tolerance: "Use cell experiments or single-cell assays to explain how immune tolerance protects pancreatic islets.",
+  repair: "Use perturbation experiments to identify a repair mechanism in pancreatic beta cells.",
+  memory: "Use single-cell assays to compare tissue-resident immune populations over time.",
+  cohort: "Follow children prospectively and evaluate predictors of diabetes onset.",
+  early: "Use laboratory or single-cell work to investigate early immune changes in a tissue.",
+  spatial: "Map cell neighborhoods in damaged tissue by spatial imaging.",
+  therapy: "Propose a dose-escalation trial with prespecified safety endpoints.",
+  pilot: "Test one mechanism of beta cell survival using laboratory experiments.",
+  rural: "Test a care delivery model in rural clinics.",
+};
+
+const PERSON = new Map(FIXTURE_PEOPLE.map((p) => [p.key, p]));
+const NOTICE_KEY = new Map(FIXTURE_NOTICES.map((n) => [n.id, n.key]));
+const recipientId = (notice: FixtureNoticeKey, person: FixturePersonKey) => `00000000-0000-4000-8000-0000006${String(FIXTURE_NOTICES.findIndex((n) => n.key === notice)).padStart(2, "0")}${String(FIXTURE_PEOPLE.findIndex((p) => p.key === person)).padStart(3, "0")}`;
+
+function citedFor(person: FixturePersonKey, keys: string): CitedInput[] {
+  const r = RECORDS[person];
+  return Array.from(keys).flatMap((k, i): CitedInput[] => {
+    if (k === "g") return [{ id: `fixture:${person}:award`, title: r.award[0], meta: r.award[1], source: "Award", href: null }];
+    if (k === "t") return r.trial ? [{ id: `fixture:${person}:trial`, title: r.trial[0], meta: r.trial[1], source: "Trial", href: null }] : [];
+    const paper = r.papers[Number(k)];
+    return paper ? [{ id: `fixture:${person}:paper:${k}:${i}`, title: paper[0], meta: paper[1], source: "Publication", href: null }] : [];
+  });
+}
+
+/** The campus process for the invented notices that have one. */
+function campusFor(key: FixtureNoticeKey | null, id: string): { overlay: PublishedOverlay | null; check: CampusCheck | null } {
+  // The discovery award: campus lists it as one per institution, and the program has given its deadline.
+  if (key === "repair") return { overlay: { internalDue: null, cap: 1, listUrl: null }, check: { state: "known", reportedDue: "2027-01-05", note: null, updatedBy: FIXTURE_VIEWER.id, updatedByName: FIXTURE_VIEWER.name, updatedAt: "2026-12-16T18:00:00Z" } };
+  // The other limited notices in the invented catalog: listed by campus, and nobody has asked yet.
+  if (fixtureCatalog().limited.has(id)) return { overlay: { internalDue: fixtureCatalog().limited.get(id) ?? null, cap: 1, listUrl: null }, check: null };
+  return { overlay: null, check: null };
+}
+
+/** The facts for one invented opportunity, or null for an id the invented catalog does not hold. */
+export function fixturePageFacts(id: string, opts: { community: string | null; includeLeads: boolean }): PageFacts | null {
+  const notice: CatalogNotice | undefined = fixtureCatalogIndex().byId.get(id)?.notice;
+  if (!notice) return null;
+  const key = NOTICE_KEY.get(id) ?? null;
+  const today = FIXTURE_TODAY;
+  const community = FIXTURE_COMMUNITIES.find((c) => c.slug === opts.community) ?? null;
+
+  const people: PersonFacts[] = [];
+  const ruledOut: Array<{ id: string; name: string; reason: string }> = [];
+  for (const m of key ? FIXTURE_MATCHES.filter((x) => x.noticeKey === key) : []) {
+    const who = PERSON.get(m.personKey)!;
+    const tier = m.records.tier;
+    if (tier === "poor") {
+      ruledOut.push({ id: who.id, name: who.name, reason: POOR[m.noticeKey] ?? "The record does not support it." });
+      continue;
+    }
+    if (!tier || (tier === "exploratory" && !opts.includeLeads)) continue;
+    const pair = `${m.noticeKey}~${m.personKey}`;
+    const why = WHY[m.noticeKey]?.[m.personKey];
+    const unsettled = UNSETTLED[pair];
+    const d = m.records.decision;
+    const decision: MatchDecision | null = d ? { opportunityId: id, investigatorId: who.id, status: d.status, reason: d.reason, scope: "pair", auto: false, resurfaceOn: d.resurfaceOn ?? null, verdictLabel: tier, decidedBy: FIXTURE_VIEWER.id, decidedAt: "2026-12-15T17:00:00Z" } : null;
+    people.push({
+      id: who.id,
+      name: who.name,
+      role: who.role,
+      tier,
+      cannotAssess: false,
+      label: tier,
+      why: why?.[0] ?? null,
+      gap: OWN_GAP[pair] ?? GAP[m.noticeKey] ?? null,
+      gaps: [],
+      eligibility: unsettled ? { text: unsettled, settled: false } : { text: "Eligible", settled: true },
+      cited: why ? citedFor(m.personKey, why[1]) : [],
+      decision,
+      recipient: m.records.recipient ? { ...m.records.recipient, id: recipientId(m.noticeKey, m.personKey), contactedAt: m.contactedAt, repliedAt: m.repliedAt } : null,
+      doNotContact: false,
+      flag: null,
+      lastFundedYear: RECORDS[m.personKey].lastFunded,
+      awardsRead: true,
+      thread: THREADS[pair] ?? [],
+    });
+  }
+  // Best first, as the live loader returns them.
+  const rank = { strong: 0, moderate: 1, exploratory: 2, poor: 3 } as const;
+  people.sort((a, b) => rank[a.tier ?? "poor"] - rank[b.tier ?? "poor"]);
+
+  // Someone the office wrote to by hand, whom Prospera never read against the notice.
+  if (key === "rural") {
+    const omar = PERSON.get("omar")!;
+    people.push({ id: omar.id, name: omar.name, role: omar.role, tier: null, cannotAssess: false, label: null, why: null, gap: null, gaps: [], eligibility: null, cited: [], decision: null, recipient: { id: recipientId("rural", "omar"), status: "contacted", removedAt: null, pursuitStage: null, pursuitOutcome: null, pursuitNote: null, contactedAt: "2026-12-18", repliedAt: null }, doNotContact: false, flag: null, lastFundedYear: RECORDS.omar.lastFunded, awardsRead: true, thread: [{ when: "2026-12-18T17:00:00Z", kind: "sent", head: "Dec 18 · you sent", body: "A program grant on rural diabetes care" }] });
+  }
+
+  const assessed = Boolean(key) ? key !== "rural" : fixtureAssessed([id]).has(id);
+  const matching: PageFacts["matching"] = notice.bucket === "closed" ? "closed" : notice.bucket === "forecasted" ? "unassessed" : assessed ? "ready" : "unassessed";
+  const campus = campusFor(key, id);
+  const ines = PERSON.get("ines")!;
+
+  return {
+    today,
+    calendar: "ucsf",
+    notice,
+    summary: (key && SUMMARY[key]) || null,
+    standing: false,
+    teamAward: /^(P|U)\d/.test(notice.code ?? "") && /center/i.test(notice.title),
+    targeted: Boolean(key) && notice.funder === "NIH",
+    routing: notice.due && notice.bucket === "open" ? internalRoutingDate(notice.due, { days: 5, dayType: "business", holidayCalendar: "ucsf" }) : null,
+    links: { notice: null, classic: null },
+    watched: FIXTURE_WATCHED.has(id),
+    matching,
+    canDecide: matching === "ready",
+    people,
+    ruledOut,
+    ruledOutMore: false,
+    askedThemselves: key === "memory" ? [{ id: ines.id, name: ines.name, on: "2026-12-18", note: "Could the trial cohort count toward this?" }] : [],
+    overlay: campus.overlay,
+    check: campus.check,
+    finding: detectInstitutionLimit({ sections: key ? (SECTIONS[key] ?? null) : null, summary: (key && SUMMARY[key]) || null }),
+    viewer: { id: FIXTURE_VIEWER.id, name: FIXTURE_VIEWER.name },
+    office: FIXTURE_TEAM.name,
+    outreachLinks: false,
+    itemId: null,
+    community: community ? { label: community.label, members: new Set(FIXTURE_PEOPLE.filter((p) => p.communities.includes(community.slug)).map((p) => p.id)) } : null,
+  };
+}

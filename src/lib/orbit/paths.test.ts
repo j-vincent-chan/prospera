@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isPublicPath } from "@/lib/auth/public-paths";
 import { skipsSessionForFixtures } from "@/lib/orbit/fixtures/mode";
-import { chosenCommunity, isOrbitPath, ORBIT_SECTIONS, orbitSectionOf, withCommunity } from "@/lib/orbit/paths";
+import { chosenCommunity, isOrbitPath, opportunityHref, ORBIT_SECTIONS, orbitSectionOf, withCommunity } from "@/lib/orbit/paths";
 
 describe("isOrbitPath", () => {
   it("is /orbit and everything under it", () => {
@@ -51,6 +51,14 @@ describe("the five sections", () => {
     expect(orbitSectionOf("/orbit/nowhere")).toBeNull();
     expect(orbitSectionOf("/orbit/peoples")).toBeNull();
     expect(orbitSectionOf("/review")).toBeNull();
+  });
+});
+
+describe("opportunityHref", () => {
+  it("is the opportunity's own page under Opportunities, with the community carried along", () => {
+    expect(opportunityHref("abc")).toBe("/orbit/opportunities/abc");
+    expect(opportunityHref("abc", "immunox")).toBe("/orbit/opportunities/abc?community=immunox");
+    expect(orbitSectionOf(opportunityHref("abc"))).toBe("opportunities");
   });
 });
 

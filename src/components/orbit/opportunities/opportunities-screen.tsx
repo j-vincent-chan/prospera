@@ -7,6 +7,7 @@ import { useOrbitToast } from "@/components/orbit/orbit-toast";
 import { TierMark } from "@/components/orbit/tier-mark";
 import { useSubmitTransition } from "@/lib/hooks/use-submit-transition";
 import { OPPORTUNITIES_SEARCH_PATH, oppAddress, oppQuery } from "@/lib/orbit/opportunities/address";
+import { opportunityHref } from "@/lib/orbit/paths";
 import type { OpportunitiesPayload } from "@/lib/orbit/opportunities/load";
 import type { ForecastCard, OppRow } from "@/lib/orbit/opportunities/model";
 import { OPP_SORTS, OPP_VIEWS, PAGE_STEP, SORT_WORD, VIEW_WORD, type OppRequest, type OppSort, type OppView } from "@/lib/orbit/opportunities/request";
@@ -48,7 +49,7 @@ type Props = {
   initial: OpportunitiesPayload;
   /** The chosen community; null for all communities. */
   community: { slug: string; label: string } | null;
-  /** Whether a notice's title can link to its classic page. False in fixtures mode, where the notices are invented. */
+  /** Whether the classic screens can be linked to. False in fixtures mode, where there is no classic Prospera to open. */
   noticeLinks: boolean;
 };
 
@@ -74,22 +75,19 @@ function Marked({ title, marks }: { title: string; marks: Array<[number, number]
   return <>{out}</>;
 }
 
-function NoticeTitle({ id, title, marks, link }: { id: string; title: string; marks: Array<[number, number]>; link: boolean }) {
-  const text = <Marked title={title} marks={marks} />;
-  if (!link) return <span className="text-[15px] font-[620] text-orbit-ink">{text}</span>;
+function NoticeTitle({ id, title, marks, slug }: { id: string; title: string; marks: Array<[number, number]>; slug: string | null }) {
   return (
-    <Link href={`/opportunities/${id}`} className="text-[15px] font-[620] text-orbit-ink hover:text-orbit-ink hover:underline hover:underline-offset-[3px]">
-      {text}
-      <span className="sr-only"> (opens the notice in classic Prospera)</span>
+    <Link href={opportunityHref(id, slug)} className="text-[15px] font-[620] text-orbit-ink hover:text-orbit-ink hover:underline hover:underline-offset-[3px]">
+      <Marked title={title} marks={marks} />
     </Link>
   );
 }
 
-function Row({ row, link }: { row: OppRow; link: boolean }) {
+function Row({ row, slug }: { row: OppRow; slug: string | null }) {
   return (
     <tr role="row" className="max-[900px]:block max-[900px]:border-b max-[900px]:border-orbit-rule max-[900px]:py-3.5">
       <td role="cell" className={cn(td, cell)}>
-        <NoticeTitle id={row.id} title={row.title} marks={row.marks} link={link} />
+        <NoticeTitle id={row.id} title={row.title} marks={row.marks} slug={slug} />
         <div className="text-[13px] text-orbit-muted">
           {row.facts}
           {row.tag ? <span className="ml-2 rounded-[4px] border border-orbit-line px-1.5 py-px font-orbit-mono text-[10.5px] uppercase tracking-[0.06em] text-orbit-text">{row.tag}</span> : null}
@@ -131,20 +129,15 @@ function Row({ row, link }: { row: OppRow; link: boolean }) {
   );
 }
 
-function Forecast({ card, link, busy, onWatch }: { card: ForecastCard; link: boolean; busy: boolean; onWatch: (card: ForecastCard) => void }) {
+function Forecast({ card, slug, busy, onWatch }: { card: ForecastCard; slug: string | null; busy: boolean; onWatch: (card: ForecastCard) => void }) {
   return (
     <div className="flex flex-wrap items-start gap-x-[30px] gap-y-3 border-t border-orbit-rule py-[22px]">
       <div className="flex max-w-[800px] flex-[999_1_420px] flex-col gap-1.5">
         <p className={overline}>Forecast · {card.when}</p>
         <h2 className="font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">
-          {link ? (
-            <Link href={`/opportunities/${card.id}`} className="hover:underline hover:underline-offset-[3px]">
-              {card.title}
-              <span className="sr-only"> (opens the notice in classic Prospera)</span>
-            </Link>
-          ) : (
-            card.title
-          )}
+          <Link href={opportunityHref(card.id, slug)} className="text-orbit-ink hover:text-orbit-ink hover:underline hover:underline-offset-[3px]">
+            {card.title}
+          </Link>
         </h2>
         {card.facts ? <p className="text-[14px] text-orbit-text">{card.facts}</p> : null}
         <p className="text-orbit-text">The notice is not out yet, so nobody has been read against it.</p>
@@ -461,7 +454,7 @@ export function OpportunitiesScreen({ initial, community, noticeLinks }: Props) 
           </p>
         ) : null}
 
-        {showsForecasts ? result.forecasts.map((card) => <Forecast key={card.id} card={card} link={noticeLinks} busy={pending} onWatch={watchForecast} />) : null}
+        {showsForecasts ? result.forecasts.map((card) => <Forecast key={card.id} card={card} slug={slug} busy={pending} onWatch={watchForecast} />) : null}
 
         {view === "forecast" ? (
           showsForecasts ? (
@@ -499,7 +492,7 @@ export function OpportunitiesScreen({ initial, community, noticeLinks }: Props) 
                   const group = result.groups.find((g) => g.before === i);
                   return (
                     <Group key={row.id} heading={group?.heading ?? null}>
-                      <Row row={row} link={noticeLinks} />
+                      <Row row={row} slug={slug} />
                     </Group>
                   );
                 })}
