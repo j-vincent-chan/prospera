@@ -27,7 +27,7 @@ import type { LimitFinding } from "@/lib/orbit/opportunity/limited-detect";
 import { campusPayload, noticeFacts, timingOf, type CampusPayload, type Timing } from "@/lib/orbit/opportunity/model";
 import { EVIDENCE_PARAM, opportunityHref } from "@/lib/orbit/paths";
 import { RUNUP_DAYS } from "@/lib/orbit/runup";
-import type { OrbitState, StoredTier } from "@/lib/orbit/state";
+import { OPEN_STATES, type OrbitState, type StoredTier } from "@/lib/orbit/state";
 import { orbitTier, type OrbitTier } from "@/lib/orbit/tiers";
 import { NO_COUNTS, numberWord, TODAY_GROUPS, type TodayCounts, type TodayGroup } from "@/lib/orbit/today-words";
 import type { MatchGroup, MatchState as BoardState } from "@/lib/outreach/matches";
@@ -197,8 +197,6 @@ export const STRIP_DAYS = 70;
 
 const firstNameOf = (full: string): string => full.trim().split(/\s+/)[0] || full;
 
-/** People a notice is still open for: everyone in range the team has not set aside, snoozed or finished with. */
-const OPEN_STATES: ReadonlySet<OrbitState> = new Set<OrbitState>(["new", "shortlisted", "asked", "question", "interested", "not_now", "address_failed", "developing", "submitted"]);
 /** Nobody has written to them yet. */
 const UNASKED: ReadonlySet<OrbitState> = new Set<OrbitState>(["new", "shortlisted"]);
 

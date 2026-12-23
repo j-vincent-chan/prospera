@@ -1,5 +1,22 @@
-import { OrbitSectionPage, type OrbitPageProps } from "../section-page";
+import type { Metadata } from "next";
+import { PeopleScreen } from "@/components/orbit/people/people-screen";
+import { getOrbitContext } from "@/lib/orbit/context";
+import { chosenCommunity, COMMUNITY_PARAM } from "@/lib/orbit/paths";
+import { loadPeople } from "@/lib/orbit/people/load";
+import type { OrbitPageProps } from "../section-page";
 
-export default function OrbitPeoplePage({ searchParams }: OrbitPageProps) {
-  return <OrbitSectionPage section="people" searchParams={searchParams} />;
+export const metadata: Metadata = { title: "People" };
+
+/**
+ * People (spec section 7). The gate comes first, as on every Orbit page:
+ * `getOrbitContext` answers 404 for a team without the switch before any
+ * record is read.
+ *
+ * The page is rendered for each request. It reads the directory and the
+ * team's own records through the loaders the classic screens use.
+ */
+export default async function OrbitPeoplePage({ searchParams }: OrbitPageProps) {
+  const context = await getOrbitContext();
+  const community = chosenCommunity(context.communities, searchParams?.[COMMUNITY_PARAM]);
+  return <PeopleScreen page={await loadPeople(context, community?.slug ?? null)} />;
 }
