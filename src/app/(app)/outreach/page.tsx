@@ -6,11 +6,14 @@ import { loadWorkspace } from "@/lib/outreach/queries";
 import { isoToday } from "@/lib/funding-opportunities/receipt-cycles";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser, getSessionWorkspace } from "@/lib/auth/session";
+import { leadToOrbit } from "@/lib/orbit/cut-over-server";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export default async function OutreachPage({ searchParams }: { searchParams: Record<string, string | string[] | undefined> }) {
+  // Orbit, plan PR 11: for a team whose default is Orbit, this address leads to Orbit's page. For every other team this returns at once.
+  await leadToOrbit("/outreach", searchParams);
   const supabase = createClient();
   const user = await getSessionUser();
   if (!user) redirect("/login");

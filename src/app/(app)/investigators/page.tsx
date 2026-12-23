@@ -4,10 +4,13 @@ import { directoryCounts, filterDirectory, loadDirectory } from "@/lib/investiga
 import { INVESTIGATORS_PER_PAGE, parseInvestigatorsState } from "@/lib/investigators/list-state";
 import { headerSummary, personInitials } from "@/lib/investigators/sources";
 import { createClient } from "@/lib/supabase/server";
+import { leadToOrbit } from "@/lib/orbit/cut-over-server";
 
 export const dynamic = "force-dynamic";
 
 export default async function InvestigatorsPage({ searchParams }: { searchParams: Record<string, string | string[] | undefined> }) {
+  // Orbit, plan PR 11: for a team whose default is Orbit, this address leads to Orbit's page. For every other team this returns at once.
+  await leadToOrbit("/investigators", searchParams);
   const state = parseInvestigatorsState(searchParams);
   const supabase = createClient();
   // The directory from the data cache (five minutes, revalidated by every write that touches it); the live read only when no service-role client is configured.

@@ -91,7 +91,7 @@ const uid = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart
 const TEAM = "team-1";
 const ROUTING = { days: 5, dayType: "business", holidayCalendar: "ucsf" } as const;
 
-const context = (over: Partial<OrbitContext> = {}): OrbitContext => ({ fixtures: false, team: { id: TEAM, name: "Team", archived: false }, viewer: { id: "user-1", isAdmin: false }, calendar: "ucsf", routing: ROUTING, communities: [{ id: "c-1", slug: "immunox", label: "ImmunoX" }], today: TODAY, classicAvailable: true, ...over });
+const context = (over: Partial<OrbitContext> = {}): OrbitContext => ({ fixtures: false, team: { id: TEAM, name: "Team", archived: false }, viewer: { id: "user-1", isAdmin: false }, calendar: "ucsf", routing: ROUTING, communities: [{ id: "c-1", slug: "immunox", label: "ImmunoX" }], today: TODAY, classicAvailable: true, isDefault: false, ...over });
 
 /** One notice in Outreach: its item and its notice row. */
 function item(n: number, over: Record<string, unknown> = {}, notice: Record<string, unknown> = {}) {

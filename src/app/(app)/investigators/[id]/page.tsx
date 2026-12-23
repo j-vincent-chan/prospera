@@ -34,6 +34,7 @@ import {
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser, getSessionWorkspace } from "@/lib/auth/session";
 import { cn } from "@/lib/utils/cn";
+import { leadToOrbit } from "@/lib/orbit/cut-over-server";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -67,7 +68,9 @@ function TagGroup({ label, tags }: { label: string; tags: string[] }) {
 const readinessLabel = (v: string | null | undefined) => (v && v !== "unknown" ? v[0]!.toUpperCase() + v.slice(1) : "—");
 const collaborationLabel = (v: string | null | undefined) => ({ lead: "Lead PI", collaborator: "Co-investigator", either: "Multi-PI" } as Record<string, string>)[v ?? ""] ?? "—";
 
-export default async function InvestigatorDetailPage({ params }: { params: { id: string } }) {
+export default async function InvestigatorDetailPage({ params, searchParams }: { params: { id: string }; searchParams?: Record<string, string | string[] | undefined> }) {
+  // Orbit, plan PR 11: for a team whose default is Orbit, this address leads to Orbit's page. For every other team this returns at once.
+  await leadToOrbit(`/investigators/${params.id}`, searchParams);
   const supabase = createClient();
   const id = params.id;
   const { data: inv } = await supabase.from("investigators").select("*").eq("id", id).is("archived_at", null).maybeSingle();

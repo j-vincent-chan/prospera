@@ -9,6 +9,7 @@ import { getReviewQueue } from "@/lib/review/cached-queue";
 import { loadOvernight } from "@/lib/review/overnight-queries";
 import { loadReviewNotice, loadReviewQueue, loadShowExploratory } from "@/lib/review/queries";
 import { createClient } from "@/lib/supabase/server";
+import { leadToOrbit } from "@/lib/orbit/cut-over-server";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -23,6 +24,8 @@ export const maxDuration = 60;
  * opportunity page's aside uses), and hands both to the client shell.
  */
 export default async function ReviewPage({ searchParams }: { searchParams: Record<string, string | string[] | undefined> }) {
+  // Orbit, plan PR 11: for a team whose default is Orbit, this address leads to Orbit's page. For every other team this returns at once.
+  await leadToOrbit("/review", searchParams);
   const supabase = createClient();
   const user = await getSessionUser();
   if (!user) redirect("/login");

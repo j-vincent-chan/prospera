@@ -274,7 +274,7 @@ describe("the notices eligibility is read for", () => {
 // The live read
 // ---------------------------------------------------------------------------
 
-const context = (over: Partial<OrbitContext> = {}): OrbitContext => ({ fixtures: false, team: { id: FIXTURE_TEAM.id, name: FIXTURE_TEAM.name, archived: false }, viewer: { id: FIXTURE_VIEWER.id, isAdmin: true }, calendar: "ucsf", routing: null, communities: [{ id: "c-1", slug: "immunox", label: "ImmunoX" }], today: FIXTURE_TODAY, classicAvailable: true, ...over });
+const context = (over: Partial<OrbitContext> = {}): OrbitContext => ({ fixtures: false, team: { id: FIXTURE_TEAM.id, name: FIXTURE_TEAM.name, archived: false }, viewer: { id: FIXTURE_VIEWER.id, isAdmin: true }, calendar: "ucsf", routing: null, communities: [{ id: "c-1", slug: "immunox", label: "ImmunoX" }], today: FIXTURE_TODAY, classicAvailable: true, isDefault: false, ...over });
 
 beforeEach(() => {
   world.tables = { profiles: [{ full_name: "  Fixtures strategist ", last_home_visit_at: "2026-12-18T02:00:00Z" }] };

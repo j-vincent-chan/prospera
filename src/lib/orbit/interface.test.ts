@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_TEAM_INTERFACE, isTeamInterface, loadTeamInterface, orbitIsOn, TEAM_INTERFACES } from "@/lib/orbit/interface";
+import { DEFAULT_TEAM_INTERFACE, isTeamInterface, loadTeamInterface, orbitIsDefault, orbitIsOn, TEAM_INTERFACES } from "@/lib/orbit/interface";
 
 /** A client whose one `teams` read answers with `result`, recording what was asked. */
 function db(result: { data: unknown; error: { message: string } | null }) {
@@ -23,17 +23,25 @@ function db(result: { data: unknown; error: { message: string } | null }) {
 afterEach(() => vi.restoreAllMocks());
 
 describe("the interface switch", () => {
-  it("has two values, and classic is the default", () => {
-    expect(TEAM_INTERFACES).toEqual(["classic", "orbit_preview"]);
+  it("has three values, and classic is the default", () => {
+    expect(TEAM_INTERFACES).toEqual(["classic", "orbit_preview", "orbit"]);
     expect(DEFAULT_TEAM_INTERFACE).toBe("classic");
     expect(isTeamInterface("orbit_preview")).toBe(true);
-    expect(isTeamInterface("orbit")).toBe(false);
+    expect(isTeamInterface("orbit")).toBe(true);
+    expect(isTeamInterface("Orbit")).toBe(false);
     expect(isTeamInterface(null)).toBe(false);
   });
 
-  it("opens Orbit for orbit_preview only", () => {
+  it("opens Orbit for the preview and for the default, and never for classic", () => {
     expect(orbitIsOn("orbit_preview")).toBe(true);
+    expect(orbitIsOn("orbit")).toBe(true);
     expect(orbitIsOn("classic")).toBe(false);
+  });
+
+  it("makes Orbit the default for one value only", () => {
+    expect(orbitIsDefault("orbit")).toBe(true);
+    expect(orbitIsDefault("orbit_preview")).toBe(false);
+    expect(orbitIsDefault("classic")).toBe(false);
   });
 });
 
@@ -51,9 +59,14 @@ describe("loadTeamInterface", () => {
     expect(asked).toEqual({});
   });
 
+  it("reads the value that makes Orbit the default", async () => {
+    const { client } = db({ data: { interface: "orbit" }, error: null });
+    expect(await loadTeamInterface(client, "team-1")).toBe("orbit");
+  });
+
   it("is classic for an unknown team and for a value outside the list", async () => {
     expect(await loadTeamInterface(db({ data: null, error: null }).client, "team-1")).toBe("classic");
-    expect(await loadTeamInterface(db({ data: { interface: "orbit" }, error: null }).client, "team-1")).toBe("classic");
+    expect(await loadTeamInterface(db({ data: { interface: "orbit_everywhere" }, error: null }).client, "team-1")).toBe("classic");
     expect(await loadTeamInterface(db({ data: { interface: null }, error: null }).client, "team-1")).toBe("classic");
   });
 

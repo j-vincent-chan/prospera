@@ -35,6 +35,7 @@ const context = (over: Partial<OrbitContext> = {}): OrbitContext => ({
   ],
   today: "2026-12-21",
   classicAvailable: true,
+  isDefault: false,
   ...over,
 });
 const shell = (over: Partial<OrbitContext> = {}, at = "/orbit", search = "") => {
@@ -97,6 +98,29 @@ describe("Orbit's frame", () => {
     const html = text(shell({ fixtures: true }));
     expect(html).toContain("Fixtures mode");
     expect(html).toContain("Every person, opportunity and date here is invented, and nothing is saved or sent.");
+  });
+
+  it("is not a preview once Orbit is the team's default", () => {
+    const html = text(shell({ isDefault: true }));
+    expect(html).not.toContain("Orbit preview");
+    expect(html).not.toContain("Back to classic Prospera");
+    expect(html).not.toContain('role="note"');
+    // The classic screens stay one press away, with the marker that keeps old addresses on classic.
+    expect(html).toMatch(/href="\/review\?classic=stay"[^>]*>Use the classic screens</);
+    // "More" is in the header, closed until pressed.
+    expect(html).toMatch(/aria-expanded="false"[^>]*>[\s\S]*More</);
+  });
+
+  it("still says so when the default team is archived", () => {
+    const html = text(shell({ isDefault: true, team: { id: "t", name: "Fixtures team", archived: true } }));
+    expect(html).toContain('role="note"');
+    expect(html).toContain("Fixtures team is archived, so the workspace is read-only.");
+  });
+
+  it("gives a preview team no More menu, and the plain way back", () => {
+    const html = text(shell());
+    expect(html).not.toContain("aria-expanded");
+    expect(html).toMatch(/href="\/review"[^>]*>Back to classic Prospera</);
   });
 
   it("offers no link to classic screens when none can work", () => {

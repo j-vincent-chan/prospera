@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
+import { OrbitMoreMenu, type OrbitMoreLink } from "@/components/orbit/orbit-more-menu";
 import { OrbitCommunityPicker, OrbitTabBar, OrbitTopNav } from "@/components/orbit/orbit-nav";
 import { OrbitSearchButton } from "@/components/orbit/orbit-search-button";
 import { ORBIT_INTERFACE, OrbitSurfaceProvider } from "@/components/orbit/orbit-surface";
 import { OrbitToastProvider } from "@/components/orbit/orbit-toast";
 import type { OrbitContext } from "@/lib/orbit/context";
+import { classicStay } from "@/lib/orbit/cut-over";
 import { FIXTURES_BANNER } from "@/lib/orbit/fixtures/mode";
 import { CLASSIC_HOME, ORBIT_ROOT } from "@/lib/orbit/paths";
 import { cn } from "@/lib/utils/cn";
@@ -25,6 +27,22 @@ export function OrbitMark() {
   );
 }
 
+/**
+ * What Orbit has no screen for, in the order the classic navigation lists it. Each is a classic page that the cut-over
+ * leaves where it is (`lib/orbit/cut-over.ts`), so none needs a marker in its address.
+ */
+export const ORBIT_MORE_LINKS: readonly OrbitMoreLink[] = [
+  { href: "/calendar", label: "Calendar" },
+  { href: "/communities", label: "Communities" },
+  { href: "/reports", label: "Reports" },
+  { href: "/library", label: "Proposal Library" },
+  { href: "/settings", label: "Settings" },
+  { href: "/team", label: "Team settings" },
+];
+
+/** "Use the classic screens": Discover, with the marker that keeps old addresses on classic until the person comes back. */
+const CLASSIC_STAY_HREF = classicStay(CLASSIC_HOME);
+
 const quietLink = "inline-flex min-h-[44px] items-center whitespace-nowrap font-[580] text-orbit-blue hover:text-orbit-blue hover:underline hover:underline-offset-4";
 
 /**
@@ -32,13 +50,19 @@ const quietLink = "inline-flex min-h-[44px] items-center whitespace-nowrap font-
  * header (mark, five sections, community picker, search), the page, and on a
  * phone the five sections again as a bar at the bottom.
  *
+ * For a team whose default is Orbit (plan PR 11) it is not a preview: the
+ * line at the top shows only when there is something to say (fixtures mode,
+ * an archived team), and the header gains "More", with the classic pages
+ * Orbit has no screen for, the classic screens themselves, and signing out.
+ *
  * The wrapper carries `data-interface="orbit"`, which is what scopes Orbit's
  * colors and resets (`app/(orbit)/orbit/orbit.css`), and the font variables.
  * Nothing here reaches outside it except the panel and the toast, which get
  * both through `OrbitSurfaceProvider`.
  */
 export function OrbitShell({ context, fontVariables, children }: { context: OrbitContext; /** From `app/(orbit)/orbit/fonts.ts`. */ fontVariables: string; children: ReactNode }) {
-  const { fixtures, team, communities, classicAvailable } = context;
+  const { fixtures, team, communities, classicAvailable, isDefault } = context;
+  const strip = !isDefault || fixtures || team.archived;
   const picker = communities.map((c) => ({ slug: c.slug, label: c.label }));
 
   return (
@@ -49,21 +73,23 @@ export function OrbitShell({ context, fontVariables, children }: { context: Orbi
             Skip to content
           </a>
 
-          <div role="note" className="flex flex-wrap items-center gap-x-4 border-b border-[#2a3443] bg-[#171f2d] px-orbit-pad text-[13px] text-[#c7d0dd]">
-            <span className="font-orbit-mono text-[11px] font-medium uppercase tracking-[0.07em] text-orbit-amber">{fixtures ? "Fixtures mode" : "Orbit preview"}</span>
-            {/* On a phone the live line is the label and the way back; the sentence is for a wider screen. What must be read (fixtures mode, an archived team) shows at every width. */}
-            <span className={cn("min-w-0 flex-1 py-1.5", fixtures || team.archived ? "basis-[240px]" : "max-[900px]:invisible max-[900px]:h-0 max-[900px]:py-0")}>
-              {fixtures ? FIXTURES_BANNER.replace(/^Fixtures mode\.\s*/, "") : `A redesign of Prospera, shown to ${team.name} beside the classic screens.`}
-              {team.archived ? ` ${team.name} is archived, so the workspace is read-only.` : ""}
-            </span>
-            {classicAvailable ? (
-              <Link href={CLASSIC_HOME} className={quietLink}>
-                Back to classic Prospera
-              </Link>
-            ) : (
-              <span className="py-1.5 text-orbit-muted">Classic Prospera needs a database, and none is configured.</span>
-            )}
-          </div>
+          {strip ? (
+            <div role="note" className="flex flex-wrap items-center gap-x-4 border-b border-[#2a3443] bg-[#171f2d] px-orbit-pad text-[13px] text-[#c7d0dd]">
+              <span className="font-orbit-mono text-[11px] font-medium uppercase tracking-[0.07em] text-orbit-amber">{fixtures ? "Fixtures mode" : isDefault ? "Read-only" : "Orbit preview"}</span>
+              {/* On a phone the live line is the label and the way back; the sentence is for a wider screen. What must be read (fixtures mode, an archived team) shows at every width. */}
+              <span className={cn("min-w-0 flex-1 py-1.5", fixtures || team.archived ? "basis-[240px]" : "max-[900px]:invisible max-[900px]:h-0 max-[900px]:py-0")}>
+                {fixtures ? FIXTURES_BANNER.replace(/^Fixtures mode\.\s*/, "") : isDefault ? "" : `A redesign of Prospera, shown to ${team.name} beside the classic screens.`}
+                {team.archived ? ` ${team.name} is archived, so the workspace is read-only.` : ""}
+              </span>
+              {isDefault ? null : classicAvailable ? (
+                <Link href={CLASSIC_HOME} className={quietLink}>
+                  Back to classic Prospera
+                </Link>
+              ) : (
+                <span className="py-1.5 text-orbit-muted">Classic Prospera needs a database, and none is configured.</span>
+              )}
+            </div>
+          ) : null}
 
           <header className="border-b border-orbit-rule px-orbit-pad">
             <div className="mx-auto flex min-h-[clamp(58px,5.4vw,76px)] max-w-[1380px] items-center gap-x-1.5 min-[901px]:gap-x-[clamp(16px,2.2vw,34px)]">
@@ -81,6 +107,7 @@ export function OrbitShell({ context, fontVariables, children }: { context: Orbi
                   <OrbitCommunityPicker communities={picker} />
                 </Suspense>
                 <OrbitSearchButton />
+                {isDefault ? <OrbitMoreMenu links={classicAvailable ? ORBIT_MORE_LINKS : []} classic={classicAvailable ? { href: CLASSIC_STAY_HREF, label: "Use the classic screens" } : null} /> : null}
               </div>
             </div>
           </header>
@@ -90,10 +117,13 @@ export function OrbitShell({ context, fontVariables, children }: { context: Orbi
           </main>
 
           <footer className="mx-orbit-pad mt-11 flex flex-wrap items-center justify-between gap-x-6 border-t border-orbit-rule pb-6 pt-2 text-[12.5px] text-orbit-muted">
-            <span className="py-1.5">Prospera · Orbit preview{fixtures ? " · fixtures mode" : ""}</span>
+            <span className="py-1.5">
+              Prospera{isDefault ? "" : " · Orbit preview"}
+              {fixtures ? " · fixtures mode" : ""}
+            </span>
             {classicAvailable ? (
-              <Link href={CLASSIC_HOME} className={quietLink}>
-                Back to classic Prospera
+              <Link href={isDefault ? CLASSIC_STAY_HREF : CLASSIC_HOME} prefetch={isDefault ? false : undefined} className={quietLink}>
+                {isDefault ? "Use the classic screens" : "Back to classic Prospera"}
               </Link>
             ) : null}
           </footer>

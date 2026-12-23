@@ -209,7 +209,7 @@ export function PersonScreen({ page, community }: { page: PersonPage; /** The ch
           ) : null}
           {page.classicHref ? (
             <p>
-              <Link href={page.classicHref} className={quiet}>
+              <Link href={page.classicHref} prefetch={false} className={quiet}>
                 Open the classic profile
               </Link>
             </p>

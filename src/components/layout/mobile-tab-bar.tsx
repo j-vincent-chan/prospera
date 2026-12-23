@@ -36,6 +36,7 @@ const MORE = [
 
 /** The one link to the Orbit preview, last in the sheet, for a team on `orbit_preview`. */
 const ORBIT_LINK = { href: ORBIT_ROOT, label: "Orbit preview" };
+const ORBIT_BACK_LINK = { href: ORBIT_ROOT, label: "Back to Orbit" };
 
 const NO_BADGES: SidebarBadges = { review: 0, outreach: 0 };
 
@@ -50,7 +51,7 @@ function TabIcon({ d }: { d: string }) {
   );
 }
 
-export function MobileTabBar({ badges = NO_BADGES, orbit = false }: { badges?: SidebarBadges; /** The team is on `orbit_preview`. */ orbit?: boolean }) {
+export function MobileTabBar({ badges = NO_BADGES, orbit = false, orbitDefault = false }: { badges?: SidebarBadges; /** The team may open Orbit. */ orbit?: boolean; /** Orbit is the team's default: the link is the way back. */ orbitDefault?: boolean }) {
   const pathname = usePathname() ?? "";
   const [moreOpen, setMoreOpen] = useState(false);
   // Navigating closes the sheet; so does Escape.
@@ -62,7 +63,8 @@ export function MobileTabBar({ badges = NO_BADGES, orbit = false }: { badges?: S
     return () => document.removeEventListener("keydown", onKey);
   }, [moreOpen]);
   const moreActive = MORE.some((m) => pathname.startsWith(m.href));
-  const more = orbit ? [...MORE, ORBIT_LINK] : MORE;
+  const orbitLink = orbitDefault ? ORBIT_BACK_LINK : ORBIT_LINK;
+  const more = orbit ? [...MORE, orbitLink] : MORE;
 
   return (
     <>
@@ -72,7 +74,7 @@ export function MobileTabBar({ badges = NO_BADGES, orbit = false }: { badges?: S
           {more.map((m) => {
             const active = pathname.startsWith(m.href);
             return (
-              <Link key={m.href} href={m.href} prefetch={m === ORBIT_LINK ? false : undefined} aria-current={active ? "page" : undefined} className={cn("flex min-h-[44px] items-center rounded-control px-3 text-body", active ? "bg-navy-nav font-semibold text-ink" : "font-medium text-ink-body")}>
+              <Link key={m.href} href={m.href} prefetch={m.href === ORBIT_ROOT ? false : undefined} aria-current={active ? "page" : undefined} className={cn("flex min-h-[44px] items-center rounded-control px-3 text-body", active ? "bg-navy-nav font-semibold text-ink" : "font-medium text-ink-body")}>
                 {m.label}
               </Link>
             );

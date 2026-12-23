@@ -85,7 +85,7 @@ import { DEFAULT_PERSONAL_LINE } from "@/lib/outreach/draft";
 
 const NOTICE = FIXTURE_NOTICES.find((n) => n.key === "repair")!.id;
 const person = (key: string) => FIXTURE_PEOPLE.find((p) => p.key === key)!;
-const context = (over: Partial<OrbitContext> = {}): OrbitContext => ({ fixtures: false, team: { id: FIXTURE_TEAM.id, name: "An invented office", archived: false }, viewer: { id: FIXTURE_VIEWER.id, isAdmin: false }, calendar: "ucsf", routing: { days: 5, dayType: "business", holidayCalendar: "ucsf" }, communities: [], today: FIXTURE_TODAY, classicAvailable: true, ...over });
+const context = (over: Partial<OrbitContext> = {}): OrbitContext => ({ fixtures: false, team: { id: FIXTURE_TEAM.id, name: "An invented office", archived: false }, viewer: { id: FIXTURE_VIEWER.id, isAdmin: false }, calendar: "ucsf", routing: { days: 5, dayType: "business", holidayCalendar: "ucsf" }, communities: [], today: FIXTURE_TODAY, classicAvailable: true, isDefault: false, ...over });
 const ask = (people: string[], over: Partial<OrbitContext> = {}) => loadWriteFacts(context(over), { opportunityId: NOTICE, people: people.map((k) => person(k).id) });
 
 const noticeRow = (over: Record<string, unknown> = {}) => ({

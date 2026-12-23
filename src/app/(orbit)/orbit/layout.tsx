@@ -15,7 +15,11 @@ import "./orbit.css";
  * gets a 404 here, and so does every page under this layout, because each
  * page asks the same question before it loads anything.
  */
-export const metadata: Metadata = { title: "Orbit preview · Prospera" };
+/** "Orbit preview" while it sits beside the classic screens; plain "Prospera" once it is the team's default (plan PR 11). */
+export async function generateMetadata(): Promise<Metadata> {
+  const { isDefault } = await getOrbitContext();
+  return { title: isDefault ? "Prospera" : "Orbit preview · Prospera" };
+}
 
 // Every Orbit page depends on who is asking. Nothing here is ever built ahead of a request.
 export const dynamic = "force-dynamic";

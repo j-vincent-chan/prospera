@@ -1,3 +1,4 @@
+import { classicOnce } from "@/lib/orbit/cut-over";
 import Link from "next/link";
 import type { OrbitSectionId } from "@/lib/orbit/paths";
 
@@ -30,7 +31,7 @@ export function OrbitEmptySection({ section, community, classicAvailable }: { se
       </p>
       {classicAvailable ? (
         <p className="pt-2">
-          <Link href={s.classic.href} className="inline-flex min-h-[44px] items-center justify-center rounded-[7px] bg-orbit-act px-[17px] py-2 text-[15px] font-semibold text-orbit-act-ink hover:text-orbit-act-ink hover:brightness-110">
+          <Link href={classicOnce(s.classic.href)} prefetch={false} className="inline-flex min-h-[44px] items-center justify-center rounded-[7px] bg-orbit-act px-[17px] py-2 text-[15px] font-semibold text-orbit-act-ink hover:text-orbit-act-ink hover:brightness-110">
             Open {s.classic.label} in classic Prospera
           </Link>
         </p>

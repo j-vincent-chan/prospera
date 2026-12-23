@@ -75,7 +75,7 @@ describe("who may open Orbit", () => {
   it("is a 404 on a database without the column, and for a value outside the list", async () => {
     world.teamRow = { data: null, error: { message: "column teams.interface does not exist" } };
     await expect(getOrbitContext()).rejects.toThrow("NOT_FOUND");
-    world.teamRow = { data: { interface: "orbit" }, error: null };
+    world.teamRow = { data: { interface: "orbit_everywhere" }, error: null };
     await expect(getOrbitContext()).rejects.toThrow("NOT_FOUND");
     expect(world.asked).not.toContain("communities");
   });
@@ -84,6 +84,15 @@ describe("who may open Orbit", () => {
     const context = await getOrbitContext();
     expect(context).toMatchObject({ fixtures: false, team: TEAM, classicAvailable: true, communities: [{ id: "c-1", slug: "immunox", label: "ImmunoX" }] });
     expect(context.today).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it("says whether Orbit is the team's default or a preview beside classic", async () => {
+    expect((await getOrbitContext()).isDefault).toBe(false);
+  });
+
+  it("opens for a team whose default is Orbit, and says so", async () => {
+    world.teamRow = { data: { interface: "orbit" }, error: null };
+    expect((await getOrbitContext()).isDefault).toBe(true);
   });
 
   it("still opens when the community list cannot be read", async () => {
@@ -102,6 +111,13 @@ describe("fixtures mode", () => {
     expect(context.communities.map((c) => c.label)).toEqual(["ImmunoX", "Diabetes Center"]);
     expect(context.today).toBe("2026-12-21");
     expect(world.asked).toEqual([]);
+  });
+
+  it("shows the preview unless asked for the default's frame", async () => {
+    vi.stubEnv("ORBIT_FIXTURES", "1");
+    expect((await getOrbitContext()).isDefault).toBe(false);
+    vi.stubEnv("ORBIT_FIXTURES_INTERFACE", "orbit");
+    expect((await getOrbitContext()).isDefault).toBe(true);
   });
 
   it("says classic screens are out of reach when no database is configured", async () => {

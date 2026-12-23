@@ -60,4 +60,15 @@ describe("the link to the Orbit preview", () => {
     expect(on.indexOf(">Orbit preview<")).toBeGreaterThan(at[at.length - 1]!);
     expect(on.indexOf(">Orbit preview<")).toBeLessThan(on.indexOf(">Settings<"));
   });
+
+  it("is the same one link, named as the way back, once Orbit is the team's default", () => {
+    const back = renderToString(<AppShellSidebar user={{ name: "Maya Chen", email: null }} workspace={null} pendingCount={0} orbit orbitDefault />);
+    expect(back.split('href="/orbit"').length - 1).toBe(1);
+    expect(back).toContain(">Back to Orbit<");
+    expect(back).not.toContain("Orbit preview");
+    // Nothing else differs from the preview's sidebar.
+    expect(back.replaceAll("Back to Orbit", "Orbit preview")).toBe(render(true));
+    // The name alone changes nothing for a team that cannot open Orbit.
+    expect(renderToString(<AppShellSidebar user={{ name: "Maya Chen", email: null }} workspace={null} pendingCount={0} orbitDefault />)).toBe(render());
+  });
 });

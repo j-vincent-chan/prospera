@@ -137,7 +137,7 @@ const pair = (noticeKey: string, personKey: string, tier: string) => ({ opportun
 const queueOf = (pairs: Array<ReturnType<typeof pair>>, decisions: Array<[string, unknown]> = [], available = true) => ({ available, decisionsAvailable: true, pairs: { pairs }, decisions: new Map(decisions) });
 const recipient = (over: Partial<RecipientRecord> = {}): RecipientRecord => ({ status: "selected", removedAt: null, pursuitStage: null, pursuitOutcome: null, pursuitNote: null, ...over });
 
-const fixtures: OrbitContext = { fixtures: true, team: { id: FIXTURE_TEAM.id, name: FIXTURE_TEAM.name, archived: false }, viewer: { id: FIXTURE_VIEWER.id, isAdmin: false }, calendar: "ucsf", routing: null, communities: FIXTURE_COMMUNITIES.map((c) => ({ ...c })), today: FIXTURE_TODAY, classicAvailable: false };
+const fixtures: OrbitContext = { fixtures: true, team: { id: FIXTURE_TEAM.id, name: FIXTURE_TEAM.name, archived: false }, viewer: { id: FIXTURE_VIEWER.id, isAdmin: false }, calendar: "ucsf", routing: null, communities: FIXTURE_COMMUNITIES.map((c) => ({ ...c })), today: FIXTURE_TODAY, classicAvailable: false, isDefault: false };
 const live: OrbitContext = { ...fixtures, fixtures: false, team: { id: "team-1", name: "A team", archived: false }, viewer: { id: "user-1", isAdmin: true }, classicAvailable: true };
 
 const MAYA = person("maya");
@@ -373,7 +373,7 @@ describe("one live person", () => {
   it("builds the page from the person's own records", async () => {
     seed();
     const page = (await loadPerson(live, MAYA, null))!;
-    expect(page).toMatchObject({ name: "Maya Chen", heading: "Maya Chen, PhD", overline: "Associate Professor · Medicine", works: "islet biology · type 1 diabetes", doNotContact: false, classicHref: `/investigators/${MAYA}` });
+    expect(page).toMatchObject({ name: "Maya Chen", heading: "Maya Chen, PhD", overline: "Associate Professor · Medicine", works: "islet biology · type 1 diabetes", doNotContact: false, classicHref: `/investigators/${MAYA}?classic=1` });
     expect(page.meta).toEqual([FIXTURE_COMMUNITIES[0]!.label, "10 verified papers", "1 award", "1 trial"]);
     expect(page.awards).toEqual({ rows: [{ title: "An invented award", meta: "NIDDK · last funded year on record 2026" }], more: null });
     expect(page.ruledOut).toEqual([{ title: "Predicting diabetes onset in children", href: expect.stringContaining(notice("cohort")), reason: "The study design is not in the record." }]);
