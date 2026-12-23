@@ -55,6 +55,11 @@ export function opportunityHref(id: string, slug?: string | null): string {
   return withCommunity(`${ORBIT_ROOT}/opportunities/${id}`, slug);
 }
 
+/** Pure. One person's page in Orbit, with the chosen community carried along. */
+export function personHref(id: string, slug?: string | null): string {
+  return withCommunity(`${ORBIT_ROOT}/people/${id}`, slug);
+}
+
 /** Pure. The community an address names, from the list on offer; null for "all communities" and for a slug that is not on the list. */
 export function chosenCommunity<C extends { slug: string }>(communities: readonly C[], param: string | string[] | null | undefined): C | null {
   const slug = Array.isArray(param) ? param[0] : param;

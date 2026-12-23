@@ -179,7 +179,7 @@ export function eligibilityNotices(pairs: readonly TodayPair[], noticeOf: (id: s
 // ---------------------------------------------------------------------------
 
 /** The published campus records, by notice. The filter is the Opportunities list's own. */
-async function loadOverlays(db: SupabaseClient): Promise<Map<string, PublishedOverlay>> {
+export async function loadOverlays(db: SupabaseClient): Promise<Map<string, PublishedOverlay>> {
   const { data, error } = await db.from("limited_submission_overlays").select("opportunity_id, internal_due, cap, infoready_url").eq("status", "published").is("deleted_at", null).not("opportunity_id", "is", null);
   if (error) {
     warn("limited_submission_overlays", error.message);
@@ -189,7 +189,7 @@ async function loadOverlays(db: SupabaseClient): Promise<Map<string, PublishedOv
 }
 
 /** The team's own records of the campus process, by notice. Empty for a database without the table. */
-async function loadChecks(db: SupabaseClient, teamId: string): Promise<Map<string, CampusCheck>> {
+export async function loadChecks(db: SupabaseClient, teamId: string): Promise<Map<string, CampusCheck>> {
   const { data, error } = await db.from("limited_submission_checks").select("opportunity_id, state, reported_due, note, updated_by, updated_at").eq("team_id", teamId).limit(1000);
   if (error) {
     warn("limited_submission_checks", error.message);

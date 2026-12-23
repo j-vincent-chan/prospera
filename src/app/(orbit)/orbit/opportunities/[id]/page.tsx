@@ -22,5 +22,5 @@ export default async function OrbitOpportunityPage({ params, searchParams }: Orb
   const page = await loadOpportunity(context, params.id, community?.slug ?? null);
   if (!page) notFound();
   const evidence = searchParams?.[EVIDENCE_PARAM];
-  return <OpportunityScreen page={page} listHref={withCommunity("/orbit/opportunities", community?.slug)} initialEvidence={typeof evidence === "string" ? evidence : null} />;
+  return <OpportunityScreen page={page} listHref={withCommunity("/orbit/opportunities", community?.slug)} initialEvidence={typeof evidence === "string" ? evidence : null} community={community?.slug ?? null} />;
 }

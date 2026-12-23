@@ -69,6 +69,9 @@ export const STATE_WORD: Record<OrbitState, string> = {
   closed: "Closed",
 };
 
+/** States in which a notice is still open for a person: in range, and not set aside, snoozed or finished with. Today and People count the same ones. */
+export const OPEN_STATES: ReadonlySet<OrbitState> = new Set<OrbitState>(["new", "shortlisted", "asked", "question", "interested", "not_now", "address_failed", "developing", "submitted"]);
+
 /** The stored tiers a current assessment can carry. Anything else, or no assessment, is null. */
 export type StoredTier = "strong" | "moderate" | "exploratory" | "poor";
 

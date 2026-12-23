@@ -57,6 +57,9 @@ const RECORDS: Record<FixturePersonKey, Records> = {
   },
 };
 
+/** The same records, for the person's own page. */
+export const FIXTURE_RECORDS: Readonly<Record<FixturePersonKey, Records>> = RECORDS;
+
 /** The assessment's reason for each pair in range, and the records it cites: 0 to 3 are the person's papers, g the award, t the trial. */
 const WHY: Partial<Record<FixtureNoticeKey, Partial<Record<FixturePersonKey, readonly [reason: string, cites: string]>>>> = {
   tolerance: {

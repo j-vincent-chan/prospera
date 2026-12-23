@@ -13,7 +13,7 @@ import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
 import { TierMark } from "@/components/orbit/tier-mark";
 import { WriteComposer } from "@/components/orbit/write/composer";
 import type { OpportunityPage, PersonRow, SetAsideReason } from "@/lib/orbit/opportunity/model";
-import { EVIDENCE_PARAM } from "@/lib/orbit/paths";
+import { EVIDENCE_PARAM, personHref } from "@/lib/orbit/paths";
 import { cn } from "@/lib/utils/cn";
 
 /**
@@ -38,6 +38,8 @@ type Props = {
   listHref: string;
   /** The person whose evidence the address asks for. */
   initialEvidence: string | null;
+  /** The chosen community's slug, kept in the link to a person's own page. */
+  community?: string | null;
 };
 
 const chevron = (
@@ -46,7 +48,7 @@ const chevron = (
   </svg>
 );
 
-export function OpportunityScreen({ page, listHref, initialEvidence }: Props) {
+export function OpportunityScreen({ page, listHref, initialEvidence, community = null }: Props) {
   const [evidenceId, setEvidenceId] = useState<string | null>(initialEvidence);
   const [writing, setWriting] = useState<string[] | null>(null);
   const [ticked, setTicked] = useState<string[]>([]);
@@ -234,7 +236,9 @@ export function OpportunityScreen({ page, listHref, initialEvidence }: Props) {
                     </td>
                   ) : null}
                   <th role="rowheader" scope="row" className={cn(td, "text-left font-normal")}>
-                    <span className="block text-[15px] font-[620] text-orbit-ink">{row.name}</span>
+                    <Link href={personHref(row.id, community)} className="inline-flex min-h-[28px] items-center text-[15px] font-[620] text-orbit-ink hover:text-orbit-ink hover:underline hover:underline-offset-4 max-[900px]:min-h-[44px]">
+                      {row.name}
+                    </Link>
                     {row.role ? <span className="block text-[13px] text-orbit-muted">{row.role}</span> : null}
                   </th>
                   {people.showFit ? (
