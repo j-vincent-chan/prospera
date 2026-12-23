@@ -51,6 +51,21 @@ describe("community fits · refreshFromFitResults (fake client)", () => {
     expect((db.tables.pipeline_communities![0] as { fits_refreshed_at: string | null }).fits_refreshed_at).not.toBeNull();
   });
 
+  it("keeps rolling Fit-v3 recommendations without reapplying the legacy deadline filter", async () => {
+    const db = fakeDb({
+      community_members: members,
+      fit_v3_recommendations: [
+        { investigator_id: "p1", opportunity_id: "rolling", tier: "strong", score: 3, eligibility_priority: 0 },
+      ],
+      funding_opportunities: [],
+      community_fits: [],
+      pipeline_communities: [{ id: "c1" }],
+    });
+    expect(await refreshCommunityFits(db, "c1", { engine: "fit-v3" })).toMatchObject({ ok: true, notices: 1 });
+    expect(db.log.reads.some((x) => x.startsWith("funding_opportunities:"))).toBe(false);
+    expect(db.tables.community_fits).toEqual([expect.objectContaining({ opportunity_id: "rolling" })]);
+  });
+
   const base = () => ({
     community_members: members,
     fit_results: [{ investigator_id: "p1", opportunity_id: "n1", tier: "strong", score: "70" }],
