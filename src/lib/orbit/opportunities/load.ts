@@ -125,7 +125,7 @@ type RecipientRow = { item_id: string; investigator_id: string | null; status: R
  * board. Both reads are paged, so a team with more than a thousand rows is
  * read whole.
  */
-async function loadRecipients(db: SupabaseClient, teamId: string): Promise<Map<string, RecipientRecord>> {
+export async function loadRecipients(db: SupabaseClient, teamId: string): Promise<Map<string, RecipientRecord>> {
   const out = new Map<string, RecipientRecord>();
   const items = await fetchAllRows<{ id: string; opportunity_id: string }>(async (from, to) => await db.from("outreach_items").select("id, opportunity_id").eq("team_id", teamId).order("id", { ascending: true }).range(from, to));
   if (items.error) {
@@ -183,9 +183,10 @@ async function loadAssessed(db: SupabaseClient, engine: FitEngine, ids: readonly
 
 const IN_RANGE: ReadonlySet<string> = new Set(["strong", "moderate", "exploratory"]);
 
-type Matching = { engine: FitEngine; showLeads: boolean; queue: ReviewQueue | null; matching: OpportunityFacts["matching"] };
+export type Matching = { engine: FitEngine; showLeads: boolean; queue: ReviewQueue | null; matching: OpportunityFacts["matching"] };
 
-async function loadMatching(db: SupabaseClient, context: OrbitContext): Promise<Matching> {
+/** The review queue as Discover asks for it, with the team's engine and the viewer's own switch for possible leads. Today reads it through here too, so the screens share one cached answer. */
+export async function loadMatching(db: SupabaseClient, context: OrbitContext): Promise<Matching> {
   const [engine, showLeads] = await Promise.all([loadTeamFitEngine(db, context.team.id), loadShowExploratory(db, context.viewer.id)]);
   // Under the legacy engine there are no assessments to read: Orbit says matching is not set up, and guesses nothing.
   if (engine === "legacy") return { engine, showLeads, queue: null, matching: "not_set_up" };

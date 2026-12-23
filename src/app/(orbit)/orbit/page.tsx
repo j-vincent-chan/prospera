@@ -1,5 +1,33 @@
-import { OrbitSectionPage, type OrbitPageProps } from "./section-page";
+import type { Metadata } from "next";
+import { TodayScreen } from "@/components/orbit/today/today-screen";
+import { getOrbitContext } from "@/lib/orbit/context";
+import { chosenCommunity, COMMUNITY_PARAM } from "@/lib/orbit/paths";
+import { loadToday } from "@/lib/orbit/today-load";
+import { laterLine, stripLayouts, stripTicks } from "@/lib/orbit/today-strip";
+import type { OrbitPageProps } from "./section-page";
 
-export default function OrbitTodayPage({ searchParams }: OrbitPageProps) {
-  return <OrbitSectionPage section="today" searchParams={searchParams} />;
+export const metadata: Metadata = { title: "Today" };
+
+/** Fixtures mode only: `?dates=25` draws the strip with that many invented dates, to look at it with none, one or many. */
+function stripDatesOf(value: string | string[] | undefined): number | null {
+  if (typeof value !== "string" || !/^\d{1,2}$/.test(value)) return null;
+  return Number(value);
+}
+
+/**
+ * Today (spec section 2): what needs this person, in order. The gate comes
+ * first, as on every Orbit page: `getOrbitContext` answers 404 for a team
+ * without the switch before any record is read.
+ *
+ * The page is rendered for each request. It reads the team's own records
+ * through the loaders Discover and Outreach use, and after a change the
+ * screen asks for it again.
+ */
+export default async function OrbitTodayPage({ searchParams }: OrbitPageProps) {
+  const context = await getOrbitContext();
+  const community = chosenCommunity(context.communities, searchParams?.[COMMUNITY_PARAM]);
+  const page = await loadToday(context, community?.slug ?? null, { stripDates: context.fixtures ? stripDatesOf(searchParams?.dates) : null });
+  const layouts = stripLayouts(page.dates, context.today);
+  const strip = { layouts, ticks: stripTicks(context.today), later: laterLine(layouts[0]!.layout.later, context.today) };
+  return <TodayScreen page={page} strip={strip} community={community?.slug ?? null} showSettled={context.fixtures && searchParams?.settled === "1"} />;
 }

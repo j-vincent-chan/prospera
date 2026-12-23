@@ -98,7 +98,7 @@ describe("the first render", () => {
   it("says whose each date is, with days and working days, and says usual of the run-up", async () => {
     const text = words(await html());
     expect(text).toContain("Sponsor date Jan 27 · 37 days · 22 working");
-    expect(text).toContain("Internal deadline Jan 5");
+    expect(text).toContain("Internal deadline Dec 29");
     expect(text).toContain("8 working days short of the usual 30");
     expect(text).toContain("is a working assumption, not a measurement");
   });

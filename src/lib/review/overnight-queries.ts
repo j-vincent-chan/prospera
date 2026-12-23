@@ -18,6 +18,10 @@ export type OvernightData = {
   feedStale: { hours: number; since: string } | null;
   /** The office's other business, from `loadHousekeeping`. */
   also: AttentionItem[];
+  /** The window in words, as the line opens: "Overnight", "Since Dec 18". Orbit's Today names it on its New row. */
+  since?: string;
+  /** The notices that arrived in the window and are in the queue. The line gives only their count. */
+  matchedIds?: string[];
 };
 
 export async function loadOvernight(
@@ -44,10 +48,14 @@ export async function loadOvernight(
   ]);
   if (fresh.error) console.warn(`[overnight] funding_opportunities: ${fresh.error.message}`);
   const arrived = (fresh.data ?? []) as Array<{ id: string }>;
-  const matched = arrived.filter((n) => input.queued.has(n.id)).length;
+  const matchedIds = arrived.filter((n) => input.queued.has(n.id)).map((n) => n.id);
+  const matched = matchedIds.length;
+  const label = sinceLabel(since, now, input.today);
   return {
-    line: overnightLine({ since: sinceLabel(since, now, input.today), newNotices: arrived.length, matched, filed: arrived.length - matched, sent: sent.count ?? 0 }),
+    line: overnightLine({ since: label, newNotices: arrived.length, matched, filed: arrived.length - matched, sent: sent.count ?? 0 }),
     feedStale: home.feedStale,
     also: home.actions,
+    since: label,
+    matchedIds,
   };
 }

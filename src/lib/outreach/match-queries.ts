@@ -197,6 +197,7 @@ export async function loadMatchBoard(db: SupabaseClient, opts: { teamId: string;
       confirmed,
       routingDate,
       composeHref: `/outreach/draft?match=${r.id}`,
+      stamps: { addedAt: r.added_at ?? null, contactedAt: r.contacted_at, repliedAt: r.replied_at, pursuitChangedAt: r.pursuit_changed_at ?? null },
     });
   }
 

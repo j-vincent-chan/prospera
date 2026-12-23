@@ -115,7 +115,7 @@ export const FIXTURE_FORECAST = { id: "00000000-0000-4000-8000-000000000190", ti
 
 function build(): FixtureCatalog {
   const notices: CatalogNotice[] = FIXTURE_NOTICES.map((n) => ({ id: n.id, title: n.title, number: null, bucket: "open", due: n.sponsorDate, dueNote: null, ...NAMED[n.key] }));
-  const limited = new Map<string, string | null>([[FIXTURE_NOTICES.find((n) => n.key === "repair")!.id, "2027-01-05"]]);
+  const limited = new Map<string, string | null>([[FIXTURE_NOTICES.find((n) => n.key === "repair")!.id, "2026-12-29"]]);
 
   const random = seeded(1304);
   let count = 0;

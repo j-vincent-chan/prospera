@@ -311,7 +311,7 @@ describe("the notice's kind", () => {
     const p = page("repair");
     expect(p.eyebrow).toMatch(/One per institution/);
     expect(p.campus.block?.step).toBe("known");
-    expect(p.facts).toContain("Internal deadline Jan 5 · 15 days · 7 working");
+    expect(p.facts).toContain("Internal deadline Dec 29 · 8 days · 4 working");
     expect(p.facts).toContain("Letter of intent Jan 19");
   });
   it("uses the overlay's own cap in the label", () => {
