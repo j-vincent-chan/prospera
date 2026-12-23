@@ -32,6 +32,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { isoToday } from "@/lib/funding-opportunities/receipt-cycles";
 import { orbitAction, type FixturesResult } from "@/lib/orbit/fixtures/action";
+import { CADENCES } from "@/lib/orbit/brief/model";
+import { setCadence } from "@/lib/orbit/brief/store";
 import { loadInvestigatorFacts } from "@/lib/orbit/investigator/load";
 import { ANSWERS, cardFor, REASON_MAX, toResponse } from "@/lib/orbit/investigator/model";
 import { writeOwnAnswer } from "@/lib/orbit/investigator/private";
@@ -149,6 +151,24 @@ const notMe = orbitAction(async (input: z.input<typeof tokenInput>): Promise<Res
 
 export async function answerCardAction(input: z.input<typeof answerInput>): Promise<Result | FixturesResult> {
   return answer(input);
+}
+
+const cadenceInput = z.object({ token: z.string().regex(TOKEN_SHAPE), cadence: z.enum(CADENCES) });
+
+/** The investigator chooses how often the brief comes, or never. The person and the office come from the link. Nobody is notified. */
+const cadence = orbitAction(async (input: z.input<typeof cadenceInput>): Promise<Result> => {
+  const parsed = cadenceInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: INVALID };
+  const opened = await openLink(parsed.data.token);
+  if (!opened) return { ok: false, error: INVALID };
+  const saved = await setCadence(opened.admin, { teamId: opened.link.teamId, investigatorId: opened.link.investigatorId, cadence: parsed.data.cadence });
+  if (!saved.ok) return { ok: false, error: "That could not be saved. Please try again." };
+  revalidatePath("/orbit/brief");
+  return { ok: true };
+});
+
+export async function setBriefCadenceAction(input: z.input<typeof cadenceInput>): Promise<Result | FixturesResult> {
+  return cadence(input);
 }
 
 export async function notMyLinkAction(input: z.input<typeof tokenInput>): Promise<Result | FixturesResult> {

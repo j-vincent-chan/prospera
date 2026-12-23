@@ -8,7 +8,7 @@
  * One token opens it. Any other token shows the page for a link that is not
  * valid, so both can be looked at.
  */
-import { FIXTURE_NOTICES, FIXTURE_PEOPLE, FIXTURE_TEAM, FIXTURE_TODAY, FIXTURE_VIEWER } from "@/lib/orbit/fixtures/data";
+import { FIXTURE_NOTICES, FIXTURE_PEOPLE, FIXTURE_TEAM, FIXTURE_TODAY, FIXTURE_VIEWER, type FixturePersonKey } from "@/lib/orbit/fixtures/data";
 import { fixturePageFacts } from "@/lib/orbit/fixtures/opportunity";
 import type { Answer, CardFacts, InvestigatorFacts } from "@/lib/orbit/investigator/model";
 import { citedKind } from "@/lib/orbit/opportunity/model";
@@ -24,8 +24,8 @@ const SENT = new Set(["contacted", "replied_interested", "replied_not_now", "rep
  * answered card cannot be produced by pressing. With it, the first card that
  * was sent carries that answer.
  */
-export function fixtureInvestigatorFacts(opts: { answered?: Answer | null } = {}): InvestigatorFacts {
-  const maya = FIXTURE_PEOPLE.find((p) => p.key === "maya")!;
+export function fixtureInvestigatorFacts(opts: { answered?: Answer | null; person?: FixturePersonKey } = {}): InvestigatorFacts {
+  const maya = FIXTURE_PEOPLE.find((p) => p.key === (opts.person ?? "maya"))!;
   const cards: CardFacts[] = [];
   for (const n of FIXTURE_NOTICES) {
     const facts = fixturePageFacts(n.id, { community: null, includeLeads: false });

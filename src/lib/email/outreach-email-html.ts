@@ -352,3 +352,6 @@ ${signature(input.sender, input.assets)}
 </body>
 </html>`;
 }
+
+/** The design's own pieces, for another email in the same design (Orbit's brief). The outreach email above is unchanged by this. */
+export const EMAIL_KIT = { C, SANS, SERIF, T, lh, text, eyebrow, header } as const;

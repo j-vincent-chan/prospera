@@ -52,13 +52,16 @@ export function seed(): Record<string, Array<Record<string, unknown>>> {
       { id: "link-4", ...link(OTHER_TEAM_TOKEN, { team_id: OTHER_TEAM }) },
     ],
     investigator_private_answers: [],
+    investigator_brief_settings: [],
+    investigator_briefs: [],
+    profiles: [{ id: "user-1", full_name: "Alex Rivera" }],
     investigators: [
-      { id: MAYA, full_name: "Maya Chen" },
-      { id: ELI, full_name: "Eli Navarro" },
+      { id: MAYA, full_name: "Maya Chen", email: "maya.chen@example.org", archived_at: null, do_not_contact_at: null },
+      { id: ELI, full_name: "Eli Navarro", email: "eli.navarro@example.org", archived_at: null, do_not_contact_at: null },
     ],
     teams: [
-      { id: TEAM, name: "Research Development" },
-      { id: OTHER_TEAM, name: "Another Office" },
+      { id: TEAM, name: "Research Development", interface: "orbit_preview", orbit_brief: "off", reply_to_email: null },
+      { id: OTHER_TEAM, name: "Another Office", interface: "classic", orbit_brief: "off", reply_to_email: null },
     ],
     funding_catalog: [
       notice(SENT, "Immune tolerance in type 1 diabetes"),
