@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { z } from "zod";
+import { PersonLinkSection } from "@/components/orbit/people/person-link";
 import { PersonScreen } from "@/components/orbit/people/person-screen";
 import { getOrbitContext } from "@/lib/orbit/context";
+import { loadPersonLink } from "@/lib/orbit/investigator/strategist";
 import { chosenCommunity, COMMUNITY_PARAM } from "@/lib/orbit/paths";
 import { loadPerson } from "@/lib/orbit/people/load";
 import type { OrbitPageProps } from "../../section-page";
@@ -29,5 +31,11 @@ export default async function OrbitPersonPage({ params, searchParams }: OrbitPag
   const community = chosenCommunity(context.communities, searchParams?.[COMMUNITY_PARAM]);
   const page = await loadPerson(context, params.id, community?.slug ?? null, { papers: context.fixtures ? papersOf(searchParams?.papers) : null });
   if (!page) notFound();
-  return <PersonScreen page={page} community={community?.slug ?? null} />;
+  const link = await loadPersonLink(context, params.id, community?.slug ?? null);
+  return (
+    <>
+      <PersonScreen page={page} community={community?.slug ?? null} />
+      <PersonLinkSection investigatorId={params.id} firstName={page.firstName} link={link} />
+    </>
+  );
 }

@@ -67,7 +67,10 @@ export async function loadResponseContext(admin: SupabaseClient, token: string):
  * teammates who asked for one. Answering again overwrites — the log keeps
  * both, and says it was a change.
  */
-export async function recordResponse(admin: SupabaseClient, ctx: ResponseContext, input: { response: OutreachResponse; note: string | null }): Promise<{ ok: true } | { ok: false; error: string }> {
+export async function recordResponse(admin: SupabaseClient, ctx: ResponseContext, input: { response: OutreachResponse; note: string | null; /** Where the person pressed: the email's page (the default), or their own page behind a personal link. */ via?: "email_link" | "personal_link" }): Promise<{ ok: true } | { ok: false; error: string }> {
+  const source = input.via ?? "email_link";
+  const from = source === "personal_link" ? "from their own page" : "from the email";
+  const about = source === "personal_link" ? "from their own page, about" : "from the outreach email about";
   const now = new Date().toISOString();
   const note = input.note?.trim().slice(0, 1000) || null;
   const changed = ctx.response != null && ctx.response !== input.response;
@@ -76,7 +79,7 @@ export async function recordResponse(admin: SupabaseClient, ctx: ResponseContext
   const { error } = await admin.from("outreach_message_recipients").update({ response: input.response, response_note: note, responded_at: now }).eq("id", ctx.messageRecipientId);
   if (error) return { ok: false, error: error.message };
   if (ctx.recipientId) {
-    await admin.from("outreach_recipients").update({ status: RESPONSE_STATUS[input.response], replied_at: now, reply_note: note, reply_source: "email_link" }).eq("id", ctx.recipientId);
+    await admin.from("outreach_recipients").update({ status: RESPONSE_STATUS[input.response], replied_at: now, reply_note: note, reply_source: source }).eq("id", ctx.recipientId);
   }
   await admin.from("outreach_activity").insert({
     item_id: ctx.itemId,
@@ -84,8 +87,8 @@ export async function recordResponse(admin: SupabaseClient, ctx: ResponseContext
     actor_id: null,
     actor_name: ctx.investigatorName,
     kind: "reply",
-    text: `${changed ? "changed the reply to" : "replied"} ${label} from the email${note ? ` · “${note.slice(0, 120)}”` : ""}`,
-    payload: { message_recipient_id: ctx.messageRecipientId, response: input.response, source: "email_link" },
+    text: `${changed ? "changed the reply to" : "replied"} ${label} ${from}${note ? ` · “${note.slice(0, 120)}”` : ""}`,
+    payload: { message_recipient_id: ctx.messageRecipientId, response: input.response, source },
   });
   await admin.from("outreach_items").update({ last_activity_at: now }).eq("id", ctx.itemId);
   try {
@@ -95,7 +98,7 @@ export async function recordResponse(admin: SupabaseClient, ctx: ResponseContext
       eventType: "pi_reply",
       key: `pi_reply:${ctx.recipientId ?? ctx.messageRecipientId}:${now}`,
       subject: `${ctx.investigatorName} replied ${label}`,
-      text: `${ctx.investigatorName} replied ${label} from the outreach email about ${ctx.noticeTitle}${note ? `: “${note.slice(0, 200)}”` : ""}.`,
+      text: `${ctx.investigatorName} replied ${label} ${about} ${ctx.noticeTitle}${note ? `: “${note.slice(0, 200)}”` : ""}.`,
       href: `/outreach?item=${ctx.itemId}`,
     });
   } catch {

@@ -6,14 +6,20 @@
  * through it `fs` — into the browser, which `next build` refuses.
  */
 
-export type OutreachResponse = "interested" | "pass";
+/**
+ * "interested" and "pass" are the email's two buttons. "not_for_me" is the
+ * third answer an investigator can give from their own page (Orbit, plan
+ * PR 8); the email does not offer it.
+ */
+export type OutreachResponse = "interested" | "pass" | "not_for_me";
 
 export const TOKEN_RE = /^[a-f0-9]{48}$/;
-export const isOutreachResponse = (v: unknown): v is OutreachResponse => v === "interested" || v === "pass";
+/** The answers the email's own page takes: the two its buttons carry. */
+export const isOutreachResponse = (v: unknown): v is "interested" | "pass" => v === "interested" || v === "pass";
 
-/** The match status each answer writes (`RecipientStatus` in types.ts). "Not this time" is the product's "Not now". */
-export const RESPONSE_STATUS: Record<OutreachResponse, "replied_interested" | "replied_not_now"> = { interested: "replied_interested", pass: "replied_not_now" };
-export const RESPONSE_LABEL: Record<OutreachResponse, string> = { interested: "Interested", pass: "Not this time" };
+/** The match status each answer writes (`RecipientStatus` in types.ts). "Not this time" is the product's "Not now"; "Not for me" declines, as a strategist logging it does. */
+export const RESPONSE_STATUS: Record<OutreachResponse, "replied_interested" | "replied_not_now" | "declined"> = { interested: "replied_interested", pass: "replied_not_now", not_for_me: "declined" };
+export const RESPONSE_LABEL: Record<OutreachResponse, string> = { interested: "Interested", pass: "Not this time", not_for_me: "Not for me" };
 
 /** What the public page needs to render, resolved from the token. */
 export type ResponseContext = {

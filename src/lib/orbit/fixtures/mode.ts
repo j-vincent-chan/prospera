@@ -37,12 +37,13 @@ export const fixturesEnabled = (env: FixturesEnv): boolean => fixturesRequested(
 
 /**
  * Pure. Whether the session middleware lets a request through without a
- * sign-in or a Supabase client: an Orbit address, in fixtures mode. Refused
+ * sign-in or a Supabase client: an Orbit address, or an investigator's
+ * own page (`/i/<token>`), in fixtures mode. Refused
  * in production and on Vercel like the mode itself, so there this is false
  * for every path and `/orbit` stays behind sign-in.
  */
 export function skipsSessionForFixtures(path: string, env: FixturesEnv): boolean {
-  return fixturesEnabled(env) && isOrbitPath(path);
+  return fixturesEnabled(env) && (isOrbitPath(path) || path.startsWith("/i/"));
 }
 
 let warned = false;

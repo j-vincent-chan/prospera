@@ -10,7 +10,7 @@ import { CLASSIC_HOME, ORBIT_ROOT } from "@/lib/orbit/paths";
 import { cn } from "@/lib/utils/cn";
 
 /** Prospera's mark, drawn for the dark ground. */
-function OrbitMark() {
+export function OrbitMark() {
   return (
     <svg viewBox="0 0 52 52" fill="none" width="36" height="36" aria-hidden className="shrink-0">
       <g strokeLinecap="round">

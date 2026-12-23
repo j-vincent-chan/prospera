@@ -14,6 +14,8 @@ export function isPublicPath(path: string): boolean {
     path.startsWith("/biosketch/") ||
     // Outreach email response page (/r/<token>): the PI answers from the email, no account involved.
     path.startsWith("/r/") ||
+    // An investigator's own page (/i/<token>, Orbit): no account; the token in the address is the credential.
+    path.startsWith("/i/") ||
     // ICS calendar feeds authenticate with the token in the URL.
     path.startsWith("/api/calendar/") ||
     // Cron endpoints authenticate via CRON_SECRET (Bearer), not a Supabase session.

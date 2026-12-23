@@ -13,7 +13,7 @@ type Row = Record<string, unknown>;
 export type MemoryDb = {
   tables: Record<string, Row[]>;
   /** Every insert and update, in order, for tests that assert on what was written. */
-  writes: Array<{ table: string; op: "insert" | "update"; rows: Row[] }>;
+  writes: Array<{ table: string; op: "insert" | "update" | "upsert"; rows: Row[] }>;
   from: (table: string) => unknown;
 };
 
@@ -25,8 +25,9 @@ export function memoryDb(seed: Record<string, Row[]> = {}): MemoryDb {
   const from = (table: string) => {
     const rows = (tables[table] ??= []);
     const filters: Array<(r: Row) => boolean> = [];
-    let op: "select" | "insert" | "update" = "select";
+    let op: "select" | "insert" | "update" | "upsert" = "select";
     let payload: Row | Row[] | null = null;
+    let conflict: string[] = [];
 
     const run = (): Row[] => {
       if (op === "insert") {
@@ -34,6 +35,15 @@ export function memoryDb(seed: Record<string, Row[]> = {}): MemoryDb {
         rows.push(...added);
         writes.push({ table, op, rows: added.map((r) => ({ ...r })) });
         return added.map((r) => ({ ...r }));
+      }
+      if (op === "upsert") {
+        // One row for each set of key columns: written over where it exists, added where it does not.
+        const given = payload as Row;
+        const found = rows.find((r) => conflict.every((c) => r[c] === given[c]));
+        if (found) Object.assign(found, given);
+        else rows.push({ ...given });
+        writes.push({ table, op, rows: [{ ...given }] });
+        return [{ ...given }];
       }
       const hit = rows.filter((r) => filters.every((f) => f(r)));
       if (op === "update") {
@@ -55,6 +65,7 @@ export function memoryDb(seed: Record<string, Row[]> = {}): MemoryDb {
       select: () => q,
       insert: (r: Row | Row[]) => ((op = "insert"), (payload = r), q),
       update: (r: Row) => ((op = "update"), (payload = r), q),
+      upsert: (r: Row, opts?: { onConflict?: string }) => ((op = "upsert"), (payload = r), (conflict = (opts?.onConflict ?? "id").split(",").map((c) => c.trim())), q),
       eq: (col: string, v: unknown) => (filters.push(col.includes(".") ? embedded(col, v) : (r) => r[col] === v), q),
       neq: (col: string, v: unknown) => (filters.push((r) => r[col] !== v), q),
       in: (col: string, vs: unknown[]) => (filters.push((r) => vs.includes(r[col])), q),

@@ -17,11 +17,12 @@ type Result = { ok: true } | { ok: false; error: string };
 
 const schema = z.object({
   token: z.string().regex(TOKEN_RE),
-  response: z.enum(["interested", "pass"]),
+  // "not_for_me" is given from the investigator's own page (Orbit). The email's page can only send it again unchanged.
+  response: z.enum(["interested", "pass", "not_for_me"]),
   note: z.string().max(1000).nullable(),
 });
 
-export async function respondFromEmailAction(input: { token: string; response: "interested" | "pass"; note: string | null }): Promise<Result> {
+export async function respondFromEmailAction(input: { token: string; response: "interested" | "pass" | "not_for_me"; note: string | null }): Promise<Result> {
   const parsed = schema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "This link is no longer valid." };
   const admin = createServiceRoleClient();
