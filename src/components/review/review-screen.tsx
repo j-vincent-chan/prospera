@@ -411,7 +411,7 @@ export function ReviewScreen({ engine, available, decisionsAvailable, notices, c
       <div className={PAGE_HEADER}>
         <h1 className={H1}>Discover</h1>
         <div className={HEADER_ACTIONS_GROUP}>
-          {engine==="fit-v3" && <Link className="text-dense font-medium text-teal hover:underline" href="/team/fit-review/eligibility">Parent announcements &amp; eligibility</Link>}
+          {engine==="fit-v3" && <Link className="text-dense font-medium text-teal hover:underline" href="/team/fit-review/eligibility">Scientific review, Parent announcements &amp; eligibility</Link>}
           {(engine === "fit-v1" || engine === "fit-v3") && available ? (
             <button type="button" role="switch" aria-checked={showExploratory} onClick={toggleLeads} disabled={switching} className={cn(LEADS_SWITCH, showExploratory ? LEADS_SWITCH_TONE.on : LEADS_SWITCH_TONE.off)} title="Off: a notice lists its Strong and Moderate matches. On: the three best Exploratory leads too. Your setting only.">
               {`Exploratory leads · ${showExploratory ? "on" : "off"}`}

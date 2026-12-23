@@ -1,6 +1,6 @@
 # Fit-v3 review
 
-The question is whether the available evidence justifies a conversation with this investigator as a potential lead. Claude assigns Strong, Moderate, Exploratory or Poor. Prospera checks references and presents the judgment for review. The default engine uses direct judgments and never sends outreach.
+The question is whether the available evidence justifies a conversation with this investigator as a potential lead. Claude assigns Strong, Moderate, Exploratory or Poor. Prospera checks references and presents the judgment for review. The default engine reviews promising direct judgments twice more before recommending outreach. It never sends outreach.
 
 ## Default matching
 
@@ -24,14 +24,14 @@ Run prepare and bootstrap once. The local intake lists the remaining public-only
 
 ### Production
 
-Apply the migration and deploy before switching an existing team to `fit-v3`. New teams default to Fit-v3. For rollback set `teams.fit_engine` to `fit-v1`, then refresh the shared community and suggestion caches. The prior results remain in place. Single-pair review edits are private to the exported copy. Review decisions remain team scoped.
+Apply the migration and deploy before switching an existing team to `fit-v3`. New teams default to Fit-v3. For rollback set `teams.fit_engine` to `fit-v1`, then refresh the shared community and suggestion caches. The prior results remain in place. Manual reruns in the single-pair editor stay in the exported copy. The explicit scientific and eligibility decision forms apply across teams to the current evidence version.
 
 After the browser import, the production fit-results cron refreshes candidates daily. It considers the profiled corpus and new Guide notices created after bootstrap. Only missing or changed evidence tokens qualify. A run submits up to 64 requests to the Anthropic Message Batches API. The hourly fit-v3 cron reconciles by reservation ID. Confirm the actual provider outcome before manually resolving an orphaned hold or an invalid result. Never retry ambiguous charges automatically.
 
 Team Settings shows the global Claude matching ledger. It includes manual Claude reviews. It excludes unrelated application services. All reservations are serialized in PostgreSQL, in USD microdollars. Open holds carry across UTC months. At $150 the admin page alerts, from $180 only newly seen notices can reserve, and $200 stops paid matching. Check the Opus 5.6 tariff in `budget.ts` against Anthropic before changing models or enabling additional features. Unknown usage and changed models retain their full hold.
 
 
-## Review a single pair
+## Additional manual review of a single pair
 
 Select **Fit-v3 review** on a strategist opportunity row or open **Team → Fit review → Fit-v3 review** and load a public dossier. Fit-v2 remains available from the review page and the selected pair.
 
@@ -109,3 +109,33 @@ Use the same browser envelope format as the original intake. The import verifies
 Fit-v3 lists Strong matches before Moderate matches. Within each scientific grade, Confirmed eligibility comes before Likely eligible. The eligibility priority comes from the effective status, so a strategist decision can reorder an existing pair without another model call. Verification, hold, exclusion and Parent rules still apply before ranking.
 
 The database orders by scientific score descending, eligibility priority ascending and stable IDs before limiting the results. Discover orders investigators within each notice this way. Its notice list keeps its limited-submission and deadline order. Outreach rechecks current eligibility when displaying saved suggestions. Community refreshes use the same priority for member order and retain the original counts.
+
+
+## Three-stage scientific review
+
+For a new Strong or Moderate direct rating, the hourly production worker advances two separate Claude requests in order. The structured review receives public evidence without the direct grade. The second opinion receives that evidence and the structured findings, checks the citations and considers a counterargument. It can use the same model. The two opinions may share errors. Even a dissenting structured grade gets a second opinion.
+
+Prospera validates the evidence key, record references, sponsor quotations and the link to the structured review. Direct, structured and challenge runs stay in `fit_v3_jobs`. The active result displays the reason and citations of the latest assessment supporting the chosen grade.
+
+* When all three grades are Strong or Moderate, the majority grade determines the recommendation.
+* Any Exploratory or Poor follow-up moves the original pair to **Scientific disagreements**. An admin or owner can choose a reviewed rating and document the evidence under **Resolve scientific disagreement**. Earlier opinions and decisions are retained. Pending or disputed pairs display the original grade for reference.
+* An explicit eligibility exclusion in a follow-up requires verification. Existing eligibility and Parent rules still apply. The scientific decision form cannot clear an eligibility hold.
+* Direct Exploratory and Poor results keep their original behavior. Older initial pairs outside the approved browser cohort never enter the paid queue.
+
+Open **Discover → Scientific review, Parent announcements & eligibility** and select **Scientific disagreements** or **Reviewed recommendations**. **Review this pair** opens the three opinions and their evidence.
+
+### Browser-only cohort
+
+The initial set used the original 199 validated browser assessments. For each of the 102 notices the intake grouped public records by request, then prepared a separate challenge file only after validating the structured response. The local private directory holds a frozen `cohort.json` array of investigator_id, opportunity_id and token from the 199 approved rows. Keep the original launch snapshot. No model API key is required.
+
+```sh
+node --import tsx scripts/fit-v3-stages.ts serve
+node --import tsx scripts/fit-v3-stages.ts validate
+node --env-file=.env.local --import tsx scripts/fit-v3-stages.ts import
+```
+
+Use a fresh browser chat for each prompt. Return the browser envelope described above. The validator reopens each chain and rejects missing, conflicting, stale or metered runs. Import writes identical histories idempotently. Service credentials are used only for database import.
+
+### Ongoing charges
+
+The daily job submits new direct matches. Each hourly poll reconciles completed batches and can submit up to 64 eligible follow-ups. The shared UTC-month ledger reserves each stage before submission. The job key combines investigator, opportunity, direct evidence token and follow-up stage. The existing $200 hard ceiling covers all matching calls together. Unfunded work waits. A reservation for an invalid or ambiguous result requires reconciliation and prevents an automatic duplicate charge. The paid queue excludes every initial job. The three-step review state is visible in the inventory even when the direct queue has emptied.

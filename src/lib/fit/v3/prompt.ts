@@ -8,7 +8,12 @@ Assign the grade yourself. Copy request verbatim. Describe the closest documente
 export function instructions(mode: Mode) {
   if (mode === "direct") return rubric + " Keep the assessment under 230 words.";
   return (
-    rubric +
+    rubric
+      .replace("an incompatible restriction", "an incompatible scientific design")
+      .replace(
+        "Unknown eligibility is a separate finding. Label a confirmed exclusion Poor.",
+        "Assess scientific fit independently from administrative eligibility. Report an explicit administrative exclusion in eligibility. Do not reduce the scientific grade because of an administrative restriction. Never infer a disqualifying fact from missing records.",
+      ) +
     `
 Weigh the evidence as a whole. Distinguish preparation for a future proposal from suitability for a conversation. Avoid counting related gaps multiple times. Explain whether the required type of work is credible in design. Explain the confidence level in uncertainty. Give the strongest reason for the neighboring grade and why you chose this one in boundary. State what would change the grade and the next step for a strategist. Explain eligibility separately, quoting the relevant restriction in eligibility_quote. Use an empty quote only when unknown. Include 1 to 4 decisive evidence findings, each linking the cited investigator records to a specific sponsor quotation. Distinguish facts from inferences. Keep each field short, up to two sentences.` +
     (mode === "challenge"

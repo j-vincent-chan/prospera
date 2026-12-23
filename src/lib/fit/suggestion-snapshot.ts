@@ -1,4 +1,4 @@
-import {directEvidence} from "./v3/display";
+import {directEvidence, type DirectEvidence} from "./v3/display";
 /**
  * FitResult → the Outreach suggestion snapshot (plan § PR 2.2: "runSuggestions
  * maps FitResult into the existing outreach_suggestions snapshot shape so the
@@ -179,6 +179,14 @@ function personParts(input: PersonInput): PersonParts {
 }
 
 /** Pure. One snapshot per scored pair; null when the pair is not surfaced (Poor). */
+export function reviewedEvidence(direct:DirectEvidence){
+    const a=direct.answer;
+    const reasons = [{title:"Fit-v3",text:a.reason,source:"Fit-v3",evidenceIds:a.record_ids},
+      {title:GAP_REASON_TITLE,text:a.gap,source:"Fit-v3",evidenceIds:[]}];
+    const groups:EvidenceGroup[]=[{key:"research",title:"Cited public records",meta:direct.model,items:a.record_ids.map(id=>({id,heading:direct.citations[id],sub:id,inferred:a.capability}))}];
+    return {reasons,groups,summary:a.reason};
+}
+
 export function snapshotFromFitResult(input: SnapshotInput): SuggestionComputed | null {
   const { person: p, result: r } = input;
   const tier = suggestionTierOf(r.tier);
@@ -187,9 +195,7 @@ export function snapshotFromFitResult(input: SnapshotInput): SuggestionComputed 
   const direct = directEvidence(r);
   if (direct) {
     const a = direct.answer;
-    const reasons = [{title:"Fit-v3",text:a.reason,source:"Fit-v3",evidenceIds:a.record_ids},
-      {title:GAP_REASON_TITLE,text:a.gap,source:"Fit-v3",evidenceIds:[]}];
-    const groups:EvidenceGroup[]=[{key:"research",title:"Cited public records",meta:direct.model,items:a.record_ids.map(id=>({id,heading:direct.citations[id],sub:id,inferred:a.capability}))}];
+    const {reasons,groups}=reviewedEvidence(direct);
     return { investigatorId:p.id,tier,coverage:parts.coverage,score:r.score/100,flags:!direct.status&&a.eligibility==="unknown"?[{kind:"eligibility",text:"Verify eligibility before outreach."}]:[],reasons,checklist:[],groups,identityLine:parts.identityLine,freshLine:parts.freshLine,freshWarn:parts.freshWarn,historyLine:parts.historyLine,historyKind:parts.historyKind,isNew:!input.history.length,excludedReason:parts.excludedReason(null),summary:a.reason,title:parts.title };
   }
   const moderate = floors("moderate");
