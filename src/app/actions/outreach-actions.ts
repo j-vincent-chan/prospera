@@ -469,7 +469,7 @@ export async function saveDraftAction(itemId: string, draft: z.input<typeof draf
   return { ok: true, savedAt };
 }
 
-export async function sendOutreachAction(input: { itemId: string; subject: string; body: string; mode: "one" | "personalized"; recipientIds: string[]; hooks: Record<string, string>; email?: { relevant: string; know: string; next: string } | null }): Promise<Result<{ sent: number; failed: Array<{ name: string; error: string }> }>> {
+export async function sendOutreachAction(input: { itemId: string; subject: string; body: string; mode: "one" | "personalized"; recipientIds: string[]; hooks: Record<string, string>; email?: { relevant: string; know: string; next: string } | null; /** Orbit's reply inside a conversation: see `SendInput.followUp`. */ followUp?: boolean }): Promise<Result<{ sent: number; failed: Array<{ name: string; error: string }> }>> {
   const g = await guardItem(input.itemId);
   if (!g.ok) return g;
   const ids = z.array(uuid).min(1).max(200).safeParse(input.recipientIds);
@@ -517,6 +517,7 @@ export async function sendOutreachAction(input: { itemId: string; subject: strin
     mode: input.mode,
     targets,
     email: parts.data && card ? { ...parts.data, card, sender: { title: (me as { title?: string | null } | null)?.title?.trim() || null } } : null,
+    followUp: input.followUp === true,
   });
   revalidate(g.item.id);
   if (!res.ok) return res;

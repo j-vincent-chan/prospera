@@ -105,17 +105,52 @@ describe("what the row offers next", () => {
   it("offers Shortlist on a new match, and nothing else as the main action", () => {
     expect(rowOf(page("tolerance"), "theo").next).toEqual({ kind: "shortlist" });
   });
-  it("offers no link into Outreach where the classic screens cannot open", () => {
-    expect(rowOf(page("tolerance"), "maya").next).toBeNull();
+  it("offers a nudge to someone asked, without making it the main button", () => {
+    const maya = rowOf(page("tolerance"), "maya");
+    expect(maya.next).toEqual({ kind: "write", mode: "nudge", label: "Nudge", primary: false });
+    expect(maya.select).toBe(false);
+    expect(maya.evidence.write).toEqual({ mode: "nudge", label: "Nudge Maya" });
+    expect(maya.evidence.outreachHref).toBeNull();
   });
-  it("links a conversation to Outreach, and a shortlisted match to its draft", () => {
+  it("makes Reply the main button for someone waiting on the office, and says when the office has replied", () => {
+    const sana = rowOf(page("early"), "sana");
+    expect(sana.next).toEqual({ kind: "write", mode: "reply", label: "Reply", primary: true });
+    expect(sana.stateNote).toBe("Waiting on you, 2 days");
+    const base = facts("early");
+    const replied = buildOpportunityPage({ ...base, people: base.people.map((x) => (x.id === person("sana").id ? { ...x, thread: [...x.thread, { when: "2026-12-20T18:00:00Z", kind: "sent" as const, head: "Dec 20 · you sent", body: "Re: An R21" }] } : x)) });
+    expect(rowOf(replied, "sana").stateWord).toBe("Interested");
+    expect(rowOf(replied, "sana").stateNote).toBe("You replied Dec 20");
+    const dated = buildOpportunityPage({ ...base, people: base.people.map((x) => (x.id === person("sana").id && x.recipient ? { ...x, recipient: { ...x.recipient, nextStepDate: "2027-01-12" }, thread: [...x.thread, { when: "2026-12-20T18:00:00Z", kind: "sent" as const, head: "Dec 20 · you sent", body: "Re: An R21" }] } : x)) });
+    expect(rowOf(dated, "sana").stateNote).toBe("You replied Dec 20 · look again Jan 12");
+  });
+  it("lets an answer be recorded for someone who has been written to, and for nobody else", () => {
+    expect(rowOf(page("tolerance"), "maya").evidence.recordAnswer).toBe(true);
+    expect(rowOf(page("early"), "sana").evidence.recordAnswer).toBe(true);
+    expect(rowOf(page("tolerance"), "theo").evidence.recordAnswer).toBe(false);
+    const base = facts("tolerance");
+    const closed = buildOpportunityPage({ ...base, people: base.people.map((x) => (x.id === person("maya").id && x.recipient ? { ...x, recipient: { ...x.recipient, pursuitStage: "closed" as const } } : x)) });
+    expect([...closed.people.rows, ...closed.put].find((r) => r.id === person("maya").id)?.evidence.recordAnswer ?? false).toBe(false);
+  });
+  it("lets anyone nobody has written to be ticked, and nobody else", () => {
+    const p = page("repair");
+    expect(p.people.rows.map((r) => [r.firstName, r.select])).toEqual([["Maya", true], ["Eli", true], ["Theo", true]]);
+    expect(page("tolerance").people.rows.filter((r) => r.select).map((r) => r.firstName)).not.toContain("Maya");
+  });
+  it("shows the day the strategist said to look again", () => {
+    const base = facts("tolerance");
+    const set = buildOpportunityPage({ ...base, people: base.people.map((x) => (x.id === person("maya").id && x.recipient ? { ...x, recipient: { ...x.recipient, nextStepDate: "2027-01-05" } } : x)) });
+    expect(rowOf(set, "maya").stateNote).toBe("Waiting on Maya, 4 days · look again Jan 5");
+  });
+  it("keeps the way into the classic item for a conversation, and writes a shortlisted match from here", () => {
     const live = page("tolerance", { outreachLinks: true, itemId: "item-1" });
-    expect(rowOf(live, "maya").next).toEqual({ kind: "link", label: "Open in Outreach", href: "/outreach?item=item-1" });
+    expect(rowOf(live, "maya").evidence.outreachHref).toBe("/outreach?item=item-1");
     const base = facts("tolerance");
     const shortlisted = buildOpportunityPage({ ...base, outreachLinks: true, itemId: "item-1", people: base.people.map((x): PersonFacts => (x.id === person("theo").id ? { ...x, decision: { opportunityId: id("tolerance"), investigatorId: x.id, status: "confirmed", reason: null, scope: "pair", auto: false, resurfaceOn: null, verdictLabel: "moderate", decidedBy: "me", decidedAt: "2026-12-20T00:00:00Z" }, recipient: { id: "rec-9", status: "selected", removedAt: null, pursuitStage: null, pursuitOutcome: null, pursuitNote: null, contactedAt: null, repliedAt: null } } : x)) });
     const theo = rowOf(shortlisted, "theo");
     expect(theo.stateWord).toBe("Shortlisted");
-    expect(theo.next).toEqual({ kind: "link", label: "Write in Outreach", href: "/outreach/draft?match=rec-9" });
+    expect(theo.next).toEqual({ kind: "write", mode: "first", label: "Write", primary: true });
+    expect(theo.select).toBe(true);
+    expect(theo.evidence.write).toEqual({ mode: "first", label: "Write to Theo" });
     expect(theo.evidence.decide).toEqual({ shortlist: false, snooze: false, setAside: false, back: "Back to New" });
     expect(shortlisted.people.rows[0]!.id).toBe(person("theo").id);
   });

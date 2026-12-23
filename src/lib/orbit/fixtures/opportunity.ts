@@ -8,6 +8,7 @@
  * (`PageFacts`), so a fixtures page runs the same pure model a live one does.
  */
 import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
+import { yearOf, type BeatEvidence } from "@/lib/outreach/beats";
 import { fixtureCatalog } from "@/lib/orbit/fixtures/catalog";
 import { FIXTURE_COMMUNITIES, FIXTURE_MATCHES, FIXTURE_NOTICES, FIXTURE_PEOPLE, FIXTURE_TEAM, FIXTURE_TODAY, FIXTURE_VIEWER, type FixtureNoticeKey, type FixturePersonKey } from "@/lib/orbit/fixtures/data";
 import { fixtureAssessed, fixtureCatalogIndex, FIXTURE_WATCHED } from "@/lib/orbit/fixtures/opportunities";
@@ -181,6 +182,17 @@ function citedFor(person: FixturePersonKey, keys: string): CitedInput[] {
   });
 }
 
+/** The first cited record, in the shape the classic draft writes its "why you" line from. */
+function leadFor(person: FixturePersonKey, keys: string): BeatEvidence | null {
+  const r = RECORDS[person];
+  const k = Array.from(keys)[0];
+  if (k == null) return null;
+  if (k === "g") return { kind: "grant", title: r.award[0], meta: r.award[1], year: yearOf(r.award[1]) };
+  if (k === "t") return r.trial ? { kind: "trial", title: r.trial[0], meta: r.trial[1], year: null } : null;
+  const paper = r.papers[Number(k)];
+  return paper ? { kind: "publication", title: paper[0], meta: paper[1], year: yearOf(paper[1]) } : null;
+}
+
 /** The campus process for the invented notices that have one. */
 function campusFor(key: FixtureNoticeKey | null, id: string): { overlay: PublishedOverlay | null; check: CampusCheck | null } {
   // The discovery award: campus lists it as one per institution, and the program has given its deadline.
@@ -225,6 +237,7 @@ export function fixturePageFacts(id: string, opts: { community: string | null; i
       gaps: [],
       eligibility: unsettled ? { text: unsettled, settled: false } : { text: "Eligible", settled: true },
       cited: why ? citedFor(m.personKey, why[1]) : [],
+      lead: why ? leadFor(m.personKey, why[1]) : null,
       decision,
       recipient: m.records.recipient ? { ...m.records.recipient, id: recipientId(m.noticeKey, m.personKey), contactedAt: m.contactedAt, repliedAt: m.repliedAt } : null,
       doNotContact: false,

@@ -117,7 +117,7 @@ export async function loadClosingLine(db: SupabaseClient, teamId: string): Promi
 }
 
 /** The first real evidence item a rationale cites — a resolved title that is evidence, not a prior. */
-function firstEvidence(refs: ReadonlyArray<{ kind: string; title: string; meta: string | null; resolved: boolean; prior: boolean }>): BeatEvidence | null {
+export function firstEvidence(refs: ReadonlyArray<{ kind: string; title: string; meta: string | null; resolved: boolean; prior: boolean }>): BeatEvidence | null {
   const pick = refs.find((r) => r.resolved && !r.prior) ?? refs.find((r) => r.resolved) ?? null;
   if (!pick) return null;
   const kind: BeatEvidence["kind"] = pick.kind === "publication" || pick.kind === "grant" || pick.kind === "trial" || pick.kind === "biosketch" || pick.kind === "profiles" ? pick.kind : "other";
@@ -136,10 +136,43 @@ function evidenceFromReason(r: SuggestionReason | undefined): BeatEvidence | nul
 }
 
 /** The research approaches the profile requires (all of `required`, any of `required_any`), as labels, best-weighted first. */
-function requiredApproachesOf(profile: OpportunityFitProfile | null): string[] {
+export function requiredApproachesOf(profile: OpportunityFitProfile | null): string[] {
   if (!profile) return [];
   const ids = [...sortedWeights(profile.paradigm.required), ...sortedWeights(profile.paradigm.required_any)].map((w) => w.id);
   return Array.from(new Set(ids)).map((id) => categoryDisplay("paradigm", id).label);
+}
+
+/**
+ * What the beats are written from, for one notice: its own facts, its fit
+ * profile, whether a published overlay says it is limited, and the team's
+ * routing rule. Exported so Orbit's composer writes from the same facts as
+ * this page (the lines are moved here unchanged).
+ */
+export function beatNoticeOf(input: { fo: CardRow & { loi_due: string | null }; profile: OpportunityFitProfile | null; limited: boolean; cap: number | null; routing: RoutingRule | null; today: string }): BeatNotice {
+  const { fo, profile, today } = input;
+  const due = dueDisplay(cycleFactsFromRow(fo), today);
+  const dueDate = due.date && due.tone !== "closed" && due.tone !== "muted" && due.tone !== "forecast" ? due.date : null;
+  const routingDate = dueDate && input.routing ? internalRoutingDate(dueDate, input.routing) : null;
+  const ceiling = profile?.mechanism.ceiling_direct_per_year ?? (fo.award_ceiling == null ? null : Number(fo.award_ceiling)) ?? null;
+  return {
+    sponsor: isNihNotice(fo) ? "NIH" : (normalizeAgencyDisplayName(fo.agency) ?? fo.agency_code ?? null),
+    number: fo.opportunity_number,
+    shortTitle: shortTitleOf(fo.title),
+    dueDate,
+    ceilingPerYear: ceiling && Number.isFinite(ceiling) && ceiling > 0 ? ceiling : null,
+    periodYears: profile?.mechanism.period_years ?? null,
+    awardSection: profile?.provenance?.["mechanism.ceiling_direct_per_year"]?.section ?? null,
+    limited: input.limited,
+    cap: input.cap,
+    consortiumRequired: profile?.team.consortium_required === true,
+    requiredPartners: profile?.team.required_partners ?? [],
+    clinicalTrial: profile?.mechanism.clinical_trial ?? null,
+    humanMaterialsRequired: profile?.materials.human_required === true,
+    loiDue: fo.loi_due,
+    routingDate,
+    requiredApproaches: requiredApproachesOf(profile),
+    population: profile?.population?.trim() || null,
+  };
 }
 
 export async function loadDraftSet(
@@ -217,31 +250,7 @@ export async function loadDraftSet(
     const fo = one(item.funding_opportunities);
     if (!fo) continue;
     const profile = profiles.profiles.get(item.opportunity_id) ?? null;
-    const due = dueDisplay(cycleFactsFromRow(fo), today);
-    const dueDate = due.date && due.tone !== "closed" && due.tone !== "muted" && due.tone !== "forecast" ? due.date : null;
-    const routingDate = dueDate && opts.routing ? internalRoutingDate(dueDate, opts.routing) : null;
-    const isLimited = limited.has(item.opportunity_id);
-    const cap = capBy.get(item.opportunity_id) ?? null;
-    const ceiling = profile?.mechanism.ceiling_direct_per_year ?? (fo.award_ceiling == null ? null : Number(fo.award_ceiling)) ?? null;
-    const beat: BeatNotice = {
-      sponsor: isNihNotice(fo) ? "NIH" : (normalizeAgencyDisplayName(fo.agency) ?? fo.agency_code ?? null),
-      number: fo.opportunity_number,
-      shortTitle: shortTitleOf(fo.title),
-      dueDate,
-      ceilingPerYear: ceiling && Number.isFinite(ceiling) && ceiling > 0 ? ceiling : null,
-      periodYears: profile?.mechanism.period_years ?? null,
-      awardSection: profile?.provenance?.["mechanism.ceiling_direct_per_year"]?.section ?? null,
-      limited: isLimited,
-      cap,
-      consortiumRequired: profile?.team.consortium_required === true,
-      requiredPartners: profile?.team.required_partners ?? [],
-      clinicalTrial: profile?.mechanism.clinical_trial ?? null,
-      humanMaterialsRequired: profile?.materials.human_required === true,
-      loiDue: fo.loi_due,
-      routingDate,
-      requiredApproaches: requiredApproachesOf(profile),
-      population: profile?.population?.trim() || null,
-    };
+    const beat = beatNoticeOf({ fo, profile, limited: limited.has(item.opportunity_id), cap: capBy.get(item.opportunity_id) ?? null, routing: opts.routing, today });
     const saved = item.draft ?? {};
     const composed = { relevant: relevantBeat(beat, today), know: knowBeat(beat, today), next: nextBeat(closingLine) };
     const group: DraftNoticeGroup = {

@@ -4,11 +4,14 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { bringBackMatchAction, setAsideMatchAction, shortlistMatchAction, snoozeMatchAction } from "@/app/actions/orbit-match-actions";
 import { watchOpportunityAction } from "@/app/actions/orbit-opportunity-actions";
+import { recordAnswerAction } from "@/app/actions/orbit-write-actions";
+import { ANSWER_WORD, type AnswerKind } from "@/components/orbit/opportunity/answers";
 import { CampusBlock } from "@/components/orbit/opportunity/campus-block";
 import { EvidencePanel } from "@/components/orbit/opportunity/evidence-panel";
 import { button, dayWord, fold, foldSummary, labelled, overline, primary, quiet, td, th } from "@/components/orbit/opportunity/styles";
 import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
 import { TierMark } from "@/components/orbit/tier-mark";
+import { WriteComposer } from "@/components/orbit/write/composer";
 import type { OpportunityPage, PersonRow, SetAsideReason } from "@/lib/orbit/opportunity/model";
 import { EVIDENCE_PARAM } from "@/lib/orbit/paths";
 import { cn } from "@/lib/utils/cn";
@@ -24,6 +27,10 @@ import { cn } from "@/lib/utils/cn";
  *
  * The evidence panel's person is kept in the address (`?evidence=`), so a
  * link to a match opens on its evidence.
+ *
+ * Writing opens the composer over the page: from a row (Write, Nudge, Reply),
+ * from the evidence panel, or for the people ticked in the table. Nothing is
+ * sent from the table itself.
  */
 type Props = {
   page: OpportunityPage;
@@ -41,9 +48,19 @@ const chevron = (
 
 export function OpportunityScreen({ page, listHref, initialEvidence }: Props) {
   const [evidenceId, setEvidenceId] = useState<string | null>(initialEvidence);
+  const [writing, setWriting] = useState<string[] | null>(null);
+  const [ticked, setTicked] = useState<string[]>([]);
   const { pending, write } = useOrbitWrite();
   const everyone = [...page.people.rows, ...page.put];
   const open = everyone.find((r) => r.id === evidenceId) ?? null;
+  // A tick holds only while the person can still be written to for the first time: after a send it falls away with the refreshed page.
+  const selectable = page.people.rows.filter((r) => r.select);
+  const selected = selectable.filter((r) => ticked.includes(r.id));
+  // One panel at a time: the composer takes the place of the evidence.
+  const compose = (ids: string[]) => {
+    setEvidenceId(null);
+    setWriting(ids);
+  };
 
   // The address follows the panel, so the page can be reloaded or shared as it stands.
   useEffect(() => {
@@ -65,10 +82,11 @@ export function OpportunityScreen({ page, listHref, initialEvidence }: Props) {
       (r) => ({ message: r.resurfaceOn ? `Snoozed ${row.name}. It comes back ${dayWord(r.resurfaceOn)}.` : `Snoozed ${row.name}, until someone brings it back.`, undo: () => back(row) }),
     );
   const setAside = (row: PersonRow, reason: SetAsideReason) => write(() => setAsideMatchAction({ ...pair(row), reason: reason.id, label: row.label }), () => ({ message: `Set aside ${row.name}: ${reason.label.toLowerCase()}.`, undo: () => back(row) }));
+  const recordAnswer = (row: PersonRow, answer: AnswerKind, note: string) => write(() => recordAnswerAction({ ...pair(row), answer, note: note.trim() || null }), () => ({ message: `Recorded for ${row.name}: ${ANSWER_WORD[answer].toLowerCase()}.` }));
   const watch = () => write(() => watchOpportunityAction({ opportunityId: page.id, watching: !page.watched }), () => ({ message: page.watched ? "Stopped watching this opportunity." : "Watching this opportunity." }));
 
   const { people } = page;
-  const columns = 4 + (people.showFit ? 1 : 0) + (people.showStands ? 1 : 0);
+  const columns = 4 + (people.showFit ? 1 : 0) + (people.showStands ? 1 : 0) + (selectable.length ? 1 : 0);
 
   return (
     <div className="flex flex-col">
@@ -146,10 +164,38 @@ export function OpportunityScreen({ page, listHref, initialEvidence }: Props) {
           </ul>
         ) : null}
 
+        {selectable.length ? (
+          <div
+            className={cn(
+              "mt-3 flex min-h-[44px] flex-wrap items-center gap-x-4 gap-y-2",
+              // Once someone is ticked the button stays in view, so a long list or a phone does not hide it.
+              selected.length ? "sticky top-0 z-20 border-b border-orbit-rule bg-orbit-ground py-2" : null,
+            )}
+          >
+            {selected.length ? (
+              <>
+                <button type="button" className={primary} onClick={() => compose(selected.map((r) => r.id))}>
+                  {selected.length === 1 ? `Write to ${selected[0]!.name}` : `Write to ${selected.length} people`}
+                </button>
+                <button type="button" className={quiet} onClick={() => setTicked([])}>
+                  Clear
+                </button>
+              </>
+            ) : (
+              <p className="text-[13px] text-orbit-muted">Tick people to write to them together. Each gets their own message, and you see every one before it is sent.</p>
+            )}
+          </div>
+        ) : null}
+
         {people.rows.length ? (
           <table role="table" className="mt-4 w-full border-separate border-spacing-0 max-[900px]:block">
             <thead role="rowgroup" className="max-[900px]:hidden">
               <tr role="row">
+                {selectable.length ? (
+                  <th role="columnheader" scope="col" className={cn(th, "w-[44px]")}>
+                    <span className="sr-only">Include in a message</span>
+                  </th>
+                ) : null}
                 <th role="columnheader" scope="col" className={cn(th, "w-[19%]")}>
                   Person
                 </th>
@@ -176,7 +222,17 @@ export function OpportunityScreen({ page, listHref, initialEvidence }: Props) {
             </thead>
             <tbody role="rowgroup" className="max-[900px]:block">
               {people.rows.map((row) => (
-                <tr key={row.id} role="row" className="max-[900px]:block max-[900px]:border-b max-[900px]:border-orbit-rule max-[900px]:py-3.5">
+                <tr key={row.id} role="row" className="max-[900px]:flex max-[900px]:flex-col max-[900px]:border-b max-[900px]:border-orbit-rule max-[900px]:py-3.5">
+                  {selectable.length ? (
+                    <td role="cell" className={cn(td, "max-[900px]:order-last", !row.select && "max-[900px]:hidden")}>
+                      {row.select ? (
+                        <label className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center gap-2.5 text-[14px] text-orbit-text">
+                          <input type="checkbox" checked={ticked.includes(row.id)} onChange={(e) => setTicked((t) => (e.target.checked ? [...t.filter((x) => x !== row.id), row.id] : t.filter((x) => x !== row.id)))} className="size-[18px] flex-none accent-[rgb(var(--orbit-blue))]" />
+                          <span className="min-[901px]:sr-only">Include {row.name} in a message</span>
+                        </label>
+                      ) : null}
+                    </td>
+                  ) : null}
                   <th role="rowheader" scope="row" className={cn(td, "text-left font-normal")}>
                     <span className="block text-[15px] font-[620] text-orbit-ink">{row.name}</span>
                     {row.role ? <span className="block text-[13px] text-orbit-muted">{row.role}</span> : null}
@@ -204,6 +260,11 @@ export function OpportunityScreen({ page, listHref, initialEvidence }: Props) {
                       {row.next?.kind === "shortlist" ? (
                         <button type="button" className={primary} disabled={pending} onClick={() => shortlist(row)}>
                           Shortlist<span className="sr-only"> {row.name}</span>
+                        </button>
+                      ) : row.next?.kind === "write" ? (
+                        <button type="button" className={row.next.primary ? primary : button} onClick={() => compose([row.id])}>
+                          {row.next.label}
+                          <span className="sr-only"> {row.next.mode === "nudge" ? "" : "to "}{row.name}</span>
                         </button>
                       ) : row.next?.kind === "link" ? (
                         <Link href={row.next.href} className={primary}>
@@ -280,7 +341,8 @@ export function OpportunityScreen({ page, listHref, initialEvidence }: Props) {
         ) : null}
       </div>
 
-      <EvidencePanel row={open} title={page.title} noticeUrl={page.links.notice} reasons={page.reasons} pending={pending} onClose={() => setEvidenceId(null)} onShortlist={shortlist} onSnooze={snooze} onSetAside={setAside} onBack={back} />
+      <EvidencePanel row={open} title={page.title} noticeUrl={page.links.notice} reasons={page.reasons} pending={pending} onClose={() => setEvidenceId(null)} onShortlist={shortlist} onSnooze={snooze} onSetAside={setAside} onBack={back} onWrite={(row) => compose([row.id])} onRecordAnswer={recordAnswer} />
+      <WriteComposer request={writing ? { opportunityId: page.id, people: writing } : null} onClose={() => setWriting(null)} />
     </div>
   );
 }

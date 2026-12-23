@@ -2,7 +2,8 @@
 
 import { useEffect, useId, useState } from "react";
 import { OrbitPanel } from "@/components/orbit/orbit-panel";
-import { button, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
+import { ANSWER_WORD, type AnswerKind } from "@/components/orbit/opportunity/answers";
+import { button, lines, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
 import { TierMark } from "@/components/orbit/tier-mark";
 import type { PersonRow, SetAsideReason } from "@/lib/orbit/opportunity/model";
 import { cn } from "@/lib/utils/cn";
@@ -27,6 +28,8 @@ export function EvidencePanel({
   onSnooze,
   onSetAside,
   onBack,
+  onWrite,
+  onRecordAnswer,
 }: {
   /** The person whose evidence is open; null closes the panel. */
   row: PersonRow | null;
@@ -39,9 +42,15 @@ export function EvidencePanel({
   onSnooze: (row: PersonRow) => void;
   onSetAside: (row: PersonRow, reason: SetAsideReason) => void;
   onBack: (row: PersonRow) => void;
+  /** Opens the composer for this person. */
+  onWrite: (row: PersonRow) => void;
+  onRecordAnswer: (row: PersonRow, answer: AnswerKind, note: string) => void;
 }) {
   const [choosing, setChoosing] = useState(false);
   const [reason, setReason] = useState<string | null>(null);
+  const [recording, setRecording] = useState(false);
+  const [answer, setAnswer] = useState<AnswerKind | null>(null);
+  const [note, setNote] = useState("");
   const id = useId();
   const personId = row?.id ?? null;
   const canSetAside = row?.evidence.decide.setAside ?? false;
@@ -50,6 +59,13 @@ export function EvidencePanel({
     setChoosing(false);
     setReason(null);
   }, [personId, canSetAside]);
+  // A new person, or an answer that has just been recorded, puts the answer form away.
+  const stateWord = row?.stateWord ?? null;
+  useEffect(() => {
+    setRecording(false);
+    setAnswer(null);
+    setNote("");
+  }, [personId, stateWord]);
 
   if (!row) return <OrbitPanel open={false} onClose={onClose} label="Evidence">{null}</OrbitPanel>;
   const e = row.evidence;
@@ -195,6 +211,26 @@ export function EvidencePanel({
         )}
       </section>
 
+      <section aria-labelledby={`${id}-write`} className="flex flex-col gap-2.5 border-t border-orbit-rule pt-4">
+        <h3 id={`${id}-write`} className={cn(overline, "text-orbit-muted")}>
+          Write
+        </h3>
+        {e.write ? (
+          <>
+            <div>
+              <button type="button" className={row.next?.kind === "write" && row.next.primary ? primary : button} onClick={() => onWrite(row)}>
+                {e.write.label}
+              </button>
+            </div>
+            <p className="text-[13px] text-orbit-muted">
+              {e.write.mode === "reply" ? "A reply is plain text. Their answer stays as it stands." : d.shortlist ? "Opens the message for you to read and edit. Sending it shortlists them too." : "Opens the message for you to read and edit. Nothing is sent until you press Send there."}
+            </p>
+          </>
+        ) : (
+          <p className="text-[14px] text-orbit-text">{e.notWritable ?? "There is nobody to write to here."}</p>
+        )}
+      </section>
+
       <section aria-labelledby={`${id}-talk`} className="flex flex-col gap-2 border-t border-orbit-rule pt-4">
         <h3 id={`${id}-talk`} className={cn(overline, "text-orbit-muted")}>
           The conversation so far
@@ -211,6 +247,50 @@ export function EvidencePanel({
         ) : (
           <p className="text-[14px] text-orbit-muted">Nothing has been sent from Prospera or logged for this pair.</p>
         )}
+        {e.recordAnswer ? (
+          !recording ? (
+            <div className="flex flex-col gap-1">
+              <div>
+                <button type="button" className={button} disabled={pending} aria-expanded={false} onClick={() => setRecording(true)}>
+                  Record their answer
+                </button>
+              </div>
+              <p className="text-[13px] text-orbit-muted">An answer by email reaches your inbox, not Prospera. The two buttons in the message record themselves.</p>
+            </div>
+          ) : (
+            <fieldset className="flex flex-col gap-1">
+              <legend className="mb-1 text-[15px] font-semibold text-orbit-ink">What did {row.firstName} say?</legend>
+              {(Object.keys(ANSWER_WORD) as AnswerKind[]).map((k) => (
+                <label key={k} className="flex min-h-[44px] cursor-pointer items-center gap-3 py-2 text-[15px] text-orbit-ink">
+                  <input type="radio" name={`${id}-answer`} value={k} checked={answer === k} onChange={() => setAnswer(k)} className="size-4 flex-none accent-[rgb(var(--orbit-blue))]" />
+                  {ANSWER_WORD[k]}
+                </label>
+              ))}
+              <label htmlFor={`${id}-note`} className="mt-1 text-[14px] font-semibold text-orbit-ink">
+                A note, if it helps
+              </label>
+              <textarea id={`${id}-note`} value={note} maxLength={1000} onChange={(ev) => setNote(ev.target.value)} className={lines} aria-describedby={`${id}-note-s`} />
+              <p id={`${id}-note-s`} className="text-[13px] text-orbit-muted">
+                Recording an answer tells the team, as it does from Outreach.
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+                <button type="button" className={primary} disabled={pending || !answer} onClick={() => (answer ? onRecordAnswer(row, answer, note) : undefined)}>
+                  Record
+                </button>
+                <button type="button" className={quiet} onClick={() => setRecording(false)}>
+                  Cancel
+                </button>
+              </div>
+            </fieldset>
+          )
+        ) : null}
+        {e.outreachHref ? (
+          <p>
+            <a href={e.outreachHref} className={quiet}>
+              Open in Outreach
+            </a>
+          </p>
+        ) : null}
       </section>
     </OrbitPanel>
   );

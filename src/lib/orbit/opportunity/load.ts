@@ -48,6 +48,7 @@ import { detectInstitutionLimit } from "@/lib/orbit/opportunity/limited-detect";
 import { buildOpportunityPage, type Matching, type OpportunityPage, type PageFacts, type PersonFacts, type PersonRecipient, type ThreadLine } from "@/lib/orbit/opportunity/model";
 import { chosenCommunity } from "@/lib/orbit/paths";
 import { storedTier } from "@/lib/orbit/state";
+import { firstEvidence } from "@/lib/outreach/draft-queries";
 import { loadMatchBoard } from "@/lib/outreach/match-queries";
 import type { PursuitStage } from "@/lib/outreach/matches";
 import type { Outcome, RecipientStatus } from "@/lib/outreach/types";
@@ -90,7 +91,7 @@ async function loadDecisions(db: SupabaseClient, teamId: string, opportunityId: 
   return { available: true, byPerson };
 }
 
-type RecipientRow = { id: string; investigator_id: string | null; status: RecipientStatus; contacted_at: string | null; replied_at: string | null; pursuit_stage?: PursuitStage | null; pursuit_outcome?: Outcome | null };
+type RecipientRow = { id: string; investigator_id: string | null; status: RecipientStatus; contacted_at: string | null; replied_at: string | null; pursuit_stage?: PursuitStage | null; pursuit_outcome?: Outcome | null; next_step_date?: string | null };
 
 async function loadOutreach(db: SupabaseClient, teamId: string, opportunityId: string): Promise<{ itemId: string | null; recipients: Map<string, PersonRecipient> }> {
   const recipients = new Map<string, PersonRecipient>();
@@ -101,7 +102,7 @@ async function loadOutreach(db: SupabaseClient, teamId: string, opportunityId: s
   const itemId = itemIds[0] ?? null;
   if (!itemId) return { itemId: null, recipients };
   const read = async (columns: string) => (await db.from("outreach_recipients").select(columns).in("item_id", itemIds).eq("kind", "person").is("removed_at", null).limit(1000)) as unknown as { data: RecipientRow[] | null; error: { message: string } | null };
-  let res = await read("id, investigator_id, status, contacted_at, replied_at, pursuit_stage, pursuit_outcome");
+  let res = await read("id, investigator_id, status, contacted_at, replied_at, pursuit_stage, pursuit_outcome, next_step_date");
   // Before the match-stage migration: the rows without their stage, as the Outreach board reads them.
   if (res.error && MISSING.test(res.error.message)) res = await read("id, investigator_id, status, contacted_at, replied_at");
   if (res.error) {
@@ -111,7 +112,7 @@ async function loadOutreach(db: SupabaseClient, teamId: string, opportunityId: s
   for (const r of res.data ?? []) {
     // Where a person is on two items, the one that has gone furthest stands.
     if (!r.investigator_id || (recipients.has(r.investigator_id) && r.status === "selected")) continue;
-    recipients.set(r.investigator_id, { id: r.id, status: r.status, removedAt: null, pursuitStage: r.pursuit_stage ?? null, pursuitOutcome: r.pursuit_outcome ?? null, pursuitNote: null, contactedAt: r.contacted_at, repliedAt: r.replied_at });
+    recipients.set(r.investigator_id, { id: r.id, status: r.status, removedAt: null, pursuitStage: r.pursuit_stage ?? null, pursuitOutcome: r.pursuit_outcome ?? null, pursuitNote: null, contactedAt: r.contacted_at, repliedAt: r.replied_at, nextStepDate: r.next_step_date ?? null });
   }
   return { itemId, recipients };
 }
@@ -241,7 +242,7 @@ const matchingOf = (bucket: string, engine: FitEngine, fit: NoticeFit | null): M
   return "ready";
 };
 
-async function loadLive(context: OrbitContext, id: string, communitySlug: string | null): Promise<OpportunityPage | null> {
+async function loadLive(context: OrbitContext, id: string, communitySlug: string | null): Promise<PageFacts | null> {
   if (!UUID.test(id)) return null;
   const db = createClient();
   const teamId = context.team.id;
@@ -320,6 +321,7 @@ async function loadLive(context: OrbitContext, id: string, communitySlug: string
       gaps: m.disclosure?.gaps ?? [],
       eligibility: v?.eligibility.text?.trim() ? { text: v.eligibility.text.trim(), settled: v.eligibility.tone === "ok" } : null,
       cited: m.disclosure?.items ?? [],
+      lead: firstEvidence(m.rationale?.evidence ?? []),
       flag: flag ? { reason: flag.reason, by: flag.labeler ? (names.get(flag.labeler) ?? null) : null } : null,
       ...common(m.investigatorId),
     };
@@ -381,7 +383,7 @@ async function loadLive(context: OrbitContext, id: string, communitySlug: string
     itemId: outreach.itemId,
     community: community && members ? { label: community.label, members } : null,
   };
-  return buildOpportunityPage(facts);
+  return facts;
 }
 
 /**
@@ -389,9 +391,12 @@ async function loadLive(context: OrbitContext, id: string, communitySlug: string
  * mode builds the invented page and reads nothing.
  */
 export async function loadOpportunity(context: OrbitContext, id: string, communitySlug: string | null): Promise<OpportunityPage | null> {
-  if (context.fixtures) {
-    const facts = fixturePageFacts(id, { community: communitySlug, includeLeads: false });
-    return facts ? buildOpportunityPage(facts) : null;
-  }
+  const facts = await loadOpportunityFacts(context, id, communitySlug);
+  return facts ? buildOpportunityPage(facts) : null;
+}
+
+/** The records the page is built from, before they become a page. The composer starts from the same ones, so it can never disagree with the row it was opened from. */
+export async function loadOpportunityFacts(context: OrbitContext, id: string, communitySlug: string | null): Promise<PageFacts | null> {
+  if (context.fixtures) return fixturePageFacts(id, { community: communitySlug, includeLeads: false });
   return loadLive(context, id, communitySlug);
 }

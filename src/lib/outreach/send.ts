@@ -15,6 +15,12 @@
  * always was. Either way each recipient row is minted a response token and
  * the two one-click links are in the message, so "I’m interested" from the
  * email lands on the match the same as a reply recorded by hand.
+ *
+ * `followUp` is the one exception, and only Orbit asks for it: a reply to
+ * someone the office is already in conversation with. It goes out exactly as
+ * written, with no answer links, and leaves the recipient's status and reply
+ * clock alone, so answering someone who said "interested" does not put them
+ * back to Contacted.
  */
 
 import { randomBytes } from "crypto";
@@ -59,6 +65,15 @@ export type SendInput = {
   targets: SendTarget[];
   /** Present → the designed HTML email; absent → plain text. */
   email?: OutreachEmailParts | null;
+  /**
+   * A reply inside a conversation that has already started. For every target
+   * who has been written to before, the message is plain text as written (no
+   * answer links, no designed email) and the recipient row keeps its status
+   * and `contacted_at`; only the count of messages goes up. It has no effect
+   * on a target who has not been written to yet: a first message always marks
+   * Contacted. The do-not-contact and per-investigator rules apply as ever.
+   */
+  followUp?: boolean;
 };
 
 export type SendResult = { ok: true; messageId: string; sent: number; failed: Array<{ name: string; error: string }> } | { ok: false; error: string };
@@ -121,16 +136,25 @@ export async function sendOutreach(db: SupabaseClient, input: SendInput): Promis
   const signatureEmail = replyTo ?? input.sender.email;
   const attachments = input.email ? outreachEmailAttachments() : [];
 
+  // A follow-up keeps what the recipient's row says. Only someone already written to can be followed up.
+  const kept = new Set<string>();
+  if (input.followUp) {
+    const { data: rows } = await db.from("outreach_recipients").select("id, status").in("id", input.targets.map((t) => t.recipientId));
+    for (const r of (rows ?? []) as Array<{ id: string; status: string }>) if (r.status !== "selected") kept.add(r.id);
+  }
+  const allFollowUps = kept.size > 0 && input.targets.every((t) => kept.has(t.recipientId));
+
   const failed: Array<{ name: string; error: string }> = [];
   let sent = 0;
   const now = new Date().toISOString();
   for (const t of input.targets) {
+    const followUp = kept.has(t.recipientId);
     const rendered = renderForRecipient({ subject: input.subject, body: input.body, lastName: t.lastName, personalLine: input.mode === "personalized" ? t.personalLine : null });
     const token = randomBytes(24).toString("hex");
     const urls = { interested: outreachResponseUrl(token, "interested"), pass: outreachResponseUrl(token, "pass") };
     const whyYou = (input.mode === "personalized" ? t.personalLine?.trim() : null) || null;
     let html: string | null =
-      input.email && whyYou
+      input.email && whyYou && !followUp
         ? renderOutreachEmail({
             subject: rendered.subject,
             preheader: whyYou,
@@ -146,14 +170,14 @@ export async function sendOutreach(db: SupabaseClient, input: SendInput): Promis
             assets: CID_ASSETS,
           })
         : null;
-    let text = `${rendered.body}\n\n${responseLinksText(urls)}`;
+    let text = followUp ? rendered.body : `${rendered.body}\n\n${responseLinksText(urls)}`;
 
     const inserted = await insertMessageRecipient(
       db,
       { message_id: messageId, recipient_id: t.recipientId, investigator_id: t.investigatorId, community_id: t.communityId, to_email: t.email, to_name: t.name, personal_line: input.mode === "personalized" ? t.personalLine : null, rendered_subject: rendered.subject, rendered_body: text, status: "queued" },
       { response_token: token, rendered_html: html },
     );
-    if (!inserted.withLinks) {
+    if (!inserted.withLinks && !followUp) {
       // No stored token means no page to land on: send the message as it was before this feature.
       html = null;
       text = rendered.body;
@@ -165,7 +189,8 @@ export async function sendOutreach(db: SupabaseClient, input: SendInput): Promis
       sent += 1;
       if (mrId) await db.from("outreach_message_recipients").update({ status: "sent", provider_id: res.id, sent_at: now }).eq("id", mrId);
       const { data: rec } = await db.from("outreach_recipients").select("contact_count").eq("id", t.recipientId).maybeSingle();
-      await db.from("outreach_recipients").update({ status: "contacted", contacted_at: now, contact_count: ((rec as { contact_count?: number } | null)?.contact_count ?? 0) + 1 }).eq("id", t.recipientId);
+      const count = ((rec as { contact_count?: number } | null)?.contact_count ?? 0) + 1;
+      await db.from("outreach_recipients").update(followUp ? { contact_count: count } : { status: "contacted", contacted_at: now, contact_count: count }).eq("id", t.recipientId);
     } else {
       failed.push({ name: t.name, error: res.error });
       if (mrId) await db.from("outreach_message_recipients").update({ status: "failed", error: res.error }).eq("id", mrId);
@@ -174,7 +199,8 @@ export async function sendOutreach(db: SupabaseClient, input: SendInput): Promis
   if (sent > 0) {
     await db.from("outreach_messages").update({ sent_at: now }).eq("id", messageId);
     const { data: item } = await db.from("outreach_items").select("stage").eq("id", input.itemId).maybeSingle();
-    const patch: Record<string, unknown> = { last_activity_at: now, draft: {}, draft_saved_at: null };
+    // A reply leaves a draft saved for the people not yet written to where it is.
+    const patch: Record<string, unknown> = allFollowUps ? { last_activity_at: now } : { last_activity_at: now, draft: {}, draft_saved_at: null };
     if ((item as { stage?: string } | null)?.stage === "triage") patch.stage = "contacting";
     await db.from("outreach_items").update(patch).eq("id", input.itemId);
     const names = input.targets.filter((t) => !failed.some((f) => f.name === t.name)).map((t) => t.name);
@@ -184,8 +210,8 @@ export async function sendOutreach(db: SupabaseClient, input: SendInput): Promis
       actor_id: input.sender.id,
       actor_name: input.sender.name,
       kind: "outreach_sent",
-      text: `sent outreach to ${names.join(", ")}${(item as { stage?: string } | null)?.stage === "triage" ? " · moved to Contacting" : ""}`,
-      payload: { message_id: messageId, sent, failed: failed.length, format: input.email ? "html" : "text" },
+      text: allFollowUps ? `replied to ${names.join(", ")}` : `sent outreach to ${names.join(", ")}${(item as { stage?: string } | null)?.stage === "triage" ? " · moved to Contacting" : ""}`,
+      payload: { message_id: messageId, sent, failed: failed.length, format: input.email && !allFollowUps ? "html" : "text", ...(allFollowUps ? { follow_up: true } : {}) },
     });
   }
   return { ok: true, messageId, sent, failed };
