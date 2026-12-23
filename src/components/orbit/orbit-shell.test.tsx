@@ -28,7 +28,7 @@ const context = (over: Partial<OrbitContext> = {}): OrbitContext => ({
   fixtures: false,
   team: { id: "t", name: "Fixtures team", archived: false },
   viewer: { id: "u", isAdmin: false },
-  calendar: "ucsf",
+  calendar: "ucsf", routing: null,
   communities: [
     { id: "c1", slug: "immunox", label: "ImmunoX" },
     { id: "c2", slug: "diabetes-center", label: "Diabetes Center" },

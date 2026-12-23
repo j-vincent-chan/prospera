@@ -24,6 +24,7 @@ import { orbitFixtures } from "@/lib/orbit/fixtures/mode";
 import { loadTeamInterface, orbitIsOn } from "@/lib/orbit/interface";
 import { isoToday } from "@/lib/funding-opportunities/receipt-cycles";
 import { createClient } from "@/lib/supabase/server";
+import type { RoutingRule } from "@/lib/funding-opportunities/receipt-cycles";
 import type { HolidayCalendar } from "@/lib/team/types";
 
 export type OrbitCommunity = { id: string; slug: string; label: string };
@@ -36,6 +37,8 @@ export type OrbitContext = {
   viewer: { id: string; isAdmin: boolean };
   /** The holiday list working days are counted on: the team's own routing setting. */
   calendar: HolidayCalendar;
+  /** The team's own rule for the day an application is routed to OSR. Null where the team has none. Orbit calls that day "OSR routing", never "internal". */
+  routing: RoutingRule | null;
   /** The communities the picker offers, in the order the classic screens list them. */
   communities: OrbitCommunity[];
   /** The day the screens count from. The invented world has its own. */
@@ -46,7 +49,7 @@ export type OrbitContext = {
 
 export const getOrbitContext = cache(async (): Promise<OrbitContext> => {
   if (orbitFixtures()) {
-    return { fixtures: true, team: { id: FIXTURE_TEAM.id, name: FIXTURE_TEAM.name, archived: false }, viewer: { id: FIXTURE_VIEWER.id, isAdmin: false }, calendar: "ucsf", communities: FIXTURE_COMMUNITIES.map((c) => ({ ...c })), today: FIXTURE_TODAY, classicAvailable: Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) };
+    return { fixtures: true, team: { id: FIXTURE_TEAM.id, name: FIXTURE_TEAM.name, archived: false }, viewer: { id: FIXTURE_VIEWER.id, isAdmin: false }, calendar: "ucsf", routing: { days: 5, dayType: "business", holidayCalendar: "ucsf" }, communities: FIXTURE_COMMUNITIES.map((c) => ({ ...c })), today: FIXTURE_TODAY, classicAvailable: Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) };
   }
 
   const user = await getSessionUser();
@@ -65,6 +68,7 @@ export const getOrbitContext = cache(async (): Promise<OrbitContext> => {
     team: { id: workspace.id, name: workspace.name, archived: workspace.archived },
     viewer: { id: user.id, isAdmin: session.current ? session.current.role !== "member" : false },
     calendar: session.current?.team.routingHolidayCalendar ?? "ucsf",
+    routing: session.current ? { days: session.current.team.routingDays, dayType: session.current.team.routingDayType, holidayCalendar: session.current.team.routingHolidayCalendar } : null,
     communities: communities.map((c) => ({ id: c.id, slug: c.slug, label: c.label })),
     today: isoToday(),
     classicAvailable: true,

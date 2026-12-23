@@ -108,6 +108,17 @@ const CONVERSATIONS: Readonly<Record<string, Conversation>> = {
   "tolerance~maya": { status: "contacted", contactedAt: "2026-12-17", repliedAt: null },
 };
 
+/**
+ * Two decisions that were made without writing to anyone: a match snoozed
+ * until nearer the date, and a match set aside with a reason. They
+ * are here so the folded lists on an opportunity's page have something in
+ * them.
+ */
+const DECISIONS: Readonly<Record<string, NonNullable<MatchRecords["decision"]>>> = {
+  "memory~theo": { status: "watch", reason: null, resurfaceOn: "2027-02-10" },
+  "memory~sana": { status: "rejected", reason: "already_aware", resurfaceOn: null },
+};
+
 export type FixtureMatch = {
   noticeId: string;
   noticeKey: FixtureNoticeKey;
@@ -132,7 +143,7 @@ export const FIXTURE_MATCHES: readonly FixtureMatch[] = ASSESSED.map(([noticeKey
     personKey,
     records: {
       tier,
-      decision: talk ? { status: "confirmed", reason: null, resurfaceOn: null } : null,
+      decision: talk ? { status: "confirmed", reason: null, resurfaceOn: null } : (DECISIONS[`${noticeKey}~${personKey}`] ?? null),
       recipient: talk ? { status: talk.status, removedAt: null, pursuitStage: null, pursuitOutcome: null, pursuitNote: null } : null,
     },
     contactedAt: talk?.contactedAt ?? null,

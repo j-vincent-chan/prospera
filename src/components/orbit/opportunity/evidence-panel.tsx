@@ -1,0 +1,217 @@
+"use client";
+
+import { useEffect, useId, useState } from "react";
+import { OrbitPanel } from "@/components/orbit/orbit-panel";
+import { button, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
+import { TierMark } from "@/components/orbit/tier-mark";
+import type { PersonRow, SetAsideReason } from "@/lib/orbit/opportunity/model";
+import { cn } from "@/lib/utils/cn";
+
+/**
+ * The evidence behind one match (spec §5): what speaks for it, what speaks
+ * against it or needs checking, the decisions, and the conversation so far.
+ *
+ * Everything shown is the assessment's own: its reason, and the records it
+ * cites. Nothing here is written for the occasion. A decision made here is
+ * the team's record of what to do with the match, and never changes the
+ * assessment.
+ */
+export function EvidencePanel({
+  row,
+  title,
+  noticeUrl,
+  reasons,
+  pending,
+  onClose,
+  onShortlist,
+  onSnooze,
+  onSetAside,
+  onBack,
+}: {
+  /** The person whose evidence is open; null closes the panel. */
+  row: PersonRow | null;
+  title: string;
+  noticeUrl: string | null;
+  reasons: readonly SetAsideReason[];
+  pending: boolean;
+  onClose: () => void;
+  onShortlist: (row: PersonRow) => void;
+  onSnooze: (row: PersonRow) => void;
+  onSetAside: (row: PersonRow, reason: SetAsideReason) => void;
+  onBack: (row: PersonRow) => void;
+}) {
+  const [choosing, setChoosing] = useState(false);
+  const [reason, setReason] = useState<string | null>(null);
+  const id = useId();
+  const personId = row?.id ?? null;
+  const canSetAside = row?.evidence.decide.setAside ?? false;
+  // A new person, or a decision that has just been recorded, puts the reason list away.
+  useEffect(() => {
+    setChoosing(false);
+    setReason(null);
+  }, [personId, canSetAside]);
+
+  if (!row) return <OrbitPanel open={false} onClose={onClose} label="Evidence">{null}</OrbitPanel>;
+  const e = row.evidence;
+  const d = e.decide;
+  const offered = d.shortlist || d.snooze || d.setAside || d.back;
+  const chosen = reasons.find((r) => r.id === reason) ?? null;
+
+  return (
+    <OrbitPanel open onClose={onClose} label={`Evidence for ${row.name}`}>
+      <div className="flex items-start gap-3">
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <p className={cn(overline, "text-orbit-blue")}>Evidence</p>
+          <h2 className="font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">
+            {row.name} and {title}
+          </h2>
+        </div>
+        <button type="button" onClick={onClose} aria-label="Close" className="-mr-2 -mt-1 inline-flex h-11 w-11 flex-none items-center justify-center rounded-md text-orbit-muted hover:text-orbit-ink">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[14px] text-orbit-text">
+        <TierMark tier={row.tier} />
+        {row.tierNote ? <span className="text-orbit-amber">{row.tierNote}</span> : null}
+        <span>
+          <b className="font-semibold text-orbit-ink">{row.stateWord}</b>
+          {row.stateNote ? <span className="text-orbit-muted"> · {row.stateNote}</span> : null}
+        </span>
+        {noticeUrl ? (
+          <a href={noticeUrl} target="_blank" rel="noreferrer" className="text-orbit-blue hover:text-orbit-blue hover:underline hover:underline-offset-4">
+            View notice<span className="sr-only"> (opens the funder’s page)</span>
+          </a>
+        ) : null}
+      </p>
+
+      <section aria-labelledby={`${id}-for`} className="flex flex-col gap-2 border-t border-orbit-rule pt-4">
+        <h3 id={`${id}-for`} className={cn(overline, "text-orbit-mint")}>
+          For
+        </h3>
+        <p className="text-[16px] leading-[1.5] text-orbit-ink">{e.reason}</p>
+        {e.cited.length ? (
+          <ol className="flex flex-col">
+            {e.cited.map((c, i) => (
+              <li key={`${c.title}-${i}`} className="flex gap-3 border-t border-orbit-rule py-2.5 text-[14px] first:border-t-0">
+                <span aria-hidden="true" className="w-4 flex-none pt-px font-orbit-mono text-[12px] text-orbit-muted">
+                  {i + 1}
+                </span>
+                <span className="min-w-0">
+                  {c.href ? (
+                    <a href={c.href} target="_blank" rel="noreferrer" className="font-[560] text-orbit-ink underline decoration-orbit-line underline-offset-[3px] hover:text-orbit-ink hover:decoration-orbit-ink">
+                      {c.title}
+                      <span className="sr-only"> (opens the source)</span>
+                    </a>
+                  ) : (
+                    <span className="font-[560] text-orbit-ink">{c.title}</span>
+                  )}
+                  <span className="block text-[13px] text-orbit-muted">{[c.kindWord, c.meta].filter(Boolean).join(" · ")}</span>
+                </span>
+              </li>
+            ))}
+          </ol>
+        ) : null}
+        <p className="text-[13px] text-orbit-muted">{e.rests}</p>
+      </section>
+
+      <section aria-labelledby={`${id}-against`} className="flex flex-col gap-2 border-t border-orbit-rule pt-4">
+        <h3 id={`${id}-against`} className={cn(overline, "text-orbit-amber")}>
+          Against, or to check
+        </h3>
+        {e.against.length ? (
+          <ul className="flex flex-col gap-1.5 text-[15px] text-orbit-text">
+            {e.against.map((a) => (
+              <li key={a} className="flex gap-2.5">
+                <span aria-hidden="true" className="mt-[9px] size-1.5 flex-none rotate-45 bg-orbit-amber" />
+                <span>{a}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-[14px] text-orbit-muted">Nothing against it is on file.</p>
+        )}
+      </section>
+
+      <section aria-labelledby={`${id}-decide`} className="flex flex-col gap-2.5 border-t border-orbit-rule pt-4">
+        <h3 id={`${id}-decide`} className={cn(overline, "text-orbit-muted")}>
+          Decide
+        </h3>
+        {offered ? (
+          <>
+            {!choosing ? (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                {d.shortlist ? (
+                  <button type="button" className={primary} disabled={pending} onClick={() => onShortlist(row)}>
+                    Shortlist
+                  </button>
+                ) : null}
+                {d.snooze ? (
+                  <button type="button" className={button} disabled={pending} onClick={() => onSnooze(row)}>
+                    Snooze
+                  </button>
+                ) : null}
+                {d.setAside ? (
+                  <button type="button" className={button} disabled={pending} aria-expanded={false} onClick={() => setChoosing(true)}>
+                    Not a fit
+                  </button>
+                ) : null}
+                {d.back ? (
+                  <button type="button" className={button} disabled={pending} onClick={() => onBack(row)}>
+                    {d.back}
+                  </button>
+                ) : null}
+              </div>
+            ) : (
+              <fieldset className="flex flex-col gap-1">
+                <legend className="mb-1 text-[15px] font-semibold text-orbit-ink">Why is this not a fit?</legend>
+                {reasons.map((r) => (
+                  <label key={r.id} className="flex min-h-[44px] cursor-pointer items-start gap-3 py-2 text-[15px] text-orbit-ink">
+                    <input type="radio" name={`${id}-reason`} value={r.id} checked={reason === r.id} onChange={() => setReason(r.id)} className="mt-1 size-4 flex-none accent-[rgb(var(--orbit-blue))]" />
+                    <span>
+                      {r.label}
+                      {r.hint ? <span className="block text-[13px] text-orbit-muted">{r.hint}</span> : null}
+                    </span>
+                  </label>
+                ))}
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+                  <button type="button" className={primary} disabled={pending || !chosen} onClick={() => (chosen ? onSetAside(row, chosen) : undefined)}>
+                    Set aside
+                  </button>
+                  <button type="button" className={quiet} onClick={() => setChoosing(false)}>
+                    Cancel
+                  </button>
+                </div>
+              </fieldset>
+            )}
+            <p className="text-[13px] text-orbit-muted">
+              {d.shortlist ? "Shortlisting queues this person on the notice in Outreach. Nothing is sent. " : ""}A decision is the team’s own record. It never changes the assessment.
+            </p>
+          </>
+        ) : (
+          <p className="text-[14px] text-orbit-text">{e.undecidable ?? "There is nothing to decide here."}</p>
+        )}
+      </section>
+
+      <section aria-labelledby={`${id}-talk`} className="flex flex-col gap-2 border-t border-orbit-rule pt-4">
+        <h3 id={`${id}-talk`} className={cn(overline, "text-orbit-muted")}>
+          The conversation so far
+        </h3>
+        {e.conversation.length ? (
+          <ul className="flex flex-col gap-2.5">
+            {e.conversation.map((c, i) => (
+              <li key={`${c.head}-${i}`} className="text-[14px]">
+                <span className="block font-orbit-mono text-[11.5px] uppercase tracking-[0.05em] text-orbit-muted">{c.head}</span>
+                {c.body ? <span className="text-orbit-text">{c.body}</span> : null}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-[14px] text-orbit-muted">Nothing has been sent from Prospera or logged for this pair.</p>
+        )}
+      </section>
+    </OrbitPanel>
+  );
+}

@@ -40,7 +40,7 @@ import { loadOpportunities, type OpportunitiesPayload } from "@/lib/orbit/opport
 import { readOppRequest } from "@/lib/orbit/opportunities/address";
 import { DEFAULT_REQUEST, type OppRequest } from "@/lib/orbit/opportunities/request";
 
-const context: OrbitContext = { fixtures: true, team: { id: FIXTURE_TEAM.id, name: FIXTURE_TEAM.name, archived: false }, viewer: { id: FIXTURE_VIEWER.id, isAdmin: false }, calendar: "ucsf", communities: FIXTURE_COMMUNITIES.map((c) => ({ ...c })), today: FIXTURE_TODAY, classicAvailable: false };
+const context: OrbitContext = { fixtures: true, team: { id: FIXTURE_TEAM.id, name: FIXTURE_TEAM.name, archived: false }, viewer: { id: FIXTURE_VIEWER.id, isAdmin: false }, calendar: "ucsf", routing: null, communities: FIXTURE_COMMUNITIES.map((c) => ({ ...c })), today: FIXTURE_TODAY, classicAvailable: false };
 const payloadFor = (over: Partial<OppRequest> = {}, community: string | null = null) => loadOpportunities(context, { ...DEFAULT_REQUEST, ...over }, community);
 
 const screen = (initial: OpportunitiesPayload, opts: { community?: { slug: string; label: string } | null; noticeLinks?: boolean } = {}) => (
@@ -103,10 +103,11 @@ describe("the first render", () => {
     expect(text).toContain("is a working assumption, not a measurement");
   });
 
-  it("links a title to the classic notice page only where there is one", async () => {
+  it("links a title to Orbit's own page for the notice, and keeps the chosen community", async () => {
     const id = FIXTURE_NOTICES.find((n) => n.key === "cohort")!.id;
+    expect(await html()).toContain(`href="/orbit/opportunities/${id}"`);
     expect(await html()).not.toContain(`href="/opportunities/${id}"`);
-    expect(await html({}, { noticeLinks: true })).toContain(`href="/opportunities/${id}"`);
+    expect(await html({}, { community: { slug: "immunox", label: "ImmunoX" } })).toMatch(new RegExp(`href="/orbit/opportunities/[0-9a-f-]+\\?community=immunox"`));
   });
 
   it("groups All under two headings, matched first", async () => {
