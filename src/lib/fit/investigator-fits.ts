@@ -179,7 +179,7 @@ export async function loadInvestigatorFitSurface(db: SupabaseClient, investigato
   // return below used to answer "no fit results yet" for a person with no
   // profile and for a person whose profile cleared nothing, in the same words.
   const [corpus, investigatorProfiles] = await Promise.all([
-    db.from("funding_opportunities").select("id, opportunity_fit_profiles!inner(opportunity_id)", { count: "exact", head: true }).or(openNoticeFilter(today)),
+    opts.engine==="fit-v3" ? db.from("funding_catalog").select("id",{count:"exact",head:true}).eq("availability","open") : db.from("funding_opportunities").select("id, opportunity_fit_profiles!inner(opportunity_id)", { count: "exact", head: true }).or(openNoticeFilter(today)),
     loadInvestigatorProfiles(db, [investigatorId]),
   ]);
   if (investigatorProfiles.error) console.warn(`[fit] ${investigatorProfiles.error}`);

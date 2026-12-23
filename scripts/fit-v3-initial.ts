@@ -10,8 +10,8 @@ const file = folder + "/inventory.json";
 async function main() {
   const db = createServiceRoleClient();
   if (!db && process.argv[2] !== "serve") throw Error("Missing Supabase configuration.");
-  if (process.argv[2] === "prepare") {
-    const source = await inventory(db!);
+  if (["prepare", "prepare-browser"].includes(process.argv[2])) {
+    const source = await inventory(db!, process.argv[2] === "prepare-browser" ? "browser" : "all");
     writeFileSync(file, JSON.stringify(source), { mode: 0o600, flag: "wx" });
   }
   const source: Awaited<ReturnType<typeof inventory>> = JSON.parse(readFileSync(file, "utf8"));

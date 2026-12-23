@@ -3,12 +3,14 @@ import type { FundingListScope } from "@/lib/funding-opportunities/funding-list-
 export type FundingListRowBucket = "open" | "forecasted" | "closed";
 
 export type FundingListScopeRowInput = {
+  availability?: FundingListRowBucket | "review";
   status: string | null;
   close_date: string | null;
   forecasted: boolean | null;
 };
 
 export function fundingListRowScope(r: FundingListScopeRowInput, today: Date): FundingListRowBucket {
+  if (r.availability) return r.availability === "review" ? "closed" : r.availability;
   const closedStatus = r.status === "closed" || r.status === "archived";
   const isFc = r.forecasted === true || r.status === "forecasted";
 

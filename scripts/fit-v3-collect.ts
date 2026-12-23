@@ -104,7 +104,7 @@ export async function collect(
 export type Envelope = { file: string; raw: string; model: string; effort: string; refusal?: boolean };
 export function serveIntake(
   folder: string,
-  total: number,
+  total: number | (() => number),
   store: (x: Envelope) => Promise<string>,
   list: () => string[],
   remaining: () => number,
@@ -138,7 +138,7 @@ export function serveIntake(
         status = "Check input";
       }
     }
-    const pending = remaining();
+    const pending = remaining(), count = typeof total === "number" ? total : total();
     res.writeHead(200, {
       "Content-Type": "text/html; charset=utf-8",
       "Cache-Control": "no-store",
@@ -149,9 +149,9 @@ export function serveIntake(
       "<!doctype html><title>Fit-v3</title><style>body{margin:36px;color:#193644;font:16px/1.5 system-ui}textarea{width:96%;display:block;height:90px}pre{white-space:pre-wrap}</style><h1>Fit-v3 · browser intake</h1><p role=status>" +
         status +
         "</p><p>" +
-        String(total - pending) +
+        String(count - pending) +
         " validated of " +
-        total +
+        count +
         "</p><form method=post><label>Opus responses<textarea name=data></textarea></label><button>Validate and save</button></form><h2>Next prompts</h2><pre>" +
         list()
           .filter((x) => !existsSync(folder + "/" + x + ".refused"))

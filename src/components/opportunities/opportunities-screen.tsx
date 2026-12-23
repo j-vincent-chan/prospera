@@ -67,7 +67,7 @@ type Props = {
   viewer: { isCurator: boolean };
 };
 
-const STATUS_PILL: Record<OpportunityRowModel["statusLabel"], PillVariant> = { Open: "status-open", Forecasted: "status-forecasted", Closed: "status-closed" };
+const STATUS_PILL: Record<OpportunityRowModel["statusLabel"], PillVariant> = { Open: "status-open", Forecasted: "status-forecasted", Closed: "status-closed", "Check dates": "status-forecasted" };
 
 function fmtSynced(iso: string | null): string {
   if (!iso) return "sync time unknown";

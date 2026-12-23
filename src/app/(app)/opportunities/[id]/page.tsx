@@ -96,7 +96,13 @@ export default async function OpportunityDetailPage({ params }: { params: { id: 
   const team = context?.current?.team ?? null;
   const routing: RoutingRule | null = team ? { days: team.routingDays, dayType: team.routingDayType, holidayCalendar: team.routingHolidayCalendar } : null;
   const due = dueDisplay(data.cycleFacts);
-  const following = followingDueDatesLabel(data.cycleFacts);
+  if (data.windowReason && (data.statusBucket === "closed" || data.windowReason === "Rolling applications")) {
+    due.primary = data.verifyDates ? "Check dates" : data.statusBucket === "closed" ? "Closed" : "Rolling";
+    due.secondary = data.windowReason;
+    due.date = null;
+    due.tone = "muted";
+  }
+  const following = data.statusBucket === "closed" ? null : followingDueDatesLabel(data.cycleFacts);
   const nextDueIso = due.date ?? data.nextDue;
   const routingDate = routing && nextDueIso && due.tone !== "closed" && due.tone !== "muted" && due.tone !== "forecast" ? internalRoutingDate(nextDueIso, routing) : null;
   const statusVariant = data.statusBucket === "open" ? "status-open" : data.statusBucket === "forecasted" ? "status-forecasted" : "status-closed";
@@ -123,7 +129,7 @@ export default async function OpportunityDetailPage({ params }: { params: { id: 
       <header className="flex flex-wrap items-start justify-between gap-6">
         <div className="min-w-0 max-w-[820px]">
           <div className="mb-2.5 flex items-center gap-2">
-            <Pill variant={statusVariant}>{data.statusBucket === "open" ? "Open" : data.statusBucket === "forecasted" ? "Forecasted" : "Closed"}</Pill>
+            <Pill variant={statusVariant}>{data.verifyDates ? "Check dates" : data.statusBucket === "open" ? "Open" : data.statusBucket === "forecasted" ? "Forecasted" : "Closed"}</Pill>
             <span className={cn("text-dense font-medium", due.tone === "urgent" ? "text-danger" : due.tone === "closed" || due.tone === "muted" ? "text-ink-muted" : "text-ink")}>{due.primary}</span>
             {data.postedDate ? <span className="text-dense text-ink-muted">· Posted {fmtMonDY(data.postedDate)}</span> : null}
           </div>

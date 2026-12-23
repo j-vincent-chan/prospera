@@ -9,9 +9,9 @@ export async function loadPair(db: SupabaseClient, investigator: string, opportu
   const [pi, notice, { records, limited }] = await Promise.all([
     db.from("investigators").select("full_name").eq("id", investigator).is("archived_at", null).maybeSingle(),
     db
-      .from("funding_opportunities")
+      .from("funding_catalog")
       .select(
-        "title, opportunity_number, guide_sections, status, forecasted, close_date, next_due, expiration_date",
+        "title, opportunity_number, guide_sections, status, forecasted, current_due, availability, window_reason, expiration_date",
       )
       .eq("id", opportunity)
       .maybeSingle(),
@@ -30,7 +30,9 @@ export async function loadPair(db: SupabaseClient, investigator: string, opportu
     availability: {
       status: notice.data.status,
       forecasted: notice.data.forecasted,
-      close_date: notice.data.next_due ?? notice.data.close_date,
+      close_date: notice.data.current_due,
+      availability: notice.data.availability,
+      window_reason: notice.data.window_reason,
       expiration: notice.data.expiration_date,
     },
     limited,
