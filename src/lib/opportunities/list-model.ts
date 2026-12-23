@@ -19,7 +19,7 @@ export type OpportunityRowModel = {
   agencyShort: string;
   opportunityNumber: string | null;
   statusBucket: FundingListRowBucket;
-  statusLabel: "Open" | "Forecasted" | "Closed";
+  statusLabel: "Open" | "Forecasted" | "Closed" | "Check dates";
   due: DueDisplay;
   nextDue: string | null;
   postedLabel: string;
@@ -70,7 +70,7 @@ export type RowFlags = {
 
 export function buildRowModel(row: FundingListDbRow, flags: RowFlags, today: string = isoToday()): OpportunityRowModel {
   const todayDate = new Date(`${today}T00:00:00`);
-  const statusBucket = fundingListRowScope({ status: row.status, close_date: row.next_due ?? row.close_date, forecasted: row.forecasted }, todayDate);
+  const statusBucket = fundingListRowScope({ availability: row.availability, status: row.status, close_date: row.next_due ?? row.close_date, forecasted: row.forecasted }, todayDate);
   const facts = cycleFactsFromRow({
     receipt_cycles: row.receipt_cycles,
     cycles_source: row.cycles_source,
@@ -83,6 +83,12 @@ export function buildRowModel(row: FundingListDbRow, flags: RowFlags, today: str
     opportunity_number: row.opportunity_number,
   });
   const due = dueDisplay(facts, today);
+  if(row.availability==="review" || row.window_reason==="Rolling applications" || row.availability==="closed"){
+    due.primary = row.availability==="review" ? "Check dates" : row.availability==="closed" ? "Closed" : "Rolling";
+    due.secondary = row.window_reason??"";
+    due.date=null;
+    due.tone=row.availability==="closed"?"closed":"muted";
+  }
   const postedDate = resolveListPostedDate({ statusBucket, postedDate: row.posted_date ?? null, rawPayload: null });
   const agencyShort = agencyShortName(row.agency, row.agency_code);
   const number = row.opportunity_number?.trim() || null;
@@ -99,9 +105,9 @@ export function buildRowModel(row: FundingListDbRow, flags: RowFlags, today: str
     agencyShort,
     opportunityNumber: number,
     statusBucket,
-    statusLabel: statusBucket === "open" ? "Open" : statusBucket === "forecasted" ? "Forecasted" : "Closed",
+    statusLabel: row.availability==="review"?"Check dates":statusBucket === "open" ? "Open" : statusBucket === "forecasted" ? "Forecasted" : "Closed",
     due,
-    nextDue: row.next_due ?? facts.closeDate,
+    nextDue: row.availability ? row.next_due ?? null : row.next_due ?? facts.closeDate,
     postedLabel: postedDate ? (statusBucket === "forecasted" ? `Updated ${fmtMonDY(postedDate)}` : fmtMonDY(postedDate)) : "—",
     postedDate,
     instrumentLabel: instrumentLabel(row.funding_instrument),

@@ -4,7 +4,7 @@ The question is whether the available evidence justifies a conversation with thi
 
 ## Default matching
 
-The initial cohort is frozen in `fit_v3_jobs`. Each open profiled announcement has ten candidates at a roster size of 144. The count grows proportionally, rounded to the nearest whole number, with a minimum of ten where available. Retrieval combines existing embedding similarity and weighted public-record terms by reciprocal rank. It excludes profiles without verified public records. Retrieval and reviewer ratings never determine a grade. The result view exposes only active verified assessments. Its values 3, 2, 1 and 0 order the four grades and have no interpretation as percentages.
+The initial cohort is frozen in `fit_v3_jobs`. Each unique open federal announcement with usable sponsor text has ten candidates at a roster size of 144. The count grows proportionally, rounded to the nearest whole number, with a minimum of ten where available. Retrieval combines existing embedding similarity and weighted public-record terms by reciprocal rank. It excludes profiles without verified public records. Retrieval and reviewer ratings never determine a grade. The result view exposes only active verified assessments. Its values 3, 2, 1 and 0 order the four grades and have no interpretation as percentages.
 
 The browser intake shares a sponsor document across the candidates for that notice. Each assessment carries a token for the specific public evidence and direct rubric. Prospera verifies the token, source references and a contiguous sponsor quotation. It stores the original model label, timestamp, judgment, eligibility, gap and cited records. Check scientific interpretation manually. A missing assessment carries no grade.
 
@@ -22,11 +22,30 @@ node --env-file=.env.local --import tsx scripts/fit-v3-initial.ts import
 
 Run prepare and bootstrap once. The local intake lists the remaining public-only prompt files. Attach one file per fresh Claude browser session. Submit a JSON array of envelopes containing file, raw, model and effort. Use refusal=true for a declined notice and leave it for manual resolution. Import rechecks completed answers and can be repeated safely. Unresolved initial requests keep paid calls locked. Local and preview deployments cannot dispatch Claude requests.
 
+### Federal coverage and missed notices
+
+Open **Team → Fit review → Coverage** to see the current window, exclusion reason and assessed pairs. The catalog evaluates application cycles in Pacific time, checks expiration and sponsor closure, and holds conflicting or implausible deadlines. A confirmed rolling program can be open without a date. For a multi-step application, use the first mandatory step for new applicants. The latest revision of a duplicate agency, number and title enters matching. Historical assessments remain available.
+
+A service-role operator can record a public finding in `funding_window_checks` with the sponsor URL, reason, finding (closed, review or rolling), matching source timestamp and announcement text hash. A change to either version invalidates the finding. A closed or forecasted sponsor record takes precedence. Verify sponsor text and dates before including a recovered notice. A synopsis alone is insufficient.
+
+The December 22, 2026 coverage migration protects the unassessed cohort in `fit_v3_browser_backlog`. Missing documents and uncertain dates can be resolved later without triggering a paid first review. For each new recovery pass choose an unused private directory outside Git. Resume an existing pass with serve or validate.
+
+```sh
+mkdir -p "../Fit-v3 coverage"
+node --env-file=.env.local --import tsx scripts/fit-v3-initial.ts prepare-browser "../Fit-v3 coverage"
+node --env-file=.env.local --import tsx scripts/fit-v3-backfill.ts awards
+node --import tsx scripts/fit-v3-backfill.ts serve
+node --import tsx scripts/fit-v3-backfill.ts validate
+node --env-file=.env.local --import tsx scripts/fit-v3-backfill.ts publish
+```
+
+Use the same private Claude intake procedure described above. Each Strong or Moderate direct rating receives a structured review and then a second opinion. The intake validates screening, citations, request IDs and returned grades. The optional `extra.json` contains additional verified notice objects from the same inventory format. The optional `withdrawn.json` lists IDs withdrawn after preparation. Never edit answers to correct a failed check. The publisher rebuilds the live shortlist and checks its evidence tokens, then commits all jobs for a complete notice together. A pending or withdrawn notice stays protected. Verify dashboard counts and the matching ledger after import.
+
 ### Production
 
 Apply the migration and deploy before switching an existing team to `fit-v3`. New teams default to Fit-v3. For rollback set `teams.fit_engine` to `fit-v1`, then refresh the shared community and suggestion caches. The prior results remain in place. Manual reruns in the single-pair editor stay in the exported copy. The explicit scientific and eligibility decision forms apply across teams to the current evidence version.
 
-After the browser import, the production fit-results cron refreshes candidates daily. It considers the profiled corpus and new Guide notices created after bootstrap. Only missing or changed evidence tokens qualify. A run submits up to 64 requests to the Anthropic Message Batches API. The hourly fit-v3 cron reconciles by reservation ID. Confirm the actual provider outcome before manually resolving an orphaned hold or an invalid result. Never retry ambiguous charges automatically.
+After the browser import, the production fit-results cron refreshes candidates daily. It reads the same federal inventory and excludes unresolved browser work. It does not require a Fit-v1 profile. Only missing or changed evidence tokens qualify. A run submits up to 64 requests to the Anthropic Message Batches API. The hourly fit-v3 cron reconciles by reservation ID. Confirm the actual provider outcome before manually resolving an orphaned hold or an invalid result. Never retry ambiguous charges automatically.
 
 Team Settings shows the global Claude matching ledger. It includes manual Claude reviews. It excludes unrelated application services. All reservations are serialized in PostgreSQL, in USD microdollars. Open holds carry across UTC months. At $150 the admin page alerts, from $180 only newly seen notices can reserve, and $200 stops paid matching. Check the Opus 5.6 tariff in `budget.ts` against Anthropic before changing models or enabling additional features. Unknown usage and changed models retain their full hold.
 

@@ -19,6 +19,7 @@ export const FUNDING_NOTIFICATION_SELECT =
   "activity_families, clinical_trial_mode, nih_ic_tokens, rd_announcement_class, rd_research_pathway, rd_investigator_tags, rd_mechanism_type, rd_collaboration, rd_human_subjects";
 
 export type FundingNotificationCandidateRow = {
+  availability?: "open" | "forecasted" | "closed" | "review";
   id: string;
   title: string;
   agency: string | null;
@@ -71,12 +72,10 @@ export async function countRecentMatchingOpportunitiesForSavedSearch(
 
 /** Scope as SQL, mirroring fundingListRowScope (status, close_date, forecasted). Extra .or() filters are ANDed by PostgREST. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function applyScopeFilter(q: any, scope: FundingListClientState["scope"], todayIso: string): any {
+function applyScopeFilter(q: any, scope: FundingListClientState["scope"]): any {
   if (scope === "any") return q;
-  q = q.not("status", "in", "(closed,archived)");
-  if (scope === "forecasted") return q.or("forecasted.eq.true,status.eq.forecasted");
-  if (scope === "open") return q.or("forecasted.is.null,forecasted.eq.false").neq("status", "forecasted").or(`close_date.is.null,close_date.gte.${todayIso}`);
-  return q.or(`forecasted.eq.true,status.eq.forecasted,close_date.is.null,close_date.gte.${todayIso}`);
+  if (scope === "forecasted" || scope === "open") return q.eq("availability",scope);
+  return q.or("availability.eq.forecasted,availability.eq.open");
 }
 
 /**
@@ -102,17 +101,17 @@ export async function getSavedSearchMatchStats(
     noDepartmentsSelected: state.noDepartmentsSelected,
   };
   const rdWithoutNihIc = { ...state.rd, nihIc: [] as string[] };
-  const todayIso = new Date().toISOString().slice(0, 10);
+
   const newSince = input.lastViewedAt?.trim() || new Date(Date.now() - 7 * 86_400_000).toISOString();
   const scope = input.includeForecasted === false && state.scope === "all" ? "open" : state.scope;
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const build = (rdFilters: boolean): any => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let q: any = supabase.from("funding_opportunities").select("id", { count: "exact", head: true });
+    let q: any = supabase.from("funding_catalog").select("id", { count: "exact", head: true });
     q = applyFundingListOrFilters(q, state.q, agencySelection, state.rd.nihIc);
     if (rdFilters && rdFiltersActive(rdWithoutNihIc)) q = applyRdFiltersToFundingQuery(q, rdWithoutNihIc);
-    return applyScopeFilter(q, scope, todayIso);
+    return applyScopeFilter(q, scope);
   };
   const count = async (withNew: boolean): Promise<number> => {
     for (const rd of [true, false]) {
@@ -200,7 +199,7 @@ async function runSavedSearchMatchQuery(
       ? FUNDING_NOTIFICATION_SELECT
       : "id, title, agency, opportunity_number, close_date, posted_date, funding_instrument, status, forecasted, updated_at";
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let q: any = supabase.from("funding_opportunities").select(selectStr).limit(options.fetchLimit);
+    let q: any = supabase.from("funding_catalog").select(selectStr + ", availability").limit(options.fetchLimit);
     if (options.updatedSince) {
       q = q.gte("updated_at", options.updatedSince).order("updated_at", { ascending: false });
     } else {

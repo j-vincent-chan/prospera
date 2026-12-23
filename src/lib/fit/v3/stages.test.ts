@@ -154,7 +154,7 @@ it("advances a new direct match through two metered polls, including when the st
     fit_v3_ledger: ledger,
     teams: [{ fit_engine: "fit-v3" }],
     investigators: [{ id: investigator_id, full_name: "Test" }],
-    funding_opportunities: [
+    funding_catalog: [
       {
         id: opportunity_id,
         title: evidence.title,

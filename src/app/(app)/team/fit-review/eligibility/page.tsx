@@ -84,6 +84,7 @@ export default async function EligibilityPage({
         awards with confirmed eligibility. Check the deadline before outreach.
       </p>
       <nav className="flex flex-wrap gap-4 text-dense font-medium">
+        <Link href="/team/fit-review/coverage" className={link}>Fit-v3 coverage</Link>
         <Link
           className={link}
           href={{

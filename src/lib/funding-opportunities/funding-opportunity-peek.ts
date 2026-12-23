@@ -39,6 +39,8 @@ export type FundingOpportunityPeekData = {
   opportunityNumber: string | null;
   status: string | null;
   statusBucket: FundingListRowBucket;
+  windowReason?: string;
+  verifyDates?: boolean;
   postedDate: string | null;
   closeDate: string | null;
   updatedAt: string | null;
@@ -122,7 +124,7 @@ export async function loadFundingOpportunityPeek(
   opts: LoadPeekOptions = {}
 ): Promise<FundingOpportunityPeekData | null> {
   const { data: fo, error } = await supabase
-    .from("funding_opportunities")
+    .from("funding_catalog")
     .select("*")
     .eq("id", id)
     .maybeSingle();
@@ -132,6 +134,7 @@ export async function loadFundingOpportunityPeek(
   const today = new Date(new Date().toDateString());
   const statusBucket = fundingListRowScope(
     {
+      availability: fo.availability,
       status: fo.status,
       close_date: fo.close_date,
       forecasted: fo.forecasted,
@@ -243,7 +246,9 @@ export async function loadFundingOpportunityPeek(
     similarAwardees,
     applicationMaterials,
     cycleFacts,
-    nextDue: computeNextDue(cycleFacts),
+    nextDue: fo.availability ? fo.current_due : computeNextDue(cycleFacts),
+    windowReason: fo.window_reason,
+    verifyDates: fo.availability === "review",
     loiDue: fo.loi_due ?? null,
     loiNote: fo.loi_note ?? null,
     openDate: fo.open_date ?? null,

@@ -8,7 +8,20 @@ vi.mock("@/lib/fit/v3/budget", () => ({
   reserve: async () => "mock-ticket",
   settle: async () => undefined,
 }));
-vi.mock("@/lib/supabase/admin-service", () => ({ createServiceRoleClient: () => ({}) }));
+const backlog = vi.fn();
+vi.mock("@/lib/supabase/admin-service", () => ({
+  createServiceRoleClient: () => ({
+    from: () => ({
+      select() {
+        return this;
+      },
+      eq() {
+        return this;
+      },
+      limit: backlog,
+    }),
+  }),
+}));
 vi.mock("@/lib/supabase/server", () => ({ createClient: () => ({}) }));
 vi.mock("@/lib/fit/review/guard", () => ({ gateReviewPage: vi.fn() }));
 const http = vi.fn<typeof fetch>();
@@ -57,6 +70,7 @@ function reply(item: object, extra = {}) {
   });
 }
 beforeEach(() => {
+  backlog.mockResolvedValue({ data: [], error: null });
   vi.stubEnv("VERCEL", "1");
   vi.stubEnv("ANTHROPIC_API_KEY", "test-only-secret");
   vi.stubEnv("FIT_V2_TEAM_IDS", "tid");
@@ -170,5 +184,13 @@ it("flags expired, closed and undated notices independently of fit", () => {
 it("blocks paid requests locally even with valid credentials", async () => {
   vi.stubEnv("VERCEL", undefined);
   expect((await assessFitV3(req)).ok).toBe(false);
+  expect(http).not.toHaveBeenCalled();
+});
+
+it("blocks manual API spending on missed notices and on a failed coverage check", async () => {
+  backlog
+    .mockResolvedValueOnce({ data: [{ id: "browser" }], error: null })
+    .mockResolvedValueOnce({ error: { message: "offline" } });
+  for (let i = 0; i < 2; i++) expect((await assessFitV3(req)).ok).toBe(false);
   expect(http).not.toHaveBeenCalled();
 });

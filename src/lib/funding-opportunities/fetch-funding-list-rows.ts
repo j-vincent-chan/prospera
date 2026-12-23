@@ -31,6 +31,8 @@ export type FundingListDbRow = {
   activity_families?: string[] | null;
   opportunity_number?: string | null;
   // v2 receipt cycles (see receipt-cycles.ts)
+  availability?: "open" | "forecasted" | "review" | "closed";
+  window_reason?: string;
   next_due?: string | null;
   receipt_cycles?: unknown;
   cycles_source?: string | null;
@@ -41,7 +43,7 @@ export type FundingListDbRow = {
 };
 
 const fundingListSelectBase =
-  "id, title, agency, agency_code, close_date, posted_date, updated_at, funding_instrument, status, forecasted, source_system, source_opportunity_id, opportunity_number, next_due, receipt_cycles, cycles_source, standard_dates_apply, expiration_date, activity_code, reissue_of";
+  "id, title, agency, agency_code, close_date, posted_date, updated_at, funding_instrument, status, forecasted, source_system, source_opportunity_id, opportunity_number, availability, window_reason, next_due:current_due, receipt_cycles, cycles_source, standard_dates_apply, expiration_date, activity_code, reissue_of";
 const fundingListSelectWithHeuristics = `${fundingListSelectBase}, activity_families`;
 
 type BuildQueryOpts = {
@@ -54,15 +56,9 @@ const LIST_PAGE_SIZE = 1000;
 /** Pages requested together after the first one — bounds the fan-out if the planner's estimate is wild. */
 const MAX_PARALLEL_PAGES = 4;
 
-/**
- * The list buckets a notice as closed when (next_due ?? close_date) is before
- * today and it is not forecasted (see buildRowModel). When the view cannot show
- * closed notices anyway, apply that rule in SQL so a default render does not
- * pull ~45% of the catalog only to discard it.
- */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function applyNotClosedFilter(query: any, todayIso: string): any {
-  return query.or(`forecasted.eq.true,status.eq.forecasted,next_due.gte.${todayIso},and(next_due.is.null,close_date.is.null),and(next_due.is.null,close_date.gte.${todayIso})`);
+/** The server rolls application cycles at Pacific midnight. */
+export function applyNotClosedFilter<T>(query: { or: (filter: string) => T }): T {
+  return query.or("availability.eq.forecasted,availability.eq.open");
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -79,7 +75,7 @@ function applySortOrder(query: any, sortKey: FundingListSortKey, sortDir: "asc" 
     } else if (sortKey === "close_date") {
       qq = qq.order("close_date", { ascending: asc, nullsFirst: false });
     } else if (sortKey === "next_due") {
-      qq = qq.order("next_due", { ascending: asc, nullsFirst: false });
+      qq = qq.order("current_due", { ascending: asc, nullsFirst: false });
     } else if (sortKey === "funding_instrument") {
       qq = qq.order("funding_instrument", { ascending: asc, nullsFirst: false });
     } else {
@@ -108,9 +104,9 @@ function buildFundingListQuery(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
 ): any {
   const selectStr = opts.build.heuristicColumns ? fundingListSelectWithHeuristics : fundingListSelectBase;
-  let query = supabase.from("funding_opportunities").select(selectStr, opts.count ? { count: opts.count } : undefined);
+  let query = supabase.from("funding_catalog").select(selectStr, opts.count ? { count: opts.count } : undefined);
   query = applyFundingListOrFilters(query, opts.qParam, opts.agencySelection, opts.rdFilterState.nihIc);
-  if (opts.excludeClosedBefore) query = applyNotClosedFilter(query, opts.excludeClosedBefore);
+  if (opts.excludeClosedBefore) query = applyNotClosedFilter(query);
   const rdWithoutNihIc = { ...opts.rdFilterState, nihIc: [] as string[] };
   if (opts.build.rdFilters && rdFiltersActive(rdWithoutNihIc)) {
     query = applyRdFiltersToFundingQuery(query, rdWithoutNihIc);

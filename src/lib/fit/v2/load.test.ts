@@ -6,7 +6,7 @@ const notice = "48fae680-cc92-4451-911c-88d714cb7e10";
 function session(sections: unknown) {
   const data: Record<string, unknown> = {
     investigators: { full_name: "Example" },
-    funding_opportunities: { title: "Testing", opportunity_number: "TEST", guide_sections: sections },
+    funding_catalog: { title: "Testing", opportunity_number: "TEST", guide_sections: sections },
     investigator_nih_grants: [{ project_title: "Award", is_contact_pi: false, project_num: "G23" }],
     investigator_publications: Array.from({ length: 101 }, (_, i) => ({ title: "Paper", pmid: i + 1 })),
     investigator_clinical_trials: [{ nct_id: "NCT001", title: "Research" }],

@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isoToday } from "../../funding-opportunities/receipt-cycles";
 import { z } from "zod";
 import { loadPair } from "../v2/load";
 import { inventory, candidates } from "./candidates";
@@ -27,15 +28,7 @@ async function api(path: string, body?: string) {
 }
 
 async function submit(db: SupabaseClient) {
-  const first = await db
-    .from("fit_v3_jobs")
-    .select("created_at")
-    .eq("initial", true)
-    .order("created_at")
-    .limit(1)
-    .single();
-  if (first.error || !first.data.created_at) throw Error("Browser cohort missing");
-  const rows = await candidates(await inventory(db, undefined, first.data.created_at));
+  const rows = await candidates(await inventory(db, "automatic"));
   const { data, error } = await db.rpc("fit_v3_sync", { items: rows.map(jobRef), bootstrap: false });
   if (error || data !== rows.length) throw Error("Could not synchronize the Fit-v3 inventory");
   const index = new Map(rows.map((p) => [[p.investigator_id, p.opportunity_id, p.token].join("/"), p]));
@@ -57,11 +50,7 @@ async function submit(db: SupabaseClient) {
     if (!pair) continue;
     if (!awards.has(pair.investigator_id))
       awards.set(pair.investigator_id, await awardRecords(db, pair.investigator_id));
-    const params = await screenedParams(
-      pair,
-      awards.get(pair.investigator_id)!,
-      new Date().toISOString().slice(0, 10),
-    );
+    const params = await screenedParams(pair, awards.get(pair.investigator_id)!, isoToday());
     const id = await reserve(db, JSON.stringify(params), key);
     if (id) requests.push({ custom_id: id, params });
     if (requests.length >= 64 || Date.now() - started >= 90000) break;
@@ -188,7 +177,7 @@ async function poll(db: SupabaseClient) {
           const row = await screenedRow(
             { investigator_id, opportunity_id, token, evidence },
             awards,
-            item.created_at.slice(0, 10),
+            isoToday(new Date(item.created_at)),
             result.message,
           ).catch(() => null);
           if (row) saved += await save(db, [row], false);

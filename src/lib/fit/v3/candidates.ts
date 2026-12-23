@@ -51,11 +51,20 @@ export function retriever(profiles: Profile[]) {
       .map((r) => r.p);
   };
 }
-export async function inventory(
-  db: SupabaseClient,
-  today = new Date().toISOString().slice(0, 10),
-  since?: string,
-) {
+export function announcementText(sections: unknown) {
+  if (
+    !Array.isArray(sections) ||
+    !sections.every((s) => typeof s?.heading === "string" && typeof s.text === "string") ||
+    !sections.some((s) => s.text.trim())
+  )
+    return null;
+  const value = sections
+    .map((s) => s.heading + "\n" + s.text)
+    .join("\n\n")
+    .trim();
+  return value.length >= 80 && value.length <= 2000000 ? value : null;
+}
+export async function inventory(db: SupabaseClient, channel: "browser" | "automatic" | "all" = "all") {
   const profiles: Profile[] = [];
   const vectors = new Map<string, number[]>();
   for (const kind of ["investigator", "opportunity"]) {
@@ -83,87 +92,60 @@ export async function inventory(
     for (let i = 0; i < data.length; i += 6)
       profiles.push(
         ...(await Promise.all(
-          data
-            .slice(i, i + 6)
-            .map(async ({ investigator_id: id }) => ({
-              id,
-              vector: vectors.get(id) ?? [],
-              records: (await loadPublicRecords(db, id)).records,
-            })),
+          data.slice(i, i + 6).map(async ({ investigator_id: id }) => ({
+            id,
+            vector: vectors.get(id) ?? [],
+            records: (await loadPublicRecords(db, id)).records,
+          })),
         )),
       );
     if (data.length < 500) break;
   }
   const notices: Announcement[] = [],
     skipped: string[] = [];
-  for (let start = 0; ; start += 20) {
-    const { data, error } = await db
-      .from("opportunity_fit_profiles")
-      .select("opportunity_id,funding_opportunities!inner(title,opportunity_number,guide_sections)")
-      .or("close_date.gte." + today + ",next_due.gte." + today + ",expiration_date.gte." + today, {
-        referencedTable: "funding_opportunities",
-      })
-      .not("profile", "is", null)
-      .order("opportunity_id")
-      .range(start, start + 19);
+  // No dependency on the old NIH-only model. The same Pacific calendar
+  // gates the catalog, recommendations and reservations in Postgres.
+  const ids: string[] = [];
+  for (let offset = 0; ; offset += 500) {
+    let query = db
+      .from("fit_v3_inventory")
+      .select("id")
+      .eq("availability", "open")
+      .eq("copy_number", 1)
+      .eq("has_sections", true);
+    if (channel !== "all") query = query.eq("browser_only", channel === "browser");
+    const { data, error } = await query.order("id").range(offset, offset + 499);
     if (error) throw Error(error.message);
-    for (const row of data) {
-      const id = row.opportunity_id,
-        n = row.funding_opportunities as unknown as {
-          title: string;
-          opportunity_number: string;
-          guide_sections: { heading: string; text: string }[];
-        };
-      const sponsor_document = Array.isArray(n.guide_sections)
-        ? n.guide_sections
-            .map((s) => s.heading + "\n" + s.text)
-            .join("\n\n")
-            .trim()
-        : "";
-      if (sponsor_document.length < 80 || !n.opportunity_number) {
-        skipped.push(id);
+    ids.push(...data.map((r) => r.id));
+    if (data.length < 500) break;
+  }
+  for (let start = 0; start < ids.length; start += 20) {
+    const group = ids.slice(start, start + 20);
+    const { data, error } = await db
+      .from("funding_opportunities")
+      .select("id,title,opportunity_number,guide_sections")
+      .in("id", group)
+      .order("id");
+    if (error || data.length !== group.length) throw Error(error?.message ?? "Incomplete inventory");
+    for (const n of data) {
+      const sponsor_document = announcementText(n.guide_sections);
+      if (
+        !sponsor_document ||
+        !n.opportunity_number?.trim() ||
+        n.opportunity_number.length > 1200 ||
+        !n.title?.trim() ||
+        n.title.length > 1200
+      ) {
+        skipped.push(n.id);
         continue;
       }
       notices.push({
-        id,
+        id: n.id,
         title: n.title,
         notice: n.opportunity_number,
         sponsor_document,
-        vector: vectors.get(id) ?? [],
+        vector: vectors.get(n.id) ?? [],
       });
-    }
-    if (data.length < 20) break;
-  }
-  // New Guide notices can enter directly without a paid v1 profile.
-  // Older unprofiled inventory is outside the approved initial cohort.
-  if (since) {
-    const seen = new Set(notices.map((n) => n.id));
-    for (let offset = 0; ; offset += 20) {
-      const { data, error } = await db
-        .from("funding_opportunities")
-        .select("id,title,opportunity_number,guide_sections")
-        .gte("created_at", since)
-        .not("guide_sections", "is", null)
-        .or("close_date.gte." + today + ",next_due.gte." + today + ",expiration_date.gte." + today)
-        .order("id")
-        .range(offset, offset + 19);
-      if (error) throw Error(error.message);
-      for (const n of data) {
-        if (seen.has(n.id) || !Array.isArray(n.guide_sections)) continue;
-        const sponsor_document = n.guide_sections
-          .map((s) => s.heading + "\n" + s.text)
-          .join("\n\n")
-          .trim();
-        if (!n.opportunity_number || sponsor_document.length < 80) continue;
-        notices.push({
-          id: n.id,
-          title: n.title,
-          notice: n.opportunity_number,
-          sponsor_document,
-          vector: vectors.get(n.id) ?? [],
-        });
-      }
-      if (data.length < 20) break;
     }
   }
   if (!profiles.length || !notices.length) throw Error("Empty matching inventory");
