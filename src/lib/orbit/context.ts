@@ -19,11 +19,12 @@ import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { getSessionUser, getSessionWorkspace } from "@/lib/auth/session";
 import { loadCommunityOptions } from "@/lib/communities/queries";
-import { FIXTURE_COMMUNITIES, FIXTURE_TEAM, FIXTURE_TODAY } from "@/lib/orbit/fixtures/data";
+import { FIXTURE_COMMUNITIES, FIXTURE_TEAM, FIXTURE_TODAY, FIXTURE_VIEWER } from "@/lib/orbit/fixtures/data";
 import { orbitFixtures } from "@/lib/orbit/fixtures/mode";
 import { loadTeamInterface, orbitIsOn } from "@/lib/orbit/interface";
 import { isoToday } from "@/lib/funding-opportunities/receipt-cycles";
 import { createClient } from "@/lib/supabase/server";
+import type { HolidayCalendar } from "@/lib/team/types";
 
 export type OrbitCommunity = { id: string; slug: string; label: string };
 
@@ -31,6 +32,10 @@ export type OrbitContext = {
   /** Fixtures mode: invented people, no database, nothing saved or sent. */
   fixtures: boolean;
   team: { id: string; name: string; archived: boolean };
+  /** Who is looking. `isAdmin` is the classic screens' own rule: an owner or an admin of the team. */
+  viewer: { id: string; isAdmin: boolean };
+  /** The holiday list working days are counted on: the team's own routing setting. */
+  calendar: HolidayCalendar;
   /** The communities the picker offers, in the order the classic screens list them. */
   communities: OrbitCommunity[];
   /** The day the screens count from. The invented world has its own. */
@@ -41,7 +46,7 @@ export type OrbitContext = {
 
 export const getOrbitContext = cache(async (): Promise<OrbitContext> => {
   if (orbitFixtures()) {
-    return { fixtures: true, team: { id: FIXTURE_TEAM.id, name: FIXTURE_TEAM.name, archived: false }, communities: FIXTURE_COMMUNITIES.map((c) => ({ ...c })), today: FIXTURE_TODAY, classicAvailable: Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) };
+    return { fixtures: true, team: { id: FIXTURE_TEAM.id, name: FIXTURE_TEAM.name, archived: false }, viewer: { id: FIXTURE_VIEWER.id, isAdmin: false }, calendar: "ucsf", communities: FIXTURE_COMMUNITIES.map((c) => ({ ...c })), today: FIXTURE_TODAY, classicAvailable: Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) };
   }
 
   const user = await getSessionUser();
@@ -58,6 +63,8 @@ export const getOrbitContext = cache(async (): Promise<OrbitContext> => {
   return {
     fixtures: false,
     team: { id: workspace.id, name: workspace.name, archived: workspace.archived },
+    viewer: { id: user.id, isAdmin: session.current ? session.current.role !== "member" : false },
+    calendar: session.current?.team.routingHolidayCalendar ?? "ucsf",
     communities: communities.map((c) => ({ id: c.id, slug: c.slug, label: c.label })),
     today: isoToday(),
     classicAvailable: true,

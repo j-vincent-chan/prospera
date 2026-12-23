@@ -80,7 +80,7 @@ export function OrbitShell({ context, fontVariables, children }: { context: Orbi
                 <Suspense fallback={null}>
                   <OrbitCommunityPicker communities={picker} />
                 </Suspense>
-                <OrbitSearchButton classicAvailable={classicAvailable} />
+                <OrbitSearchButton />
               </div>
             </div>
           </header>

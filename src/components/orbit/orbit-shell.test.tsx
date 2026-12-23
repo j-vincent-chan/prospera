@@ -10,6 +10,7 @@ import { createRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { OrbitPanel } from "@/components/orbit/orbit-panel";
+import { OrbitSearchButton } from "@/components/orbit/orbit-search-button";
 import { OrbitShell } from "@/components/orbit/orbit-shell";
 import { OrbitSurfaceProvider } from "@/components/orbit/orbit-surface";
 import { OrbitToastProvider, useOrbitToast } from "@/components/orbit/orbit-toast";
@@ -26,6 +27,8 @@ const FONTS = "font-a font-b font-c";
 const context = (over: Partial<OrbitContext> = {}): OrbitContext => ({
   fixtures: false,
   team: { id: "t", name: "Fixtures team", archived: false },
+  viewer: { id: "u", isAdmin: false },
+  calendar: "ucsf",
   communities: [
     { id: "c1", slug: "immunox", label: "ImmunoX" },
     { id: "c2", slug: "diabetes-center", label: "Diabetes Center" },
@@ -128,6 +131,50 @@ async function mount(ui: React.ReactNode) {
   await act(async () => root.render(ui));
   return host;
 }
+
+describe("the header's search", () => {
+  const field = () => document.body.querySelector('[role="dialog"] input') as HTMLInputElement | null;
+  const open = async () => {
+    nav.pushed.length = 0;
+    const host = await mount(
+      <OrbitSurfaceProvider fontVariables={FONTS}>
+        <OrbitSearchButton />
+      </OrbitSurfaceProvider>,
+    );
+    await act(async () => host.querySelector("button")?.click());
+    return host;
+  };
+  const type = (value: string) =>
+    act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field(), value);
+      field()!.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  const submit = () => act(async () => void document.body.querySelector('[role="dialog"] form')!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+
+  it("opens a panel with one field, and says what it does not search yet", async () => {
+    await open();
+    expect(field()?.getAttribute("aria-label")).toBe("Search opportunities");
+    expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain("People and pursuits are not searched from here yet.");
+  });
+
+  it("runs the search on Opportunities, in All, keeping the chosen community", async () => {
+    window.history.replaceState(null, "", "/orbit/people?community=immunox");
+    onTestFinished(() => window.history.replaceState(null, "", "/"));
+    await open();
+    await type("  early-career   over $150k ");
+    await submit();
+    expect(nav.pushed).toEqual(["/orbit/opportunities?q=early-career+over+%24150k&view=all&community=immunox"]);
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it("does nothing for an empty search", async () => {
+    await open();
+    await type("   ");
+    await submit();
+    expect(nav.pushed).toEqual([]);
+    expect(document.body.querySelector('[role="dialog"]')).not.toBeNull();
+  });
+});
 
 describe("Orbit's panel", () => {
   it("renders into the body, outside the wrapper, carrying Orbit's attribute and fonts", async () => {
