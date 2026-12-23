@@ -32,7 +32,9 @@ export const MISSING_TABLE = /could not find the table|relation .* does not exis
 export type PoorProvenance = { engine: string; E: FitProvenance["E"]; P: FitProvenance["P"] };
 
 /** One row of `fit_results`. `provenance` carries the engine module version beside the stage provenance (a Poor row: the stub only). */
-export type FitResultRow = {
+/** Present on Fit-v3 reads only. Lower values rank first within a scientific tier. */
+export type EligibilityPriority = { eligibility_priority?: number };
+export type FitResultRow = EligibilityPriority & {
   investigator_id: string;
   opportunity_id: string;
   /** The taxonomy version the pair was scored under — the flag value (`fit-v1`). */
@@ -56,7 +58,7 @@ export const FIT_RESULT_COLUMNS = "investigator_id, opportunity_id, engine_versi
 /** The four columns the community fits cache aggregates over. */
 export const FIT_RESULT_KEY_COLUMNS = "investigator_id, opportunity_id, tier, score";
 
-export type FitResultKeyRow = Pick<FitResultRow, "investigator_id" | "opportunity_id" | "tier" | "score">;
+export type FitResultKeyRow = EligibilityPriority & Pick<FitResultRow, "investigator_id" | "opportunity_id" | "tier" | "score">;
 
 /** Pure. The provenance a row stores: the full stage provenance, or the stub for a Poor pair. */
 export function storedProvenance(r: Pick<FitResult, "tier" | "provenance" | "engine_version">): FitResultRow["provenance"] {
@@ -142,13 +144,33 @@ export const TIER_RANK: Record<Tier, number> = { strong: 0, moderate: 1, explora
 export const SURFACED_TIERS: Tier[] = ["strong", "moderate", "exploratory"];
 
 /**
- * Pure. Best first: tier rank, then score descending, then `id` for a stable
+ * Pure. Best first: tier rank, Fit-v3 eligibility, score descending, then `id` for a stable
  * order. A tier is a set of floors, not a score band (spec §10: "a candidate
  * with S = 70 and an unmet methods floor is Moderate"), so a Moderate can
  * outscore a Strong — score order alone would list it first.
  */
-export function compareFitRows<R extends { tier: Tier; score: number }>(a: R, b: R, id: (r: R) => string): number {
-  return TIER_RANK[a.tier] - TIER_RANK[b.tier] || Number(b.score) - Number(a.score) || (id(a) < id(b) ? -1 : id(a) > id(b) ? 1 : 0);
+type Rankable = EligibilityPriority & { tier: Tier; score: number };
+function comparePriority(a: Rankable, b: Rankable): number {
+  return TIER_RANK[a.tier] - TIER_RANK[b.tier]
+    || (a.eligibility_priority ?? 2) - (b.eligibility_priority ?? 2)
+    || Number(b.score) - Number(a.score);
+}
+
+export function compareFitRows<R extends Rankable>(a: R, b: R, id: (r: R) => string): number {
+  return comparePriority(a, b) || (id(a) < id(b) ? -1 : id(a) > id(b) ? 1 : 0);
+}
+
+/** Outreach snapshots can predate a strategist's eligibility decision. Always use the live pair. */
+export function sortByCurrentFit<T extends { investigatorId: string }>(
+  suggestions: T[],
+  current: ReadonlyMap<string, Rankable>,
+): void {
+  suggestions.sort((a, b) => {
+    const left = current.get(a.investigatorId);
+    const right = current.get(b.investigatorId);
+    if (!left || !right) return Number(!!right) - Number(!!left);
+    return comparePriority(left, right) || a.investigatorId.localeCompare(b.investigatorId);
+  });
 }
 
 /*
@@ -164,7 +186,7 @@ export function compareFitRows<R extends { tier: Tier; score: number }>(a: R, b:
 /** The six summary columns (PR 2.3): the key, the tier, the score and the two sentences (rationale, Exploratory gap). */
 export const FIT_RESULT_SUMMARY_COLUMNS = "investigator_id, opportunity_id, tier, score, rationale, gap";
 
-export type FitResultSummaryRow = Pick<FitResultRow, "investigator_id" | "opportunity_id" | "tier" | "score" | "rationale" | "gap">;
+export type FitResultSummaryRow = EligibilityPriority & Pick<FitResultRow, "investigator_id" | "opportunity_id" | "tier" | "score" | "rationale" | "gap">;
 
 /**
  * The list surfaces' columns (PR 3.2): the summary six plus slim JSON paths
@@ -273,11 +295,17 @@ const PAGE = 1000;
 
 type Builder = ReturnType<ReturnType<SupabaseClient["from"]>["select"]>;
 
+// Apply the tie-break before range/limit, even when a caller requests a single row.
+function bestFirst(q: Builder, engine?: FitEngine) {
+  const ranked = q.order("score", { ascending: false });
+  return engine === "fit-v3" ? ranked.order("eligibility_priority") : ranked;
+}
+
 async function readRows<Row extends Pick<FitResultRow, "score">>(db: SupabaseClient, columns: string, build: (q: Builder) => Builder, max: number, engine?: FitEngine): Promise<FitResultsRead<Row>> {
   const rows: Row[] = [];
   for (let from = 0; from < max; from += PAGE) {
     const to = Math.min(from + PAGE, max) - 1;
-    const { data, error } = await build(db.from(resultTable(engine)).select(columns)).range(from, to);
+    const { data, error } = await build(db.from(resultTable(engine)).select(engine === "fit-v3" ? columns + ", eligibility_priority" : columns)).range(from, to);
     if (error) {
       if (MISSING_TABLE.test(error.message)) return { rows: [], available: false, error: null };
       return { rows: [], available: true, error: error.message };
@@ -298,7 +326,7 @@ export async function loadFitResultsForInvestigator(db: SupabaseClient, investig
     (q) => {
       let b = q.eq("investigator_id", investigatorId);
       if (opts.tiers?.length) b = b.in("tier", opts.tiers);
-      return b.order("score", { ascending: false }).order("opportunity_id");
+      return bestFirst(b, opts.engine).order("opportunity_id");
     },
     limit, opts.engine
   );
@@ -313,7 +341,7 @@ export async function loadFitResultsForNotice(db: SupabaseClient, opportunityId:
     (q) => {
       let b = q.eq("opportunity_id", opportunityId);
       if (opts.tiers?.length) b = b.in("tier", opts.tiers);
-      return b.order("score", { ascending: false }).order("investigator_id");
+      return bestFirst(b, opts.engine).order("investigator_id");
     },
     limit, opts.engine
   );
@@ -328,7 +356,7 @@ export async function loadFitListForNotice(db: SupabaseClient, opportunityId: st
     (q) => {
       let b = q.eq("opportunity_id", opportunityId);
       if (opts.tiers?.length) b = b.in("tier", opts.tiers);
-      return b.order("score", { ascending: false }).order("investigator_id");
+      return bestFirst(b, opts.engine).order("investigator_id");
     },
     limit, opts.engine
   );
@@ -343,7 +371,7 @@ export async function loadFitListForInvestigator(db: SupabaseClient, investigato
     (q) => {
       let b = q.eq("investigator_id", investigatorId);
       if (opts.tiers?.length) b = b.in("tier", opts.tiers);
-      return b.order("score", { ascending: false }).order("opportunity_id");
+      return bestFirst(b, opts.engine).order("opportunity_id");
     },
     limit, opts.engine
   );
@@ -364,7 +392,7 @@ export async function loadFitVerdictsForInvestigator(db: SupabaseClient, investi
     (q) => {
       let b = q.eq("investigator_id", investigatorId);
       if (opts.tiers?.length) b = b.in("tier", opts.tiers);
-      return b.order("score", { ascending: false }).order("opportunity_id");
+      return bestFirst(b, opts.engine).order("opportunity_id");
     },
     limit, opts.engine
   );
@@ -379,7 +407,7 @@ export async function loadFitVerdictsForNotice(db: SupabaseClient, opportunityId
     (q) => {
       let b = q.eq("opportunity_id", opportunityId);
       if (opts.tiers?.length) b = b.in("tier", opts.tiers);
-      return b.order("score", { ascending: false }).order("investigator_id");
+      return bestFirst(b, opts.engine).order("investigator_id");
     },
     limit, opts.engine
   );

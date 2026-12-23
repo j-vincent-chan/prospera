@@ -12,7 +12,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadTeamFitEngine } from "@/lib/fit/flag";
-import { FIT_RESULTS_MIGRATION, fromFitResultRow, loadFitResultsForNotice, loadInvestigatorFitProfiles } from "@/lib/fit/results";
+import { sortByCurrentFit, type EligibilityPriority, FIT_RESULTS_MIGRATION, fromFitResultRow, loadFitResultsForNotice, loadInvestigatorFitProfiles } from "@/lib/fit/results";
 import { ineligibleForNotice, runwayWeeks, type NoticeDeadlineFacts } from "@/lib/fit/retrieval";
 import { snapshotForIneligible, snapshotFromFitResult } from "@/lib/fit/suggestion-snapshot";
 import type { FitResult, OpportunityFitProfile } from "@/lib/fit/types";
@@ -336,7 +336,7 @@ export async function runSuggestions(db: SupabaseClient, itemId: string, actor?:
     }
 
     const byPerson = new Map<string, MatchRow[]>();
-    const fitByPerson = new Map<string, FitResult>();
+    const fitByPerson = new Map<string, FitResult & EligibilityPriority>();
     /** fit-v1: investigators the notice's eligibility rules exclude (E = 0 — such a pair has no fit_results row), with the failed rules. */
     const ineligible = new Map<string, string[]>();
     if ((engine === "fit-v1" || engine === "fit-v3")) {
@@ -362,7 +362,7 @@ export async function runSuggestions(db: SupabaseClient, itemId: string, actor?:
         if (!any.rows.length && engine === "fit-v3") throw new Error("No matches cleared outreach screening. Check Parent announcements and eligibility in Discover.");
         if (!any.rows.length) throw new Error("fit-v1: this notice has not been scored yet — the nightly fit-results run scores it after the profile runs; try again after the next run.");
       }
-      for (const row of read.rows) fitByPerson.set(row.investigator_id, fromFitResultRow(row));
+      for (const row of read.rows) fitByPerson.set(row.investigator_id, { ...fromFitResultRow(row), eligibility_priority: row.eligibility_priority });
     } else {
       const query = await embedText(profileQueryText(profile, n));
       const { data: matchRows, error: matchErr } = await db.rpc("match_evidence", { query_embedding: toVector(query), match_count: MATCH_ROWS, min_similarity: SIM.exploratory - 0.06 });
@@ -446,7 +446,8 @@ export async function runSuggestions(db: SupabaseClient, itemId: string, actor?:
       }
       if (s) computed.push(s);
     }
-    computed.sort((a, b) => b.score - a.score);
+    if (engine === "fit-v3") sortByCurrentFit(computed, fitByPerson);
+    else computed.sort((a, b) => b.score - a.score);
 
     // Persist: keep what a person decided (dismissed / added), refresh the rest.
     const rows = computed.map((s) => {

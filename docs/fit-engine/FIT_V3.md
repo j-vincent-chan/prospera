@@ -103,3 +103,9 @@ node --env-file=.env.local --import tsx scripts/fit-v3-eligibility.ts import "..
 ```
 
 Use the same browser envelope format as the original intake. The import verifies the full set and rejects stale tokens or conflicting earlier screens. The monthly ledger covers the entire batch request. Browser intake never uses a model API.
+
+### Recommendation order
+
+Fit-v3 lists Strong matches before Moderate matches. Within each scientific grade, Confirmed eligibility comes before Likely eligible. The eligibility priority comes from the effective status, so a strategist decision can reorder an existing pair without another model call. Verification, hold, exclusion and Parent rules still apply before ranking.
+
+The database orders by scientific score descending, eligibility priority ascending and stable IDs before limiting the results. Discover orders investigators within each notice this way. Its notice list keeps its limited-submission and deadline order. Outreach rechecks current eligibility when displaying saved suggestions. Community refreshes use the same priority for member order and retain the original counts.

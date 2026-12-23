@@ -101,39 +101,42 @@ const EMPTY_TIERS = (): Record<Tier, number> => ({ strong: 0, moderate: 0, explo
 /** `cap`: how many Exploratory rows a queued notice keeps — `exploratoryCapFor(viewer's switch)`, 0 for the badge. */
 export async function loadQueuePairs(db: SupabaseClient, today: string, cap: number, engine?: FitEngine): Promise<QueuePairsRead> {
   const empty: QueuePairsRead = { available: true, pairs: [], notices: new Map(), byTier: new Map() };
-  const sm = await db
+  const priority: string = engine === "fit-v3" ? ", eligibility_priority" : "";
+  const smQuery = db
     .from(resultTable(engine))
-    .select(`investigator_id, opportunity_id, tier, score, funding_opportunities!inner(${NOTICE_COLUMNS})`)
-    .in("tier", QUEUE_TIERS)
-    .limit(1000);
+    .select(`investigator_id, opportunity_id, tier, score${priority}, funding_opportunities!inner(${NOTICE_COLUMNS})`)
+    .in("tier", QUEUE_TIERS);
+  if (engine === "fit-v3") smQuery.order("score", { ascending: false }).order("eligibility_priority").order("opportunity_id").order("investigator_id");
+  const sm = await smQuery.limit(1000);
   if (sm.error) {
     if (MISSING_TABLE.test(sm.error.message)) return { ...empty, available: false };
     throw new Error(`fit_results: ${sm.error.message}`);
   }
-  type Joined = { investigator_id: string; opportunity_id: string; tier: Tier; score: number | string; funding_opportunities: NoticeRow | NoticeRow[] | null };
+  type Joined = { investigator_id: string; opportunity_id: string; tier: Tier; score: number | string; eligibility_priority?: number; funding_opportunities: NoticeRow | NoticeRow[] | null };
   const notices = new Map<string, NoticeRow>();
   const pairs: QueuePair[] = [];
-  for (const r of (sm.data ?? []) as Joined[]) {
+  for (const r of (sm.data ?? []) as unknown as Joined[]) {
     const fo = Array.isArray(r.funding_opportunities) ? r.funding_opportunities[0] : r.funding_opportunities;
     if (!fo || bucketOf(fo, today) === "closed") continue;
     notices.set(fo.id, fo);
-    pairs.push({ investigatorId: r.investigator_id, opportunityId: r.opportunity_id, tier: r.tier, score: Number(r.score) });
+    pairs.push({ investigatorId: r.investigator_id, opportunityId: r.opportunity_id, tier: r.tier, score: Number(r.score), eligibility_priority: r.eligibility_priority });
   }
   if (!notices.size) return empty;
 
   // The Exploratory rows of the queued notices, best first. `capExploratory`
   // keeps the head of each notice's list, so a truncated read loses only the
   // rows the cap would have dropped anyway.
-  const ex = await db
+  const exQuery = db
     .from(resultTable(engine))
-    .select("investigator_id, opportunity_id, tier, score")
+    .select("investigator_id, opportunity_id, tier, score" + priority)
     .in("opportunity_id", Array.from(notices.keys()))
     .eq("tier", "exploratory")
-    .order("score", { ascending: false })
-    .limit(3000);
+    .order("score", { ascending: false });
+  if (engine === "fit-v3") exQuery.order("eligibility_priority").order("opportunity_id").order("investigator_id");
+  const ex = await exQuery.limit(3000);
   if (ex.error) throw new Error(`fit_results: ${ex.error.message}`);
-  for (const r of (ex.data ?? []) as Array<{ investigator_id: string; opportunity_id: string; tier: Tier; score: number | string }>) {
-    pairs.push({ investigatorId: r.investigator_id, opportunityId: r.opportunity_id, tier: r.tier, score: Number(r.score) });
+  for (const r of (ex.data ?? []) as unknown as Array<{ investigator_id: string; opportunity_id: string; tier: Tier; score: number | string; eligibility_priority?: number }>) {
+    pairs.push({ investigatorId: r.investigator_id, opportunityId: r.opportunity_id, tier: r.tier, score: Number(r.score), eligibility_priority: r.eligibility_priority });
   }
   const byTier = new Map<string, Record<Tier, number>>();
   for (const p of pairs) {

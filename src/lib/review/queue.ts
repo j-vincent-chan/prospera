@@ -23,6 +23,7 @@
  * agreement; this is the default taken so the page ships, and the two numbers
  * are constants so the agreement is a one-line change.
  */
+import { compareFitRows, type EligibilityPriority } from "@/lib/fit/results";
 import type { Tier } from "@/lib/fit/types";
 import { daysBetween, fmtMonD, type RoutingRule } from "@/lib/funding-opportunities/receipt-cycles";
 import type { MatchDecision } from "@/lib/review/decisions";
@@ -49,7 +50,7 @@ export function exploratoryCapFor(showLeads: boolean): number {
 /** A Watch returns the match this many days before the deadline. */
 export const WATCH_RETURNS_DAYS_BEFORE = 30;
 
-export type QueuePair = { investigatorId: string; opportunityId: string; tier: Tier; score: number };
+export type QueuePair = EligibilityPriority & { investigatorId: string; opportunityId: string; tier: Tier; score: number };
 
 /** Pure. The notices with at least one row at a queue tier, in first-seen order. */
 export function queuedNoticeIds(pairs: readonly QueuePair[]): string[] {
@@ -58,10 +59,9 @@ export function queuedNoticeIds(pairs: readonly QueuePair[]): string[] {
   return out;
 }
 
-/** Best first: tier rank, then score descending, then the investigator id so the order is stable. */
-const TIER_RANK: Record<Tier, number> = { strong: 0, moderate: 1, exploratory: 2, poor: 3 };
+/** Use the same order as each notice's list of investigators. */
 export function comparePairs(a: QueuePair, b: QueuePair): number {
-  return TIER_RANK[a.tier] - TIER_RANK[b.tier] || b.score - a.score || a.investigatorId.localeCompare(b.investigatorId);
+  return compareFitRows(a, b, p => p.investigatorId);
 }
 
 /**

@@ -7,7 +7,7 @@ import { evidenceIdsToResolve, judgedOf, needsProfileFallback, rationaleView, ty
 import { loadTeamFitEngine, type FitEngine } from "@/lib/fit/flag";
 import { EMPTY_LOOKUP } from "@/lib/fit/inspect/evidence";
 import { loadEvidenceLookup } from "@/lib/fit/inspect/load";
-import { loadFitVerdictsForNoticeInvestigators, type FitResultsRead, type FitResultVerdictRow } from "@/lib/fit/results";
+import { sortByCurrentFit, type EligibilityPriority, loadFitVerdictsForNoticeInvestigators, type FitResultsRead, type FitResultVerdictRow } from "@/lib/fit/results";
 import type { Components, Tier } from "@/lib/fit/types";
 import { auditView, type AuditContent } from "@/lib/fit/audit-view";
 import { verdictPanel, type PanelContent } from "@/lib/fit/verdict-panel";
@@ -93,7 +93,7 @@ export type WorkspaceSuggestion = {
  * and disclosure, so the recipients tab draws the same `VerdictRow` as the
  * other two surfaces instead of its own bullets, dots and coverage line.
  */
-export type SuggestionFit = {
+export type SuggestionFit = EligibilityPriority & {
   tier: Tier;
   score: number;
   components: Components;
@@ -368,7 +368,7 @@ export async function loadWorkspace(db: SupabaseClient, teamId: string, itemId: 
           // opens come to disagree about which notice profile was checked.
           const input = { row: r, notice, investigator, lookup, audience: "strategist" as const, noticeComplete };
           const verdicts = fitVerdicts(input);
-          fitByPerson.set(r.investigator_id, { tier: r.tier, score: Number(r.score), components: r.components, caps: r.caps ?? [], judged: judgedOf(r), verdicts, disclosure: verdictPanel({ row: r, label: verdicts.label, rationale, notice }), audit: auditView(input) });
+          fitByPerson.set(r.investigator_id, { eligibility_priority: r.eligibility_priority, tier: r.tier, score: Number(r.score), components: r.components, caps: r.caps ?? [], judged: judgedOf(r), verdicts, disclosure: verdictPanel({ row: r, label: verdicts.label, rationale, notice }), audit: auditView(input) });
         }
       }
     } catch (e) {
@@ -455,6 +455,8 @@ export async function loadWorkspace(db: SupabaseClient, teamId: string, itemId: 
       snapshotAt: String(s.snapshot_at),
     };
   });
+
+  if (fitEngine === "fit-v3") sortByCurrentFit(suggestions, fitByPerson);
 
   const taggedCommunities = new Set(recipients.filter((r) => r.kind === "community").map((r) => r.communityId));
   const evalBy = new Map(((evalRows ?? []) as Array<Record<string, unknown>>).map((e) => [e.community_id as string, e]));

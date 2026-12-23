@@ -15,3 +15,21 @@ begin
  if exists(select from public.fit_v3_recommendations where eligibility_status is null or eligibility_status not in ('Confirmed','Likely eligible'))
  then raise exception 'An unscreened pair reached outreach'; end if;
 end $$;
+
+-- Confirmed eligibility takes precedence only within a scientific grade.
+do $$
+begin
+ if exists (
+   select from public.fit_v3_recommendations
+   where eligibility_priority is distinct from
+     case eligibility_status when 'Confirmed' then 0 when 'Likely eligible' then 1 end
+ ) then raise exception 'Unexpected eligibility priority'; end if;
+ if exists (
+   select from public.fit_v3_results r
+   where r.outreach_status='Pass' and not exists (
+     select from public.fit_v3_recommendations m
+     where m.investigator_id=r.investigator_id and m.opportunity_id=r.opportunity_id
+       and m.tier=r.tier and m.score=r.score
+   )
+ ) then raise exception 'Priority changed a scientific grade or dropped a recommendation'; end if;
+end $$;
