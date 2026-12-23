@@ -98,7 +98,7 @@ const queueOf = (pairs: Array<ReturnType<typeof pair>>, decisions: Array<[string
 const recipient = (over: Partial<RecipientRecord> = {}): RecipientRecord => ({ status: "selected", removedAt: null, pursuitStage: null, pursuitOutcome: null, pursuitNote: null, ...over });
 const request = (over: Partial<OppRequest> = {}): OppRequest => ({ ...DEFAULT_REQUEST, ...over });
 
-const fixtures: OrbitContext = { fixtures: true, team: { id: FIXTURE_TEAM.id, name: FIXTURE_TEAM.name, archived: false }, viewer: { id: FIXTURE_VIEWER.id, isAdmin: false }, calendar: "ucsf", routing: null, communities: FIXTURE_COMMUNITIES.map((c) => ({ ...c })), today: FIXTURE_TODAY, classicAvailable: false };
+const fixtures: OrbitContext = { fixtures: true, team: { id: FIXTURE_TEAM.id, name: FIXTURE_TEAM.name, archived: false }, viewer: { id: FIXTURE_VIEWER.id, isAdmin: false }, calendar: "ucsf", routing: null, communities: FIXTURE_COMMUNITIES.map((c) => ({ ...c })), today: FIXTURE_TODAY, classicAvailable: false, isDefault: false };
 const live: OrbitContext = { ...fixtures, fixtures: false, team: { id: "team-1", name: "A team", archived: false }, viewer: { id: "user-1", isAdmin: true }, classicAvailable: true };
 
 beforeEach(() => {

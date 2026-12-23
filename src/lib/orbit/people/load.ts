@@ -33,6 +33,7 @@
  * Nothing here writes, sends, or calls a model. In fixtures mode there is no
  * database at all, and the invented people are built instead.
  */
+import { classicOnce } from "@/lib/orbit/cut-over";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadInvestigatorFitSurface, type InvestigatorFitRow } from "@/lib/fit/investigator-fits";
 import { getMatchBoard } from "@/lib/home/cached";
@@ -335,7 +336,7 @@ async function loadLivePerson(context: OrbitContext, id: string, communitySlug: 
     notes,
     viewerId: context.viewer.id,
     canDecide: matching.matching === "ready" && Boolean(matching.queue?.decisionsAvailable),
-    classicHref: context.classicAvailable ? `/investigators/${id}` : null,
+    classicHref: context.classicAvailable ? classicOnce(`/investigators/${id}`) : null,
   };
 }
 

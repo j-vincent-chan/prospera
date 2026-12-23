@@ -18,6 +18,7 @@ import { applyFilterOption, filterGroupSummary, isFilterOptionOn, type FilterGro
 import { buildRowModel, sortByNextDue, type OpportunityRowModel } from "@/lib/opportunities/list-model";
 import { limitedOpportunityIds, loadInternalScope, loadLimitedScope } from "@/lib/institution/curated";
 import { hasRole } from "@/lib/institution/roles";
+import { leadToOrbit } from "@/lib/orbit/cut-over-server";
 
 export const maxDuration = 60;
 
@@ -86,6 +87,8 @@ function rdLabels(list: FundingListClientState): string[] {
 }
 
 export default async function OpportunitiesPage({ searchParams }: { searchParams: SearchParams }) {
+  // Orbit, plan PR 11: for a team whose default is Orbit, this address leads to Orbit's page. For every other team this returns at once.
+  await leadToOrbit("/opportunities", searchParams);
   const supabase = createClient();
   const user = await getSessionUser();
   if (!user) redirect("/login");

@@ -1,5 +1,6 @@
 "use client";
 
+import { classicOnce } from "@/lib/orbit/cut-over";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { stopWatchingSearchAction, watchOpportunityAction, watchSearchAction } from "@/app/actions/orbit-opportunity-actions";
@@ -447,7 +448,7 @@ export function OpportunitiesScreen({ initial, community, noticeLinks }: Props) 
           <p className="mb-3 text-[13px] text-orbit-muted">
             {classicSearches === 1 ? "One more search was" : `${n0(classicSearches)} more searches were`} saved in classic Prospera.{" "}
             {noticeLinks ? (
-              <Link href="/opportunities" className="text-orbit-blue hover:text-orbit-blue hover:underline hover:underline-offset-4">
+              <Link href={classicOnce("/opportunities")} prefetch={false} className="text-orbit-blue hover:text-orbit-blue hover:underline hover:underline-offset-4">
                 See them on Funding Notices
               </Link>
             ) : null}

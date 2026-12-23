@@ -26,6 +26,7 @@ import { hasRole } from "@/lib/institution/roles";
 import { isoToday } from "@/lib/funding-opportunities/receipt-cycles";
 import { LimitedOverlayPanel } from "@/components/opportunities/limited-overlay-panel";
 import { cn } from "@/lib/utils/cn";
+import { leadToOrbit } from "@/lib/orbit/cut-over-server";
 
 /** D-d: the aside shows the top 3 and links the rest. */
 const ASIDE_ROWS = 3;
@@ -52,7 +53,9 @@ function Facet({ children, tone = "default" }: { children: React.ReactNode; tone
   );
 }
 
-export default async function OpportunityDetailPage({ params }: { params: { id: string } }) {
+export default async function OpportunityDetailPage({ params, searchParams }: { params: { id: string }; searchParams?: Record<string, string | string[] | undefined> }) {
+  // Orbit, plan PR 11: for a team whose default is Orbit, this address leads to Orbit's page. For every other team this returns at once.
+  await leadToOrbit(`/opportunities/${params.id}`, searchParams);
   const supabase = createClient();
   const user = await getSessionUser();
   if (!user) redirect("/login");

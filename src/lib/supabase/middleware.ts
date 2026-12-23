@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isPublicPath } from "@/lib/auth/public-paths";
+import { CLASSIC_COOKIE, CLASSIC_COOKIE_MAX_AGE, CLASSIC_PARAM, classicChoice } from "@/lib/orbit/cut-over";
 import { skipsSessionForFixtures } from "@/lib/orbit/fixtures/mode";
 
 export async function updateSession(request: NextRequest) {
@@ -77,6 +78,18 @@ export async function updateSession(request: NextRequest) {
     url.search = "";
     return NextResponse.redirect(url);
   }
+
+  // The cut-over (`lib/orbit/cut-over.ts`): remember "use the classic screens" when a classic address asks for it, and
+  // forget it when the person opens Orbit again. A request that does neither, which is every request from a team that
+  // never made Orbit its default, leaves here untouched.
+  const choice = classicChoice({
+    path,
+    param: request.nextUrl.searchParams.get(CLASSIC_PARAM),
+    hasCookie: request.cookies.has(CLASSIC_COOKIE),
+    prefetch: request.headers.get("next-router-prefetch") === "1" || /prefetch/i.test(request.headers.get("purpose") ?? request.headers.get("sec-purpose") ?? ""),
+  });
+  if (choice === "stay") supabaseResponse.cookies.set(CLASSIC_COOKIE, "1", { path: "/", maxAge: CLASSIC_COOKIE_MAX_AGE, sameSite: "lax", httpOnly: true, secure: process.env.NODE_ENV === "production" });
+  if (choice === "leave") supabaseResponse.cookies.set(CLASSIC_COOKIE, "", { path: "/", maxAge: 0 });
 
   return supabaseResponse;
 }

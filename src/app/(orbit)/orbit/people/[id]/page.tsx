@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { PersonLinkSection } from "@/components/orbit/people/person-link";
 import { PersonScreen } from "@/components/orbit/people/person-screen";
 import { getOrbitContext } from "@/lib/orbit/context";
+import { classicOnce } from "@/lib/orbit/cut-over";
 import { loadPersonLink } from "@/lib/orbit/investigator/strategist";
 import { chosenCommunity, COMMUNITY_PARAM } from "@/lib/orbit/paths";
 import { loadPerson } from "@/lib/orbit/people/load";
@@ -30,7 +31,11 @@ export default async function OrbitPersonPage({ params, searchParams }: OrbitPag
   if (!z.string().uuid().safeParse(params.id).success) notFound();
   const community = chosenCommunity(context.communities, searchParams?.[COMMUNITY_PARAM]);
   const page = await loadPerson(context, params.id, community?.slug ?? null, { papers: context.fixtures ? papersOf(searchParams?.papers) : null });
-  if (!page) notFound();
+  if (!page) {
+    // Plan PR 11: an old address led here, and Orbit cannot show this person. The classic profile may still hold them, and it answers "not found" itself if not.
+    if (context.isDefault && context.classicAvailable) redirect(classicOnce(`/investigators/${params.id}`));
+    notFound();
+  }
   const link = await loadPersonLink(context, params.id, community?.slug ?? null);
   return (
     <>

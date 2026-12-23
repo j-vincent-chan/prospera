@@ -40,7 +40,7 @@ import { loadOpportunities, type OpportunitiesPayload } from "@/lib/orbit/opport
 import { readOppRequest } from "@/lib/orbit/opportunities/address";
 import { DEFAULT_REQUEST, type OppRequest } from "@/lib/orbit/opportunities/request";
 
-const context: OrbitContext = { fixtures: true, team: { id: FIXTURE_TEAM.id, name: FIXTURE_TEAM.name, archived: false }, viewer: { id: FIXTURE_VIEWER.id, isAdmin: false }, calendar: "ucsf", routing: null, communities: FIXTURE_COMMUNITIES.map((c) => ({ ...c })), today: FIXTURE_TODAY, classicAvailable: false };
+const context: OrbitContext = { fixtures: true, team: { id: FIXTURE_TEAM.id, name: FIXTURE_TEAM.name, archived: false }, viewer: { id: FIXTURE_VIEWER.id, isAdmin: false }, calendar: "ucsf", routing: null, communities: FIXTURE_COMMUNITIES.map((c) => ({ ...c })), today: FIXTURE_TODAY, classicAvailable: false, isDefault: false };
 const payloadFor = (over: Partial<OppRequest> = {}, community: string | null = null) => loadOpportunities(context, { ...DEFAULT_REQUEST, ...over }, community);
 
 const screen = (initial: OpportunitiesPayload, opts: { community?: { slug: string; label: string } | null; noticeLinks?: boolean } = {}) => (

@@ -2,7 +2,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/layout/app-shell";
 import { getSessionUser, getSessionWorkspace } from "@/lib/auth/session";
-import { orbitIsOn } from "@/lib/orbit/interface";
+import { orbitIsDefault, orbitIsOn } from "@/lib/orbit/interface";
 import { getTeamInterface } from "@/lib/orbit/interface-cached";
 import { getReviewBadges } from "@/lib/review/badges";
 
@@ -34,6 +34,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       pendingCount={context.pendingCount}
       badges={badges}
       orbit={orbitIsOn(teamInterface)}
+      orbitDefault={orbitIsDefault(teamInterface)}
     >
       {children}
     </AppShell>

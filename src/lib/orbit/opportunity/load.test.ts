@@ -110,7 +110,7 @@ import { loadOpportunity, loadOpportunityFacts, RULED_OUT_LIMIT } from "@/lib/or
 
 const NOTICE = "00000000-0000-4000-8000-00000000a001";
 const person = (key: string) => FIXTURE_PEOPLE.find((p) => p.key === key)!;
-const context = (over: Partial<OrbitContext> = {}): OrbitContext => ({ fixtures: false, team: { id: FIXTURE_TEAM.id, name: "An invented office", archived: false }, viewer: { id: FIXTURE_VIEWER.id, isAdmin: false }, calendar: "ucsf", routing: { days: 5, dayType: "business", holidayCalendar: "ucsf" }, communities: FIXTURE_COMMUNITIES.map((c) => ({ ...c })), today: FIXTURE_TODAY, classicAvailable: true, ...over });
+const context = (over: Partial<OrbitContext> = {}): OrbitContext => ({ fixtures: false, team: { id: FIXTURE_TEAM.id, name: "An invented office", archived: false }, viewer: { id: FIXTURE_VIEWER.id, isAdmin: false }, calendar: "ucsf", routing: { days: 5, dayType: "business", holidayCalendar: "ucsf" }, communities: FIXTURE_COMMUNITIES.map((c) => ({ ...c })), today: FIXTURE_TODAY, classicAvailable: true, isDefault: false, ...over });
 
 const noticeRow = (over: Record<string, unknown> = {}) => ({
   id: NOTICE,

@@ -141,6 +141,7 @@ export function AppShellSidebar({
   pendingCount,
   badges = NO_BADGES,
   orbit = false,
+  orbitDefault = false,
 }: {
   user: SidebarUser;
   workspace: CurrentWorkspace | null;
@@ -149,6 +150,8 @@ export function AppShellSidebar({
   badges?: SidebarBadges;
   /** The team is on `orbit_preview`: show the one link to the Orbit preview. */
   orbit?: boolean;
+  /** The team's default is Orbit: the same link, named as the way back. */
+  orbitDefault?: boolean;
 }) {
   const pathname = usePathname() ?? "";
   const settingsActive = pathname.startsWith("/settings");
@@ -194,9 +197,9 @@ export function AppShellSidebar({
         {orbit ? (
           // The one link to the Orbit preview (`teams.interface = 'orbit_preview'`). Not prefetched: Orbit loads its own
           // styles and fonts, and the classic screens should not fetch them.
-          <Link href={ORBIT_ROOT} prefetch={false} title="Orbit preview" className={navItemClass(false)}>
+          <Link href={ORBIT_ROOT} prefetch={false} title={orbitDefault ? "Back to Orbit" : "Orbit preview"} className={navItemClass(false)}>
             <IconOrbit className="h-[18px] w-[18px] shrink-0" />
-            <span className="hidden xl:inline">Orbit preview</span>
+            <span className="hidden xl:inline">{orbitDefault ? "Back to Orbit" : "Orbit preview"}</span>
           </Link>
         ) : null}
         <Link

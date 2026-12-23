@@ -31,7 +31,7 @@ describe("the tab bar (N2)", () => {
 
 describe("the link to the Orbit preview in More", () => {
   /** Mounts the bar, opens More and returns the sheet's links in order. */
-  async function moreLinks(orbit?: boolean): Promise<Array<{ label: string; href: string | null }>> {
+  async function moreLinks(orbit?: boolean, orbitDefault?: boolean): Promise<Array<{ label: string; href: string | null }>> {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     const div = document.createElement("div");
     document.body.appendChild(div);
@@ -41,7 +41,7 @@ describe("the link to the Orbit preview in More", () => {
       div.remove();
       vi.unstubAllGlobals();
     });
-    await act(async () => root.render(<MobileTabBar orbit={orbit} />));
+    await act(async () => root.render(<MobileTabBar orbit={orbit} orbitDefault={orbitDefault} />));
     const more = Array.from(div.querySelectorAll("button")).find((b) => b.textContent === "More");
     await act(async () => more?.click());
     return Array.from(div.querySelectorAll('nav[aria-label="More"] a')).map((a) => ({ label: a.textContent ?? "", href: a.getAttribute("href") }));
@@ -59,5 +59,12 @@ describe("the link to the Orbit preview in More", () => {
     const links = await moreLinks(true);
     expect(links.map((l) => l.label)).toEqual([...CLASSIC, "Orbit preview"]);
     expect(links[links.length - 1]).toEqual({ label: "Orbit preview", href: "/orbit" });
+  });
+
+  it("is named as the way back once Orbit is the team's default", async () => {
+    const links = await moreLinks(true, true);
+    expect(links.map((l) => l.label)).toEqual([...CLASSIC, "Back to Orbit"]);
+    expect(links[links.length - 1]).toEqual({ label: "Back to Orbit", href: "/orbit" });
+    expect((await moreLinks(false, true)).map((l) => l.label)).toEqual(CLASSIC);
   });
 });
