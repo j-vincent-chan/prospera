@@ -2,6 +2,15 @@ import type { Screening } from "./eligibility";
 import type { Assessment } from "./review";
 export type DirectEvidence = {
   answer: Assessment;
+  reviews?: {
+    direct: Assessment["grade"];
+    structured: Assessment["grade"] | null;
+    challenge: Assessment["grade"] | null;
+    state: "Direct only" | "Reviewed" | "Resolved" | "Pending" | "Needs review";
+    selected: "direct" | "structured" | "challenge";
+    decision: { grade: Assessment["grade"]; at: string; reason: string } | null;
+    version: number;
+  };
   screening?: Screening | null;
   status?: Screening["status"] | null;
   review?: { status: Screening["status"]; reason: string; at: string; career_timing: string } | null;

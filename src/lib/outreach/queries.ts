@@ -4,6 +4,8 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { evidenceIdsToResolve, judgedOf, needsProfileFallback, rationaleView, type JudgedView } from "@/lib/fit/explain-view";
+import { reviewedEvidence } from "@/lib/fit/suggestion-snapshot";
+import { suggestionTierOf } from "@/lib/fit/results";
 import { loadTeamFitEngine, type FitEngine } from "@/lib/fit/flag";
 import { EMPTY_LOOKUP } from "@/lib/fit/inspect/evidence";
 import { loadEvidenceLookup } from "@/lib/fit/inspect/load";
@@ -419,11 +421,14 @@ export async function loadWorkspace(db: SupabaseClient, teamId: string, itemId: 
   const suggestions: WorkspaceSuggestion[] = ((sugRows ?? []) as Array<Record<string, unknown>>).filter(s => {
     if(fitEngine !== "fit-v3") return true;
     const live = fitByPerson.get(String(s.investigator_id));
-    return !!live && live.tier !== "poor" && (live.tier==="moderate"?"potential":live.tier)===s.tier && live.verdicts.reason === (s.summary as string) && (s.reasons as {source:string}[] | null)?.[0]?.source === "Fit-v3";
+    return !!live?.audit.direct && live.tier !== "poor" && (s.reasons as {source:string}[] | null)?.[0]?.source === "Fit-v3";
   }).map((s) => {
     const inv = (Array.isArray(s.investigators) ? s.investigators[0] : s.investigators) as Record<string, unknown> | null;
     const name = inv ? String(inv.full_name) : "Investigator";
     const rawProfile = (inv?.raw_profile_json ?? {}) as Record<string, unknown>;
+    // Keep manual recipient actions while replacing stale AI grades and evidence together.
+    const live=fitEngine==="fit-v3"?fitByPerson.get(String(s.investigator_id)):undefined;
+    const current=live?.audit.direct?reviewedEvidence(live.audit.direct):undefined;
     const snapshotTitle = (s.evidence as { title?: string | null } | null)?.title ?? null;
     const rank = snapshotTitle ?? (typeof rawProfile.title === "string" ? rawProfile.title : inv?.rank && !/^(member|associate|leadership_committee)$/i.test(String(inv.rank)) ? String(inv.rank) : "rank not on file");
     return {
@@ -434,13 +439,13 @@ export async function loadWorkspace(db: SupabaseClient, teamId: string, itemId: 
       dept: [inv?.home_department, inv?.research_community_id ? commLabel.get(String(inv.research_community_id)) : null].filter(Boolean).join(" · ") || "—",
       rank,
       email: inv ? ((inv.email as string | null) ?? null) : null,
-      tier: s.tier as SuggestionTier,
+      tier: (live && suggestionTierOf(live.tier)) || s.tier as SuggestionTier,
       coverage: s.coverage as Coverage,
-      flags: (s.flags as SuggestionFlag[]) ?? [],
-      reasons: (s.reasons as SuggestionReason[]) ?? [],
+      flags: current ? [] : (s.flags as SuggestionFlag[]) ?? [],
+      reasons: current?.reasons ?? (s.reasons as SuggestionReason[]) ?? [],
       checklist: (s.checklist as ChecklistRow[]) ?? [],
-      groups: ((s.evidence as { groups?: EvidenceGroup[] } | null)?.groups ?? []) as EvidenceGroup[],
-      summary: (s.summary as string | null) ?? null,
+      groups: current?.groups ?? ((s.evidence as { groups?: EvidenceGroup[] } | null)?.groups ?? []) as EvidenceGroup[],
+      summary: current?.summary ?? (s.summary as string | null) ?? null,
       identityLine: String(s.identity_line ?? "not checked"),
       freshLine: String(s.fresh_line ?? ""),
       freshWarn: Boolean(s.fresh_warn),

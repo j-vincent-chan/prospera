@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { assessFitV3 } from "@/app/actions/fit-v3-actions";
+import { ReviewSummary } from "@/components/fit/review-summary";
+import { ScienceDecision } from "@/components/fit/science-decision";
 import { FitV3 } from "@/components/fit/fit-v3";
 import { claudeSetup } from "@/lib/fit/anthropic";
 import { EligibilityEvidence } from "@/components/fit/eligibility-evidence";
@@ -32,13 +34,16 @@ export default async function FitV3Page({
       pair = await loadPair(client, searchParams.investigator, searchParams.opportunity);
       const { data } = await client
         .from("fit_v3_jobs")
-        .select("run")
+        .select("run,structured,challenge")
         .eq("active", true)
         .eq("investigator_id", searchParams.investigator)
         .eq("opportunity_id", searchParams.opportunity)
         .maybeSingle();
       if (data?.run) {
-        saved = await openReview({ ...start(pair.evidence), runs: [data.run] });
+        saved = await openReview({
+          ...start(pair.evidence),
+          runs: [data.run, data.structured?.run, data.challenge?.run].filter(Boolean),
+        });
         const result = await client
           .from("fit_v3_results")
           .select("token,components,review_version")
@@ -72,6 +77,15 @@ export default async function FitV3Page({
           <h2 className="mt-5 font-semibold">
             {pair.name} · {pair.evidence.notice} · {assessment.value.answer.grade} scientific fit
           </h2>
+          <ReviewSummary value={assessment.value} />
+          {canDecideAtRole(gate.role) && (
+            <ScienceDecision
+              investigator={searchParams.investigator!}
+              opportunity={searchParams.opportunity!}
+              token={assessment.token}
+              reviews={assessment.value.reviews}
+            />
+          )}
           <EligibilityEvidence value={assessment.value} />
           {canDecideAtRole(gate.role) && (
             <EligibilityDecision
@@ -87,6 +101,7 @@ export default async function FitV3Page({
       {error && <p role="alert">{error}</p>}
       <FitV3
         key={pair?.evidence.case}
+        preferred={assessment?.value.reviews?.selected}
         initial={saved ?? (pair ? start(pair.evidence) : undefined)}
         name={pair?.name}
         limited={pair?.limited}

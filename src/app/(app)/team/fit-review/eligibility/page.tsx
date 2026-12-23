@@ -5,6 +5,7 @@ import { gateReviewPage } from "@/lib/fit/review/guard";
 import { createClient } from "@/lib/supabase/server";
 import { statuses } from "@/lib/fit/v3/eligibility";
 import { directEvidence } from "@/lib/fit/v3/display";
+import { ReviewSummary } from "@/components/fit/review-summary";
 import { EligibilityEvidence } from "@/components/fit/eligibility-evidence";
 import { grades } from "@/lib/fit/v3/review";
 
@@ -23,9 +24,11 @@ export default async function EligibilityPage({
   if (!gate.ok) redirect(gate.redirect);
   const page = z.coerce.number().int().min(1).max(100000).catch(1).parse(p.page);
   const scope = z.enum(["All", "Parent", "Targeted"]).catch("All").parse(p.scope);
+  const states = ["All", "Reviewed", "Needs review", "Pending", "Resolved", "Direct only"] as const;
+  const science = z.enum(states).catch("All").parse(p.science);
   const grade = z
     .enum([...grades, "All"])
-    .catch(p.investigator || p.opportunity ? "All" : "Strong")
+    .catch(p.investigator || p.opportunity || science !== "All" ? "All" : "Strong")
     .parse(p.grade);
   const status = z
     .enum([...statuses, "Pending", "All"])
@@ -37,7 +40,7 @@ export default async function EligibilityPage({
     .parse(p.route);
   const { investigator, opportunity } = p;
   if ([investigator, opportunity].some((x) => x !== undefined && !z.uuid().safeParse(x).success)) notFound();
-  const query = { scope, grade, status, route, investigator, opportunity };
+  const query = { scope, grade, status, route, science, investigator, opportunity };
   let q = db
     .from("fit_v3_ranked")
     .select(
@@ -45,6 +48,7 @@ export default async function EligibilityPage({
       { count: "exact" },
     )
     .is("investigators.archived_at", null);
+  if (science !== "All") q = q.eq("review_state", science);
   if (scope !== "All") q = q.eq("is_parent", scope === "Parent");
   if (grade !== "All") q = q.eq("tier", grade.toLowerCase());
   if (status === "Pending") q = q.is("eligibility_status", null);
@@ -73,11 +77,31 @@ export default async function EligibilityPage({
       </Link>
       <h1 className="text-2xl font-semibold">Parent announcements &amp; eligibility</h1>
       <p className="max-w-3xl text-dense leading-relaxed text-ink-muted">
-        Strong matches come before Moderate matches. Within each rating, Confirmed comes first, followed by Likely eligible. Other eligibility findings stay out of default recommendations.
-        Parent announcements are separate except for timely Parent K awards with confirmed eligibility. Check
-        the deadline before outreach.
+        Strong matches come before Moderate matches. Within each rating, Confirmed comes first, followed by
+        Likely eligible. Other eligibility findings stay out of default recommendations. For Strong and
+        Moderate matches, the majority grade applies when all three ratings support outreach. Any Exploratory
+        or Poor rating sends the pair for review. Parent announcements are separate except for timely Parent K
+        awards with confirmed eligibility. Check the deadline before outreach.
       </p>
       <nav className="flex flex-wrap gap-4 text-dense font-medium">
+        <Link
+          className={link}
+          href={{
+            pathname: path,
+            query: { science: "Needs review", grade: "All", investigator, opportunity },
+          }}
+        >
+          Scientific disagreements
+        </Link>
+        <Link
+          className={link}
+          href={{
+            pathname: path,
+            query: { science: "Reviewed", grade: "All", route: "Pass", investigator, opportunity },
+          }}
+        >
+          Reviewed recommendations
+        </Link>
         <Link
           className={link}
           href={{ pathname: path, query: { grade, scope: "Parent", investigator, opportunity } }}
@@ -115,7 +139,7 @@ export default async function EligibilityPage({
           </Link>
         </p>
       )}
-      <form className="grid items-end gap-3 rounded-card border border-line bg-card p-4 text-meta sm:grid-cols-2 lg:grid-cols-5">
+      <form className="grid items-end gap-3 rounded-card border border-line bg-card p-4 text-meta sm:grid-cols-2 lg:grid-cols-3">
         {investigator && <input type="hidden" name="investigator" value={investigator} />}
         {opportunity && <input type="hidden" name="opportunity" value={opportunity} />}
         <label>
@@ -130,6 +154,14 @@ export default async function EligibilityPage({
           Scientific fit
           <select className={select} defaultValue={grade} name="grade">
             {["All", ...grades].map((x) => (
+              <option key={x}>{x}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Scientific review
+          <select className={select} defaultValue={science} name="science">
+            {states.map((x) => (
               <option key={x}>{x}</option>
             ))}
           </select>
@@ -190,6 +222,7 @@ export default async function EligibilityPage({
                     {r.funding_opportunities.title}
                   </Link>
                 </h2>
+                <ReviewSummary value={v} />
                 <p className="text-dense text-ink-muted">{v.answer.reason}</p>
                 <details>
                   <summary className="cursor-pointer text-dense font-medium">

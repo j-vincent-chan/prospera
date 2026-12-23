@@ -99,6 +99,16 @@ export async function collect(
     enqueue(missing);
     return String(group.length - missing.length) + "/" + group.length;
   }
+  serveIntake(folder, pairs.length, store, list, () => [...queue.values()].reduce((n, g) => n + g.length, 0));
+}
+export type Envelope = { file: string; raw: string; model: string; effort: string; refusal?: boolean };
+export function serveIntake(
+  folder: string,
+  total: number,
+  store: (x: Envelope) => Promise<string>,
+  list: () => string[],
+  remaining: () => number,
+) {
   const path = "/" + randomBytes(16).toString("hex");
   let host = "";
   const server = createServer(async (req, res) => {
@@ -128,7 +138,7 @@ export async function collect(
         status = "Check input";
       }
     }
-    const pending = [...queue.values()].reduce((n, g) => n + g.length, 0);
+    const pending = remaining();
     res.writeHead(200, {
       "Content-Type": "text/html; charset=utf-8",
       "Cache-Control": "no-store",
@@ -139,9 +149,9 @@ export async function collect(
       "<!doctype html><title>Fit-v3</title><style>body{margin:36px;color:#193644;font:16px/1.5 system-ui}textarea{width:96%;display:block;height:90px}pre{white-space:pre-wrap}</style><h1>Fit-v3 · browser intake</h1><p role=status>" +
         status +
         "</p><p>" +
-        String(pairs.length - pending) +
+        String(total - pending) +
         " validated of " +
-        pairs.length +
+        total +
         "</p><form method=post><label>Opus responses<textarea name=data></textarea></label><button>Validate and save</button></form><h2>Next prompts</h2><pre>" +
         list()
           .filter((x) => !existsSync(folder + "/" + x + ".refused"))

@@ -1,5 +1,6 @@
 "use client";
 
+import {ReviewSummary} from "@/components/fit/review-summary";
 import {EligibilityEvidence} from "@/components/fit/eligibility-evidence";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -338,6 +339,7 @@ export function EvidenceView({
       <div className={SECTION_BOX}><p className={SECTION_LABEL}>Investigator evidence</p><p>{a.capability}</p>
         <ul>{fit.panel.items.map(i=><li key={i.id} className="mb-2">{i.href?<a href={i.href} className="text-teal underline">{i.title}</a>:i.title}</li>)}</ul></div>
       <div className={SECTION_BOX}><p className={SECTION_LABEL}>Scientific gap</p><p>{a.gap}</p></div>
+      <ReviewSummary value={v}/>
       <EligibilityEvidence value={v}/>
     </section>;
   }

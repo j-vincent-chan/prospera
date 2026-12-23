@@ -95,7 +95,7 @@ function Findings({ d, run }: { d: Dossier; run: Run }) {
         )}
       </section>
       <section className="fv-card">
-        <h2>Original fit assessment · eligibility {a.eligibility}</h2>
+        <h2>{names[run.mode]} · eligibility {a.eligibility}</h2>
         <small>Claude’s interpretation. Verify applicant restrictions separately before contact.</small>
         {"eligibility_reason" in a && (
           <>
@@ -216,8 +216,10 @@ export function FitV3({
   limited,
   setup,
   browser = false,
+  preferred = "structured",
 }: {
   browser?: boolean;
+  preferred?: Mode;
   initial?: Review;
   name?: string;
   action?: Action;
@@ -227,7 +229,7 @@ export function FitV3({
 }) {
   const [r, set] = useState(initial);
   const [selected, select] = useState(() =>
-    Math.max(0, initial?.runs.findLastIndex((x) => x.mode === "structured") ?? 0),
+    Math.max(0, initial?.runs.findLastIndex((x) => x.mode === preferred) ?? 0),
   );
   const [busy, wait] = useState<string>();
   const [error, report] = useState("");
