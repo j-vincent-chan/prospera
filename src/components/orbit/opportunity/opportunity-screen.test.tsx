@@ -20,6 +20,17 @@ const { world, stand } = vi.hoisted(() => {
 vi.mock("@/app/actions/orbit-match-actions", () => ({ shortlistMatchAction: stand("shortlist"), snoozeMatchAction: stand("snooze"), setAsideMatchAction: stand("setAside"), bringBackMatchAction: stand("bringBack") }));
 vi.mock("@/app/actions/orbit-campus-actions", () => ({ recordCampusAction: stand("record"), clearCampusAction: stand("clear"), undoCampusAction: stand("undoCampus") }));
 vi.mock("@/app/actions/orbit-opportunity-actions", () => ({ watchOpportunityAction: stand("watch") }));
+vi.mock("@/app/actions/orbit-write-actions", async () => {
+  const { fixtureWriteFacts } = await import("@/lib/orbit/fixtures/write");
+  const { buildComposer } = await import("@/lib/orbit/write/model");
+  return {
+    // Opening the composer reads; the invented composer is what it reads here.
+    openComposerAction: async (input: { opportunityId: string; people: string[] }) => (world.calls.push(["open", input]), { ok: true, composer: buildComposer(fixtureWriteFacts(input.opportunityId, input.people)!) }),
+    sendMessageAction: stand("send"),
+    sendFollowUpAction: stand("reply"),
+    recordAnswerAction: stand("answer"),
+  };
+});
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => void (world.refreshed += 1) }) }));
 
 import { OpportunityScreen } from "@/components/orbit/opportunity/opportunity-screen";
@@ -239,12 +250,13 @@ describe("decisions", () => {
     await click(named(document.body, "Undo"));
     expect(world.calls[1]).toEqual(["bringBack", { opportunityId: id("tolerance"), investigatorId: person("theo").id }]);
   });
-  it("offers one main action in a row: none for a conversation that has started here", async () => {
+  it("offers one main action in a row: a nudge for someone asked is there, and is not the main one", async () => {
     const host = await mount(screen(pageFor("tolerance")));
     const rows = Array.from(host.querySelectorAll("tbody tr"));
     const maya = rows.find((r) => r.textContent?.includes(person("maya").name))!;
     expect(named(maya, /^Shortlist/)).toBeUndefined();
     expect(named(maya, /^Evidence/)).toBeDefined();
+    expect(named(maya, /^Nudge/)!.className).not.toContain("bg-orbit-act");
     for (const r of rows) expect(r.querySelectorAll(".bg-orbit-act").length).toBeLessThanOrEqual(1);
   });
   it("in fixtures mode says nothing was saved, and does not call it a failure", async () => {
@@ -265,6 +277,89 @@ describe("decisions", () => {
     const host = await mount(screen(pageFor("tolerance", { watched: false })));
     await click(named(host, "Watch"));
     expect(world.calls).toEqual([["watch", { opportunityId: id("tolerance"), watching: true }]]);
+  });
+});
+
+describe("writing to people", () => {
+  const rowOf = (host: HTMLElement, who: string) => Array.from(host.querySelectorAll("tbody tr")).find((r) => r.textContent?.includes(person(who).name))!;
+  const tick = (row: Element) => act(async () => void row.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  const opens = () => world.calls.filter(([name]) => name === "open").map(([, input]) => input);
+
+  it("opens the composer from a row, and sends nothing by opening it", async () => {
+    const host = await mount(screen(pageFor("tolerance")));
+    await click(named(rowOf(host, "maya"), /^Nudge/));
+    await act(async () => {});
+    expect(dialog()!.getAttribute("aria-label")).toBe(`Nudge ${person("maya").name}`);
+    expect(world.calls).toEqual([["open", { opportunityId: id("tolerance"), people: [person("maya").id] }]]);
+  });
+  it("makes Reply the main action for someone waiting on the office", async () => {
+    const host = await mount(screen(pageFor("early")));
+    const reply = named(rowOf(host, "sana"), /^Reply/)!;
+    expect(reply.className).toContain("bg-orbit-act");
+    await click(reply);
+    await act(async () => {});
+    expect(dialog()!.getAttribute("aria-label")).toBe(`Reply to ${person("sana").name}`);
+  });
+  it("lets people nobody has written to be ticked, and writes to the ticked together", async () => {
+    const host = await mount(screen(pageFor("repair")));
+    expect(host.textContent).toContain("Tick people to write to them together.");
+    expect(named(host, /^Write to/)).toBeUndefined();
+    await tick(rowOf(host, "maya"));
+    expect(named(host, `Write to ${person("maya").name}`)).toBeDefined();
+    await tick(rowOf(host, "theo"));
+    await click(named(host, "Write to 2 people"));
+    await act(async () => {});
+    expect(opens()).toEqual([{ opportunityId: id("repair"), people: [person("maya").id, person("theo").id] }]);
+    expect(dialog()!.getAttribute("aria-label")).toBe("Write to 2 people");
+    expect(world.calls.filter(([name]) => name !== "open")).toEqual([]);
+  });
+  it("clears the ticks", async () => {
+    const host = await mount(screen(pageFor("repair")));
+    await tick(rowOf(host, "maya"));
+    await click(named(host, "Clear"));
+    expect(named(host, /^Write to/)).toBeUndefined();
+    expect(rowOf(host, "maya").querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(false);
+  });
+  it("offers no tick for someone already asked, or who has answered", async () => {
+    const host = await mount(screen(pageFor("tolerance")));
+    expect(rowOf(host, "maya").querySelector('input[type="checkbox"]')).toBeNull();
+    expect(rowOf(host, "theo").querySelector('input[type="checkbox"]')).not.toBeNull();
+  });
+  it("opens the composer from the evidence panel, in its place", async () => {
+    const host = await mount(screen(pageFor("repair")));
+    await click(named(host, `Evidence for ${person("maya").name}`));
+    expect(dialog()!.textContent).toContain("Sending it shortlists them too.");
+    await click(named(dialog()!, "Write to Maya"));
+    await act(async () => {});
+    expect(document.body.querySelectorAll('[role="dialog"]').length).toBe(1);
+    expect(dialog()!.getAttribute("aria-label")).toBe(`Write to ${person("maya").name}`);
+    expect(window.location.search).toBe("");
+  });
+  it("says why someone cannot be written to", async () => {
+    const host = await mount(screen(pageFor("memory")));
+    await click(named(host, /Set aside or snoozed/));
+    await click(named(host, `Evidence for ${person("sana").name}`));
+    expect(dialog()!.textContent).toContain("Sana was set aside for this notice. Bring them back first.");
+    expect(named(dialog()!, /^Write to/)).toBeUndefined();
+  });
+  it("records an answer that came by email, from the evidence panel", async () => {
+    const host = await mount(screen(pageFor("tolerance")));
+    await click(named(host, `Evidence for ${person("maya").name}`));
+    const panel = dialog()!;
+    expect(panel.textContent).toContain("An answer by email reaches your inbox, not Prospera.");
+    await click(named(panel, "Record their answer"));
+    expect(named(panel, "Record")!.hasAttribute("disabled")).toBe(true);
+    await act(async () => void Array.from(panel.querySelectorAll<HTMLInputElement>('input[type="radio"]')).find((r) => r.value === "replied_interested")!.click());
+    await setValue(panel.querySelector("textarea")!, "Yes, send the details.");
+    await click(named(panel, "Record"));
+    expect(world.calls).toEqual([["answer", { opportunityId: id("tolerance"), investigatorId: person("maya").id, answer: "replied_interested", note: "Yes, send the details." }]]);
+    expect(toasts().join(" ")).toContain(`Recorded for ${person("maya").name}: interested.`);
+    expect(world.refreshed).toBe(1);
+  });
+  it("offers no answer to record for someone nobody has written to", async () => {
+    const host = await mount(screen(pageFor("tolerance")));
+    await click(named(host, `Evidence for ${person("theo").name}`));
+    expect(named(dialog()!, "Record their answer")).toBeUndefined();
   });
 });
 

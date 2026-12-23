@@ -26,6 +26,8 @@ import { askDraft, campusBlock, LSP, type AskDraft, type CampusCheck, type Campu
 import type { LimitFinding } from "@/lib/orbit/opportunity/limited-detect";
 import { RUNUP_DAYS, runupSizeOf, type RunupSize } from "@/lib/orbit/runup";
 import { matchState, STATE_WORD, type OrbitState, type RecipientRecord, type StoredTier } from "@/lib/orbit/state";
+import { WRITE_VERB, writeStanding, type WriteMode } from "@/lib/orbit/write/mode";
+import type { BeatEvidence } from "@/lib/outreach/beats";
 import { orbitTier, TIER_LOOK, type OrbitTier } from "@/lib/orbit/tiers";
 import type { MatchDecision } from "@/lib/review/decisions";
 import { reasonWords, REVIEW_REASONS } from "@/lib/review/reasons";
@@ -40,7 +42,7 @@ export type CitedInput = { id: string; title: string; meta?: string | null; sour
 /** One line of a conversation, as the Outreach board composes it (`ThreadEntry`). */
 export type ThreadLine = { when: string; kind: "sent" | "reply" | "note"; head: string; body: string | null };
 
-export type PersonRecipient = RecipientRecord & { id: string; contactedAt: string | null; repliedAt: string | null };
+export type PersonRecipient = RecipientRecord & { id: string; contactedAt: string | null; repliedAt: string | null; /** The day the strategist said to look again, when one was set. */ nextStepDate?: string | null };
 
 export type PersonFacts = {
   id: string;
@@ -62,6 +64,8 @@ export type PersonFacts = {
   /** What the assessment says about eligibility; `settled` is false when it is unknown or against. */
   eligibility: { text: string; settled: boolean } | null;
   cited: readonly CitedInput[];
+  /** The first record the assessment cites, as the classic draft reads it for the "why you" line. Null when nothing is cited. */
+  lead?: BeatEvidence | null;
   /** The team's decision as stored. Whether a snooze is over is worked out here. */
   decision: MatchDecision | null;
   recipient: PersonRecipient | null;
@@ -146,6 +150,13 @@ export type Evidence = {
   decide: { shortlist: boolean; snooze: boolean; setAside: boolean; back: "Back to New" | null };
   /** Why no decision is offered, when none is. */
   undecidable: string | null;
+  /** The message this person can be sent from here, or the sentence that says why none can. */
+  write: { mode: WriteMode; label: string } | null;
+  notWritable: string | null;
+  /** The classic Outreach item, for the parts of a conversation Orbit does not hold yet. */
+  outreachHref: string | null;
+  /** They have been written to, so an answer that came by email or in person can be recorded. */
+  recordAnswer: boolean;
 };
 
 export type PersonRow = {
@@ -164,8 +175,10 @@ export type PersonRow = {
   state: OrbitState | null;
   stateWord: string;
   stateNote: string | null;
-  /** The row's one main action. */
-  next: { kind: "shortlist" } | { kind: "link"; label: string; href: string } | null;
+  /** The row's one main action. `write` opens the composer; it is the main button only when the next move is the office's. */
+  next: { kind: "shortlist" } | { kind: "write"; mode: WriteMode; label: string; primary: boolean } | { kind: "link"; label: string; href: string } | null;
+  /** Can be ticked to write to several people together: someone nobody has written to yet. */
+  select: boolean;
   evidence: Evidence;
 };
 
@@ -276,6 +289,13 @@ function dateFact(notice: CatalogNotice, t: Timing, today: string): string {
   return `${label} ${shortDate(t.control, today)} · ${days === 0 ? "today" : countOf(days, "day")} · ${t.working ?? 0} working`;
 }
 
+/** The latest message the office sent after a given moment, from the conversation on file. */
+function lastSentAfter(p: PersonFacts, after: string | null): string | null {
+  if (!after) return null;
+  const sent = p.thread.filter((t) => t.kind === "sent" && t.when > after).map((t) => t.when).sort();
+  return sent.length ? sent[sent.length - 1]! : null;
+}
+
 function stateNoteOf(p: PersonFacts, state: OrbitState | null, ms: ReturnType<typeof matchState>, today: string): string | null {
   const first = firstNameOf(p.name);
   const since = (iso: string | null): string | null => {
@@ -284,15 +304,20 @@ function stateNoteOf(p: PersonFacts, state: OrbitState | null, ms: ReturnType<ty
     return d <= 0 ? "since today" : countOf(d, "day");
   };
   if (p.doNotContact && (state === "new" || state == null)) return "Do not contact · on the profile";
+  // The day the strategist said to look again, where one was set from the composer or the classic board.
+  const again = p.recipient?.nextStepDate ? ` · look again ${shortDate(p.recipient.nextStepDate.slice(0, 10), today)}` : "";
   switch (state) {
     case "shortlisted":
       return "Not written to yet";
     case "asked": {
       const d = since(p.recipient?.contactedAt ?? null);
-      return d ? `Waiting on ${first}, ${d}` : `Waiting on ${first}`;
+      return `${d ? `Waiting on ${first}, ${d}` : `Waiting on ${first}`}${again}`;
     }
     case "question":
     case "interested": {
+      // A message sent after their answer means the office has replied. Whose move it is next, Prospera cannot see.
+      const answered = lastSentAfter(p, p.recipient?.repliedAt ?? null);
+      if (answered) return `You replied ${shortDate(answered.slice(0, 10), today)}${again}`;
       const d = since(p.recipient?.repliedAt ?? null);
       return d ? `Waiting on you, ${d}` : "Waiting on you";
     }
@@ -364,10 +389,14 @@ function evidenceOf(p: PersonFacts, state: OrbitState | null, ms: ReturnType<typ
         : !inRange
           ? "The assessment ruled this pair out."
           : talking
-            ? `The conversation with ${first} has started, so this is no longer a decision. It carries on in Outreach.`
+            ? `The conversation with ${first} has started, so this is no longer a decision.`
             : byHand
               ? `${first} was put on this notice in Outreach, not by a decision here. To change that, remove them there.`
               : null;
+
+  const live = p.recipient && !p.recipient.removedAt ? p.recipient : null;
+  const standing = writeStanding({ firstName: first, tier: p.tier, cannotAssess: p.cannotAssess, doNotContact: p.doNotContact, state, recipient: live, canDecide: facts.canDecide });
+  const verb = standing.mode ? WRITE_VERB[standing.mode] : null;
 
   return {
     reason,
@@ -377,6 +406,10 @@ function evidenceOf(p: PersonFacts, state: OrbitState | null, ms: ReturnType<typ
     conversation: p.thread.map((t) => ({ head: t.head, body: t.body })),
     decide: { shortlist: open && !decided && !p.doNotContact, snooze: open && !decided, setAside: open && !decided, back: open && decided ? "Back to New" : null },
     undecidable,
+    write: standing.mode ? { mode: standing.mode, label: standing.mode === "nudge" ? `${verb} ${first}` : `${verb} to ${first}` } : null,
+    notWritable: standing.blocked,
+    outreachHref: live && facts.outreachLinks && facts.itemId ? `/outreach?item=${facts.itemId}` : null,
+    recordAnswer: Boolean(live && live.status !== "selected" && live.status !== "bounced" && (live.pursuitStage == null || live.pursuitStage === "pursuing")),
   };
 }
 
@@ -389,9 +422,12 @@ function rowOf(p: PersonFacts, facts: PageFacts, timing: Timing): { row: PersonR
   const tier: OrbitTier = p.cannotAssess ? "not_assessed" : orbitTier(p.tier, { ruledOutByPerson: flaggedOut });
   const evidence = evidenceOf(p, state, ms, facts, timing);
 
+  // One main action: decide on someone new, write to someone shortlisted, answer someone who is waiting on the office.
+  const mode = evidence.write?.mode ?? null;
   let next: PersonRow["next"] = null;
-  if (live && facts.outreachLinks) next = state === "shortlisted" ? { kind: "link", label: "Write in Outreach", href: `/outreach/draft?match=${live.id}` } : facts.itemId ? { kind: "link", label: "Open in Outreach", href: `/outreach?item=${facts.itemId}` } : null;
-  else if (evidence.decide.shortlist) next = { kind: "shortlist" };
+  if (evidence.decide.shortlist) next = { kind: "shortlist" };
+  else if (mode && live) next = { kind: "write", mode, label: WRITE_VERB[mode], primary: mode === "first" || state === "question" || state === "interested" };
+  else if (evidence.outreachHref) next = { kind: "link", label: "Open in Outreach", href: evidence.outreachHref };
 
   const row: PersonRow = {
     id: p.id,
@@ -407,6 +443,7 @@ function rowOf(p: PersonFacts, facts: PageFacts, timing: Timing): { row: PersonR
     stateWord: state ? STATE_WORD[state] : "No place yet",
     stateNote: stateNoteOf(p, state, ms, facts.today),
     next,
+    select: mode === "first",
     evidence,
   };
   const put = ms?.source === "decision" && (state === "set_aside" || state === "snoozed");

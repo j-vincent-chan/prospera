@@ -96,11 +96,17 @@ vi.mock("@/lib/fit/results", () => ({
 vi.mock("@/lib/fit/verdicts", () => ({ plainWhyLine: (row: { rationale?: { why?: string } }) => row.rationale?.why ?? "The record does not support it." }));
 vi.mock("@/lib/institution/curated", () => ({ overlayForOpportunity: async (_db: unknown, id: string, opts: unknown) => (world.overlayAsks.push([id, opts]), world.overlay) }));
 vi.mock("@/lib/home/cached", () => ({ getMatchBoard: async () => world.board }));
+vi.mock("@/lib/outreach/draft-queries", () => ({
+  firstEvidence: (refs: ReadonlyArray<{ kind: string; title: string; meta: string | null; resolved: boolean }>) => {
+    const pick = refs.find((r) => r.resolved);
+    return pick ? { kind: pick.kind, title: pick.title, meta: pick.meta, year: pick.meta?.match(/\b(19|20)\d{2}\b/)?.[0] ?? null } : null;
+  },
+}));
 vi.mock("@/lib/outreach/match-queries", () => ({ loadMatchBoard: async () => world.board }));
 
 import type { OrbitContext } from "@/lib/orbit/context";
 import { FIXTURE_COMMUNITIES, FIXTURE_NOTICES, FIXTURE_PEOPLE, FIXTURE_TEAM, FIXTURE_TODAY, FIXTURE_VIEWER } from "@/lib/orbit/fixtures/data";
-import { loadOpportunity, RULED_OUT_LIMIT } from "@/lib/orbit/opportunity/load";
+import { loadOpportunity, loadOpportunityFacts, RULED_OUT_LIMIT } from "@/lib/orbit/opportunity/load";
 
 const NOTICE = "00000000-0000-4000-8000-00000000a001";
 const person = (key: string) => FIXTURE_PEOPLE.find((p) => p.key === key)!;
@@ -291,7 +297,7 @@ describe("one set of facts", () => {
     world.tables.outreach_items = [{ id: "item-1", team_id: FIXTURE_TEAM.id, opportunity_id: NOTICE }];
     world.tables.outreach_recipients = [{ id: "rec-1", item_id: "item-1", kind: "person", investigator_id: person("eli").id, status: "selected", contacted_at: null, replied_at: null, pursuit_stage: null, pursuit_outcome: null }];
     const page = (await load())!;
-    expect(page.people.rows[0]).toMatchObject({ firstName: "Eli", stateWord: "Shortlisted", next: { kind: "link", label: "Write in Outreach", href: "/outreach/draft?match=rec-1" } });
+    expect(page.people.rows[0]).toMatchObject({ firstName: "Eli", stateWord: "Shortlisted", next: { kind: "write", mode: "first", label: "Write", primary: true }, select: true });
     expect(page.people.rows[0]!.evidence.decide).toEqual({ shortlist: false, snooze: false, setAside: false, back: "Back to New" });
   });
   it("shows where a conversation in Outreach stands, with what was said, and offers no decision on it", async () => {
@@ -301,7 +307,8 @@ describe("one set of facts", () => {
     const maya = (await load())!.people.rows.find((r) => r.firstName === "Maya")!;
     expect(maya.stateWord).toBe("Interested");
     expect(maya.stateNote).toBe("Waiting on you, 2 days");
-    expect(maya.next).toEqual({ kind: "link", label: "Open in Outreach", href: "/outreach?item=item-1" });
+    expect(maya.next).toEqual({ kind: "write", mode: "reply", label: "Reply", primary: true });
+    expect(maya.evidence.outreachHref).toBe("/outreach?item=item-1");
     expect(maya.evidence.conversation).toEqual([{ head: "Dec 15 · you sent", body: "An invented subject" }]);
     expect(maya.evidence.decide).toEqual({ shortlist: false, snooze: false, setAside: false, back: null });
   });
@@ -473,7 +480,8 @@ describe("the rest of the page", () => {
     const rows = (await load())!.people.rows;
     expect(rows.find((r) => r.firstName === "Maya")!.stateWord).toBe("Asked");
     expect(rows.find((r) => r.firstName === "Theo")!.stateWord).toBe("Asked");
-    expect(rows.find((r) => r.firstName === "Theo")!.next).toEqual({ kind: "link", label: "Open in Outreach", href: "/outreach?item=item-1" });
+    expect(rows.find((r) => r.firstName === "Theo")!.next).toEqual({ kind: "write", mode: "nudge", label: "Nudge", primary: false });
+    expect(rows.find((r) => r.firstName === "Theo")!.evidence.outreachHref).toBe("/outreach?item=item-1");
   });
   it("keeps to one community when one is chosen", async () => {
     world.tables.community_members = [{ community_id: FIXTURE_COMMUNITIES[0]!.id, investigator_id: person("maya").id }];
@@ -491,7 +499,15 @@ describe("the rest of the page", () => {
     world.tables.outreach_recipients = [{ id: "rec-2", item_id: "item-1", kind: "person", investigator_id: person("maya").id, status: "contacted", contacted_at: "2026-12-15T17:00:00Z", replied_at: null }];
     const page = (await load({ classicAvailable: false }))!;
     expect(page.links.classic).toBeNull();
-    expect(page.people.rows.find((r) => r.firstName === "Maya")!.next).toBeNull();
+    expect(page.people.rows.find((r) => r.firstName === "Maya")!.evidence.outreachHref).toBeNull();
+  });
+  it("reads the day the strategist said to look again, and the first cited record for the line about why", async () => {
+    world.tables.outreach_items = [{ id: "item-1", team_id: FIXTURE_TEAM.id, opportunity_id: NOTICE }];
+    world.tables.outreach_recipients = [{ id: "rec-2", item_id: "item-1", kind: "person", investigator_id: person("maya").id, status: "contacted", contacted_at: "2026-12-15T17:00:00Z", replied_at: null, next_step_date: "2027-01-05" }];
+    world.fit = fitOf([match("maya", "strong", { rationale: { evidence: [{ kind: "publication", title: "A paper by maya", meta: "An invented journal · 2025", resolved: true, prior: false }] } })]);
+    const facts = (await loadOpportunityFacts(context(), NOTICE, null))!;
+    expect(facts.people[0]!.recipient?.nextStepDate).toBe("2027-01-05");
+    expect(facts.people[0]!.lead).toEqual({ kind: "publication", title: "A paper by maya", meta: "An invented journal · 2025", year: "2025" });
   });
   it("only ever reads", async () => {
     world.tables.fit_match_decisions = [];

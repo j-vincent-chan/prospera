@@ -11,6 +11,8 @@ const input = "w-full rounded-[7px] border border-orbit-line bg-orbit-ground px-
 export const field = `min-h-[44px] ${input}`;
 /** A field for several lines. Its height is its own, since `field` already names one. */
 export const area = `min-h-[240px] resize-y ${input}`;
+/** A field for a sentence or two. */
+export const lines = `min-h-[92px] resize-y ${input}`;
 export const th = "border-b border-orbit-line pb-[9px] pr-4 text-left align-bottom font-orbit-mono text-[10.5px] font-medium uppercase leading-normal tracking-[0.06em] text-orbit-muted";
 export const td = "border-b border-orbit-rule py-[13px] pr-4 align-top text-[14px] leading-normal max-[900px]:block max-[900px]:border-0 max-[900px]:px-0 max-[900px]:py-[3px]";
 /** Below 900px a row is a block, and each value carries its column's name in front of it. */
