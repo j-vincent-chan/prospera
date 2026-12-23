@@ -231,7 +231,7 @@ export async function readPublications(db: SupabaseClient, id: string): Promise<
   return res.data.map(ringSourceOf);
 }
 
-async function readAwards(db: SupabaseClient, id: string): Promise<PersonFacts["awards"]> {
+export async function readAwards(db: SupabaseClient, id: string): Promise<PersonFacts["awards"]> {
   const { data, error } = await db.from("investigator_nih_grants").select("project_num, project_title, ic_name, fiscal_year").eq("investigator_id", id).neq("identity_status", "rejected").order("fiscal_year", { ascending: false }).limit(400);
   if (error) {
     warn("investigator_nih_grants", error.message);
@@ -240,7 +240,7 @@ async function readAwards(db: SupabaseClient, id: string): Promise<PersonFacts["
   return awardsFrom((data ?? []) as Parameters<typeof awardsFrom>[0]);
 }
 
-async function readTrials(db: SupabaseClient, id: string): Promise<number | null> {
+export async function readTrials(db: SupabaseClient, id: string): Promise<number | null> {
   const { count, error } = await db.from("investigator_clinical_trials").select("nct_id", { count: "exact", head: true }).eq("investigator_id", id);
   if (error) {
     warn("investigator_clinical_trials", error.message);

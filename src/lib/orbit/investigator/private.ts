@@ -7,6 +7,7 @@
  *
  *   - `readOwnAnswers`: the investigator's own answers, for their own page.
  *   - `writeOwnAnswer`: one answer, written from their own page.
+ *   - `clearOutside`: takes back "outside my work", from their own page.
  *   - `readSharedInterest`: for the office that gave them a link, the
  *     notices they said "Interested" on. It asks the database for those
  *     rows only, and for no reason column. "Not now", "Not for me" and any
@@ -22,20 +23,44 @@ const TABLE = "investigator_private_answers";
 
 /** The investigator's own answers, by notice. Empty where the table is not there yet. */
 export async function readOwnAnswers(admin: SupabaseClient, investigatorId: string): Promise<Map<string, PrivateFact>> {
-  const { data, error } = await admin.from(TABLE).select("opportunity_id, answer, reason, answered_at").eq("investigator_id", investigatorId).limit(500);
-  if (error) return new Map();
+  type Row = { opportunity_id: string; answer: string; reason: string | null; answered_at: string; outside_work?: boolean | null };
+  const read = (columns: string) => admin.from(TABLE).select(columns).eq("investigator_id", investigatorId).limit(500);
+  let res = await read("opportunity_id, answer, reason, answered_at, outside_work");
+  // A database without the PR 10 column still has the answers.
+  if (res.error) res = await read("opportunity_id, answer, reason, answered_at");
+  if (res.error) return new Map();
   const out = new Map<string, PrivateFact>();
-  for (const r of (data ?? []) as Array<{ opportunity_id: string; answer: string; reason: string | null; answered_at: string }>) {
-    if (isAnswer(r.answer)) out.set(r.opportunity_id, { answer: r.answer, reason: r.reason, answeredAt: r.answered_at });
+  for (const r of (res.data ?? []) as unknown as Row[]) {
+    if (isAnswer(r.answer)) out.set(r.opportunity_id, { answer: r.answer, reason: r.reason, answeredAt: r.answered_at, outside: r.answer === "not_for_me" && r.outside_work === true });
   }
   return out;
 }
 
 /** One answer, written over any earlier one for the same notice. A reason is kept only with "Not now" and "Not for me". */
-export async function writeOwnAnswer(admin: SupabaseClient, input: { investigatorId: string; opportunityId: string; answer: Answer; reason: string | null; now?: Date }): Promise<boolean> {
+export async function writeOwnAnswer(admin: SupabaseClient, input: { investigatorId: string; opportunityId: string; answer: Answer; reason: string | null; /** Only kept with "Not for me". */ outside?: boolean; now?: Date }): Promise<boolean> {
   const reason = input.answer === "interested" ? null : input.reason?.trim().slice(0, REASON_MAX) || null;
-  const { error } = await admin.from(TABLE).upsert({ investigator_id: input.investigatorId, opportunity_id: input.opportunityId, answer: input.answer, reason, answered_at: (input.now ?? new Date()).toISOString() }, { onConflict: "investigator_id,opportunity_id" });
+  const row = { investigator_id: input.investigatorId, opportunity_id: input.opportunityId, answer: input.answer, reason, answered_at: (input.now ?? new Date()).toISOString() };
+  const outside = input.answer === "not_for_me" && input.outside === true;
+  const first = await admin.from(TABLE).upsert({ ...row, outside_work: outside }, { onConflict: "investigator_id,opportunity_id" });
+  if (!first.error) return true;
+  // A database without the PR 10 column: the answer is still kept, without the mark.
+  const { error } = await admin.from(TABLE).upsert(row, { onConflict: "investigator_id,opportunity_id" });
   return !error;
+}
+
+/** Takes back "outside my work" on one notice, or on all of them. The answers themselves stay. */
+export async function clearOutside(admin: SupabaseClient, investigatorId: string, opportunityId: string | null): Promise<boolean> {
+  let q = admin.from(TABLE).update({ outside_work: false }).eq("investigator_id", investigatorId);
+  if (opportunityId) q = q.eq("opportunity_id", opportunityId);
+  const { error } = await q;
+  return !error;
+}
+
+/** The notices this person marked outside their work, for their own page. */
+export async function readOutside(admin: SupabaseClient, investigatorId: string): Promise<string[]> {
+  const { data, error } = await admin.from(TABLE).select("opportunity_id").eq("investigator_id", investigatorId).eq("answer", "not_for_me").eq("outside_work", true).limit(100);
+  if (error) return [];
+  return ((data ?? []) as Array<{ opportunity_id: string }>).map((r) => r.opportunity_id);
 }
 
 export type SharedInterest = { opportunityId: string; on: string };

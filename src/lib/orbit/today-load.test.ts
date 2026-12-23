@@ -157,7 +157,10 @@ describe("one row of the Outreach board", () => {
       replyNote: "Free in January.",
       lastSentAt: "2026-12-20T11:00:00Z",
       tier: "strong",
+      bySearch: false,
     });
+    // Someone who found the notice by searching from their own page: the row says so.
+    expect(todayMatchOf({ ...row, origin: "investigator" }, null).bySearch).toBe(true);
   });
 
   it("says nothing was recorded where the row holds no days", () => {

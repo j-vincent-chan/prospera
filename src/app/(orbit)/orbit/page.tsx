@@ -26,7 +26,7 @@ function stripDatesOf(value: string | string[] | undefined): number | null {
 export default async function OrbitTodayPage({ searchParams }: OrbitPageProps) {
   const context = await getOrbitContext();
   const community = chosenCommunity(context.communities, searchParams?.[COMMUNITY_PARAM]);
-  const page = await loadToday(context, community?.slug ?? null, { stripDates: context.fixtures ? stripDatesOf(searchParams?.dates) : null });
+  const page = await loadToday(context, community?.slug ?? null, { stripDates: context.fixtures ? stripDatesOf(searchParams?.dates) : null, searched: context.fixtures && searchParams?.searched === "1" });
   const layouts = stripLayouts(page.dates, context.today);
   const strip = { layouts, ticks: stripTicks(context.today), later: laterLine(layouts[0]!.layout.later, context.today) };
   return <TodayScreen page={page} strip={strip} community={community?.slug ?? null} showSettled={context.fixtures && searchParams?.settled === "1"} />;

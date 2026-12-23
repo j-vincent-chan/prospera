@@ -96,7 +96,7 @@ describe("what is on the page", () => {
     tables.investigator_private_answers!.push({ investigator_id: MAYA, opportunity_id: SENT, answer: "not_now", reason: "Too close to my renewal", answered_at: "2026-12-03T10:00:00Z" });
     tables.investigator_private_answers!.push({ investigator_id: ELI, opportunity_id: FOUND, answer: "not_for_me", reason: "ELI-PRIVATE-REASON", answered_at: "2026-12-03T10:00:00Z" });
     const { facts } = await open(tables);
-    expect(facts.cards.find((c) => c.opportunityId === SENT)!.own).toEqual({ answer: "not_now", reason: "Too close to my renewal", answeredAt: "2026-12-03T10:00:00Z" });
+    expect(facts.cards.find((c) => c.opportunityId === SENT)!.own).toEqual({ answer: "not_now", reason: "Too close to my renewal", answeredAt: "2026-12-03T10:00:00Z", outside: false });
     // Someone else's private answer is not Maya's.
     expect(facts.cards.find((c) => c.opportunityId === FOUND)!.own).toBeNull();
     expect(JSON.stringify(facts)).not.toContain("ELI-PRIVATE-REASON");

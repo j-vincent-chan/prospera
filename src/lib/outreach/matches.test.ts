@@ -122,5 +122,7 @@ describe("filters, order and copy", () => {
     expect(draftLabel(1)).toBe("Draft 1 message");
     expect(carriedLine({ confirmedAt: "2026-09-02T10:00:00Z", verdictLabel: "strong", tag: "science_right", addedAt: "2026-09-02T10:00:00Z", origin: "suggested", routingDate: "2026-09-17", today: TODAY })).toBe("Confirmed Sep 2 as a Strong match · science is right. Internal routing Sep 17.");
     expect(carriedLine({ confirmedAt: null, verdictLabel: null, tag: null, addedAt: "2026-08-20T10:00:00Z", origin: "you", routingDate: null, today: TODAY })).toBe("Added by hand Aug 20.");
+    // Orbit, plan PR 10: someone who found the notice by searching from their own page is not "added by hand".
+    expect(carriedLine({ confirmedAt: null, verdictLabel: null, tag: null, addedAt: "2026-08-20T10:00:00Z", origin: "investigator", routingDate: null, today: TODAY })).toBe("Found by the investigator, searching from their own page, Aug 20.");
   });
 });

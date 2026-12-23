@@ -26,7 +26,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadTeamFitEngine } from "@/lib/fit/flag";
 import { loadInvestigatorFitSurface } from "@/lib/fit/investigator-fits";
 import { resolveNoticeLinks } from "@/lib/funding-opportunities/notice-links";
-import { fromResponse, MAX_CARDS, type CardFacts, type CitedFact, type InvestigatorFacts, type InvitationFact } from "@/lib/orbit/investigator/model";
+import { fromResponse, isPursuitStage, MAX_CARDS, type Answer, type AskedFact, type CardFacts, type CitedFact, type InvestigatorFacts, type InvitationFact } from "@/lib/orbit/investigator/model";
 import { readOwnAnswers } from "@/lib/orbit/investigator/private";
 import type { ResolvedLink } from "@/lib/orbit/links/store";
 import { CATALOG_COLUMNS, CATALOG_SOURCE, toCatalogNotice, type CatalogRow } from "@/lib/orbit/opportunities/catalog";
@@ -50,7 +50,7 @@ type SentRow = {
   responded_at: string | null;
   outreach_messages: { item_id: string; team_id: string; sender_name: string | null } | Array<{ item_id: string; team_id: string; sender_name: string | null }> | null;
 };
-type PlaceRow = { id: string; item_id: string; status: string; removed_at: string | null; personal_line: string | null; outreach_items: { team_id: string; opportunity_id: string } | Array<{ team_id: string; opportunity_id: string }> | null };
+type PlaceRow = { id: string; item_id: string; status: string; removed_at: string | null; personal_line: string | null; origin?: string | null; replied_at?: string | null; reply_note?: string | null; added_at?: string | null; pursuit_stage?: string | null; outreach_items: { team_id: string; opportunity_id: string } | Array<{ team_id: string; opportunity_id: string }> | null };
 type NoticeRow = CatalogRow & { guide_url?: string | null; guide_fetch_status?: string | null; source_system?: string | null; source_opportunity_id?: string | null; raw_payload_json?: unknown };
 
 /**
@@ -63,7 +63,7 @@ export async function loadInvestigatorFacts(admin: SupabaseClient, link: Pick<Re
   const [person, team, places, sent, own, engine] = await Promise.all([
     admin.from("investigators").select("id, full_name").eq("id", investigatorId).maybeSingle(),
     admin.from("teams").select("id, name").eq("id", teamId).maybeSingle(),
-    admin.from("outreach_recipients").select("id, item_id, status, removed_at, personal_line, outreach_items!inner(team_id, opportunity_id)").eq("investigator_id", investigatorId).eq("outreach_items.team_id", teamId).limit(500),
+    admin.from("outreach_recipients").select("id, item_id, status, removed_at, personal_line, origin, replied_at, reply_note, added_at, pursuit_stage, outreach_items!inner(team_id, opportunity_id)").eq("investigator_id", investigatorId).eq("outreach_items.team_id", teamId).limit(500),
     admin.from("outreach_message_recipients").select("id, recipient_id, sent_at, response, response_note, responded_at, outreach_messages!inner(item_id, team_id, sender_name)").eq("investigator_id", investigatorId).eq("outreach_messages.team_id", teamId).eq("status", "sent").order("sent_at", { ascending: false }).limit(200),
     opts.own === false ? Promise.resolve(new Map() as Awaited<ReturnType<typeof readOwnAnswers>>) : readOwnAnswers(admin, investigatorId),
     loadTeamFitEngine(admin, teamId),
@@ -87,6 +87,15 @@ export async function loadInvestigatorFacts(admin: SupabaseClient, link: Pick<Re
     invitations.set(opportunityId, { messageRecipientId: row.id, recipientId: place.id, itemId: message.item_id, senderName: message.sender_name, sentAt: row.sent_at, line: place.personal_line, answer: fromResponse(row.response), answeredAt: row.responded_at, note: row.response_note });
   }
 
+  // What they asked about themselves, after searching: their own row on the notice, where nobody has written to them.
+  const ASKED_ANSWER: Record<string, Answer> = { replied_interested: "interested", replied_not_now: "not_now", declined: "not_for_me" };
+  const asked = new Map<string, AskedFact>();
+  for (const [opportunityId, place] of Array.from(placedOn)) {
+    const answer = ASKED_ANSWER[place.status];
+    if (place.origin !== "investigator" || invitations.has(opportunityId) || !answer) continue;
+    asked.set(opportunityId, { recipientId: place.id, itemId: place.item_id, on: place.replied_at ?? place.added_at ?? `${today}T00:00:00Z`, answer, note: place.reply_note ?? null });
+  }
+
   // What Prospera found: the profile's own reader, asked as an investigator.
   const cited = new Map<string, CitedFact[]>();
   const found: string[] = [];
@@ -107,7 +116,7 @@ export async function loadInvestigatorFacts(admin: SupabaseClient, link: Pick<Re
     }
   }
 
-  const ids = Array.from(new Set([...Array.from(invitations.keys()), ...found])).slice(0, MAX_CARDS * 2);
+  const ids = Array.from(new Set([...Array.from(invitations.keys()), ...Array.from(asked.keys()), ...found])).slice(0, MAX_CARDS * 2);
   if (!ids.length) return { today, person: { name: who.full_name }, office: office.name, cards: [] };
 
   const [notices, overlays] = await Promise.all([
@@ -127,6 +136,8 @@ export async function loadInvestigatorFacts(admin: SupabaseClient, link: Pick<Re
       cited: cited.get(row.id) ?? [],
       limited: overlay ? { cap: overlay.cap, internalDue: overlay.internalDue } : null,
       own: own.get(row.id) ?? null,
+      asked: asked.get(row.id) ?? null,
+      stage: (() => { const stage = placedOn.get(row.id)?.pursuit_stage; return isPursuitStage(stage) ? stage : null; })(),
     });
   }
   return { today, person: { name: who.full_name }, office: office.name, cards };

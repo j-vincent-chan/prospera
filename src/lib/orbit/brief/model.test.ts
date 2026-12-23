@@ -122,7 +122,7 @@ describe("the email", () => {
 
   it("says how often it comes, how to stop it, and that nothing is sent by opening", () => {
     expect(email.more).toBe("1 more is on your page.");
-    expect(email.footer).toBe("You get this every four weeks. Change how often, or stop it, on your page. Choosing an answer opens your page with that answer picked. Nothing is sent until you press Send there.");
+    expect(email.footer).toBe("You get this every four weeks. Change how often, or stop it, under My research on your page. Choosing an answer opens your page with that answer picked. Nothing is sent until you press Send there.");
   });
 
   it("reads on its own as plain text", () => {

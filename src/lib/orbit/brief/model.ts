@@ -166,7 +166,7 @@ export function buildBriefEmail(facts: InvestigatorFacts, picked: readonly CardF
     sub: "Three at most, chosen from your research record.",
     items,
     more: opts.waitingElsewhere > 0 ? `${countOf(opts.waitingElsewhere, "more is", "more are")} on your page.` : null,
-    footer: `${often}Change how often, or stop it, on your page. Choosing an answer opens your page with that answer picked. Nothing is sent until you press Send there.`,
+    footer: `${often}Change how often, or stop it, under My research on your page. Choosing an answer opens your page with that answer picked. Nothing is sent until you press Send there.`,
     pageUrl: opts.pageUrl,
   };
 }

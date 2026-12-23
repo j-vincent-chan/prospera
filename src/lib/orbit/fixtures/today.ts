@@ -24,7 +24,7 @@ export const FIXTURE_SINCE = "Since Dec 18";
 const PERSON_KEY = new Map(FIXTURE_PEOPLE.map((p) => [p.id, p.key]));
 
 /** The records Today is built from, in the invented world. */
-export function fixtureTodayFacts(opts: { community: string | null; includeLeads: boolean }): TodayFacts {
+export function fixtureTodayFacts(opts: { community: string | null; includeLeads: boolean; /** A looking aid: Maya Chen found the rural notice by searching from her own page and said she is interested. Nobody is in range for that notice. */ searched?: boolean }): TodayFacts {
   const today = FIXTURE_TODAY;
   const community = FIXTURE_COMMUNITIES.find((c) => c.slug === opts.community) ?? null;
   const notices = new Map<string, TodayNotice>();
@@ -66,6 +66,15 @@ export function fixtureTodayFacts(opts: { community: string | null; includeLeads
         lastSentAt: sent.length ? sent[sent.length - 1]! : null,
         tier: p.tier,
       });
+    }
+  }
+
+  if (opts.searched) {
+    const rural = FIXTURE_NOTICES.find((n) => n.key === "rural")!;
+    const maya = FIXTURE_PEOPLE.find((p) => p.key === "maya")!;
+    const members = community ? fixturePageFacts(rural.id, opts)?.community?.members ?? null : null;
+    if (!members || members.has(maya.id)) {
+      matches.push({ recipientId: "00000000-0000-4000-8000-000000000961", opportunityId: rural.id, investigatorId: maya.id, name: maya.name, title: rural.title, state: "replied_interested", group: "now", addedAt: `${today}T15:00:00Z`, contactedAt: null, repliedAt: `${today}T15:00:00Z`, replyNote: null, lastSentAt: null, tier: null, bySearch: true });
     }
   }
 

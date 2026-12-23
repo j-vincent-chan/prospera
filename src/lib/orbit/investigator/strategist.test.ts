@@ -48,7 +48,7 @@ describe("a person's link, as their office sees it", () => {
 
   it("says links are not set up when there is no service client", async () => {
     world.db = null;
-    expect(await loadPersonLink(context(), MAYA, null)).toEqual({ available: false, days: 60, links: [], interest: [] });
+    expect(await loadPersonLink(context(), MAYA, null)).toEqual({ available: false, days: 60, links: [], interest: [], directions: [] });
   });
 
   it("reads nothing in fixtures mode, and shows the invented link on the invented person", async () => {

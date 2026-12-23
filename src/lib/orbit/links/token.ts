@@ -24,7 +24,8 @@ export const mintToken = (): string => randomBytes(TOKEN_BYTES).toString("base64
 export const hashToken = (token: string): string => createHash("sha256").update(token, "utf8").digest("hex");
 
 /** Pure. The address a token opens. */
-export const linkPath = (token: string): string => `/i/${token}`;
+export { linkPath } from "@/lib/orbit/links/paths";
+
 
 /** Pure. The moment a link made at `from` stops working. */
 export const expiryFrom = (from: Date): Date => new Date(from.getTime() + LINK_DAYS * 86_400_000);

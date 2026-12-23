@@ -25,18 +25,40 @@
  *     says is shared: the office that made the link is told, with the
  *     notice's title and nothing more.
  *
- * Every action is wrapped with `orbitAction`: in fixtures mode it answers
+ *   - **To something they asked about themselves, after searching:** the
+ *     office was told of the interest, so it is told of a change.
+ *
+ * Plan PR 10 adds the rest of their pages:
+ *
+ *   - **Search** reads the open catalog. What was searched for is not
+ *     logged and not kept, unless the person presses "Keep looking for
+ *     this", which makes it one of their own private directions.
+ *   - **"I'm interested"** on a search result writes the person's place on
+ *     the notice where Outreach keeps it (`investigator/interest.ts`), for
+ *     an open notice nobody has written to them about.
+ *   - **Directions** and **what was learned** are the person's own rows,
+ *     named by the link and never by the request.
+ *
+ * Every write is wrapped with `orbitAction`: in fixtures mode it answers
  * "nothing was saved" and stops.
  */
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { resolveNoticeLinks } from "@/lib/funding-opportunities/notice-links";
 import { isoToday } from "@/lib/funding-opportunities/receipt-cycles";
 import { orbitAction, type FixturesResult } from "@/lib/orbit/fixtures/action";
 import { CADENCES } from "@/lib/orbit/brief/model";
 import { setCadence } from "@/lib/orbit/brief/store";
+import { fixtureSearch } from "@/lib/orbit/fixtures/investigator";
+import { orbitFixtures } from "@/lib/orbit/fixtures/mode";
+import { addDirection, DIRECTION_MAX, removeDirection, setDirectionShared } from "@/lib/orbit/investigator/directions";
+import { changeAskedAnswer, recordSearchInterest } from "@/lib/orbit/investigator/interest";
 import { loadInvestigatorFacts } from "@/lib/orbit/investigator/load";
 import { ANSWERS, cardFor, REASON_MAX, toResponse } from "@/lib/orbit/investigator/model";
-import { writeOwnAnswer } from "@/lib/orbit/investigator/private";
+import { clearOutside, writeOwnAnswer } from "@/lib/orbit/investigator/private";
+import { loadOpenCatalog } from "@/lib/orbit/investigator/research";
+import { searchOpen, type SearchResult } from "@/lib/orbit/investigator/search";
+import { QUERY_MAX } from "@/lib/orbit/search/query";
 import { openLink } from "@/lib/orbit/links/open";
 import { revokeOwnLink } from "@/lib/orbit/links/store";
 import { TOKEN_SHAPE } from "@/lib/orbit/links/token";
@@ -54,10 +76,15 @@ const answerInput = z.object({
   opportunityId: z.string().uuid(),
   answer: z.enum(ANSWERS),
   reason: z.string().max(REASON_MAX).nullable(),
+  /** With "Not for me" on something nobody sent: it is outside their work. */
+  outside: z.boolean().optional(),
 });
 const tokenInput = z.object({ token: z.string().regex(TOKEN_SHAPE) });
 
 const firstOf = (name: string): string => name.trim().split(/\s+/)[0] || name;
+
+/** The office's screens that show a person's place on a notice. */
+const officePaths = (opportunityId: string, investigatorId: string): string[] => ["/outreach", "/review", "/orbit", "/orbit/pipeline", "/orbit/opportunities", `/orbit/opportunities/${opportunityId}`, `/orbit/people/${investigatorId}`];
 
 const answer = orbitAction(async (input: z.input<typeof answerInput>): Promise<Result> => {
   const parsed = answerInput.safeParse(input);
@@ -95,13 +122,22 @@ const answer = orbitAction(async (input: z.input<typeof answerInput>): Promise<R
     };
     const done = await recordResponse(admin, ctx, { response: toResponse[v.answer], note: reason, via: "personal_link" });
     if (!done.ok) return { ok: false, error: NEEDS_MIGRATION.test(done.error) ? "That answer cannot be saved yet. Please reply to the message you were sent instead." : NOT_SAVED };
-    for (const path of ["/outreach", "/review", "/orbit", "/orbit/pipeline", "/orbit/opportunities", `/orbit/opportunities/${v.opportunityId}`, `/orbit/people/${link.investigatorId}`]) revalidatePath(path);
+    for (const path of officePaths(v.opportunityId, link.investigatorId)) revalidatePath(path);
+    return { ok: true };
+  }
+
+  // A change of answer on something they asked about themselves: the office knew, so the office is told.
+  if (card.asked) {
+    if (card.asked.answer === v.answer && (card.asked.note?.trim() || null) === reason) return { ok: true };
+    const done = await changeAskedAnswer(admin, { teamId: link.teamId, recipientId: card.asked.recipientId, itemId: card.asked.itemId, answer: v.answer, note: reason, personName: facts.person.name, noticeTitle: card.notice.title });
+    if (!done.ok) return { ok: false, error: NOT_SAVED };
+    for (const path of officePaths(v.opportunityId, link.investigatorId)) revalidatePath(path);
     return { ok: true };
   }
 
   // An answer to something nobody sent. It is theirs alone, unless it is "Interested".
   const before = card.own?.answer ?? null;
-  const saved = await writeOwnAnswer(admin, { investigatorId: link.investigatorId, opportunityId: v.opportunityId, answer: v.answer, reason });
+  const saved = await writeOwnAnswer(admin, { investigatorId: link.investigatorId, opportunityId: v.opportunityId, answer: v.answer, reason, outside: v.outside === true });
   if (!saved) return { ok: false, error: NOT_SAVED };
   if (v.answer === "interested" && before !== "interested") {
     try {
@@ -173,4 +209,134 @@ export async function setBriefCadenceAction(input: z.input<typeof cadenceInput>)
 
 export async function notMyLinkAction(input: z.input<typeof tokenInput>): Promise<Result | FixturesResult> {
   return notMe(input);
+}
+
+// ---------------------------------------------------------------------------
+// Search, directions and what was learned (plan PR 10)
+// ---------------------------------------------------------------------------
+
+const searchInput = z.object({ token: z.string().regex(TOKEN_SHAPE), query: z.string().max(QUERY_MAX) });
+
+/**
+ * A read: everything open that answers the words. The words come in the
+ * request's body, not its address, and are neither logged nor kept.
+ */
+export async function searchOpenAction(input: z.input<typeof searchInput>): Promise<{ ok: true; result: SearchResult } | { ok: false; error: string }> {
+  const parsed = searchInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "That search could not be read. Try fewer words." };
+  if (orbitFixtures()) {
+    const invented = fixtureSearch(parsed.data.token, parsed.data.query);
+    return invented ? { ok: true, result: invented } : { ok: false, error: INVALID };
+  }
+  const opened = await openLink(parsed.data.token);
+  if (!opened) return { ok: false, error: INVALID };
+  const today = isoToday();
+  const [facts, catalog] = await Promise.all([loadInvestigatorFacts(opened.admin, opened.link, today), loadOpenCatalog(opened.admin, today)]);
+  if (!facts) return { ok: false, error: INVALID };
+  if (!catalog.index) return { ok: false, error: "The list of opportunities could not be read just now. Please try again." };
+  const result = searchOpen(parsed.data.query, { index: catalog.index, today, limited: catalog.limited, cards: facts.cards, office: facts.office });
+  // The sponsor's page for each notice shown, by the rule every other screen uses.
+  if (result.rows.length) {
+    const { data } = await opened.admin.from("funding_opportunities").select("id, guide_url, guide_fetch_status, source_system, source_opportunity_id, raw_payload_json").in("id", result.rows.map((r) => r.id));
+    const urlOf = new Map(((data ?? []) as Array<Parameters<typeof resolveNoticeLinks>[0] & { id: string }>).map((row) => [row.id, resolveNoticeLinks(row).primary?.url ?? null]));
+    for (const row of result.rows) row.noticeUrl = urlOf.get(row.id) ?? null;
+  }
+  return { ok: true, result };
+}
+
+const interestInput = z.object({ token: z.string().regex(TOKEN_SHAPE), opportunityId: z.string().uuid() });
+
+const interest = orbitAction(async (input: z.input<typeof interestInput>): Promise<Result> => {
+  const parsed = interestInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: INVALID };
+  const v = parsed.data;
+  const opened = await openLink(v.token);
+  if (!opened) return { ok: false, error: INVALID };
+  const { admin, link } = opened;
+  const today = isoToday();
+  const [facts, catalog] = await Promise.all([loadInvestigatorFacts(admin, link, today), loadOpenCatalog(admin, today)]);
+  if (!facts) return { ok: false, error: INVALID };
+
+  // Only an open notice, and only one nothing connects with them yet. Anything on their page is answered on its own card.
+  const notice = catalog.index?.byId.get(v.opportunityId)?.notice;
+  if (!notice || notice.bucket !== "open") return { ok: false, error: "That opportunity is not open any more. Nothing was saved." };
+  const card = facts.cards.find((c) => c.opportunityId === v.opportunityId);
+  if (card?.asked?.answer === "interested") return { ok: true };
+  if (card && !card.asked) return { ok: false, error: "This one is already on your For you page. Please answer it there." };
+
+  const done = await recordSearchInterest(admin, { teamId: link.teamId, investigatorId: link.investigatorId, opportunityId: v.opportunityId, personName: facts.person.name, noticeTitle: notice.title });
+  if (!done.ok) return { ok: false, error: NEEDS_MIGRATION.test(done.error) ? "That cannot be saved yet. Please tell the person who sent you this link." : NOT_SAVED };
+  for (const path of officePaths(v.opportunityId, link.investigatorId)) revalidatePath(path);
+  return { ok: true };
+});
+
+/** "I'm interested" on a search result. The office is told, as the page says. */
+export async function interestedAction(input: z.input<typeof interestInput>): Promise<Result | FixturesResult> {
+  return interest(input);
+}
+
+const DIRECTION_WHY = { empty: "Write a few words first.", full: "That is the most that can be kept. Remove one to add another.", failed: "That could not be saved. Please try again." } as const;
+const directionInput = z.object({ token: z.string().regex(TOKEN_SHAPE), body: z.string().max(DIRECTION_MAX * 2), shared: z.boolean() });
+const directionRow = z.object({ token: z.string().regex(TOKEN_SHAPE), id: z.string().uuid() });
+
+/** A direction changes what a strategist sees only when it is shared, or was. */
+const afterDirection = (investigatorId: string, touchesShared: boolean): void => {
+  if (touchesShared) revalidatePath(`/orbit/people/${investigatorId}`);
+};
+
+const addOne = orbitAction(async (input: z.input<typeof directionInput>): Promise<Result> => {
+  const parsed = directionInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: DIRECTION_WHY.failed };
+  const opened = await openLink(parsed.data.token);
+  if (!opened) return { ok: false, error: INVALID };
+  const done = await addDirection(opened.admin, { investigatorId: opened.link.investigatorId, body: parsed.data.body, shared: parsed.data.shared });
+  if (!done.ok) return { ok: false, error: DIRECTION_WHY[done.why] };
+  afterDirection(opened.link.investigatorId, true);
+  return { ok: true };
+});
+
+const shareOne = orbitAction(async (input: z.input<typeof directionRow> & { shared: boolean }): Promise<Result> => {
+  const parsed = directionRow.extend({ shared: z.boolean() }).safeParse(input);
+  if (!parsed.success) return { ok: false, error: DIRECTION_WHY.failed };
+  const opened = await openLink(parsed.data.token);
+  if (!opened) return { ok: false, error: INVALID };
+  if (!(await setDirectionShared(opened.admin, { investigatorId: opened.link.investigatorId, id: parsed.data.id, shared: parsed.data.shared }))) return { ok: false, error: DIRECTION_WHY.failed };
+  afterDirection(opened.link.investigatorId, true);
+  return { ok: true };
+});
+
+const removeOne = orbitAction(async (input: z.input<typeof directionRow>): Promise<Result> => {
+  const parsed = directionRow.safeParse(input);
+  if (!parsed.success) return { ok: false, error: DIRECTION_WHY.failed };
+  const opened = await openLink(parsed.data.token);
+  if (!opened) return { ok: false, error: INVALID };
+  if (!(await removeDirection(opened.admin, { investigatorId: opened.link.investigatorId, id: parsed.data.id }))) return { ok: false, error: DIRECTION_WHY.failed };
+  afterDirection(opened.link.investigatorId, true);
+  return { ok: true };
+});
+
+export async function addDirectionAction(input: z.input<typeof directionInput>): Promise<Result | FixturesResult> {
+  return addOne(input);
+}
+export async function shareDirectionAction(input: z.input<typeof directionRow> & { shared: boolean }): Promise<Result | FixturesResult> {
+  return shareOne(input);
+}
+export async function removeDirectionAction(input: z.input<typeof directionRow>): Promise<Result | FixturesResult> {
+  return removeOne(input);
+}
+
+const clearInput = z.object({ token: z.string().regex(TOKEN_SHAPE), opportunityId: z.string().uuid().nullable() });
+
+/** Takes back "outside my work", on one notice or on all. Private: nobody is told and no strategist's screen changes. */
+const clearOne = orbitAction(async (input: z.input<typeof clearInput>): Promise<Result> => {
+  const parsed = clearInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: INVALID };
+  const opened = await openLink(parsed.data.token);
+  if (!opened) return { ok: false, error: INVALID };
+  if (!(await clearOutside(opened.admin, opened.link.investigatorId, parsed.data.opportunityId))) return { ok: false, error: "That could not be cleared. Please try again." };
+  return { ok: true };
+});
+
+export async function clearLearnedAction(input: z.input<typeof clearInput>): Promise<Result | FixturesResult> {
+  return clearOne(input);
 }

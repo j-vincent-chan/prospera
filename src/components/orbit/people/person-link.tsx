@@ -104,6 +104,21 @@ export function PersonLinkSection({ investigatorId, firstName, link }: { investi
               </ul>
             </div>
           ) : null}
+
+          {link.directions.length ? (
+            <div className="mt-5">
+              <h3 className="text-[15px] font-semibold text-orbit-ink">Where they say they are headed</h3>
+              <p className="mt-0.5 text-[13.5px] text-orbit-muted">In their own words, and only what they chose to share. Matching does not read these.</p>
+              <ul className="m-0 mt-1 list-none p-0">
+                {link.directions.map((d) => (
+                  <li key={`${d.body}-${d.on}`} className="border-t border-orbit-rule py-2 text-[14.5px] text-orbit-text">
+                    <span className="font-semibold text-orbit-ink">{d.body}</span>
+                    <span className="block text-orbit-muted">Shared {d.on}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
         </div>
       )}
     </section>

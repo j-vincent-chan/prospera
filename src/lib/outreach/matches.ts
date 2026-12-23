@@ -204,7 +204,11 @@ export type MatchRow = {
   composeHref: string;
   /** The recipient row's own days, as stored. Orbit's Today counts its waits from these; the board itself does not read them. */
   stamps?: { addedAt: string | null; contactedAt: string | null; repliedAt: string | null; pursuitChangedAt: string | null };
+  /** How the person came to be on the notice. "investigator": they found it by searching from their own page and said they are interested (Orbit, plan PR 10). */
+  origin?: RecipientOrigin;
 };
+
+export type RecipientOrigin = "you" | "suggested" | "investigator";
 
 /** One line of a match's thread: `head` is who did what and when ("Sep 2 · you sent"), `body` the subject, note or reply text. */
 export type ThreadEntry = { when: string; kind: "sent" | "reply" | "note"; head: string; body: string | null };
@@ -267,13 +271,13 @@ const TIER_WORDS: Record<string, string> = { strong: "Strong match", moderate: "
 const TAG_WORDS: Record<string, string> = { science_right: "science is right", timing_right: "timing is right", needs_money: "needs the money" };
 
 /** Pure. "Carried from the match": the confirmation as Review recorded it, and the routing date. */
-export function carriedLine(input: { confirmedAt: string | null; verdictLabel: string | null; tag: string | null; addedAt: string; origin: "you" | "suggested"; routingDate: string | null; today: string }): string {
+export function carriedLine(input: { confirmedAt: string | null; verdictLabel: string | null; tag: string | null; addedAt: string; origin: RecipientOrigin; routingDate: string | null; today: string }): string {
   const parts: string[] = [];
   if (input.confirmedAt) {
     const tier = input.verdictLabel ? TIER_WORDS[input.verdictLabel] ?? input.verdictLabel : null;
     parts.push(`Confirmed ${fmtMonD(dayOf(input.confirmedAt), input.today)}${tier ? ` as a ${tier}` : ""}${input.tag && TAG_WORDS[input.tag] ? ` · ${TAG_WORDS[input.tag]}` : ""}.`);
   } else {
-    parts.push(`${input.origin === "suggested" ? "Added from a suggestion" : "Added by hand"} ${fmtMonD(dayOf(input.addedAt), input.today)}.`);
+    parts.push(`${input.origin === "investigator" ? "Found by the investigator, searching from their own page," : input.origin === "suggested" ? "Added from a suggestion" : "Added by hand"} ${fmtMonD(dayOf(input.addedAt), input.today)}.`);
   }
   if (input.routingDate) parts.push(`Internal routing ${fmtMonD(input.routingDate, input.today)}.`);
   return parts.join(" ");

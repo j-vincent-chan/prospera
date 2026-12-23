@@ -54,7 +54,29 @@ export type InvitationFact = {
   note: string | null;
 };
 
-export type PrivateFact = { answer: Answer; reason: string | null; answeredAt: string };
+export type PrivateFact = {
+  answer: Answer;
+  reason: string | null;
+  answeredAt: string;
+  /** With "Not for me": they said it is outside their work. Private, and used only to order their own page. */
+  outside?: boolean;
+};
+
+/** They found the notice by searching from their own page and said they are interested. The office was told then. */
+export type AskedFact = {
+  /** The row the answer lives on. Never sent to the browser. */
+  recipientId: string;
+  itemId: string;
+  /** When they last answered. */
+  on: string;
+  /** "Interested" when they asked; another answer if they changed it since. */
+  answer: Answer;
+  note: string | null;
+};
+
+/** Where the office has taken it since they said yes, as Outreach records it. */
+export type PursuitStage = "pursuing" | "submitted" | "outcome" | "parked" | "closed";
+export const isPursuitStage = (v: unknown): v is PursuitStage => v === "pursuing" || v === "submitted" || v === "outcome" || v === "parked" || v === "closed";
 
 export type CardFacts = {
   opportunityId: string;
@@ -66,6 +88,9 @@ export type CardFacts = {
   limited: { cap: number | null; internalDue: string | null } | null;
   /** What the person answered for themselves, when nobody had written to them about it. */
   own: PrivateFact | null;
+  /** Set when they asked about it themselves, after searching. */
+  asked?: AskedFact | null;
+  stage?: PursuitStage | null;
 };
 
 export type InvestigatorFacts = {
@@ -76,7 +101,7 @@ export type InvestigatorFacts = {
   cards: CardFacts[];
 };
 
-export type CardAnswer = { value: Answer; word: string; said: string; reason: string | null };
+export type CardAnswer = { value: Answer; word: string; said: string; reason: string | null; /** They marked it outside their work. */ outside: boolean };
 
 export type Card = {
   id: string;
@@ -90,6 +115,12 @@ export type Card = {
   answer: CardAnswer | null;
   /** On an invitation: what they had answered for themselves before it was sent. */
   earlier: string | null;
+  /** Why this one is shown after the others, when an earlier answer moved it. */
+  later: string | null;
+  /** Every answer on this card goes to the office: someone sent it, or the person asked about it themselves. */
+  shared: boolean;
+  /** "Outside my work" can be said here: only on something nobody sent, where the answer stays private. */
+  canMarkOutside: boolean;
   next: Record<Answer, string>;
   goesTo: string;
   reasonLabel: string;
@@ -135,7 +166,7 @@ export function takesOf(c: Pick<CardFacts, "notice" | "limited">, today: string)
   return out;
 }
 
-function cardOf(c: CardFacts, facts: InvestigatorFacts): Card {
+function cardOf(c: CardFacts, facts: InvestigatorFacts, moved: ReadonlyMap<string, string> = new Map()): Card {
   const { today, office } = facts;
   const n = c.notice;
   const inv = c.invitation;
@@ -153,10 +184,13 @@ function cardOf(c: CardFacts, facts: InvestigatorFacts): Card {
 
   let answer: CardAnswer | null = null;
   if (inv?.answer) {
-    answer = { value: inv.answer, word: ANSWER_WORD[inv.answer], said: `You answered ${ANSWER_WORD[inv.answer]}${inv.answeredAt ? ` on ${shortDate(inv.answeredAt, today)}` : ""}. ${first} was told.`, reason: inv.note?.trim() || null };
+    answer = { value: inv.answer, word: ANSWER_WORD[inv.answer], said: `You answered ${ANSWER_WORD[inv.answer]}${inv.answeredAt ? ` on ${shortDate(inv.answeredAt, today)}` : ""}. ${first} was told.`, reason: inv.note?.trim() || null, outside: false };
+  } else if (!inv && c.asked) {
+    const a = c.asked.answer;
+    answer = { value: a, word: ANSWER_WORD[a], said: a === "interested" ? `You found this by searching and said you are interested on ${shortDate(c.asked.on, today)}. ${office} was told.` : `You found this by searching. You changed your answer to ${ANSWER_WORD[a]} on ${shortDate(c.asked.on, today)}. ${office} was told.`, reason: c.asked.note?.trim() || null, outside: false };
   } else if (!inv && c.own) {
     const shared = c.own.answer === "interested";
-    answer = { value: c.own.answer, word: ANSWER_WORD[c.own.answer], said: `You answered ${ANSWER_WORD[c.own.answer]} on ${shortDate(c.own.answeredAt, today)}. ${shared ? `${office} was told.` : "No one was told."}`, reason: shared ? null : c.own.reason?.trim() || null };
+    answer = { value: c.own.answer, word: ANSWER_WORD[c.own.answer], said: `You answered ${ANSWER_WORD[c.own.answer]} on ${shortDate(c.own.answeredAt, today)}. ${shared ? `${office} was told.` : "No one was told."}`, reason: shared ? null : c.own.reason?.trim() || null, outside: c.own.answer === "not_for_me" && c.own.outside === true };
   }
 
   // Their own earlier answer, shown back to them when someone writes later. The sender is not shown it; only "Interested" was ever shared.
@@ -168,7 +202,7 @@ function cardOf(c: CardFacts, facts: InvestigatorFacts): Card {
   return {
     id: c.opportunityId,
     invited: Boolean(inv),
-    from: inv ? `${who} sent you this on ${shortDate(inv.sentAt, today)}` : "Prospera found this. No one has been told.",
+    from: inv ? `${who} sent you this on ${shortDate(inv.sentAt, today)}` : c.asked ? "You found this by searching." : "Prospera found this. No one has been told.",
     overline: [n.funder, ...n.ics, n.code].filter(Boolean).join(" · "),
     title: n.title,
     noticeUrl: c.noticeUrl,
@@ -176,24 +210,61 @@ function cardOf(c: CardFacts, facts: InvestigatorFacts): Card {
     takes: takesOf(c, today),
     answer,
     earlier,
+    later: moved.get(c.opportunityId) ?? null,
+    shared: Boolean(inv || c.asked),
+    canMarkOutside: !inv && !c.asked,
     next: inv
       ? { interested: `${first} is told today. Nothing is committed.`, not_now: `${first} is told. Nothing else happens.`, not_for_me: `${first} is told this one is not for you.` }
-      : { interested: `${office} is told you are interested. Nothing is committed.`, not_now: "Kept for you. No one is told.", not_for_me: "Kept for you. No one is told." },
-    goesTo: inv ? `Your answer goes to ${sender ? `${sender} and their team at ${office}` : office}, and to no one else.` : `“Interested” is shared with ${office}. “Not now” and “Not for me” are kept for you alone.`,
-    reasonLabel: inv ? `A reason, if you like. ${first} will see it.` : "A reason, if you like. Only you will see it.",
+      : c.asked
+        ? { interested: `${office} already knows. Nothing is committed.`, not_now: `${office} is told you would rather not for now.`, not_for_me: `${office} is told this one is not for you after all.` }
+        : { interested: `${office} is told you are interested. Nothing is committed.`, not_now: "Kept for you. No one is told.", not_for_me: "Kept for you. No one is told." },
+    goesTo: inv ? `Your answer goes to ${sender ? `${sender} and their team at ${office}` : office}, and to no one else.` : c.asked ? `You told ${office} you are interested, so a change of answer goes to ${office} too, and to no one else.` : `“Interested” is shared with ${office}. “Not now” and “Not for me” are kept for you alone.`,
+    reasonLabel: inv ? `A reason, if you like. ${first} will see it.` : c.asked ? `A reason, if you like. ${office} will see it.` : "A reason, if you like. Only you will see it.",
   };
 }
 
 const rank = (c: CardFacts): number => {
-  const answered = c.invitation ? Boolean(c.invitation.answer) : Boolean(c.own);
+  const answered = c.invitation ? Boolean(c.invitation.answer) : Boolean(c.own || c.asked);
   return (answered ? 2 : 0) + (c.invitation ? 0 : 1);
 };
 
-/** Pure. The cards in the order shown: what was sent and waits first, then what Prospera found, then what is answered. */
+const recordKey = (c: CitedFact): string => `${c.kindWord}:${c.title.trim().toLowerCase()}`;
+
+/** One thing learned from an answer: the notice they called outside their work, and the found cards it moved later. */
+export type Learned = { opportunityId: string; title: string; moved: string[] };
+
+/**
+ * Pure. What "outside my work" moves (spec section 10). The stored facts do
+ * not say which theme a match rests on, so "the same theme" is read as
+ * "rests on the same records of yours": a found, unanswered card that cites
+ * a record the outside one cited. Something a person sent is never moved.
+ */
+export function learnedFrom(cards: readonly CardFacts[]): Learned[] {
+  const out: Learned[] = [];
+  for (const c of cards) {
+    if (c.invitation || c.asked || c.own?.answer !== "not_for_me" || !c.own.outside) continue;
+    const keys = new Set(c.cited.map(recordKey));
+    const moved = cards.filter((o) => o !== c && !o.invitation && !o.asked && !o.own && o.cited.some((x) => keys.has(recordKey(x)))).map((o) => o.opportunityId);
+    out.push({ opportunityId: c.opportunityId, title: c.notice.title, moved });
+  }
+  return out;
+}
+
+/** Pure. For each card moved later, the sentence that says why. */
+function movedWhy(cards: readonly CardFacts[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const l of learnedFrom(cards)) for (const id of l.moved) if (!out.has(id)) out.set(id, `Shown later because you said “${l.title}” was outside your work, and this rests on the same record of yours. You can clear that under My research.`);
+  return out;
+}
+
+/** Pure. The cards in the order shown: what was sent and waits first, then what Prospera found, then what is answered. Found cards an "outside my work" answer moved come after the other found ones. */
 export function orderCards(cards: readonly CardFacts[]): CardFacts[] {
+  const moved = movedWhy(cards);
   return [...cards].sort((a, b) => {
     const r = rank(a) - rank(b);
     if (r) return r;
+    const m = Number(moved.has(a.opportunityId)) - Number(moved.has(b.opportunityId));
+    if (m) return m;
     if (a.invitation && b.invitation) return b.invitation.sentAt.localeCompare(a.invitation.sentAt);
     return (a.notice.due ?? "9999").localeCompare(b.notice.due ?? "9999") || a.notice.title.localeCompare(b.notice.title);
   });
@@ -201,7 +272,8 @@ export function orderCards(cards: readonly CardFacts[]): CardFacts[] {
 
 export function buildInvestigatorPage(facts: InvestigatorFacts): InvestigatorPage {
   const ordered = orderCards(facts.cards).slice(0, MAX_CARDS);
-  const cards = ordered.map((c) => cardOf(c, facts));
+  const moved = movedWhy(facts.cards);
+  const cards = ordered.map((c) => cardOf(c, facts, moved));
   return {
     name: facts.person.name,
     office: facts.office,

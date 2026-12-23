@@ -9,7 +9,12 @@
  * valid, so both can be looked at.
  */
 import { FIXTURE_NOTICES, FIXTURE_PEOPLE, FIXTURE_TEAM, FIXTURE_TODAY, FIXTURE_VIEWER, type FixturePersonKey } from "@/lib/orbit/fixtures/data";
+import { fixtureCatalog } from "@/lib/orbit/fixtures/catalog";
 import { fixturePageFacts } from "@/lib/orbit/fixtures/opportunity";
+import { fixturePublications } from "@/lib/orbit/fixtures/people";
+import type { ResearchFacts } from "@/lib/orbit/investigator/research";
+import { searchOpen, type SearchResult } from "@/lib/orbit/investigator/search";
+import { buildCatalogIndex, type CatalogIndex } from "@/lib/orbit/opportunities/catalog";
 import type { Answer, CardFacts, InvestigatorFacts } from "@/lib/orbit/investigator/model";
 import { citedKind } from "@/lib/orbit/opportunity/model";
 
@@ -24,7 +29,7 @@ const SENT = new Set(["contacted", "replied_interested", "replied_not_now", "rep
  * answered card cannot be produced by pressing. With it, the first card that
  * was sent carries that answer.
  */
-export function fixtureInvestigatorFacts(opts: { answered?: Answer | null; person?: FixturePersonKey } = {}): InvestigatorFacts {
+export function fixtureInvestigatorFacts(opts: { answered?: Answer | null; person?: FixturePersonKey; /** A looking aid: the first found card is marked outside the person's work. */ learned?: boolean } = {}): InvestigatorFacts {
   const maya = FIXTURE_PEOPLE.find((p) => p.key === (opts.person ?? "maya"))!;
   const cards: CardFacts[] = [];
   for (const n of FIXTURE_NOTICES) {
@@ -47,5 +52,44 @@ export function fixtureInvestigatorFacts(opts: { answered?: Answer | null; perso
       own: null,
     });
   }
+  if (opts.learned) {
+    const found = cards.find((c) => !c.invitation);
+    if (found) {
+      found.own = { answer: "not_for_me", reason: null, answeredAt: `${FIXTURE_TODAY}T16:00:00Z`, outside: true };
+      // So there is something to see: the other found cards rest on one of the same invented records.
+      const record = found.cited[0];
+      if (record) for (const c of cards) if (c !== found && !c.invitation) c.cited = [record, ...c.cited.filter((x) => x.title !== record.title)];
+    }
+  }
   return { today: FIXTURE_TODAY, person: { name: maya.name }, office: FIXTURE_TEAM.name, cards };
+}
+
+let index: CatalogIndex | null = null;
+const fixtureIndex = (): CatalogIndex => (index ??= buildCatalogIndex(fixtureCatalog().notices));
+
+/** The invented catalog, searched as the investigator's page searches. Null for any token but the fixtures one. */
+export function fixtureSearch(token: string, query: string): SearchResult | null {
+  if (token !== FIXTURE_LINK_TOKEN) return null;
+  const facts = fixtureInvestigatorFacts();
+  return searchOpen(query, { index: fixtureIndex(), today: FIXTURE_TODAY, limited: new Set(Array.from(fixtureCatalog().limited.keys())), cards: facts.cards, office: facts.office });
+}
+
+/**
+ * The invented "My research". `learned` is a looking aid: fixtures mode
+ * refuses every write, so "outside my work" cannot be produced by pressing.
+ * With it, the first found card carries that answer.
+ */
+export function fixtureResearchFacts(opts: { learned?: boolean } = {}): ResearchFacts {
+  const facts = fixtureInvestigatorFacts({ learned: opts.learned });
+  return {
+    facts,
+    publications: fixturePublications("maya"),
+    awards: 5,
+    trials: 1,
+    directions: [{ id: "00000000-0000-4000-8000-000000000951", body: "Spatial methods for mapping islets", shared: true, createdAt: "2026-12-19T18:00:00Z" }],
+    learnedElsewhere: [],
+    cadence: "four_weeks",
+    index: fixtureIndex(),
+    limited: new Set(Array.from(fixtureCatalog().limited.keys())),
+  };
 }
