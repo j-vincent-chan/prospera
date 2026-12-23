@@ -65,7 +65,7 @@ describe("the first render", () => {
 
   it("offers each view as a real link, with its count", async () => {
     const page = await html();
-    for (const [view, word, n] of [["unmatched", "Unmatched", "1,297"], ["all", "All", "1,304"], ["forecast", "Forecast", "1"], ["watching", "Watching", "3"]] as const) {
+    for (const [view, word, n] of [["unmatched", "Unmatched", "1,297"], ["all", "All", "1,304"], ["forecast", "Forecast", "1"], ["watching", "Watching", "5"]] as const) {
       expect(page).toMatch(new RegExp(`<a href="/orbit/opportunities\\?view=${view}"[^>]*>${word} <span[^>]*>${n}</span></a>`));
     }
   });

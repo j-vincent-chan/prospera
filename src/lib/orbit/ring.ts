@@ -396,3 +396,49 @@ export function miniRing(ring: Pick<Ring, "sectors">, size = 28): MiniRing | nul
   });
   return { size, center, radius, stroke: size > 40 ? 3.4 : 2.4, arcs };
 }
+
+// ---------------------------------------------------------------------------
+// The carried version
+// ---------------------------------------------------------------------------
+
+/**
+ * A ring as it is kept in a cache and sent to a page that draws many of
+ * them: the same layout, with each dash as six numbers in a row (part, year,
+ * angle, half its length, distance from the center, led) and no paper ids.
+ */
+export type SmallRing = Omit<Ring, "dashes"> & { dashes: number[] };
+
+const DASH_NUMBERS = 6;
+const rounded = (n: number): number => Math.round(n * 10_000) / 10_000;
+
+/** The most dashes a small ring among many carries. At that size no more can be told apart, and a page of rings stays light. */
+export const SMALL_RING_DASHES = 140;
+
+/**
+ * Pure. A ring made small enough to carry. The picture drawn from it is the
+ * same to within a hair. With `maxDashes`, a ring with more papers than that
+ * carries an even sample of its dashes: every part keeps its share, and the
+ * counts still say how many papers there are.
+ */
+export function compactRing(ring: Ring, opts: { maxDashes?: number } = {}): SmallRing {
+  const dashes: number[] = [];
+  const max = opts.maxDashes && opts.maxDashes > 0 ? opts.maxDashes : Infinity;
+  const all = ring.dashes;
+  const kept = all.length > max ? Array.from({ length: max }, (_, i) => all[Math.floor((i * all.length) / max)]!) : all;
+  for (const d of kept) dashes.push(d.sector, d.year, rounded(d.angle), rounded(d.half), rounded(d.radius), d.led ? 1 : 0);
+  return { drawable: ring.drawable, counts: ring.counts, sectors: ring.sectors, firstYear: ring.firstYear, lastYear: ring.lastYear, seed: ring.seed, dashes };
+}
+
+/** Pure. The ring a carried one stands for, in the shape the canvas draws. The paper ids are gone, so each dash is numbered. */
+export function expandRing(small: SmallRing): Ring {
+  const dashes: RingDash[] = [];
+  for (let i = 0; i + DASH_NUMBERS <= small.dashes.length; i += DASH_NUMBERS) {
+    dashes.push({ pmid: String(i / DASH_NUMBERS), sector: small.dashes[i]!, year: small.dashes[i + 1]!, angle: small.dashes[i + 2]!, half: small.dashes[i + 3]!, radius: small.dashes[i + 4]!, led: small.dashes[i + 5] === 1 });
+  }
+  return { drawable: small.drawable, counts: small.counts, sectors: small.sectors, firstYear: small.firstYear, lastYear: small.lastYear, seed: small.seed, dashes };
+}
+
+/** Pure. The named themes of a ring, largest first: the parts that are not "Other topics". */
+export function namedThemes(ring: Pick<Ring, "sectors">): RingSector[] {
+  return ring.sectors.filter((s) => !s.other && s.papers > 0);
+}

@@ -24,19 +24,25 @@ export const FIXTURE_SEARCH_PEOPLE: readonly SearchPerson[] = FIXTURE_PEOPLE.map
 
 const NOTICE_ID = new Map(FIXTURE_NOTICES.map((n) => [n.key, n.id]));
 
-/** Where the invented story opens: one notice and the forecast are watched, and one search is saved. */
-export const FIXTURE_WATCHED: ReadonlySet<string> = new Set([NOTICE_ID.get("spatial")!, FIXTURE_FORECAST.id]);
+/**
+ * Where the invented story opens: three notices and the forecast are
+ * watched, and one search is saved. Two of the watched notices have nobody
+ * in range, so Landscape's gaps have something in them.
+ */
+export const FIXTURE_WATCHED: ReadonlySet<string> = new Set([NOTICE_ID.get("spatial")!, NOTICE_ID.get("pilot")!, NOTICE_ID.get("rural")!, FIXTURE_FORECAST.id]);
 export const FIXTURE_SAVED_SEARCHES: ReadonlyArray<{ id: string; query: string }> = [{ id: "00000000-0000-4000-8000-000000000501", query: "T cell memory" }];
 
 /**
- * The notices that have been assessed at all. The nine of the story have.
+ * The notices that have been assessed at all. Eight of the story's nine have.
  * Of the rest, two in three have, and nobody was in range; the others have
  * not been assessed yet. That keeps both reasons for "nobody in range" on
  * screen, as they are in the live data.
  */
 export function fixtureAssessed(ids: readonly string[]): Set<string> {
+  // The rural program grant has not been assessed, as its own page says.
+  const rural = NOTICE_ID.get("rural");
   const named = new Set(FIXTURE_NOTICES.map((n) => n.id));
-  return new Set(ids.filter((id) => named.has(id) || Number(id.slice(-5)) % 3 !== 0));
+  return new Set(ids.filter((id) => id !== rural && (named.has(id) || Number(id.slice(-5)) % 3 !== 0)));
 }
 
 const IN_RANGE: ReadonlySet<string> = new Set(["strong", "moderate", "exploratory"]);
