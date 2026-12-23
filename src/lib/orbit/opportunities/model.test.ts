@@ -15,7 +15,7 @@ describe("the views", () => {
   it("opens on Matched: the notices with someone in range", () => {
     const r = ask();
     expect(r.request.view).toBe("matched");
-    expect(r.counts).toEqual({ matched: 7, unmatched: 1297, all: 1304, forecast: 1, watching: 2 });
+    expect(r.counts).toEqual({ matched: 7, unmatched: 1297, all: 1304, forecast: 1, watching: 4 });
     expect(r.rows).toHaveLength(7);
     expect(r.rows.every((row) => row.matched && row.people > 0)).toBe(true);
     expect(r.catalogSize).toBe(1304);
@@ -51,10 +51,10 @@ describe("the views", () => {
   });
   it("lists what is watched, forecasts included", () => {
     const r = ask({ view: "watching" });
-    expect(r.rows.map((row) => row.title)).toEqual(["Spatial maps of inflamed tissue"]);
-    expect(r.rows[0]!.watched).toBe(true);
+    expect(r.rows.map((row) => row.title)).toEqual(["Reaching rural families with diabetes care", "Spatial maps of inflamed tissue", "Beta cell stress and resilience"]);
+    expect(r.rows.every((row) => row.watched)).toBe(true);
     expect(r.forecasts.map((c) => c.id)).toEqual([FIXTURE_FORECAST.id]);
-    expect(r.total).toBe(2);
+    expect(r.total).toBe(4);
   });
 });
 

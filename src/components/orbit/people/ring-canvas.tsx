@@ -18,7 +18,7 @@ const TURN = Math.PI * 2;
  * support. The page does not depend on it. The words beside the ring say
  * everything the picture does.
  */
-export function drawRing(canvas: HTMLCanvasElement, ring: Ring): boolean {
+export function drawRing(canvas: HTMLCanvasElement, ring: Ring, opts: { /** A small ring among many: no year labels, a lighter rim and less dust, so it stays legible and quick to draw. */ small?: boolean } = {}): boolean {
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
   if (!ring.drawable || !width || !height || ring.firstYear == null || ring.lastYear == null) return false;
@@ -45,6 +45,7 @@ export function drawRing(canvas: HTMLCanvasElement, ring: Ring): boolean {
   const years = last - first + 1;
   const count = ring.sectors.length;
   const random = seeded(ring.seed);
+  const small = opts.small === true;
 
   // The rim: a dotted circle and its ticks.
   c.strokeStyle = `rgb(${FALLBACK[4]} / 0.34)`;
@@ -54,7 +55,7 @@ export function drawRing(canvas: HTMLCanvasElement, ring: Ring): boolean {
   c.arc(0, 0, radius * 1.13, 0, TURN);
   c.stroke();
   c.setLineDash([]);
-  for (let i = 0; i < 120; i++) {
+  for (let i = 0; i < (small ? 0 : 120); i++) {
     const a = (i * TURN) / 120;
     const from = radius * 1.09;
     const to = from + (i % 5 ? 1.9 : 5);
@@ -76,7 +77,7 @@ export function drawRing(canvas: HTMLCanvasElement, ring: Ring): boolean {
       c.beginPath();
       c.arc(0, 0, radius * r, ringAngle(k, count, f, 0.02), ringAngle(k, count, f, 0.98));
       c.stroke();
-      const specks = (has ? 46 : 10) + Math.floor(40 * r);
+      const specks = small ? (has ? 8 : 0) : (has ? 46 : 10) + Math.floor(40 * r);
       for (let i = 0; i < specks; i++) {
         const u = random();
         const a = ringAngle(k, count, f, u);
@@ -94,13 +95,14 @@ export function drawRing(canvas: HTMLCanvasElement, ring: Ring): boolean {
     const sector = ring.sectors[d.sector];
     if (!sector) continue;
     c.strokeStyle = color(sector.tone, d.led ? 1 : 0.7);
-    c.lineWidth = d.led ? 2.8 : 1.5;
+    c.lineWidth = small ? (d.led ? 1.9 : 1.1) : d.led ? 2.8 : 1.5;
     c.beginPath();
     c.arc(0, 0, d.radius * radius, d.angle - d.half, d.angle + d.half);
     c.stroke();
   }
 
   // The first year at the center and the last at the rim.
+  if (small) return true;
   c.fillStyle = `rgb(${ink} / 0.72)`;
   c.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
   c.textAlign = "center";

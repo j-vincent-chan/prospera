@@ -178,7 +178,7 @@ describe("fixtures mode", () => {
     expect(world.clients).toBe(0);
     expect(world.reads).toEqual([]);
     expect(world.catalogAsks).toEqual([]);
-    expect(payload.result.counts).toEqual({ matched: 7, unmatched: 1297, all: 1304, forecast: 1, watching: 3 });
+    expect(payload.result.counts).toEqual({ matched: 7, unmatched: 1297, all: 1304, forecast: 1, watching: 5 });
     expect(payload.result.rows).toHaveLength(7);
     expect(payload.tries).toContain("for Theo");
   });

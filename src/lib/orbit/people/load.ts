@@ -219,7 +219,7 @@ async function readTags(db: SupabaseClient, id: string): Promise<string[]> {
 }
 
 /** The person's verified publications. Null when they could not be read. */
-async function readPublications(db: SupabaseClient, id: string): Promise<RingSource[] | null> {
+export async function readPublications(db: SupabaseClient, id: string): Promise<RingSource[] | null> {
   const res = await fetchAllRows<{ pmid: string | null; publication_date: string | null; author_position: string | null; mesh: unknown; identity_status: string | null }>(
     async (from, to) => await db.from("investigator_publications").select("pmid, publication_date, author_position, mesh, identity_status").eq("investigator_id", id).eq("identity_status", "verified").order("pmid", { ascending: true }).range(from, to),
     { maxRows: PUBLICATION_ROWS },
