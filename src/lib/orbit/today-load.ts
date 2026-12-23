@@ -100,7 +100,7 @@ export type AssembleInput = {
 };
 
 /** Pure. One row of the Outreach board as Today reads it. The state and the group are the board's own. */
-export function todayMatchOf(row: Pick<MatchRow, "recipientId" | "opportunityId" | "investigatorId" | "name" | "noticeTitle" | "view" | "thread" | "stamps">, tier: TodayMatch["tier"]): TodayMatch {
+export function todayMatchOf(row: Pick<MatchRow, "recipientId" | "opportunityId" | "investigatorId" | "name" | "noticeTitle" | "view" | "thread" | "stamps" | "origin">, tier: TodayMatch["tier"]): TodayMatch {
   const sent = row.thread.filter((t) => t.kind === "sent").map((t) => t.when).sort();
   const replies = row.thread.filter((t) => t.kind === "reply");
   return {
@@ -117,6 +117,7 @@ export function todayMatchOf(row: Pick<MatchRow, "recipientId" | "opportunityId"
     replyNote: replies.length ? replies[replies.length - 1]!.body : null,
     lastSentAt: sent.length ? sent[sent.length - 1]! : null,
     tier,
+    bySearch: row.origin === "investigator",
   };
 }
 
@@ -295,9 +296,9 @@ async function loadLive(context: OrbitContext, communitySlug: string | null): Pr
 }
 
 /** The records Today is built from. The caller has already passed the gate (`getOrbitContext`). */
-export async function loadTodayFacts(context: OrbitContext, communitySlug: string | null): Promise<TodayFacts> {
+export async function loadTodayFacts(context: OrbitContext, communitySlug: string | null, opts: { searched?: boolean } = {}): Promise<TodayFacts> {
   // Leads are off in the invented world, as they are for a person who has not turned them on.
-  if (context.fixtures) return fixtureTodayFacts({ community: communitySlug, includeLeads: false });
+  if (context.fixtures) return fixtureTodayFacts({ community: communitySlug, includeLeads: false, searched: opts.searched === true });
   return loadLive(context, communitySlug);
 }
 
@@ -305,8 +306,8 @@ export async function loadTodayFacts(context: OrbitContext, communitySlug: strin
  * Today's page. `stripDates` is for looking at the strip with none, one or
  * many dates on it, and is honored in fixtures mode only.
  */
-export async function loadToday(context: OrbitContext, communitySlug: string | null, opts: { stripDates?: number | null } = {}): Promise<TodayPage> {
-  const page = buildToday(await loadTodayFacts(context, communitySlug));
+export async function loadToday(context: OrbitContext, communitySlug: string | null, opts: { stripDates?: number | null; /** Fixtures mode only: adds one invented answer that was found by searching. */ searched?: boolean } = {}): Promise<TodayPage> {
+  const page = buildToday(await loadTodayFacts(context, communitySlug, { searched: opts.searched }));
   if (context.fixtures && opts.stripDates != null) return { ...page, dates: fixtureStripDates(opts.stripDates, context.today) };
   return page;
 }

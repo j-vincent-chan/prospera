@@ -176,6 +176,37 @@ describe("a reply", () => {
   });
 });
 
+describe("an answer from someone who found the notice by searching", () => {
+  // Nobody is in range for the rural notice. Maya found it by searching from her own page and said she is interested (plan PR 10's done-when).
+  const asked = match("rural", "maya", { state: "replied_interested", group: "now", repliedAt: `${FIXTURE_TODAY}T15:00:00Z`, addedAt: `${FIXTURE_TODAY}T15:00:00Z`, tier: null, bySearch: true });
+  const p = buildToday({ ...base(), matches: [...base().matches, asked] });
+  const r = row(p.rows, `reply:${asked.recipientId}`);
+
+  it("is on Today, under what needs you, and says it was found by searching", () => {
+    expect(r.group).toBe("you");
+    expect(r.over).toBe("Reply · Interested · Found by searching");
+    expect(r.headline).toBe("Maya Chen is interested in Reaching rural families with diabetes care.");
+    expect(r.why).toBe("Here because Maya found this by searching from their own page and said they are interested. Nobody had written to them about it.");
+  });
+
+  it("offers to write a first message, since there is none to reply to", () => {
+    expect(r.main).toEqual({ do: "compose", label: "Write to Maya", opportunityId: id("rural"), people: [person("maya").id] });
+    expect(r.note).toBeNull();
+  });
+
+  it("reads as a reply again once the office has written", () => {
+    const later = buildToday({ ...base(), matches: [...base().matches, { ...asked, lastSentAt: `${FIXTURE_TODAY}T18:00:00Z` }] });
+    const again = row(later.rows, `reply:${asked.recipientId}`);
+    expect(again.over).toBe("Replied · Interested · Found by searching");
+  });
+
+  it("is one of the invented day's looking aids", () => {
+    const aided = buildToday(fixtureTodayFacts({ community: null, includeLeads: false, searched: true }));
+    expect(aided.rows.some((x) => x.over === "Reply · Interested · Found by searching")).toBe(true);
+    expect(page().rows.some((x) => x.over.includes("Found by searching"))).toBe(false);
+  });
+});
+
 describe("ready to write", () => {
   const p = page();
   const maya = p.rows.find((r) => r.kind === "write")!;

@@ -20,7 +20,8 @@ const world = vi.hoisted(() => ({
 
 vi.mock("@/lib/supabase/admin-service", () => ({ createServiceRoleClient: () => world.db }));
 vi.mock("next/headers", () => ({ headers: () => ({ get: (name: string) => (name === "x-forwarded-for" ? world.address : null) }) }));
-vi.mock("next/cache", () => ({ revalidatePath: (path: string) => void world.revalidated.push(path) }));
+vi.mock("next/cache", () => ({ revalidatePath: (path: string) => void world.revalidated.push(path), unstable_cache: (fn: unknown) => fn }));
+vi.mock("@/lib/orbit/opportunities/cached-catalog", () => ({ getCatalogIndex: async () => null }));
 vi.mock("@/lib/notifications/digest", () => ({ notifyImmediate: async (_db: unknown, input: Record<string, unknown>) => void world.notified.push(input) }));
 vi.mock("@/lib/orbit/fixtures/mode", async (orig) => ({ ...(await orig<Record<string, unknown>>()), orbitFixtures: () => world.fixtures }));
 vi.mock("@/lib/fit/flag", () => ({ loadTeamFitEngine: async () => "fit-v3" }));

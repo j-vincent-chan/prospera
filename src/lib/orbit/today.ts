@@ -56,6 +56,8 @@ export type TodayMatch = {
   /** The office's latest message to them about this notice. */
   lastSentAt: string | null;
   tier: StoredTier | null;
+  /** They found the notice by searching from their own page and said they are interested. Nobody had written to them. */
+  bySearch?: boolean;
 };
 
 /** One person in range for one notice, from the review queue, with where the match stands. */
@@ -294,7 +296,9 @@ export function buildToday(facts: TodayFacts): TodayPage {
       const develop = stage("pursuing", "Mark developing", `Marked ${m.name} as developing.`);
       const close = stage("closed", "Close for this round", `Closed for this round with ${m.name}.`);
       const settled = m.state === "replied_interested" ? develop : m.state === "replied_not_now" ? close : null;
-      const reply = compose(answered ? "Reply again" : "Reply");
+      // Someone who found it by searching has had no message yet: the first one is written, not a reply.
+      const searched = m.bySearch === true && !m.lastSentAt;
+      const reply = compose(answered ? "Reply again" : searched ? `Write to ${first}` : "Reply");
       rows.push({
         ...blank,
         ...base,
@@ -303,13 +307,17 @@ export function buildToday(facts: TodayFacts): TodayPage {
         kind: "reply",
         wait: waited ?? 0,
         figure: waited == null ? { value: "–", label: "Day not recorded", warn: false } : waited === 0 ? { value: "Today", label: "Just in", warn: false } : { value: String(waited), label: waited === 1 ? "Day waiting" : "Days waiting", warn: false },
-        over: `${answered ? "Replied" : "Reply"} · ${word.over}`,
+        over: `${answered ? "Replied" : "Reply"} · ${word.over}${m.bySearch ? " · Found by searching" : ""}`,
         headline: `${m.name} ${word.verb} ${v.title}.`,
         body: answered
           ? `You replied ${shortDate(m.lastSentAt!.slice(0, 10), today)}. ${settled ? `It stays here until it is ${m.state === "replied_interested" ? "marked developing" : "closed"}, as it does in Outreach.` : "An answer that comes by email has to be recorded by hand."}`
           : null,
         note: m.replyNote?.trim() ? { text: m.replyNote.trim(), by: `Recorded with ${first}’s answer${m.repliedAt ? ` · ${shortDate(m.repliedAt.slice(0, 10), today)}` : ""}` } : null,
-        why: answered ? `Here because ${first} answered, and nothing has been recorded since your reply.` : `Here because ${first} answered and is waiting on you.`,
+        why: answered
+          ? `Here because ${first} answered, and nothing has been recorded since your reply.`
+          : searched
+            ? `Here because ${first} found this by searching from their own page and said they are interested. Nobody had written to them about it.`
+            : `Here because ${first} answered and is waiting on you.`,
         main: answered && settled ? settled : reply,
         second: answered && settled ? reply : settled,
         quiet: [open],

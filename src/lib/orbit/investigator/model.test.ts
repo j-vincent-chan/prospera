@@ -104,8 +104,8 @@ describe("what happens next", () => {
 
 describe("an answer already given", () => {
   it("says what was answered, when, and who was told", () => {
-    expect(only(card({ invitation: invitation({ answer: "not_for_me", answeredAt: "2026-12-19T10:00:00Z", note: "Outside my work" }) })).answer).toEqual({ value: "not_for_me", word: "Not for me", said: "You answered Not for me on Dec 19. Alex was told.", reason: "Outside my work" });
-    expect(only(card({ own: { answer: "not_now", reason: "Too close to my renewal", answeredAt: "2026-12-10T10:00:00Z" } })).answer).toEqual({ value: "not_now", word: "Not now", said: "You answered Not now on Dec 10. No one was told.", reason: "Too close to my renewal" });
+    expect(only(card({ invitation: invitation({ answer: "not_for_me", answeredAt: "2026-12-19T10:00:00Z", note: "Outside my work" }) })).answer).toEqual({ value: "not_for_me", word: "Not for me", said: "You answered Not for me on Dec 19. Alex was told.", reason: "Outside my work", outside: false });
+    expect(only(card({ own: { answer: "not_now", reason: "Too close to my renewal", answeredAt: "2026-12-10T10:00:00Z" } })).answer).toEqual({ value: "not_now", word: "Not now", said: "You answered Not now on Dec 10. No one was told.", reason: "Too close to my renewal", outside: false });
     expect(only(card({ own: { answer: "interested", reason: null, answeredAt: "2026-12-10T10:00:00Z" } })).answer?.said).toBe("You answered Interested on Dec 10. Research Development was told.");
   });
 

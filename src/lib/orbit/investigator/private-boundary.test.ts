@@ -45,7 +45,45 @@ describe("who can reach a private answer", () => {
 
   it("the investigator's page loader is used by that page and its action only", () => {
     // The brief's runner is the one other reader (plan PR 9). What it shows a strategist is read with `own: false`.
-    expect(naming("loadInvestigatorFacts")).toEqual(["src/app/(orbit-public)/i/[token]/page.tsx", "src/app/actions/orbit-investigator-actions.ts", "src/lib/orbit/brief/run.ts", "src/lib/orbit/investigator/load.ts"]);
+    // Plan PR 10 adds the person's other pages, all behind the same link: Pursuits, and My research through its own loader.
+    expect(naming("loadInvestigatorFacts")).toEqual([
+      "src/app/(orbit-public)/i/[token]/page.tsx",
+      "src/app/(orbit-public)/i/[token]/pursuits/page.tsx",
+      "src/app/actions/orbit-investigator-actions.ts",
+      "src/lib/orbit/brief/run.ts",
+      "src/lib/orbit/investigator/load.ts",
+      "src/lib/orbit/investigator/research.ts",
+    ]);
+    expect(naming("loadMyResearch")).toEqual(["src/app/(orbit-public)/i/[token]/research/page.tsx", "src/lib/orbit/investigator/research.ts"]);
+  });
+
+  it("“outside my work” is read and cleared from the person's own pages only", () => {
+    expect(naming("readOutside")).toEqual(["src/lib/orbit/investigator/private.ts", "src/lib/orbit/investigator/research.ts"]);
+    expect(naming("clearOutside")).toEqual(["src/app/actions/orbit-investigator-actions.ts", "src/lib/orbit/investigator/private.ts"]);
+    // No strategist's screen, list or export is built from what was learned.
+    for (const f of sources.filter((x) => !isTest(x.path) && /learnedFrom|outside_work/.test(x.text))) expect(f.path, f.path).toMatch(/^src\/lib\/orbit\/(investigator|fixtures)\//);
+  });
+
+  it("one file names the directions table, and a strategist is offered the shared ones only", () => {
+    expect(naming("investigator_directions")).toEqual(["src/lib/orbit/investigator/directions.ts"]);
+    expect(naming("readOwnDirections")).toEqual(["src/lib/orbit/investigator/directions.ts", "src/lib/orbit/investigator/research.ts"]);
+    expect(naming("readSharedDirections")).toEqual(["src/lib/orbit/investigator/directions.ts", "src/lib/orbit/investigator/strategist.ts"]);
+    const text = sources.find((f) => f.path === "src/lib/orbit/investigator/directions.ts")!.text;
+    const shared = text.slice(text.indexOf("export async function readSharedDirections"));
+    expect(shared).toContain('.eq("shared", true)');
+    expect(shared).toContain('.is("deleted_at", null)');
+    expect(shared).toContain("teamHasLinked");
+    // A direction is never written where signed-in users or the matching engine can read it.
+    expect(naming("aspirations").filter((p) => p.includes("orbit"))).toEqual([]);
+    expect(sources.filter((f) => f.path.startsWith("src/lib/fit/") && /investigator_directions|readOwnDirections|readSharedDirections/.test(f.text))).toEqual([]);
+  });
+
+  it("an investigator's search is sent in a request's body, and “I’m interested” is the only thing it can write to the office", () => {
+    const screen = sources.find((f) => f.path === "src/components/orbit/investigator/search-screen.tsx")!.text;
+    // The words never go into an address: no router, no search parameters, no link carrying them.
+    expect(screen).not.toMatch(/useRouter|useSearchParams|\?q=|encodeURIComponent/);
+    expect(naming("recordSearchInterest")).toEqual(["src/app/actions/orbit-investigator-actions.ts", "src/lib/orbit/investigator/interest.ts"]);
+    expect(naming("changeAskedAnswer")).toEqual(["src/app/actions/orbit-investigator-actions.ts", "src/lib/orbit/investigator/interest.ts"]);
   });
 
   it("the brief reads private answers in one place only: just before a real send", () => {
@@ -85,7 +123,7 @@ describe("who can reach a private answer", () => {
   });
 
   it("nothing logs on the investigator's side", () => {
-    for (const path of ["src/lib/orbit/investigator/private.ts", "src/lib/orbit/investigator/load.ts", "src/lib/orbit/links/store.ts", "src/lib/orbit/links/open.ts", "src/app/actions/orbit-investigator-actions.ts", "src/app/(orbit-public)/i/[token]/page.tsx"]) {
+    for (const path of ["src/lib/orbit/investigator/directions.ts", "src/lib/orbit/investigator/interest.ts", "src/lib/orbit/investigator/research.ts", "src/lib/orbit/investigator/search.ts", "src/lib/orbit/investigator/open-page.ts", "src/app/(orbit-public)/i/[token]/pursuits/page.tsx", "src/app/(orbit-public)/i/[token]/search/page.tsx", "src/app/(orbit-public)/i/[token]/research/page.tsx", "src/lib/orbit/investigator/private.ts", "src/lib/orbit/investigator/load.ts", "src/lib/orbit/links/store.ts", "src/lib/orbit/links/open.ts", "src/app/actions/orbit-investigator-actions.ts", "src/app/(orbit-public)/i/[token]/page.tsx"]) {
       expect(sources.find((f) => f.path === path)!.text, path).not.toMatch(/console\.(log|warn|error|info|debug)/);
     }
   });

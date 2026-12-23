@@ -18,7 +18,7 @@ import { councilFor } from "@/lib/outreach/council";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { MISSING_TABLE } from "@/lib/fit/results";
 import { cycleFactsFromRow, daysBetween, dueDisplay, fmtMonD, internalRoutingDate, type CycleColumns, type RoutingRule } from "@/lib/funding-opportunities/receipt-cycles";
-import { carriedLine, matchView, sortRows, type MatchFilter, type MatchGroup, type MatchRow, type PursuitStage, type ThreadEntry } from "@/lib/outreach/matches";
+import { carriedLine, matchView, sortRows, type MatchFilter, type MatchGroup, type MatchRow, type PursuitStage, type RecipientOrigin, type ThreadEntry } from "@/lib/outreach/matches";
 import { matchesFilter, FILTER_ORDER } from "@/lib/outreach/matches";
 import type { OutreachStage, RecipientStatus } from "@/lib/outreach/types";
 import { loadTeamDecisions } from "@/lib/review/queries";
@@ -62,7 +62,7 @@ type RecipientRow = {
   item_id: string;
   investigator_id: string | null;
   status: RecipientStatus;
-  origin: "you" | "suggested";
+  origin: RecipientOrigin;
   contacted_at: string | null;
   replied_at: string | null;
   reply_note: string | null;
@@ -198,6 +198,7 @@ export async function loadMatchBoard(db: SupabaseClient, opts: { teamId: string;
       routingDate,
       composeHref: `/outreach/draft?match=${r.id}`,
       stamps: { addedAt: r.added_at ?? null, contactedAt: r.contacted_at, repliedAt: r.replied_at, pursuitChangedAt: r.pursuit_changed_at ?? null },
+      origin: r.origin,
     });
   }
 
