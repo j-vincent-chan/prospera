@@ -59,10 +59,39 @@ const config: Config = {
         // Bridge for the pre-v2 call sites still in the tree.
         background: "var(--background)",
         foreground: "var(--foreground)",
+        // Orbit (design_handoff_orbit, spec §1). One dark theme, used only under `/orbit`. The values are CSS
+        // variables set on `[data-interface="orbit"]` in `app/(orbit)/orbit/orbit.css`, so these classes resolve
+        // nowhere else and no classic token changes.
+        orbit: {
+          ground: "rgb(var(--orbit-ground) / <alpha-value>)",
+          panel: "rgb(var(--orbit-panel) / <alpha-value>)",
+          raised: "rgb(var(--orbit-raised) / <alpha-value>)",
+          ink: "rgb(var(--orbit-ink) / <alpha-value>)",
+          text: "rgb(var(--orbit-text) / <alpha-value>)",
+          muted: "rgb(var(--orbit-muted) / <alpha-value>)",
+          rule: "rgb(var(--orbit-rule) / <alpha-value>)",
+          line: "rgb(var(--orbit-line) / <alpha-value>)",
+          blue: "rgb(var(--orbit-blue) / <alpha-value>)",
+          act: "rgb(var(--orbit-act) / <alpha-value>)",
+          "act-ink": "rgb(var(--orbit-act-ink) / <alpha-value>)",
+          mint: "rgb(var(--orbit-mint) / <alpha-value>)",
+          amber: "rgb(var(--orbit-amber) / <alpha-value>)",
+          red: "rgb(var(--orbit-red) / <alpha-value>)",
+          violet: "rgb(var(--orbit-violet) / <alpha-value>)",
+          // Research themes on the ring only.
+          "theme-1": "rgb(var(--orbit-theme-1) / <alpha-value>)",
+          "theme-2": "rgb(var(--orbit-theme-2) / <alpha-value>)",
+          "theme-3": "rgb(var(--orbit-theme-3) / <alpha-value>)",
+          "theme-4": "rgb(var(--orbit-theme-4) / <alpha-value>)",
+        },
       },
       fontFamily: {
         sans: ["var(--font-sans)", "system-ui", "sans-serif"],
         mono: ["var(--font-geist-mono)", "ui-monospace", "monospace"],
+        // Orbit's three faces, loaded by the Orbit layout only (`app/(orbit)/orbit/fonts.ts`).
+        "orbit-serif": ["var(--font-orbit-serif)", "Iowan Old Style", "Georgia", "serif"],
+        "orbit-sans": ["var(--font-orbit-sans)", "Helvetica Neue", "Arial", "sans-serif"],
+        "orbit-mono": ["var(--font-orbit-mono)", "Menlo", "Consolas", "monospace"],
       },
       fontSize: {
         // [size, { lineHeight, letterSpacing }]
@@ -77,6 +106,11 @@ const config: Config = {
         label: ["11px", { lineHeight: "1.2", letterSpacing: "0.08em" }],
         stat: ["24px", { lineHeight: "1.15", letterSpacing: "-0.02em" }],
         "stat-lg": ["32px", { lineHeight: "1.1", letterSpacing: "-0.02em" }],
+        // Orbit: serif headlines, a serif lead, and the small mono label above them.
+        "orbit-h1": ["clamp(34px, 3.9vw, 54px)", { lineHeight: "1.07", letterSpacing: "-0.036em" }],
+        "orbit-h2": ["clamp(24px, 2.1vw, 30px)", { lineHeight: "1.18", letterSpacing: "-0.025em" }],
+        "orbit-lead": ["clamp(18px, 1.6vw, 22px)", { lineHeight: "1.42" }],
+        "orbit-label": ["11.5px", { lineHeight: "1.45", letterSpacing: "0.07em" }],
       },
       borderRadius: {
         control: "6px",
@@ -91,6 +125,8 @@ const config: Config = {
         sidebar: "clamp(168px, 15vw, 272px)",
         // Page frame: 32px top, 40px sides, 64px bottom.
         page: "40px",
+        // Orbit's side padding: 18px on a phone, 72px on a wide screen.
+        "orbit-pad": "clamp(18px, 5vw, 72px)",
       },
       boxShadow: {
         dialog: "0 12px 32px rgba(11,29,58,0.16)",

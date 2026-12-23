@@ -2,6 +2,8 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/layout/app-shell";
 import { getSessionUser, getSessionWorkspace } from "@/lib/auth/session";
+import { orbitIsOn } from "@/lib/orbit/interface";
+import { getTeamInterface } from "@/lib/orbit/interface-cached";
 import { getReviewBadges } from "@/lib/review/badges";
 
 /** Routes a signed-in user without a team may still open. */
@@ -22,7 +24,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   // The nav's two counts come from Next's data cache (five minutes, and every
   // Review write revalidates them), so the shell pays no read per navigation.
-  const badges = await getReviewBadges(context.workspace?.id);
+  // Whether the team sees the link to the Orbit preview is cached the same way.
+  const [badges, teamInterface] = await Promise.all([getReviewBadges(context.workspace?.id), getTeamInterface(context.workspace?.id)]);
 
   return (
     <AppShell
@@ -30,6 +33,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       workspace={context.workspace}
       pendingCount={context.pendingCount}
       badges={badges}
+      orbit={orbitIsOn(teamInterface)}
     >
       {children}
     </AppShell>

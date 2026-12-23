@@ -1,0 +1,65 @@
+/**
+ * Who is looking at Orbit, and whether they may. One answer per request,
+ * shared by the Orbit layout and the page under it.
+ *
+ * The checks are the classic layout's (`app/(app)/layout.tsx`): signed in,
+ * has a profile, has a team. Then the switch: a team that is not on
+ * `orbit_preview` gets a 404 on every `/orbit` address, as if Orbit were not
+ * there. The switch is read fresh on every request, so turning it off closes
+ * Orbit at once.
+ *
+ * Every Orbit page calls this before it loads anything, and so will every
+ * Orbit loader: a layout alone is not a gate, because a page's data is
+ * fetched whether or not its layout would have shown it.
+ *
+ * In fixtures mode there is no session and no database: the answer is the
+ * invented team (`lib/orbit/fixtures/`).
+ */
+import { notFound, redirect } from "next/navigation";
+import { cache } from "react";
+import { getSessionUser, getSessionWorkspace } from "@/lib/auth/session";
+import { loadCommunityOptions } from "@/lib/communities/queries";
+import { FIXTURE_COMMUNITIES, FIXTURE_TEAM, FIXTURE_TODAY } from "@/lib/orbit/fixtures/data";
+import { orbitFixtures } from "@/lib/orbit/fixtures/mode";
+import { loadTeamInterface, orbitIsOn } from "@/lib/orbit/interface";
+import { isoToday } from "@/lib/funding-opportunities/receipt-cycles";
+import { createClient } from "@/lib/supabase/server";
+
+export type OrbitCommunity = { id: string; slug: string; label: string };
+
+export type OrbitContext = {
+  /** Fixtures mode: invented people, no database, nothing saved or sent. */
+  fixtures: boolean;
+  team: { id: string; name: string; archived: boolean };
+  /** The communities the picker offers, in the order the classic screens list them. */
+  communities: OrbitCommunity[];
+  /** The day the screens count from. The invented world has its own. */
+  today: string;
+  /** Whether a link to a classic screen can work. False only in fixtures mode with no database configured, where a classic address has nothing to read. */
+  classicAvailable: boolean;
+};
+
+export const getOrbitContext = cache(async (): Promise<OrbitContext> => {
+  if (orbitFixtures()) {
+    return { fixtures: true, team: { id: FIXTURE_TEAM.id, name: FIXTURE_TEAM.name, archived: false }, communities: FIXTURE_COMMUNITIES.map((c) => ({ ...c })), today: FIXTURE_TODAY, classicAvailable: Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) };
+  }
+
+  const user = await getSessionUser();
+  if (!user) redirect("/login");
+  const session = await getSessionWorkspace();
+  if (!session) redirect("/login");
+  const workspace = session.workspace;
+  if (!workspace) redirect("/onboarding");
+
+  const db = createClient();
+  if (!orbitIsOn(await loadTeamInterface(db, workspace.id))) notFound();
+
+  const communities = await loadCommunityOptions(db).catch(() => []);
+  return {
+    fixtures: false,
+    team: { id: workspace.id, name: workspace.name, archived: workspace.archived },
+    communities: communities.map((c) => ({ id: c.id, slug: c.slug, label: c.label })),
+    today: isoToday(),
+    classicAvailable: true,
+  };
+});

@@ -1,0 +1,55 @@
+/**
+ * Orbit's addresses. Pure, so the lists are testable and the navigation, the
+ * layout and the session middleware read one definition. Client components
+ * import this file, so it reads no environment.
+ */
+export const ORBIT_ROOT = "/orbit";
+
+/** Where "Back to classic Prospera" goes: Discover, where the classic app opens. */
+export const CLASSIC_HOME = "/review";
+
+/** Pure. Whether a path is an Orbit address: `/orbit` or anything under it, and nothing that merely starts with the same letters. */
+export function isOrbitPath(path: string): boolean {
+  return path === ORBIT_ROOT || path.startsWith(`${ORBIT_ROOT}/`);
+}
+
+export type OrbitSectionId = "today" | "opportunities" | "people" | "pipeline" | "landscape";
+
+export type OrbitSection = { id: OrbitSectionId; label: string; href: string };
+
+/** The five sections, in the order the header and the phone tab bar show them (Decisions: this replaces N2 inside Orbit only). */
+export const ORBIT_SECTIONS: readonly OrbitSection[] = [
+  { id: "today", label: "Today", href: ORBIT_ROOT },
+  { id: "opportunities", label: "Opportunities", href: `${ORBIT_ROOT}/opportunities` },
+  { id: "people", label: "People", href: `${ORBIT_ROOT}/people` },
+  { id: "pipeline", label: "Pipeline", href: `${ORBIT_ROOT}/pipeline` },
+  { id: "landscape", label: "Landscape", href: `${ORBIT_ROOT}/landscape` },
+];
+
+/** Pure. The section a path belongs to: Today for `/orbit` itself, otherwise the section whose address the path sits under. Null outside Orbit. */
+export function orbitSectionOf(path: string): OrbitSectionId | null {
+  if (!isOrbitPath(path)) return null;
+  const clean = path.replace(/\/+$/, "") || ORBIT_ROOT;
+  if (clean === ORBIT_ROOT) return "today";
+  const found = ORBIT_SECTIONS.find((s) => s.id !== "today" && (clean === s.href || clean.startsWith(`${s.href}/`)));
+  return found?.id ?? null;
+}
+
+/** The address parameter that carries the community picker's choice, so a filtered page can be shared and survives reload. */
+export const COMMUNITY_PARAM = "community";
+
+/** Pure. `href` with the chosen community carried along; unchanged for "all communities". */
+export function withCommunity(href: string, slug: string | null | undefined): string {
+  if (!slug) return href;
+  const [path, query = ""] = href.split("?");
+  const params = new URLSearchParams(query);
+  params.set(COMMUNITY_PARAM, slug);
+  return `${path}?${params.toString()}`;
+}
+
+/** Pure. The community an address names, from the list on offer; null for "all communities" and for a slug that is not on the list. */
+export function chosenCommunity<C extends { slug: string }>(communities: readonly C[], param: string | string[] | null | undefined): C | null {
+  const slug = Array.isArray(param) ? param[0] : param;
+  if (!slug) return null;
+  return communities.find((c) => c.slug === slug) ?? null;
+}

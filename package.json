@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "dev:orbit-fixtures": "ORBIT_FIXTURES=1 next dev",
     "build": "next build",
     "start": "next start",
     "lint": "next lint",

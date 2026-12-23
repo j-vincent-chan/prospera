@@ -41,3 +41,23 @@ describe("the sidebar (N2)", () => {
     expect(html).toContain('aria-label="10 waiting"');
   });
 });
+
+describe("the link to the Orbit preview", () => {
+  const render = (orbit?: boolean) => renderToString(<AppShellSidebar user={{ name: "Maya Chen", email: null }} workspace={null} pendingCount={0} orbit={orbit} />);
+
+  it("is absent unless the team is on the preview, and the sidebar is otherwise the same", () => {
+    expect(render()).not.toContain('href="/orbit"');
+    expect(render()).not.toContain("Orbit");
+    expect(render()).toBe(render(false));
+  });
+
+  it("is one link to /orbit for a team on the preview, and nothing else moves", () => {
+    const on = render(true);
+    expect(on.split('href="/orbit"').length - 1).toBe(1);
+    expect(on).toContain(">Orbit preview<");
+    const at = NAMES.map((n) => on.indexOf(`>${n}<`));
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    expect(on.indexOf(">Orbit preview<")).toBeGreaterThan(at[at.length - 1]!);
+    expect(on.indexOf(">Orbit preview<")).toBeLessThan(on.indexOf(">Settings<"));
+  });
+});

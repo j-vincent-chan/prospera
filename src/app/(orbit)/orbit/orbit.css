@@ -1,0 +1,95 @@
+/*
+ * Orbit's look (design_handoff_orbit, spec §1): a deep ground, serif
+ * headlines, small mono labels, four luminous theme colors. One dark theme by
+ * design.
+ *
+ * Everything here is scoped to [data-interface="orbit"]. A stylesheet stays
+ * loaded after a client-side navigation, so an unscoped rule in this file
+ * would restyle the classic screens the moment someone came back from Orbit.
+ * The wrapper in the Orbit layout carries the attribute; so do Orbit's panel
+ * and toast, which render into document.body, outside that wrapper.
+ *
+ * Colors are stored as RGB channels so Tailwind's `orbit` colors
+ * (tailwind.config.ts) take an opacity: `bg-orbit-blue/20`.
+ */
+
+[data-interface="orbit"] {
+  color-scheme: dark;
+
+  --orbit-ground: 7 11 22; /* #070b16  page */
+  --orbit-panel: 16 24 40; /* #101828  blocks, menus */
+  --orbit-raised: 18 29 49; /* #121d31 */
+  --orbit-ink: 241 244 250; /* #f1f4fa  headlines */
+  --orbit-text: 201 211 228; /* #c9d3e4  body */
+  --orbit-muted: 163 177 202; /* #a3b1ca  secondary */
+  --orbit-rule: 37 48 73; /* #253049  row dividers */
+  --orbit-line: 57 71 96; /* #394760  control borders */
+  --orbit-blue: 160 184 255; /* #a0b8ff  links, focus */
+  --orbit-act: 169 195 255; /* #a9c3ff  the one primary button… */
+  --orbit-act-ink: 13 33 72; /* #0d2148  …and the text on it */
+  --orbit-mint: 116 227 189; /* #74e3bd  close fit, settled, good news */
+  --orbit-amber: 255 202 139; /* #ffca8b  time, and things to check */
+  --orbit-red: 255 162 163; /* #ffa2a3  failures only */
+  --orbit-violet: 183 153 255; /* #b799ff  possible lead, new direction */
+  --orbit-theme-1: 97 237 197; /* #61edc5  research themes, on the ring only */
+  --orbit-theme-2: 118 171 255; /* #76abff */
+  --orbit-theme-3: 183 153 255; /* #b799ff */
+  --orbit-theme-4: 255 172 120; /* #ffac78 */
+
+  color: rgb(var(--orbit-ink));
+  font-family: var(--font-orbit-sans), "Helvetica Neue", Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* The page behind Orbit, for the strip past the content and the overscroll. Only while an Orbit screen is mounted. */
+html:has([data-interface="orbit"]) {
+  color-scheme: dark;
+  background: #070b16;
+}
+body:has([data-interface="orbit"]) {
+  background: #070b16;
+  overflow-x: clip;
+}
+
+/* A long word or a wide child shrinks instead of pushing the page sideways. Weightless, so any utility overrides it. */
+:where([data-interface="orbit"]) * {
+  min-width: 0;
+}
+
+/*
+ * The classic sheet colors every link teal, and navy on hover. Inside Orbit a
+ * link takes its text's color unless a class says otherwise. `:where` keeps
+ * these as weak as the rules they replace, so a utility still wins;
+ * `:is(a)` lifts them just above those rules, so the order the two
+ * stylesheets load in does not matter. As on the classic screens, a link that
+ * names a color names its hover color too.
+ */
+:where([data-interface="orbit"]) a:is(a) {
+  color: inherit;
+  text-decoration: none;
+}
+:where([data-interface="orbit"]) a:hover:is(a) {
+  color: inherit;
+}
+
+/* Focus: a blue outline that clears the control, in place of the classic teal ring. */
+[data-interface="orbit"] :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid rgb(var(--orbit-blue));
+  outline-offset: 3px;
+  box-shadow: none;
+}
+/* The page's own landmark takes focus from the skip link; it needs no outline. */
+[data-interface="orbit"] main:focus-visible {
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-interface="orbit"],
+  [data-interface="orbit"] * {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
