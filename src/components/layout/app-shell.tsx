@@ -27,6 +27,7 @@ export function AppShell({
   workspace,
   pendingCount,
   badges,
+  orbit = false,
 }: {
   children: React.ReactNode;
   user: SidebarUser;
@@ -35,12 +36,14 @@ export function AppShell({
   pendingCount: number;
   /** The Review and Outreach nav counts (`lib/review/badges.ts`). */
   badges?: SidebarBadges;
+  /** The team's `teams.interface` is `orbit_preview`: the nav carries one link to `/orbit`. Off, nothing here changes. */
+  orbit?: boolean;
 }) {
   return (
     <ToastProvider>
       <div className="flex min-h-screen bg-canvas">
         <div className="hidden md:block">
-          <AppShellSidebar user={user} workspace={workspace} pendingCount={pendingCount} badges={badges} />
+          <AppShellSidebar user={user} workspace={workspace} pendingCount={pendingCount} badges={badges} orbit={orbit} />
         </div>
         <main className="flex min-w-0 flex-1 flex-col pb-20 md:pb-0">
           {workspace?.archived ? (
@@ -51,7 +54,7 @@ export function AppShell({
           ) : null}
           <div className="flex w-full min-w-0 flex-1 flex-col px-4 pb-16 pt-5 md:px-6 md:pt-8 xl:px-page">{children}</div>
         </main>
-        <MobileTabBar badges={badges} />
+        <MobileTabBar badges={badges} orbit={orbit} />
       </div>
     </ToastProvider>
   );

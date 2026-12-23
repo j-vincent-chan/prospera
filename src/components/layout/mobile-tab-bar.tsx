@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { SidebarBadges } from "@/components/layout/app-shell-sidebar";
+import { ORBIT_ROOT } from "@/lib/orbit/paths";
 import { cn } from "@/lib/utils/cn";
 
 /**
@@ -33,6 +34,9 @@ const MORE = [
   { href: "/team", label: "Team settings" },
 ];
 
+/** The one link to the Orbit preview, last in the sheet, for a team on `orbit_preview`. */
+const ORBIT_LINK = { href: ORBIT_ROOT, label: "Orbit preview" };
+
 const NO_BADGES: SidebarBadges = { review: 0, outreach: 0 };
 
 const tabClass = (active: boolean) =>
@@ -46,7 +50,7 @@ function TabIcon({ d }: { d: string }) {
   );
 }
 
-export function MobileTabBar({ badges = NO_BADGES }: { badges?: SidebarBadges }) {
+export function MobileTabBar({ badges = NO_BADGES, orbit = false }: { badges?: SidebarBadges; /** The team is on `orbit_preview`. */ orbit?: boolean }) {
   const pathname = usePathname() ?? "";
   const [moreOpen, setMoreOpen] = useState(false);
   // Navigating closes the sheet; so does Escape.
@@ -58,16 +62,17 @@ export function MobileTabBar({ badges = NO_BADGES }: { badges?: SidebarBadges })
     return () => document.removeEventListener("keydown", onKey);
   }, [moreOpen]);
   const moreActive = MORE.some((m) => pathname.startsWith(m.href));
+  const more = orbit ? [...MORE, ORBIT_LINK] : MORE;
 
   return (
     <>
       {moreOpen ? <div onClick={() => setMoreOpen(false)} className="fixed inset-0 z-30 bg-scrim md:hidden" aria-hidden /> : null}
       {moreOpen ? (
         <nav aria-label="More" className="fixed inset-x-0 bottom-[68px] z-40 rounded-t-card border-t border-line bg-card px-2 pb-2 pt-2 shadow-dialog md:hidden">
-          {MORE.map((m) => {
+          {more.map((m) => {
             const active = pathname.startsWith(m.href);
             return (
-              <Link key={m.href} href={m.href} aria-current={active ? "page" : undefined} className={cn("flex min-h-[44px] items-center rounded-control px-3 text-body", active ? "bg-navy-nav font-semibold text-ink" : "font-medium text-ink-body")}>
+              <Link key={m.href} href={m.href} prefetch={m === ORBIT_LINK ? false : undefined} aria-current={active ? "page" : undefined} className={cn("flex min-h-[44px] items-center rounded-control px-3 text-body", active ? "bg-navy-nav font-semibold text-ink" : "font-medium text-ink-body")}>
                 {m.label}
               </Link>
             );

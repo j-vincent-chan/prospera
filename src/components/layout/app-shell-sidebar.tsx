@@ -23,6 +23,7 @@ import {
   IconUsers,
 } from "@/components/layout/sidebar-nav-icons";
 import { useSubmitTransition } from "@/lib/hooks/use-submit-transition";
+import { ORBIT_ROOT } from "@/lib/orbit/paths";
 
 type Icon = ComponentType<SVGProps<SVGSVGElement>>;
 
@@ -124,17 +125,30 @@ function initialsOf(name: string | null, email: string | null): string {
 
 const NO_BADGES: SidebarBadges = { review: 0, outreach: 0 };
 
+/** A ring with a body on it, for the link to the Orbit preview. Drawn like the other nav icons: 24 box, 1.5 stroke. */
+function IconOrbit(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden {...props}>
+      <circle cx="12" cy="12" r="3" />
+      <ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(-30 12 12)" />
+    </svg>
+  );
+}
+
 export function AppShellSidebar({
   user,
   workspace,
   pendingCount,
   badges = NO_BADGES,
+  orbit = false,
 }: {
   user: SidebarUser;
   workspace: CurrentWorkspace | null;
   pendingCount: number;
   /** The nav counts; zeros when the team has none or the caller does not read them. */
   badges?: SidebarBadges;
+  /** The team is on `orbit_preview`: show the one link to the Orbit preview. */
+  orbit?: boolean;
 }) {
   const pathname = usePathname() ?? "";
   const settingsActive = pathname.startsWith("/settings");
@@ -177,6 +191,14 @@ export function AppShellSidebar({
       </nav>
 
       <div className="mt-auto flex flex-col gap-0.5 border-t border-line pt-3">
+        {orbit ? (
+          // The one link to the Orbit preview (`teams.interface = 'orbit_preview'`). Not prefetched: Orbit loads its own
+          // styles and fonts, and the classic screens should not fetch them.
+          <Link href={ORBIT_ROOT} prefetch={false} title="Orbit preview" className={navItemClass(false)}>
+            <IconOrbit className="h-[18px] w-[18px] shrink-0" />
+            <span className="hidden xl:inline">Orbit preview</span>
+          </Link>
+        ) : null}
         <Link
           href="/settings"
           aria-current={settingsActive ? "page" : undefined}

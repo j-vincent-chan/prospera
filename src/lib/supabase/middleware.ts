@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isPublicPath } from "@/lib/auth/public-paths";
+import { skipsSessionForFixtures } from "@/lib/orbit/fixtures/mode";
 
 export async function updateSession(request: NextRequest) {
   // The (app) layout reads x-pathname to gate users who have no team yet;
@@ -10,6 +11,13 @@ export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
     request: { headers: requestHeaders },
   });
+
+  // Orbit's fixtures mode shows invented people with no database, so an Orbit
+  // address needs no session there. Refused in production and on Vercel
+  // (`lib/orbit/fixtures/mode.ts`), where this is false for every path.
+  if (skipsSessionForFixtures(request.nextUrl.pathname, { ORBIT_FIXTURES: process.env.ORBIT_FIXTURES, NODE_ENV: process.env.NODE_ENV, VERCEL: process.env.VERCEL })) {
+    return supabaseResponse;
+  }
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
