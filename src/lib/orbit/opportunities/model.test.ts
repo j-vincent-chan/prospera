@@ -93,7 +93,7 @@ describe("the order", () => {
     expect(ask().rows[0]).toMatchObject({ why: "8 working days short of the usual 30", dateWarn: true });
   });
   it("orders by the date the office works to", () => {
-    // The internal deadline of the limited one (Jan 5) comes before the sponsor dates.
+    // The internal deadline of the limited one (Dec 29) comes before the sponsor dates.
     expect(titles({ sort: "date" }).slice(0, 3)).toEqual(["Islet repair after autoimmune injury", "Predicting diabetes onset in children", "New investigators in autoimmunity"]);
   });
   it("orders by best fit, then date", () => {
@@ -123,7 +123,7 @@ describe("a row", () => {
   const rows = new Map(ask().rows.map((r) => [r.id, r]));
   it("says whose date it is, with days and working days", () => {
     expect(rows.get(id("cohort"))!.date).toBe("Sponsor date Jan 27 · 37 days · 22 working");
-    expect(rows.get(id("repair"))!.date).toBe("Internal deadline Jan 5 · 15 days · 7 working");
+    expect(rows.get(id("repair"))!.date).toBe("Internal deadline Dec 29 · 8 days · 4 working");
   });
   it("says the internal deadline is not on file, and never proposes one", () => {
     const limited = ask({ q: "one per institution research centers", view: "all" }).rows[0]!;
@@ -144,7 +144,7 @@ describe("a row", () => {
     expect(rows.get(id("tolerance"))!.stands).toBe("1 asked");
     expect(rows.get(id("early"))!.stands).toBe("1 interested");
     expect(rows.get(id("spatial"))!.stands).toBe("1 question");
-    expect(rows.get(id("memory"))!.stands).toBe("1 snoozed · 1 set aside");
+    expect(rows.get(id("memory"))!.stands).toBe("1 shortlisted · 1 snoozed · 1 set aside");
     expect(rows.get(id("repair"))!.stands).toBe("Nobody asked");
     expect(standsLine([])).toBe("");
     expect(standsLine([{ personId: "a", tier: "strong", state: "interested" }, { personId: "b", tier: "moderate", state: "asked" }, { personId: "c", tier: "moderate", state: "asked" }])).toBe("2 asked · 1 interested");

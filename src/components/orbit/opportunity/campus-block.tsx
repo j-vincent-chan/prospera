@@ -41,7 +41,36 @@ const SAID: Record<CheckState, string> = {
   not_limited: "Marked as not a limited submission.",
 };
 
-export function CampusBlock({ opportunityId, campus }: { opportunityId: string; campus: Campus }) {
+type Quote = NonNullable<NonNullable<Campus["block"]>["quote"]>;
+
+/** The notice's own sentence, with where it was found and that campus has not confirmed it. */
+export function CampusQuote({ quote }: { quote: Quote }) {
+  return (
+    <figure className="max-w-[860px] border-l-2 border-orbit-amber pl-4">
+      <blockquote className="text-[15px] text-orbit-ink">“{quote.sentence}”</blockquote>
+      <figcaption className="mt-1 text-[13px] text-orbit-muted">
+        From the {quote.source === "notice" ? `notice${quote.heading ? `, under “${quote.heading}”` : ""}` : "notice’s summary"}. Prospera found this sentence by its wording. It has not been confirmed with campus.
+      </figcaption>
+    </figure>
+  );
+}
+
+/** What a change to the record was, for a screen that says so itself: the sentence, and what Undo needs. */
+export type CampusSaid = { message: string; stamp: string | null; previous: CampusSnapshot };
+
+export function CampusBlock({
+  opportunityId,
+  campus,
+  controlsOnly = false,
+  onSaid,
+}: {
+  opportunityId: string;
+  campus: Campus;
+  /** Only the controls, one under another: for a row on Today, which says the rest itself. */
+  controlsOnly?: boolean;
+  /** Given a change instead of a toast, so the screen can say it in place with its own Undo. */
+  onSaid?: (said: CampusSaid) => void;
+}) {
   const { block, dismissed, ask } = campus;
   const [panel, setPanel] = useState<"ask" | "record" | null>(null);
   const { pending, write } = useOrbitWrite();
@@ -54,7 +83,12 @@ export function CampusBlock({ opportunityId, campus }: { opportunityId: string; 
       () => recordCampusAction({ opportunityId, state, reportedDue: extra.reportedDue ?? null, note: extra.note ?? null }),
       (r) => {
         setPanel(null);
-        return { message: state === "known" && extra.reportedDue ? `Saved. Internal deadline ${dayWord(extra.reportedDue)}.` : SAID[state], undo: undoOf(r) };
+        const message = state === "known" && extra.reportedDue ? `Saved. Internal deadline ${dayWord(extra.reportedDue)}.` : SAID[state];
+        if (onSaid) {
+          onSaid({ message, stamp: r.stamp, previous: r.previous });
+          return null;
+        }
+        return { message, undo: undoOf(r) };
       },
     );
 
@@ -83,20 +117,55 @@ export function CampusBlock({ opportunityId, campus }: { opportunityId: string; 
   const askFirst = block.canAsk && block.step === "not_asked" && Boolean(ask);
   const recordFirst = !askFirst && (block.step === "asked" || block.step === "not_asked");
 
+  const controls = (
+    <div className={controlsOnly ? "flex flex-col items-stretch gap-2 min-[901px]:[&>a]:justify-center min-[901px]:[&>button]:justify-center" : "flex flex-wrap items-center gap-x-3 gap-y-2"}>
+      {block.canAsk && ask ? (
+        <button type="button" className={askFirst ? primary : button} onClick={() => setPanel("ask")}>
+          Ask the program
+        </button>
+      ) : null}
+      {block.record ? (
+        <button type="button" className={recordFirst ? primary : button} onClick={() => setPanel("record")}>
+          {block.record}
+        </button>
+      ) : null}
+      {block.canDismiss ? (
+        <button type="button" className={quiet} disabled={pending} onClick={() => record("not_limited")}>
+          Not limited
+        </button>
+      ) : null}
+      <a href={campus.program.how} target="_blank" rel="noreferrer" className={quiet}>
+        The program’s page {external}
+      </a>
+      <a href={block.listUrl} target="_blank" rel="noreferrer" className={quiet}>
+        InfoReady {external}
+      </a>
+    </div>
+  );
+
+  const panels = (
+    <>
+      {ask ? <AskPanel open={panel === "ask"} draft={ask} program={campus.program.name} pending={pending} onClose={() => setPanel(null)} onAsked={() => record("asked")} /> : null}
+      <RecordPanel open={panel === "record"} program={campus.program.name} sponsorDate={campus.sponsorDate} canClear={block.canClear} pending={pending} onClose={() => setPanel(null)} onRecord={record} onClear={clear} />
+    </>
+  );
+
+  if (controlsOnly) {
+    return (
+      <>
+        {controls}
+        {panels}
+      </>
+    );
+  }
+
   return (
     <section aria-label="Limited submission" className="flex flex-col gap-3 border-t border-orbit-rule py-[22px]">
       <p className={cn(overline, "text-orbit-amber")}>{block.eyebrow}</p>
       <h2 className="font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">{block.headline}</h2>
       <p className="max-w-[860px] text-orbit-text">{block.body}</p>
 
-      {block.quote ? (
-        <figure className="max-w-[860px] border-l-2 border-orbit-amber pl-4">
-          <blockquote className="text-[15px] text-orbit-ink">“{block.quote.sentence}”</blockquote>
-          <figcaption className="mt-1 text-[13px] text-orbit-muted">
-            From the {block.quote.source === "notice" ? `notice${block.quote.heading ? `, under “${block.quote.heading}”` : ""}` : "notice’s summary"}. Prospera found this sentence by its wording. It has not been confirmed with campus.
-          </figcaption>
-        </figure>
-      ) : null}
+      {block.quote ? <CampusQuote quote={block.quote} /> : null}
 
       {block.recorded || block.note ? (
         <p className="text-[13px] text-orbit-muted">
@@ -115,32 +184,8 @@ export function CampusBlock({ opportunityId, campus }: { opportunityId: string; 
         ))}
       </ul>
 
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        {block.canAsk && ask ? (
-          <button type="button" className={askFirst ? primary : button} onClick={() => setPanel("ask")}>
-            Ask the program
-          </button>
-        ) : null}
-        {block.record ? (
-          <button type="button" className={recordFirst ? primary : button} onClick={() => setPanel("record")}>
-            {block.record}
-          </button>
-        ) : null}
-        {block.canDismiss ? (
-          <button type="button" className={quiet} disabled={pending} onClick={() => record("not_limited")}>
-            Not limited
-          </button>
-        ) : null}
-        <a href={campus.program.how} target="_blank" rel="noreferrer" className={quiet}>
-          The program’s page {external}
-        </a>
-        <a href={block.listUrl} target="_blank" rel="noreferrer" className={quiet}>
-          InfoReady {external}
-        </a>
-      </div>
-
-      {ask ? <AskPanel open={panel === "ask"} draft={ask} program={campus.program.name} pending={pending} onClose={() => setPanel(null)} onAsked={() => record("asked")} /> : null}
-      <RecordPanel open={panel === "record"} program={campus.program.name} sponsorDate={campus.sponsorDate} canClear={block.canClear} pending={pending} onClose={() => setPanel(null)} onRecord={record} onClear={clear} />
+      {controls}
+      {panels}
     </section>
   );
 }

@@ -98,15 +98,25 @@ const ASSESSED: ReadonlyArray<readonly [FixtureNoticeKey, FixturePersonKey, Stor
   ["pilot", "sana", "poor"], ["pilot", "ines", "poor"], ["pilot", "omar", "poor"],
 ];
 
-type Conversation = { status: NonNullable<MatchRecords["recipient"]>["status"]; contactedAt: string; repliedAt: string | null };
+type Conversation = { status: NonNullable<MatchRecords["recipient"]>["status"]; contactedAt: string | null; repliedAt: string | null; addedAt?: string };
 
-/** Where the invented story opens: four people have been written to, and two of them have answered. */
+/** Where the invented story opens: four people have been written to, two of them have answered, and one is shortlisted with nothing sent yet. */
 const CONVERSATIONS: Readonly<Record<string, Conversation>> = {
   "early~sana": { status: "replied_interested", contactedAt: "2026-12-15", repliedAt: "2026-12-19" },
   "spatial~theo": { status: "replied_maybe", contactedAt: "2026-12-14", repliedAt: "2026-12-20" },
-  "cohort~omar": { status: "contacted", contactedAt: "2026-12-12", repliedAt: null },
+  "cohort~omar": { status: "contacted", contactedAt: "2026-12-10", repliedAt: null },
   "tolerance~maya": { status: "contacted", contactedAt: "2026-12-17", repliedAt: null },
+  "memory~maya": { status: "selected", contactedAt: null, repliedAt: null, addedAt: "2026-12-18" },
 };
+
+/** The day each of those people was put on the notice: the day they were written to, or shortlisted. */
+export const fixtureAddedAt = (noticeKey: FixtureNoticeKey, personKey: FixturePersonKey): string | null => {
+  const talk = CONVERSATIONS[`${noticeKey}~${personKey}`];
+  return talk ? (talk.addedAt ?? talk.contactedAt) : null;
+};
+
+/** The fixtures team waits this long for an answer before a message counts as having none. */
+export const FIXTURE_REPLY_WINDOW_DAYS = 10;
 
 /**
  * Two decisions that were made without writing to anyone: a match snoozed

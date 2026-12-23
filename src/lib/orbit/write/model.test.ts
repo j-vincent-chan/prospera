@@ -76,11 +76,12 @@ describe("a first message to several people", () => {
   });
   it("tells the strategist what to check, and that nobody learns who else was asked", () => {
     expect(c.check).toEqual([
-      "Limited submission. Internal applications are due Jan 5.",
+      "Limited submission. Internal applications are due Dec 29.",
       "Campus puts 1 forward, and this asks 2 people.",
       "Each person gets their own message. Nobody is told who else was asked.",
+      "1 working day short of the 5 an application like this usually takes.",
       "To check for Maya: The record shows the methods, and less work on repair itself.",
-      "Also open with Maya: Immune tolerance in type 1 diabetes (asked).",
+      "Also open with Maya: Immune tolerance in type 1 diabetes (asked); Tissue-resident T cell memory (shortlisted).",
       "To check for Theo: The record shows the methods, and less work on repair itself.",
       "Also open with Theo: Spatial maps of inflamed tissue (a question).",
       "The team sends each investigator at most 2 messages a quarter. This is the last for Maya and Theo.",

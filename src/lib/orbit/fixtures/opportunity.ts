@@ -136,7 +136,7 @@ const POOR: Partial<Record<FixtureNoticeKey, string>> = {
 /** What was said so far, by pair. Subjects only, as the Outreach board lists them. */
 const THREADS: Record<string, ThreadLine[]> = {
   "tolerance~maya": [{ when: "2026-12-17T17:00:00Z", kind: "sent", head: "Dec 17 · you sent", body: "An R01 on immune tolerance in type 1 diabetes" }],
-  "cohort~omar": [{ when: "2026-12-12T17:00:00Z", kind: "sent", head: "Dec 12 · you sent", body: "An R01 on predicting diabetes onset in children" }],
+  "cohort~omar": [{ when: "2026-12-10T17:00:00Z", kind: "sent", head: "Dec 10 · you sent", body: "An R01 on predicting diabetes onset in children" }],
   "early~sana": [
     { when: "2026-12-15T17:00:00Z", kind: "sent", head: "Dec 15 · you sent", body: "An R21 for new investigators in autoimmunity" },
     { when: "2026-12-19T17:00:00Z", kind: "reply", head: "Dec 19 · Sana replied interested", body: "Yes, this is close to what the lab is doing. Can we talk in January?" },
@@ -196,7 +196,7 @@ function leadFor(person: FixturePersonKey, keys: string): BeatEvidence | null {
 /** The campus process for the invented notices that have one. */
 function campusFor(key: FixtureNoticeKey | null, id: string): { overlay: PublishedOverlay | null; check: CampusCheck | null } {
   // The discovery award: campus lists it as one per institution, and the program has given its deadline.
-  if (key === "repair") return { overlay: { internalDue: null, cap: 1, listUrl: null }, check: { state: "known", reportedDue: "2027-01-05", note: null, updatedBy: FIXTURE_VIEWER.id, updatedByName: FIXTURE_VIEWER.name, updatedAt: "2026-12-16T18:00:00Z" } };
+  if (key === "repair") return { overlay: { internalDue: null, cap: 1, listUrl: null }, check: { state: "known", reportedDue: "2026-12-29", note: null, updatedBy: FIXTURE_VIEWER.id, updatedByName: FIXTURE_VIEWER.name, updatedAt: "2026-12-16T18:00:00Z" } };
   // The other limited notices in the invented catalog: listed by campus, and nobody has asked yet.
   if (fixtureCatalog().limited.has(id)) return { overlay: { internalDue: fixtureCatalog().limited.get(id) ?? null, cap: 1, listUrl: null }, check: null };
   return { overlay: null, check: null };

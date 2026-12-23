@@ -9,6 +9,7 @@ import { area, button, field, lines, overline, primary, quiet } from "@/componen
 import { OutreachEmailPreview } from "@/components/outreach/email-preview";
 import { PREVIEW_ASSETS, renderOutreachEmail } from "@/lib/email/outreach-email-html";
 import { useSubmitTransition } from "@/lib/hooks/use-submit-transition";
+import type { WriteMode } from "@/lib/orbit/write/mode";
 import type { Composer, ComposerPerson } from "@/lib/orbit/write/model";
 import { cn } from "@/lib/utils/cn";
 
@@ -34,6 +35,8 @@ type Props = {
   /** Who to write to. Null closes the panel. */
   request: WriteRequest | null;
   onClose: () => void;
+  /** Called once messages have gone out, before the panel closes: how many, and whether it was a reply. Today settles its row on this. */
+  onSent?: (sent: { count: number; mode: WriteMode; firstNames: string[] }) => void;
 };
 
 type Draft = { subject: string; relevant: string; know: string; next: string; why: Record<string, string>; body: string; lookAgain: string };
@@ -83,7 +86,7 @@ function Part({ label, source, value, onChange, rows = false, missing = null }: 
   );
 }
 
-export function WriteComposer({ request, onClose }: Props) {
+export function WriteComposer({ request, onClose, onSent }: Props) {
   const [composer, setComposer] = useState<Composer | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -214,6 +217,7 @@ export function WriteComposer({ request, onClose }: Props) {
       if (!res.ok) return setRefusal({ message: res.error, fixtures: "fixtures" in res && res.fixtures === true });
       const missed = res.failed.length ? ` Not sent: ${res.failed.map((f) => `${f.name} (${f.error})`).join("; ")}.` : "";
       toast({ message: `${res.sent === 1 ? "1 message sent" : `${res.sent} messages sent`}${mode === "reply" ? `. ${people[0]!.firstName}’s answer stands as it was.` : "."}${missed}`, tone: res.failed.length ? "error" : "default" });
+      if (res.sent > 0 && mode) onSent?.({ count: res.sent, mode, firstNames: people.map((p) => p.firstName) });
       router.refresh();
       onClose();
     });

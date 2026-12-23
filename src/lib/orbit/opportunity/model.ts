@@ -199,7 +199,7 @@ export type OpportunityPage = {
   watched: boolean;
   /** A sentence for a kind that has one: a letter first, a standing announcement. */
   kindNotes: string[];
-  campus: CampusResult & { ask: AskDraft | null; sponsorDate: string | null; program: { name: string; how: string } };
+  campus: CampusPayload;
   askedThemselves: Array<{ id: string; line: string; note: string | null }>;
   people: {
     heading: string;
@@ -270,10 +270,10 @@ export function restsOn(cited: readonly CitedRecord[]): string {
   return cited.some((c) => c.kind === "paper") ? `Rests on ${list}.` : `Rests on ${list}. No paper is cited.`;
 }
 
-type Timing = { control: string | null; internal: boolean; size: RunupSize; working: number | null; slack: number | null };
+export type Timing = { control: string | null; internal: boolean; size: RunupSize; working: number | null; slack: number | null };
 
 /** Pure. The date the office works to: the internal deadline where the campus program gave one that is still ahead, else the sponsor's. */
-function timingOf(notice: CatalogNotice, internalDue: string | null, today: string, calendar: HolidayCalendar): Timing {
+export function timingOf(notice: CatalogNotice, internalDue: string | null, today: string, calendar: HolidayCalendar): Timing {
   const internal = Boolean(internalDue && internalDue >= today);
   const control = internal ? internalDue : notice.due;
   const size: RunupSize = notice.loi != null && notice.loi === notice.due ? "letter" : runupSizeOf(notice);
@@ -281,12 +281,32 @@ function timingOf(notice: CatalogNotice, internalDue: string | null, today: stri
   return { control, internal, size, working, slack: working == null ? null : working - RUNUP_DAYS[size] };
 }
 
-function dateFact(notice: CatalogNotice, t: Timing, today: string): string {
+/** Pure. The date fact: whose date it is, the day, the days and the working days left. */
+export function dateFact(notice: CatalogNotice, t: Timing, today: string): string {
   if (notice.bucket === "closed") return notice.dueNote ?? "Closed";
   if (!t.control) return notice.dueNote ?? "No sponsor date listed";
   const days = calendarDaysBetween(today, t.control);
   const label = t.internal ? "Internal deadline" : notice.loi != null && notice.loi === notice.due ? "Letter of intent" : "Sponsor date";
   return `${label} ${shortDate(t.control, today)} · ${days === 0 ? "today" : countOf(days, "day")} · ${t.working ?? 0} working`;
+}
+
+/**
+ * Pure. The start of the facts line, the same on every Orbit screen (spec
+ * section 2): sponsor and mechanism, the amount, and the date the office works
+ * to with days and working days. A part that is not on file is left out.
+ */
+export function noticeFacts(n: CatalogNotice, timing: Timing, today: string): string[] {
+  const sponsor = n.ics.length && n.ics.length <= 2 ? `${n.funder} · ${n.ics.join(", ")}` : n.funder;
+  return [[sponsor, n.code ?? n.mechanism].filter(Boolean).join(" · "), n.ceiling != null ? `Up to ${money(n.ceiling)}` : null, dateFact(n, timing, today)].filter((x): x is string => Boolean(x));
+}
+
+/** What the campus block component is given: the block, the draft that asks the program, and the program's own name. */
+export type CampusPayload = CampusResult & { ask: AskDraft | null; sponsorDate: string | null; program: { name: string; how: string } };
+
+/** Pure. The campus block with the draft that asks the program, where asking is on offer. */
+export function campusPayload(n: CatalogNotice, campus: CampusResult, opts: { cap: number | null; viewerName: string | null; office: string | null; today: string }): CampusPayload {
+  const sponsor = { date: n.due, letter: n.loi != null && n.loi === n.due };
+  return { ...campus, ask: campus.block?.canAsk ? askDraft({ title: n.title, number: n.number, cap: opts.cap, sponsor, sender: { name: opts.viewerName, office: opts.office }, today: opts.today }) : null, sponsorDate: n.due, program: { name: LSP.name, how: LSP.how } };
 }
 
 /** The latest message the office sent after a given moment, from the conversation on file. */
@@ -485,7 +505,7 @@ export function buildOpportunityPage(facts: PageFacts): OpportunityPage {
 
   const rules = [n.trial === "required" ? "A clinical trial is required." : n.trial === "not_allowed" ? "Clinical trials are not allowed." : null, n.early ? "For early-stage or new investigators." : null].filter(Boolean);
 
-  const factsLine = [[sponsorPart, mechanism].filter(Boolean).join(" · "), n.ceiling != null ? `Up to ${money(n.ceiling)}` : null, dateFact(n, timing, today), block && timing.internal && n.due ? `${sponsor.letter ? "Letter of intent" : "Sponsor date"} ${shortDate(n.due, today)}` : null, facts.routing && n.bucket !== "closed" ? `OSR routing ${shortDate(facts.routing, today)}` : null].filter((f): f is string => Boolean(f));
+  const factsLine = [...noticeFacts(n, timing, today), block && timing.internal && n.due ? `${sponsor.letter ? "Letter of intent" : "Sponsor date"} ${shortDate(n.due, today)}` : null, facts.routing && n.bucket !== "closed" ? `OSR routing ${shortDate(facts.routing, today)}` : null].filter((f): f is string => Boolean(f));
 
   const lead = leadOf(facts.summary);
 
@@ -533,7 +553,7 @@ export function buildOpportunityPage(facts: PageFacts): OpportunityPage {
     links: facts.links,
     watched: facts.watched,
     kindNotes,
-    campus: { ...campus, ask: block?.canAsk ? askDraft({ title: n.title, number: n.number, cap, sponsor, sender: { name: facts.viewer.name, office: facts.office }, today }) : null, sponsorDate: n.due, program: { name: LSP.name, how: LSP.how } },
+    campus: campusPayload(n, campus, { cap, viewerName: facts.viewer.name, office: facts.office, today }),
     askedThemselves: facts.askedThemselves.filter((a) => !members || members.has(a.id)).map((a) => ({ id: a.id, line: `${a.name} found this and asked about it, ${shortDate(a.on.slice(0, 10), today)}.`, note: a.note?.trim() || null })),
     people: { heading, note, same: sameParts.length ? sameParts.join(" ") : null, showFit: !sameTier, showStands: !sameState, rows },
     put,

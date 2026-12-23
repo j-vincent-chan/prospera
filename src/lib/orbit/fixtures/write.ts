@@ -8,7 +8,7 @@
  * the composer and the page agree here the way they do on live data.
  */
 import type { OutreachEmailCard } from "@/lib/email/outreach-email-html";
-import { FIXTURE_MATCHES, FIXTURE_NOTICES, FIXTURE_PEOPLE, FIXTURE_VIEWER, type FixturePersonKey } from "@/lib/orbit/fixtures/data";
+import { FIXTURE_MATCHES, FIXTURE_NOTICES, FIXTURE_PEOPLE, FIXTURE_REPLY_WINDOW_DAYS, FIXTURE_VIEWER, type FixturePersonKey } from "@/lib/orbit/fixtures/data";
 import { fixturePageFacts } from "@/lib/orbit/fixtures/opportunity";
 import type { PageFacts } from "@/lib/orbit/opportunity/model";
 import type { WriteContact, WriteFacts } from "@/lib/orbit/write/model";
@@ -17,7 +17,7 @@ import { signoffOf } from "@/lib/outreach/draft";
 import type { MatchState as BoardState } from "@/lib/outreach/matches";
 
 const TEAM_LIMIT = 2;
-const REPLY_WINDOW_DAYS = 10;
+const REPLY_WINDOW_DAYS = FIXTURE_REPLY_WINDOW_DAYS;
 const SENDER_TITLE = "Research Development Strategist";
 const SENDER_ADDRESS = "strategist@orbit-fixtures.test";
 

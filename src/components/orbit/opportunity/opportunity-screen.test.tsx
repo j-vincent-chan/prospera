@@ -156,7 +156,7 @@ describe("the campus block", () => {
   it("shows the internal deadline the program gave, who recorded it, and where the process stands", () => {
     const text = words(html("repair"));
     expect(text).toContain("Limited submission · one goes forward");
-    expect(text).toContain("Internal applications are due Jan 5.");
+    expect(text).toContain("Internal applications are due Dec 29.");
     expect(text).toContain("✓ Program asked");
     expect(text).toContain("✓ Internal deadline known");
     expect(text).toContain("○ People asked");

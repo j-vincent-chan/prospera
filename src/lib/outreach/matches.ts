@@ -202,6 +202,8 @@ export type MatchRow = {
   routingDate: string | null;
   /** The notice's compose tab — "Draft the message" and "Send a nudge" open it. */
   composeHref: string;
+  /** The recipient row's own days, as stored. Orbit's Today counts its waits from these; the board itself does not read them. */
+  stamps?: { addedAt: string | null; contactedAt: string | null; repliedAt: string | null; pursuitChangedAt: string | null };
 };
 
 /** One line of a match's thread: `head` is who did what and when ("Sep 2 · you sent"), `body` the subject, note or reply text. */
