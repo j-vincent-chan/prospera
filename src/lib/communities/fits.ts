@@ -25,7 +25,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadCronFitEngine, type FitEngine } from "@/lib/fit/flag";
-import { loadFitResultsForInvestigators, type FitResultKeyRow } from "@/lib/fit/results";
+import { compareFitRows, loadFitResultsForInvestigators, type FitResultKeyRow } from "@/lib/fit/results";
 import { SIM } from "@/lib/outreach/suggest";
 import { openNoticeFilter } from "@/lib/ingestion/reporter/exemplars";
 
@@ -40,12 +40,12 @@ export type RefreshFitsOptions = {
 
 /** Pure. One cache row per open notice from the members' fit results (the four key columns): strong → strong_count, moderate → potential_count, members best first (score desc, then id), notices in id order. */
 export function communityFitRowsFromResults(communityId: string, rows: readonly FitResultKeyRow[], openIds: ReadonlySet<string>, now: string): CommunityFitRow[] {
-  const byNotice = new Map<string, { hits: Array<{ id: string; score: number }>; strong: number; potential: number; score: number }>();
+  const byNotice = new Map<string, { hits: FitResultKeyRow[]; strong: number; potential: number; score: number }>();
   for (const r of rows) {
     if (!openIds.has(r.opportunity_id)) continue;
     if (r.tier !== "strong" && r.tier !== "moderate") continue;
     const cur = byNotice.get(r.opportunity_id) ?? { hits: [], strong: 0, potential: 0, score: 0 };
-    cur.hits.push({ id: r.investigator_id, score: Number(r.score) });
+    cur.hits.push(r);
     if (r.tier === "strong") cur.strong += 1;
     else cur.potential += 1;
     cur.score += r.tier === "strong" ? 1 : 0.5;
@@ -53,7 +53,15 @@ export function communityFitRowsFromResults(communityId: string, rows: readonly 
   }
   return Array.from(byNotice.entries())
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(([opportunity_id, v]) => ({ community_id: communityId, opportunity_id, investigator_ids: v.hits.sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).map((h) => h.id), strong_count: v.strong, potential_count: v.potential, score: v.score, computed_at: now }));
+    .map(([opportunity_id, v]) => {
+      const ordered = v.hits.sort((a, b) => {
+        if (a.eligibility_priority == null && b.eligibility_priority == null) {
+          return b.score - a.score || a.investigator_id.localeCompare(b.investigator_id);
+        }
+        return compareFitRows(a, b, r => r.investigator_id);
+      });
+      return { community_id: communityId, opportunity_id, investigator_ids: ordered.map(h => h.investigator_id), strong_count: v.strong, potential_count: v.potential, score: v.score, computed_at: now };
+    });
 }
 
 async function writeRows(db: SupabaseClient, communityId: string, rows: CommunityFitRow[], now: string): Promise<string | null> {

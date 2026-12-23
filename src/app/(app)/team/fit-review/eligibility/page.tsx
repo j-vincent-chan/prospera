@@ -39,7 +39,7 @@ export default async function EligibilityPage({
   if ([investigator, opportunity].some((x) => x !== undefined && !z.uuid().safeParse(x).success)) notFound();
   const query = { scope, grade, status, route, investigator, opportunity };
   let q = db
-    .from("fit_v3_results")
+    .from("fit_v3_ranked")
     .select(
       "investigator_id,opportunity_id,components,investigators!inner(full_name),funding_opportunities!inner(title,opportunity_number)",
       { count: "exact" },
@@ -54,6 +54,7 @@ export default async function EligibilityPage({
   if (opportunity) q = q.eq("opportunity_id", opportunity);
   const { data, count, error } = await q
     .order("score", { ascending: false })
+    .order("eligibility_priority")
     .order("opportunity_id")
     .order("investigator_id")
     .range((page - 1) * size, page * size - 1);
@@ -72,7 +73,7 @@ export default async function EligibilityPage({
       </Link>
       <h1 className="text-2xl font-semibold">Parent announcements &amp; eligibility</h1>
       <p className="max-w-3xl text-dense leading-relaxed text-ink-muted">
-        Scientific ratings stay visible here. Default recommendations require confirmed or likely eligibility.
+        Strong matches come before Moderate matches. Within each rating, Confirmed comes first, followed by Likely eligible. Other eligibility findings stay out of default recommendations.
         Parent announcements are separate except for timely Parent K awards with confirmed eligibility. Check
         the deadline before outreach.
       </p>
