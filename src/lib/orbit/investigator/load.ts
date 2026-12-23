@@ -53,14 +53,19 @@ type SentRow = {
 type PlaceRow = { id: string; item_id: string; status: string; removed_at: string | null; personal_line: string | null; outreach_items: { team_id: string; opportunity_id: string } | Array<{ team_id: string; opportunity_id: string }> | null };
 type NoticeRow = CatalogRow & { guide_url?: string | null; guide_fetch_status?: string | null; source_system?: string | null; source_opportunity_id?: string | null; raw_payload_json?: unknown };
 
-export async function loadInvestigatorFacts(admin: SupabaseClient, link: ResolvedLink, today: string): Promise<InvestigatorFacts | null> {
+/**
+ * `own: false` leaves the person's private answers unread. The brief's dry
+ * run, which a strategist sees, is built that way, so nothing it lists can
+ * depend on a private answer.
+ */
+export async function loadInvestigatorFacts(admin: SupabaseClient, link: Pick<ResolvedLink, "investigatorId" | "teamId">, today: string, opts: { own?: boolean } = {}): Promise<InvestigatorFacts | null> {
   const { investigatorId, teamId } = link;
   const [person, team, places, sent, own, engine] = await Promise.all([
     admin.from("investigators").select("id, full_name").eq("id", investigatorId).maybeSingle(),
     admin.from("teams").select("id, name").eq("id", teamId).maybeSingle(),
     admin.from("outreach_recipients").select("id, item_id, status, removed_at, personal_line, outreach_items!inner(team_id, opportunity_id)").eq("investigator_id", investigatorId).eq("outreach_items.team_id", teamId).limit(500),
     admin.from("outreach_message_recipients").select("id, recipient_id, sent_at, response, response_note, responded_at, outreach_messages!inner(item_id, team_id, sender_name)").eq("investigator_id", investigatorId).eq("outreach_messages.team_id", teamId).eq("status", "sent").order("sent_at", { ascending: false }).limit(200),
-    readOwnAnswers(admin, investigatorId),
+    opts.own === false ? Promise.resolve(new Map() as Awaited<ReturnType<typeof readOwnAnswers>>) : readOwnAnswers(admin, investigatorId),
     loadTeamFitEngine(admin, teamId),
   ]);
   const who = person.data as { id: string; full_name: string } | null;

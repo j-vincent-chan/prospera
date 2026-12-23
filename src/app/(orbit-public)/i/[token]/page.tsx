@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
-import { DecisionScreen } from "@/components/orbit/investigator/decision-screen";
+import { DecisionScreen, type DecisionStart } from "@/components/orbit/investigator/decision-screen";
 import { isoToday } from "@/lib/funding-opportunities/receipt-cycles";
 import { FIXTURE_LINK_TOKEN, fixtureInvestigatorFacts } from "@/lib/orbit/fixtures/investigator";
 import { FIXTURES_BANNER, orbitFixtures } from "@/lib/orbit/fixtures/mode";
+import { DEFAULT_CADENCE, type Cadence } from "@/lib/orbit/brief/model";
+import { readCadence } from "@/lib/orbit/brief/store";
 import { loadInvestigatorFacts } from "@/lib/orbit/investigator/load";
 import { buildInvestigatorPage, isAnswer, type InvestigatorFacts } from "@/lib/orbit/investigator/model";
 import { openLink } from "@/lib/orbit/links/open";
@@ -28,6 +30,7 @@ export const metadata: Metadata = { title: "For you · Prospera", robots: { inde
 export default async function InvestigatorPage({ params, searchParams }: { params: { token: string }; searchParams?: Record<string, string | string[] | undefined> }) {
   const fixtures = orbitFixtures();
   let facts: InvestigatorFacts | null = null;
+  let cadence: Cadence = DEFAULT_CADENCE;
   if (fixtures) {
     // A looking aid for fixtures mode only, where no write can produce an answered card.
     const answered = typeof searchParams?.answered === "string" && isAnswer(searchParams.answered) ? searchParams.answered : null;
@@ -35,6 +38,7 @@ export default async function InvestigatorPage({ params, searchParams }: { param
   } else {
     const opened = await openLink(params.token);
     facts = opened ? await loadInvestigatorFacts(opened.admin, opened.link, isoToday()).catch(() => null) : null;
+    if (opened && facts) cadence = await readCadence(opened.admin, opened.link.teamId, opened.link.investigatorId);
   }
 
   if (!facts) {
@@ -45,5 +49,10 @@ export default async function InvestigatorPage({ params, searchParams }: { param
       </section>
     );
   }
-  return <DecisionScreen token={params.token} page={buildInvestigatorPage(facts)} fixturesNote={fixtures ? FIXTURES_BANNER : null} />;
+  // An answer link in the brief names a card and an answer. It opens that card with the answer chosen, and sends nothing.
+  const page = buildInvestigatorPage(facts);
+  const o = typeof searchParams?.o === "string" ? searchParams.o : null;
+  const a = typeof searchParams?.a === "string" && isAnswer(searchParams.a) ? searchParams.a : null;
+  const start: DecisionStart | null = o && page.cards.some((c) => c.id === o) ? { cardId: o, answer: a } : null;
+  return <DecisionScreen token={params.token} page={page} fixturesNote={fixtures ? FIXTURES_BANNER : null} start={start} cadence={cadence} />;
 }

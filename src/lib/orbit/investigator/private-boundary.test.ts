@@ -44,7 +44,31 @@ describe("who can reach a private answer", () => {
   });
 
   it("the investigator's page loader is used by that page and its action only", () => {
-    expect(naming("loadInvestigatorFacts")).toEqual(["src/app/(orbit-public)/i/[token]/page.tsx", "src/app/actions/orbit-investigator-actions.ts", "src/lib/orbit/investigator/load.ts"]);
+    // The brief's runner is the one other reader (plan PR 9). What it shows a strategist is read with `own: false`.
+    expect(naming("loadInvestigatorFacts")).toEqual(["src/app/(orbit-public)/i/[token]/page.tsx", "src/app/actions/orbit-investigator-actions.ts", "src/lib/orbit/brief/run.ts", "src/lib/orbit/investigator/load.ts"]);
+  });
+
+  it("the brief reads private answers in one place only: just before a real send", () => {
+    const text = sources.find((f) => f.path === "src/lib/orbit/brief/run.ts")!.text;
+    const calls = Array.from(text.matchAll(/loadInvestigatorFacts\(([^\n]*)/g)).map((m) => m[1]!);
+    expect(calls).toHaveLength(2);
+    expect(calls.filter((c) => c.includes("own: false"))).toHaveLength(1);
+    // The one call that may know them sits inside `sendBriefs`, after the dry-run stop.
+    const send = text.slice(text.indexOf("export async function sendBriefs"));
+    expect(send.indexOf("if (input.dryRun) return")).toBeGreaterThan(0);
+    expect(send.indexOf("loadInvestigatorFacts(")).toBeGreaterThan(send.indexOf("if (input.dryRun) return"));
+    expect(text.slice(0, text.indexOf("export async function sendBriefs")).match(/loadInvestigatorFacts\(/g)).toHaveLength(1);
+  });
+
+  it("one file names the brief's tables, and what earlier briefs used is read by the runner alone", () => {
+    expect(naming("investigator_brief_settings")).toEqual(["src/lib/orbit/brief/store.ts"]);
+    expect(naming("investigator_briefs")).toEqual(["src/components/orbit/brief/brief-screen.tsx", "src/lib/orbit/brief/store.ts"]);
+    expect(naming("readCovered")).toEqual(["src/lib/orbit/brief/run.ts", "src/lib/orbit/brief/store.ts"]);
+  });
+
+  it("only the scheduled route can start a real send", () => {
+    expect(naming("sendBriefs")).toEqual(["src/app/api/cron/orbit-brief/route.ts", "src/lib/orbit/brief/run.ts"]);
+    expect(naming("sendTransactionalTextEmail").filter((p) => p.includes("brief"))).toEqual(["src/lib/orbit/brief/run.ts"]);
   });
 
   it("what a strategist is offered asks for “Interested” rows and no reason", () => {

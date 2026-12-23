@@ -60,6 +60,10 @@
     {
       "path": "/api/cron/fit-judge",
       "schedule": "45 9 * * *"
+    },
+    {
+      "path": "/api/cron/orbit-brief",
+      "schedule": "0 16 * * 1"
     }
   ]
 }
