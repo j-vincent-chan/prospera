@@ -75,18 +75,22 @@ async function writeRows(db: SupabaseClient, communityId: string, rows: Communit
   return null;
 }
 
-/** The fit-v1 path: the members' Strong and Moderate `fit_results` rows (four columns) over the open notices. */
+/** Aggregate Strong and Moderate recommendations for the community. */
 async function refreshFromFitResults(db: SupabaseClient, communityId: string, ids: string[], engine: FitEngine): Promise<FitsRefresh> {
   const results = ids.length ? await loadFitResultsForInvestigators(db, ids, { engine, tiers: ["strong", "moderate"] }) : { rows: [], available: true, error: null };
   if (!results.available) return { ok: false, error: "fit_results is not on the database yet — apply the fit-results migration, then wait for the nightly fit-results run." };
   if (results.error) return { ok: false, error: results.error };
   const noticeIds = Array.from(new Set(results.rows.map((r) => r.opportunity_id)));
   const today = new Date().toISOString().slice(0, 10);
-  const open = new Set<string>();
-  for (let i = 0; i < noticeIds.length; i += 100) {
-    const { data, error } = await db.from("funding_opportunities").select("id").in("id", noticeIds.slice(i, i + 100)).or(openNoticeFilter(today));
-    if (error) return { ok: false, error: error.message };
-    for (const r of (data ?? []) as Array<{ id: string }>) open.add(r.id);
+  // fit_v3_recommendations already enforces the sponsor window. A second
+  // date-only filter would drop valid rolling calls without a dated deadline.
+  const open = new Set<string>(engine === "fit-v3" ? noticeIds : []);
+  if (engine !== "fit-v3") {
+    for (let i = 0; i < noticeIds.length; i += 100) {
+      const { data, error } = await db.from("funding_opportunities").select("id").in("id", noticeIds.slice(i, i + 100)).or(openNoticeFilter(today));
+      if (error) return { ok: false, error: error.message };
+      for (const r of (data ?? []) as Array<{ id: string }>) open.add(r.id);
+    }
   }
   const now = new Date().toISOString();
   const rows = communityFitRowsFromResults(communityId, results.rows, open, now);
