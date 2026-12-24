@@ -31,7 +31,10 @@ comment on table public.fit_evidence_source is
 alter table public.fit_evidence_source enable row level security;
 drop policy if exists "fit evidence source readable by signed-in users" on public.fit_evidence_source;
 create policy "fit evidence source readable by signed-in users" on public.fit_evidence_source for select to authenticated using (true);
-revoke all on public.fit_evidence_source from public, anon;
+-- Signed-in users may read it and nothing else. Row security already refuses
+-- their writes (there is no policy for one); taking the table rights away as
+-- well says so plainly. Only the service role and SQL run by a person change it.
+revoke all on public.fit_evidence_source from public, anon, authenticated;
 grant select on public.fit_evidence_source to authenticated;
 grant all on public.fit_evidence_source to service_role;
 
