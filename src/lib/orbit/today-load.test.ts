@@ -30,7 +30,7 @@ vi.mock("@/lib/supabase/server", () => ({
     from(table: string) {
       world.reads.push(table);
       const result = () => (world.failing[table] ? { data: null, error: { message: world.failing[table] } } : { data: world.tables[table] ?? [], error: null });
-      const q: Record<string, unknown> = { select: () => q, eq: () => q, is: () => q, not: () => q, limit: () => q, maybeSingle: async () => ({ data: (result().data ?? [])[0] ?? null, error: result().error }), then: (resolve: (v: unknown) => unknown) => Promise.resolve(result()).then(resolve) };
+      const q: Record<string, unknown> = { select: () => q, eq: () => q, is: () => q, not: () => q, gte: () => q, order: () => q, limit: () => q, maybeSingle: async () => ({ data: (result().data ?? [])[0] ?? null, error: result().error }), then: (resolve: (v: unknown) => unknown) => Promise.resolve(result()).then(resolve) };
       return q;
     },
   }),
@@ -43,6 +43,7 @@ vi.mock("@/lib/orbit/opportunities/load", async (original) => ({
   loadRecipients: async () => world.recipients,
   loadSearchPeople: async () => world.people,
   loadMembers: async () => world.members,
+  loadScopeMembers: async (_db: unknown, _context: unknown, community: unknown) => (community ? world.members : null),
 }));
 vi.mock("@/lib/home/cached", () => ({
   getMatchBoard: async () => {
@@ -383,5 +384,26 @@ describe("fixtures mode", () => {
     expect((await loadToday(context({ fixtures: true }), null, { stripDates: 25 })).dates).toHaveLength(25);
     const live = await loadToday(context(), null, { stripDates: 25 });
     expect(live.dates.length).toBeLessThan(25);
+  });
+});
+
+describe("the settled lines", () => {
+  it("reads the viewer's own lines, and keeps the last thirty days of them", async () => {
+    world.tables.orbit_today_settled = [
+      { id: "s-1", row_id: "write:rec-1", opportunity_id: id("memory"), notice_title: "Tissue-resident T cell memory", line: "Message sent to Maya. Now waiting on them.", undo: null, settled_at: "2026-12-19T18:00:00Z" },
+      { id: "s-2", row_id: `whom:${id("repair")}`, opportunity_id: id("repair"), notice_title: "Islet repair after autoimmune injury", line: "Set aside Islet repair after autoimmune injury for the team.", undo: { do: "set_aside", opportunityId: id("repair"), people: [person("eli").id] }, settled_at: "2026-12-21T16:00:00Z" },
+      { id: "s-3", row_id: "x", opportunity_id: null, notice_title: null, line: "An old line.", undo: { do: "something else" }, settled_at: "2026-11-01T16:00:00Z" },
+    ];
+    const page = await loadToday(context(), null);
+    expect(world.reads).toContain("orbit_today_settled");
+    expect(page.settled.map((l) => [l.id, l.when, l.undo?.do ?? null])).toEqual([["s-2", "Today", "set_aside"], ["s-1", "Dec 19", null]]);
+    expect(page.settled[0]!.notice).toEqual({ title: "Islet repair after autoimmune injury", href: `/orbit/opportunities/${id("repair")}` });
+  });
+
+  it("is empty, and nothing else fails, on a database without the table", async () => {
+    world.failing.orbit_today_settled = "Could not find the table 'public.orbit_today_settled' in the schema cache";
+    const page = await loadToday(context(), null);
+    expect(page.settled).toEqual([]);
+    expect(page.rows.length).toBeGreaterThan(0);
   });
 });

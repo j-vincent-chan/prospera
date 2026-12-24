@@ -1,3 +1,5 @@
+import { fitAccount, type FitAccount } from "@/lib/orbit/opportunity/account";
+import { directEvidence } from "@/lib/fit/v3/display";
 import { resultTable } from "@/lib/fit/flag";
 /**
  * "Suggested recipients" (plan § PR 2.3; redesigned in fit-UX PR 3): who in
@@ -68,6 +70,8 @@ export type NoticeFitMatch = {
   meta: string | null;
   /** "Why, and what it rests on". Null under `mode: "summary"`. */
   disclosure: PanelContent | null;
+  /** The stored Fit-v3 answer as an account: findings, caveats, what would change the grade. Absent under `mode: "summary"` and for a pair with no v3 answer. */
+  account?: FitAccount | null;
   /**
    * Review: what the person's fit profile counts as evidence — verified
    * publications, awards, trials, whether a biosketch is on file — for the
@@ -356,6 +360,7 @@ export async function loadNoticeFit(
       verdicts,
       meta: person.home_department?.trim() || null,
       disclosure: verdicts ? verdictPanel({ row: r as FitResultVerdictRow, label: verdicts.label, rationale, notice }) : null,
+      account: mode === "verdicts" ? fitAccount(directEvidence(r)) : null,
       evidenceSummary: investigator?.evidence_summary ?? null,
       audit: mode === "verdicts" ? auditView({ row: r as FitResultVerdictRow, notice, investigator }) : null,
       investigatorProfile: mode === "verdicts" ? investigator : null,

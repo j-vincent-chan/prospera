@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { orbitTier, TIER_LOOK, tierWord } from "@/lib/orbit/tiers";
+import { orbitTier, TIER_LOOK, tierWord, TIER_MEANS } from "@/lib/orbit/tiers";
 
 describe("the tier words (spec §1)", () => {
   it.each([
@@ -29,6 +29,15 @@ describe("the tier shapes", () => {
     expect(TIER_LOOK.possible_lead.shape).toBe("ring");
     const shapes = [TIER_LOOK.close_fit.shape, TIER_LOOK.worth_checking.shape, TIER_LOOK.possible_lead.shape];
     expect(new Set(shapes).size).toBe(3);
+  });
+
+  it("says what each word means, in a sentence or two with no number in it", () => {
+    for (const tier of Object.keys(TIER_LOOK) as Array<keyof typeof TIER_LOOK>) {
+      expect(TIER_MEANS[tier].length).toBeGreaterThan(40);
+      expect(TIER_MEANS[tier]).not.toMatch(/\d|%|score/i);
+    }
+    // Not assessed is not a verdict, and its meaning says so.
+    expect(TIER_MEANS.not_assessed).toContain("says nothing about whether they fit");
   });
 
   it("gives every tier a word, and no word is a number", () => {

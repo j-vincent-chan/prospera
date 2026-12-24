@@ -79,6 +79,8 @@ export type StripFlag = {
   /** The notice; null for several, which the list under the strip gives one by one. */
   href: string | null;
   count: number;
+  /** Every date that day is a sponsor date inside thirty days with nobody asked. Drawn apart. */
+  tight: boolean;
   /** The lane its label sits on, 0 nearest the line. Null: a mark with no label. */
   lane: number | null;
   /** Which way the label runs from its stem. */
@@ -119,9 +121,9 @@ function clear(candidate: Box, placed: Box, opts: { gap: number; margin: number 
 function flagOf(day: number, dates: readonly StripDate[], today: string): Omit<StripFlag, "x" | "lane" | "side"> {
   const first = dates[0]!;
   const internal = dates.filter((d) => d.kind === "internal").length;
-  if (dates.length === 1) return { id: first.id, day, date: first.date, kind: first.kind, title: first.title, sub: first.sub, href: first.href, count: 1 };
+  if (dates.length === 1) return { id: first.id, day, date: first.date, kind: first.kind, title: first.title, sub: first.sub, href: first.href, count: 1, tight: first.tight === true };
   const parts = [internal ? countOf(internal, "internal deadline") : null, dates.length - internal ? countOf(dates.length - internal, "sponsor date") : null].filter(Boolean).join(", ");
-  return { id: `day:${first.date}`, day, date: first.date, kind: internal ? "internal" : "sponsor", title: `${dates.length} dates`, sub: `${shortDate(first.date, today)} · ${parts}`, href: null, count: dates.length };
+  return { id: `day:${first.date}`, day, date: first.date, kind: internal ? "internal" : "sponsor", title: `${dates.length} dates`, sub: `${shortDate(first.date, today)} · ${parts}`, href: null, count: dates.length, tight: dates.every((d) => d.tight === true) };
 }
 
 /**

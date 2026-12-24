@@ -18,6 +18,7 @@
  *   - the list and the person's own page count "open" with the same
  *     function, so the two always agree.
  */
+import type { PersonPhoto } from "@/lib/orbit/photos";
 import { countOf, shortDate, type HolidayCalendar } from "@/lib/orbit/dates";
 import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
 import { dateFact, timingOf } from "@/lib/orbit/opportunity/model";
@@ -198,6 +199,8 @@ export type HistoryFacts = { when: string; head: string; body: string | null; ti
 export type NoteFacts = { id: string; body: string; authorId: string | null; authorName: string | null; createdAt: string };
 
 export type PersonFacts = {
+  /** Their photo: uploaded, or from UCSF Profiles. Absent or null: the ring is drawn round in its place. */
+  photo?: PersonPhoto | null;
   today: string;
   calendar: HolidayCalendar;
   community: { label: string; slug: string } | null;
@@ -258,6 +261,8 @@ export type OpenRow = {
 
 export type PersonPage = {
   id: string;
+  /** The round picture beside the name. `source` says whether there is an uploaded photo to take away. */
+  photo: PersonPhoto | null;
   name: string;
   firstName: string;
   /** "Maya Chen, PhD". */
@@ -367,6 +372,7 @@ export function buildPerson(facts: PersonFacts): PersonPage {
 
   return {
     id: person.id,
+    photo: facts.photo ?? null,
     name: person.name,
     firstName,
     heading: [person.name, ...person.degrees.map((d) => d.trim()).filter(Boolean)].join(", "),

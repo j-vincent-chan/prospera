@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { FIXTURE_EXTRAS } from "@/lib/orbit/fixtures/catalog";
 import { FIXTURE_NOTICES, FIXTURE_PEOPLE, FIXTURE_TODAY } from "@/lib/orbit/fixtures/data";
 import { fixtureTodayFacts } from "@/lib/orbit/fixtures/today";
 import { RUNUP_DAYS } from "@/lib/orbit/runup";
@@ -265,10 +266,10 @@ describe("whom to ask", () => {
   const p = page();
   const repair = row(p.rows, `whom:${id("repair")}`);
 
-  it("appears when nobody has been asked and the working days left are fewer than the usual run-up", () => {
+  it("appears for an internal deadline however near it is, since that date is the office's own", () => {
     expect(repair.over).toBe("Internal deadline · One per institution");
     expect(repair.overWarn).toBe(true);
-    expect(repair.figure).toEqual({ value: "4", label: "Working days · 8 on the calendar", warn: true });
+    expect(repair.figure).toEqual({ value: "8", label: "Calendar days · 4 working", warn: true });
     expect(repair.headline).toBe("Decide whom to ask about Islet repair after autoimmune injury.");
     expect(repair.body).toBe("Three people are in range and none has been asked. UCSF’s Limited Submission Program chooses who goes forward. Internal applications are due Dec 29, and the letter of intent is due to the sponsor Jan 19.");
   });
@@ -279,6 +280,9 @@ describe("whom to ask", () => {
 
   it("compares in the row, asks through the composer, and can set the notice aside for the team", () => {
     expect(repair.main).toEqual({ do: "compare", label: "Compare the three", opportunityId: id("repair") });
+    // The people the button compares, for the small round pictures after it. The model knows no photo: the loader adds each one.
+    expect(repair.faces!.map((f) => f.id)).toEqual((repair.second as { people: string[] }).people);
+    expect(repair.faces!.every((f) => f.name.length > 0 && f.photo === null)).toBe(true);
     expect(repair.second).toMatchObject({ do: "compose", label: "Ask all three", opportunityId: id("repair") });
     expect((repair.second as { people: string[] }).people).toHaveLength(3);
     expect(repair.quiet[0]).toMatchObject({ do: "dismiss", label: "Not pursuing" });
@@ -295,10 +299,44 @@ describe("whom to ask", () => {
     expect(asked.rows.find((r) => r.kind === "whom")).toBeUndefined();
   });
 
-  it("is not shown while there is time to spare", () => {
-    // The tolerance R01 has 35 working days against the usual 30, and Maya has been asked. Without her, it is still not short.
-    const p2 = page({ matches: [], pairs: base().pairs.filter((x) => x.opportunityId === id("tolerance")).map((x) => ({ ...x, state: "new" as const })) });
-    expect(p2.rows.find((r) => r.kind === "whom")).toBeUndefined();
+  it("is raised from ten weeks out, while there is still room to ask", () => {
+    // The tolerance R01 is 57 days off: 35 working days against the usual 30. With nobody asked it is listed, without the date color.
+    const p2 = page({ matches: [], since: null, pairs: base().pairs.filter((x) => x.opportunityId === id("tolerance")).map((x) => ({ ...x, state: "new" as const })) });
+    const r = p2.rows.find((x) => x.kind === "whom")!;
+    expect(r.id).toBe(`whom:${id("tolerance")}`);
+    expect(r.figure).toEqual({ value: "57", label: "Calendar days · 35 working", warn: false });
+    expect(r.why).toBe("Here because the sponsor’s date is 57 days away and nobody has been asked. A new ask is not started inside the last 30 days.");
+  });
+
+  it("is not raised for a sponsor's date inside thirty days, which is marked on the strip instead", () => {
+    const due = "2027-01-12";
+    const tolerance = base().notices.get(id("tolerance"))!;
+    const p2 = page({ matches: [], since: null, notices: withNotice("tolerance", { notice: { ...tolerance.notice, due } }), pairs: base().pairs.filter((x) => x.opportunityId === id("tolerance")).map((x) => ({ ...x, state: "new" as const })) });
+    expect(p2.rows.find((x) => x.kind === "whom")).toBeUndefined();
+    expect(p2.counts.dates).toBe(0);
+    expect(p2.dates.find((d) => d.id === `sponsor:${id("tolerance")}`)).toMatchObject({ day: 22, tight: true, sub: "Jan 12 · Nobody asked" });
+  });
+
+  it("marks nothing on the strip once somebody has been asked", () => {
+    const due = "2027-01-12";
+    const tolerance = base().notices.get(id("tolerance"))!;
+    const p2 = page({ notices: withNotice("tolerance", { notice: { ...tolerance.notice, due } }) });
+    expect(p2.dates.find((d) => d.id === `sponsor:${id("tolerance")}`)).toMatchObject({ sub: "Jan 12 · Application" });
+    expect(p2.dates.some((d) => d.tight)).toBe(false);
+  });
+
+  it("is not raised beyond the ten weeks the strip shows", () => {
+    const tolerance = base().notices.get(id("tolerance"))!;
+    const p2 = page({ matches: [], since: null, notices: withNotice("tolerance", { notice: { ...tolerance.notice, due: "2027-03-15" } }), pairs: base().pairs.filter((x) => x.opportunityId === id("tolerance")).map((x) => ({ ...x, state: "new" as const })) });
+    expect(p2.rows.find((x) => x.kind === "whom")).toBeUndefined();
+    expect(p2.dates.some((d) => d.tight)).toBe(false);
+  });
+
+  it("leaves a notice that has just joined the queue under New until its date presses", () => {
+    const fresh = withNotice("tolerance", { fresh: true });
+    const p2 = page({ matches: [], notices: fresh, pairs: base().pairs.filter((x) => x.opportunityId === id("tolerance")).map((x) => ({ ...x, state: "new" as const })) });
+    expect(p2.rows.find((x) => x.kind === "whom")).toBeUndefined();
+    expect(p2.rows.find((x) => x.kind === "new")!.subs.map((x) => x.id)).toContain(id("tolerance"));
   });
 
   it("works to the sponsor's date where campus has none, and says so", () => {
@@ -306,7 +344,7 @@ describe("whom to ask", () => {
     const p2 = page({ matches: [], pairs: [pair("cohort", "omar", { tier: "moderate" })] });
     const r = p2.rows.find((x) => x.kind === "whom")!;
     expect(r.over).toBe("Sponsor date · Nobody asked yet");
-    expect(r.figure).toEqual({ value: "22", label: "Working days · 37 on the calendar", warn: true });
+    expect(r.figure).toEqual({ value: "37", label: "Calendar days · 22 working", warn: true });
     expect(r.body).toBe("One person is in range and none has been asked.");
     expect(r.why).toBe("Here because this kind of application usually takes 30 working days, and 22 remain.");
     expect(r.main).toMatchObject({ label: "See why Omar" });
@@ -327,7 +365,7 @@ describe("ask about campus", () => {
     expect(spatial.over).toBe("May be a limited submission");
     expect(spatial.headline).toBe("Is campus running a selection for Spatial maps of inflamed tissue?");
     // Sixty-four working days is past the longest usual run-up, so the figure does not take the date color.
-    expect(spatial.figure).toEqual({ value: "64", label: "Working days to the sponsor date", warn: false });
+    expect(spatial.figure).toEqual({ value: "99", label: "Calendar days to the sponsor date · 64 working", warn: false });
     expect(spatial.why).toBe("Here because the notice’s own words read as a limit for each institution, and nothing about the campus process is on file.");
   });
 
@@ -542,5 +580,59 @@ describe("the words under the date", () => {
 
   it("keeps the groups in the spec's order", () => {
     expect([...TODAY_GROUPS]).toEqual(["you", "dates", "quiet", "new", "facts"]);
+  });
+});
+
+describe("open and forecasted, under Dates", () => {
+  const extras = buildToday(fixtureTodayFacts({ community: null, includeLeads: false, extras: true }));
+  const dates = extras.rows.filter((r) => r.group === "dates");
+
+  it("says which each notice is, and on no other row", () => {
+    expect(dates.map((r) => [r.kind, r.status])).toEqual([["whom", "open"], ["campus", "open"], ["whom", "forecast"]]);
+    expect(extras.rows.filter((r) => r.group !== "dates").every((r) => r.status === null)).toBe(true);
+  });
+
+  it("lists the forecasts after the open notices, whatever their dates", () => {
+    // The forecast's estimated date is 63 days off and the open campus question's is 99: the open one still comes first.
+    const forecast = dates[2]!;
+    expect(forecast.id).toBe(`whom:${FIXTURE_EXTRAS.forecast.id}`);
+    expect(forecast.over).toBe("Estimated sponsor date · Nobody asked yet");
+    expect(forecast.figure).toEqual({ value: "63", label: "Calendar days · 39 working", warn: false });
+    expect(forecast.why).toBe("Here because the sponsor’s estimated date is 63 days away and nobody has been asked. A new ask is not started inside the last 30 days.");
+  });
+
+  it("marks the date that is too near on the strip, and raises nothing for it", () => {
+    expect(extras.rows.find((r) => r.id.endsWith(FIXTURE_EXTRAS.short.id))).toBeUndefined();
+    expect(extras.dates.filter((d) => d.tight).map((d) => [d.title, d.day, d.sub])).toEqual([["Rapid pilots in islet autoimmunity", 21, "Jan 11 · Nobody asked"]]);
+  });
+});
+
+describe("NIH parent announcements", () => {
+  const extras = buildToday(fixtureTodayFacts({ community: null, includeLeads: false, extras: true }));
+
+  it("lists each by its next date, the undated last, and counts none of them as needing anyone", () => {
+    expect(extras.parents.map((p) => [p.code, p.when, p.day])).toEqual([["R01", "Feb 5", 46], ["R01", "Feb 5", 46], ["K08", "Feb 12", 53], ["R21", "Feb 16", 57], ["R03", "Feb 16", 57], ["F32", "Apr 8", 108], ["R13", "Standard NIH due dates", null]]);
+    const plain = page();
+    expect(plain.parents).toEqual([]);
+    expect({ ...extras.counts, dates: 0 }).toEqual({ ...plain.counts, dates: 0 });
+    expect(extras.rows.some((r) => extras.parents.some((p) => r.id.endsWith(p.id)))).toBe(false);
+  });
+
+  it("links each to its own page, and keeps them off the strip's dates", () => {
+    expect(extras.parents[0]!.href).toBe(`/orbit/opportunities/${FIXTURE_EXTRAS.parents[0].id}`);
+    expect(extras.dates.some((d) => extras.parents.some((p) => d.id.endsWith(p.id)))).toBe(false);
+  });
+
+  it("leaves out a closed one, and anything that is not a parent announcement", () => {
+    const r01 = FIXTURE_EXTRAS.parents[0];
+    const tolerance = base().notices.get(id("tolerance"))!.notice;
+    const p = page({ parents: [{ ...r01, bucket: "closed" }, tolerance, r01, r01] });
+    expect(p.parents.map((x) => x.id)).toEqual([r01.id]);
+  });
+
+  it("is the same list in every community", () => {
+    const one = buildToday(fixtureTodayFacts({ community: "immunox", includeLeads: false, extras: true }));
+    expect(one.parents.map((p) => p.id)).toEqual(extras.parents.map((p) => p.id));
+    expect(one.parents[0]!.href).toContain("community=immunox");
   });
 });

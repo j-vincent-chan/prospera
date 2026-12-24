@@ -2,17 +2,18 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { addPersonNoteAction, logPersonCallAction, removePersonNoteAction, restorePersonNoteAction } from "@/app/actions/orbit-people-actions";
 import { button, field, fold, foldSummary, lines, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
 import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
+import { PersonPhotoControl } from "@/components/orbit/people/person-photo";
 import { RingCanvas } from "@/components/orbit/people/ring-canvas";
 import { RingMini, TONE_FILL } from "@/components/orbit/people/ring-mini";
 import { TierMark } from "@/components/orbit/tier-mark";
 import { WriteComposer, type WriteRequest } from "@/components/orbit/write/composer";
 import { ORBIT_ROOT, withCommunity } from "@/lib/orbit/paths";
 import type { OpenRow, PersonPage } from "@/lib/orbit/people/model";
-import { RING_CAPTION, THEME_SOURCE } from "@/lib/orbit/ring";
+import { miniRing, RING_CAPTION, THEME_SOURCE } from "@/lib/orbit/ring";
 import type { OrbitState } from "@/lib/orbit/state";
 import { cn } from "@/lib/utils/cn";
 
@@ -146,6 +147,8 @@ export function PersonScreen({ page, community }: { page: PersonPage; /** The ch
   const [about, setAbout] = useState<string>(page.notes ? GENERAL : "");
   const noteId = useId();
   const aboutId = useId();
+  // With no photo the round picture is the person's own ring, small.
+  const mini72 = useMemo(() => miniRing(page.ring.ring, 72), [page.ring.ring]);
 
   // A call can be logged about any notice the person has a place on.
   const calls = page.open.rows.filter((r) => r.recipientId).map((r) => ({ id: r.recipientId!, title: r.title }));
@@ -191,6 +194,7 @@ export function PersonScreen({ page, community }: { page: PersonPage; /** The ch
       {/* On a wide screen the ring stands beside the header and its themes. On a phone they follow in order: header, ring, themes. */}
       <div className="grid gap-x-[clamp(28px,5vw,84px)] gap-y-8 pb-2 pt-2 min-[901px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] min-[901px]:grid-rows-[auto_1fr]">
         <div className="flex flex-col gap-4 min-[901px]:col-start-1 min-[901px]:row-start-1">
+          <PersonPhotoControl id={page.id} name={page.name} photo={page.photo} mini={mini72} />
           <p className={cn(overline, "text-orbit-blue")}>{page.overline}</p>
           <h1 className="text-balance font-orbit-serif text-orbit-h1 font-[450] text-orbit-ink">{page.heading}</h1>
           {page.works ? (

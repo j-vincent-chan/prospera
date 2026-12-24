@@ -38,6 +38,9 @@ export function orbitSectionOf(path: string): OrbitSectionId | null {
 /** The address parameter that carries the community picker's choice, so a filtered page can be shared and survives reload. */
 export const COMMUNITY_PARAM = "community";
 
+/** Where a team's owner and admins choose which communities each member serves. */
+export const SERVED_HREF = `${ORBIT_ROOT}/team/communities`;
+
 /** Pure. `href` with the chosen community carried along; unchanged for "all communities". */
 export function withCommunity(href: string, slug: string | null | undefined): string {
   if (!slug) return href;

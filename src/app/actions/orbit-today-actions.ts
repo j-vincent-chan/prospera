@@ -42,6 +42,7 @@ import { orbitFixtures } from "@/lib/orbit/fixtures/mode";
 import { loadOpportunityFacts } from "@/lib/orbit/opportunity/load";
 import { buildOpportunityPage } from "@/lib/orbit/opportunity/model";
 import { chosenCommunity } from "@/lib/orbit/paths";
+import { loadPagePhotos } from "@/lib/orbit/photos-load";
 import { requireOrbit } from "@/lib/orbit/require-orbit";
 import { STATE_WORD } from "@/lib/orbit/state";
 import type { OrbitTier } from "@/lib/orbit/tiers";
@@ -290,6 +291,8 @@ export type ComparePerson = {
   stateWord: string;
   /** Nobody has written to them yet, so they can be asked from here. */
   canAsk: boolean;
+  /** Their photo: uploaded, or from UCSF Profiles. Null: the ring is drawn instead. */
+  photo: string | null;
 };
 
 const compareInput = z.object({ opportunityId: uuid, community: z.string().trim().max(80).nullable().optional() });
@@ -313,9 +316,10 @@ export async function comparePeopleAction(input: z.input<typeof compareInput>): 
     const facts = await loadOpportunityFacts(context, parsed.data.opportunityId, community?.slug ?? null);
     if (!facts) return { ok: false, error: "That opportunity could not be opened." };
     const page = buildOpportunityPage(facts);
+    const photos = await loadPagePhotos(context, page.people.rows.map((r) => r.id));
     return {
       ok: true,
-      people: page.people.rows.map((r) => ({ id: r.id, name: r.name, firstName: r.firstName, role: r.role, tier: r.tier, tierNote: r.tierNote, why: r.why, check: r.evidence.against, lastFunded: r.lastFunded, stateWord: r.state ? STATE_WORD[r.state] : r.stateWord, canAsk: r.select })),
+      people: page.people.rows.map((r) => ({ photo: photos.get(r.id)?.url ?? null, id: r.id, name: r.name, firstName: r.firstName, role: r.role, tier: r.tier, tierNote: r.tierNote, why: r.why, check: r.evidence.against, lastFunded: r.lastFunded, stateWord: r.state ? STATE_WORD[r.state] : r.stateWord, canAsk: r.select })),
     };
   } catch (e) {
     console.warn(`[orbit:today] compare: ${e instanceof Error ? e.message : String(e)}`);

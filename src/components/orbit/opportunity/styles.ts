@@ -22,3 +22,10 @@ export const foldSummary = "flex min-h-[48px] cursor-pointer list-none items-cen
 
 /** "Jan 5", from an ISO day. For a line raised in the browser; the page's own dates come from the server. */
 export const dayWord = (iso: string): string => new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+
+/** The chip that says whether a notice is open, only forecast, or closed. Used on the notice's page and under Dates on Today. */
+export const STATUS_LOOK = {
+  open: "border-orbit-mint text-orbit-mint",
+  forecast: "border-orbit-violet text-orbit-violet",
+  closed: "border-orbit-amber text-orbit-amber",
+} as const;

@@ -8,7 +8,7 @@ import { OrbitToastProvider } from "@/components/orbit/orbit-toast";
 import type { OrbitContext } from "@/lib/orbit/context";
 import { classicStay } from "@/lib/orbit/cut-over";
 import { FIXTURES_BANNER } from "@/lib/orbit/fixtures/mode";
-import { CLASSIC_HOME, ORBIT_ROOT } from "@/lib/orbit/paths";
+import { CLASSIC_HOME, ORBIT_ROOT, SERVED_HREF } from "@/lib/orbit/paths";
 import { cn } from "@/lib/utils/cn";
 
 /** Prospera's mark, drawn for the dark ground. */
@@ -104,7 +104,7 @@ export function OrbitShell({ context, fontVariables, children }: { context: Orbi
               </Suspense>
               <div className="ml-auto flex min-w-0 items-center gap-x-1.5 min-[901px]:gap-x-[clamp(16px,2.2vw,34px)]">
                 <Suspense fallback={null}>
-                  <OrbitCommunityPicker communities={picker} />
+                  <OrbitCommunityPicker communities={picker} own={context.ownCommunities === true} />
                 </Suspense>
                 <OrbitSearchButton />
                 {isDefault ? <OrbitMoreMenu links={classicAvailable ? ORBIT_MORE_LINKS : []} classic={classicAvailable ? { href: CLASSIC_STAY_HREF, label: "Use the classic screens" } : null} /> : null}
@@ -121,6 +121,12 @@ export function OrbitShell({ context, fontVariables, children }: { context: Orbi
               Prospera{isDefault ? "" : " · Orbit preview"}
               {fixtures ? " · fixtures mode" : ""}
             </span>
+            {/* For the team's owner and admins: who serves which community. */}
+            {context.viewer.isAdmin || fixtures ? (
+              <Link href={SERVED_HREF} className={quietLink}>
+                Communities each person serves
+              </Link>
+            ) : null}
             {classicAvailable ? (
               <Link href={isDefault ? CLASSIC_STAY_HREF : CLASSIC_HOME} prefetch={isDefault ? false : undefined} className={quietLink}>
                 {isDefault ? "Use the classic screens" : "Back to classic Prospera"}

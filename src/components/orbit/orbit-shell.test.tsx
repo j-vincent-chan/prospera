@@ -291,3 +291,22 @@ describe("Orbit's toast", () => {
     expect(alert?.textContent).toContain("Nothing was saved or sent.");
   });
 });
+
+describe("a person with communities of their own", () => {
+  it("is offered only theirs, with all of theirs together as the first choice", () => {
+    const html = text(shell({ ownCommunities: true }));
+    expect(html).toContain('<option value="" selected="">All my communities</option>');
+    expect(html).not.toContain(">All communities<");
+  });
+
+  it("has nothing to choose between when they serve one community", () => {
+    const html = text(shell({ ownCommunities: true, communities: [{ id: "c2", slug: "diabetes-center", label: "Diabetes Center" }] }));
+    expect(html).not.toContain("All my communities");
+    expect(html).toContain('<option value="diabetes-center" selected="">Diabetes Center</option>');
+  });
+
+  it("links the page where the lists are chosen for an owner or admin only", () => {
+    expect(shell({ viewer: { id: "u", isAdmin: true } })).toContain('href="/orbit/team/communities"');
+    expect(shell()).not.toContain('href="/orbit/team/communities"');
+  });
+});

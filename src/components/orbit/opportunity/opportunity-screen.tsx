@@ -8,7 +8,7 @@ import { recordAnswerAction } from "@/app/actions/orbit-write-actions";
 import { ANSWER_WORD, type AnswerKind } from "@/components/orbit/opportunity/answers";
 import { CampusBlock } from "@/components/orbit/opportunity/campus-block";
 import { EvidencePanel } from "@/components/orbit/opportunity/evidence-panel";
-import { button, dayWord, fold, foldSummary, labelled, overline, primary, quiet, td, th } from "@/components/orbit/opportunity/styles";
+import { button, dayWord, fold, foldSummary, labelled, overline, primary, quiet, STATUS_LOOK, td, th } from "@/components/orbit/opportunity/styles";
 import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
 import { TierMark } from "@/components/orbit/tier-mark";
 import { WriteComposer } from "@/components/orbit/write/composer";
@@ -47,6 +47,8 @@ const chevron = (
     <path d="m9 6 6 6-6 6" />
   </svg>
 );
+
+/** Open, forecast or closed: a word in its own color and shape, so the color is never the only thing that says it. */
 
 export function OpportunityScreen({ page, listHref, initialEvidence, community = null }: Props) {
   const [evidenceId, setEvidenceId] = useState<string | null>(initialEvidence);
@@ -99,12 +101,23 @@ export function OpportunityScreen({ page, listHref, initialEvidence, community =
           </Link>
         </p>
         <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
-          <p className={cn(overline, "min-w-0 flex-[1_1_320px] pt-3 text-orbit-blue")}>{page.eyebrow}</p>
+          <p className={cn(overline, "flex min-w-0 flex-[1_1_320px] flex-wrap items-center gap-x-3 gap-y-1.5 pt-2 text-orbit-blue")}>
+            <span data-status={page.about.status.tone} className={cn("inline-flex items-center rounded-full border px-2.5 py-[3px]", STATUS_LOOK[page.about.status.tone])}>
+              {page.about.status.word}
+            </span>
+            <span className="min-w-0">{page.eyebrow}</span>
+          </p>
           <button type="button" className={button} aria-pressed={page.watched} disabled={pending} onClick={watch}>
             {page.watched ? "Watching" : "Watch"}
           </button>
         </div>
         <h1 className="max-w-[1100px] text-balance font-orbit-serif text-orbit-h1 font-[450] text-orbit-ink">{page.title}</h1>
+        {/* A notice nobody can apply to now says so in a sentence, above everything else about it. */}
+        {page.about.status.note ? (
+          <p role="note" className={cn("max-w-[900px] border-l-2 pl-4 text-[15px] text-orbit-ink", page.about.status.tone === "closed" ? "border-orbit-amber" : page.about.status.tone === "forecast" ? "border-orbit-violet" : "border-orbit-line")}>
+            <b className="font-semibold">{page.about.status.word}.</b> {page.about.status.note}
+          </p>
+        ) : null}
         {page.lead ? <p className="max-w-[900px] text-orbit-lead text-orbit-text">{page.lead}</p> : null}
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[15px] text-orbit-text max-[900px]:flex-col max-[900px]:items-start">
           {page.facts.map((f, i) => (
@@ -124,7 +137,8 @@ export function OpportunityScreen({ page, listHref, initialEvidence, community =
           <p className="flex flex-wrap items-center gap-x-5">
             {page.links.notice ? (
               <a href={page.links.notice} target="_blank" rel="noreferrer" className={quiet}>
-                View notice<span className="sr-only"> (opens the funder’s page)</span>
+                Funder’s page<span aria-hidden="true"> ↗</span>
+                <span className="sr-only"> (opens in a new tab)</span>
               </a>
             ) : null}
             {page.links.classic ? (
@@ -143,6 +157,53 @@ export function OpportunityScreen({ page, listHref, initialEvidence, community =
       ))}
 
       <CampusBlock opportunityId={page.id} campus={page.campus} />
+
+      <section aria-labelledby="orbit-about-heading" className="flex flex-col border-t border-orbit-rule pb-6 pt-[22px]">
+        <h2 id="orbit-about-heading" className="font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">
+          About this opportunity
+        </h2>
+        <div className="mt-4 grid gap-x-8 gap-y-6 min-[601px]:grid-cols-2 min-[1100px]:grid-cols-4">
+          {page.about.groups.map((g) => (
+            <div key={g.heading} className="flex min-w-0 flex-col gap-2">
+              <h3 className={cn(overline, "text-orbit-muted")}>{g.heading}</h3>
+              <dl className="flex flex-col gap-2 text-[14px]">
+                {g.items.map((item) =>
+                  item.label ? (
+                    <div key={item.label} className="flex flex-col">
+                      <dt className="text-[13px] text-orbit-muted">{item.label}</dt>
+                      <dd className="text-orbit-ink [overflow-wrap:anywhere]">{item.value}</dd>
+                    </div>
+                  ) : (
+                    // A line with no label is a note on the value above it.
+                    <dd key={item.value} className="-mt-1 text-[13px] text-orbit-muted">
+                      {item.value}
+                    </dd>
+                  ),
+                )}
+              </dl>
+            </div>
+          ))}
+        </div>
+        {page.about.summary ? (
+          <details className="group mt-4">
+            <summary className="inline-flex min-h-[44px] cursor-pointer list-none items-center gap-2 text-[14px] font-[580] text-orbit-blue marker:hidden [&::-webkit-details-marker]:hidden">
+              {chevron}
+              The notice’s full summary
+            </summary>
+            <p className="max-w-[900px] whitespace-pre-line pb-2 text-[15px] leading-[1.6] text-orbit-text">{page.about.summary}</p>
+          </details>
+        ) : null}
+        {page.links.notice ? (
+          <p className="pt-1 text-[13px] text-orbit-muted">
+            These are the facts on file. The{" "}
+            <a href={page.links.notice} target="_blank" rel="noreferrer" className="text-orbit-blue hover:underline hover:underline-offset-4">
+              funder’s page
+              <span className="sr-only"> (opens in a new tab)</span>
+            </a>{" "}
+            has the full text and is the final word.
+          </p>
+        ) : null}
+      </section>
 
       <section aria-labelledby="orbit-people-heading" className="flex flex-col border-t border-orbit-rule pt-[22px]">
         <h2 id="orbit-people-heading" className="font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">
@@ -329,14 +390,26 @@ export function OpportunityScreen({ page, listHref, initialEvidence, community =
           <details className={fold}>
             <summary className={foldSummary}>
               {chevron}
-              Ruled out · {page.ruledOut.rows.length}
+              Considered and ruled out · {page.ruledOut.rows.length}
               {page.ruledOut.more ? "+" : ""}
             </summary>
+            <p className="max-w-[860px] pb-3 text-[13px] text-orbit-muted">{page.ruledOut.note}</p>
             <ul className="flex flex-col pb-3">
               {page.ruledOut.rows.map((r) => (
                 <li key={r.id} className="flex flex-wrap gap-x-4 gap-y-0.5 border-t border-orbit-rule py-2.5 text-[14px]">
                   <b className="flex-[0_1_220px] font-[620] text-orbit-ink">{r.name}</b>
-                  <span className="flex-[1_1_320px] text-orbit-text">{r.reason}</span>
+                  <span className="flex flex-[1_1_320px] flex-col gap-1 text-orbit-text">
+                    {r.considered ? (
+                      <span>
+                        <span className="text-orbit-muted">Considered because: </span>
+                        {r.considered}
+                      </span>
+                    ) : null}
+                    <span>
+                      <span className="text-orbit-muted">Ruled out because: </span>
+                      {r.reason}
+                    </span>
+                  </span>
                 </li>
               ))}
             </ul>
