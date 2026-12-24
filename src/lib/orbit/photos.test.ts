@@ -7,8 +7,6 @@ vi.mock("@/lib/supabase/server", () => ({ createClient: () => ({}) }));
 
 import { choosePhoto, initialsOf, namesLine, profilesPhotoOf, sniffPhoto } from "@/lib/orbit/photos";
 import { fixturePhoto, loadPagePhotos, loadPhotos } from "@/lib/orbit/photos-load";
-import { withPhotos } from "@/lib/orbit/today-load";
-import type { TodayRow } from "@/lib/orbit/today";
 
 describe("which photo a person has", () => {
   it("is the uploaded one first, then the Profiles one, then none", () => {
@@ -115,15 +113,5 @@ describe("reading people's photos", () => {
     expect(Array.from(photos.keys())).toEqual(["00000000-0000-4000-8000-000000000001"]);
     expect(photos.get("00000000-0000-4000-8000-000000000001")!.url.startsWith("data:image/svg+xml;utf8,")).toBe(true);
     expect(decodeURIComponent(fixturePhoto("#123456"))).toContain('fill="#123456"');
-  });
-});
-
-describe("the faces on Today's rows", () => {
-  it("take each person's photo where there is one, and rows without faces are left as they are", () => {
-    const plain = { id: "r-1" } as TodayRow;
-    const faces = { id: "r-2", faces: [{ id: "a", name: "Maya Chen", photo: null }, { id: "b", name: "Eli Navarro", photo: null }] } as TodayRow;
-    const out = withPhotos([plain, faces], new Map([["a", { url: "https://files.example/a", source: "upload" as const }]]));
-    expect(out[0]).toBe(plain);
-    expect(out[1]!.faces).toEqual([{ id: "a", name: "Maya Chen", photo: "https://files.example/a" }, { id: "b", name: "Eli Navarro", photo: null }]);
   });
 });

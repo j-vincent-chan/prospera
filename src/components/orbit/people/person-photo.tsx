@@ -19,7 +19,7 @@ const ACCEPT = Object.keys(PHOTO_TYPES).join(",");
  * next of those. A Profiles photo cannot be taken away here, only covered by
  * an upload.
  */
-export function PersonPhotoControl({ id, name, photo, mini }: { id: string; name: string; photo: PersonPhoto | null; mini: MiniRing | null }) {
+export function PersonPhotoControl({ id, name, photo, mini, glyph }: { id: string; name: string; photo: PersonPhoto | null; mini: MiniRing | null; /** The person's Atlas ring, which stands in when there is no photo. */ glyph?: string | null }) {
   const input = useRef<HTMLInputElement>(null);
   const { pending, write } = useOrbitWrite();
   /**
@@ -55,7 +55,7 @@ export function PersonPhotoControl({ id, name, photo, mini }: { id: string; name
 
   return (
     <div data-photo={uploaded ? "upload" : shown ? "profiles" : "ring"} className="flex items-center gap-4">
-      <PersonAvatar name={name} photo={shown} size={72} mini={mini} />
+      <PersonAvatar name={name} photo={shown} size={72} mini={mini} glyph={glyph} />
       <div className="flex min-w-0 flex-col gap-0.5">
         <p className="text-[13px] text-orbit-muted">{source}</p>
         <p className="flex flex-wrap gap-x-4">

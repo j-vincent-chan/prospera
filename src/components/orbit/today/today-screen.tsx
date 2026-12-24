@@ -19,7 +19,7 @@ import { CampusBlock, CampusQuote } from "@/components/orbit/opportunity/campus-
 import { button, overline, primary, quiet, STATUS_LOOK } from "@/components/orbit/opportunity/styles";
 import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
 import { useOrbitToast } from "@/components/orbit/orbit-toast";
-import { PersonAvatar, PersonFaces } from "@/components/orbit/person-avatar";
+import { PersonAvatar } from "@/components/orbit/person-avatar";
 import { TierMark } from "@/components/orbit/tier-mark";
 import { PARENT_NOTE } from "@/lib/orbit/opportunities/parent";
 import { ParentList, TodayStrip } from "@/components/orbit/today/today-strip";
@@ -480,15 +480,7 @@ export function TodayScreen({ page, strip, community, showSettled = false, open 
 
         {wide ? null : (
           <div className="flex flex-col items-stretch gap-2">
-            {r.main && r.main.do === "compare" && r.faces?.length ? (
-              // Who "the three" are, as small round pictures after the button. They stand outside it, so the button is still called what it says.
-              <span className="flex items-center gap-2.5">
-                {control(r.main, r.id, cn(primary, stacked, "min-w-0 flex-1"))}
-                <PersonFaces people={r.faces} />
-              </span>
-            ) : r.main ? (
-              control(r.main, r.id, cn(primary, stacked))
-            ) : null}
+            {r.main ? control(r.main, r.id, cn(primary, stacked)) : null}
             {r.second ? control(r.second, r.id, cn(button, stacked)) : null}
             {r.campus ? (
               <CampusBlock

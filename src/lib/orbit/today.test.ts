@@ -280,9 +280,6 @@ describe("whom to ask", () => {
 
   it("compares in the row, asks through the composer, and can set the notice aside for the team", () => {
     expect(repair.main).toEqual({ do: "compare", label: "Compare the three", opportunityId: id("repair") });
-    // The people the button compares, for the small round pictures after it. The model knows no photo: the loader adds each one.
-    expect(repair.faces!.map((f) => f.id)).toEqual((repair.second as { people: string[] }).people);
-    expect(repair.faces!.every((f) => f.name.length > 0 && f.photo === null)).toBe(true);
     expect(repair.second).toMatchObject({ do: "compose", label: "Ask all three", opportunityId: id("repair") });
     expect((repair.second as { people: string[] }).people).toHaveLength(3);
     expect(repair.quiet[0]).toMatchObject({ do: "dismiss", label: "Not pursuing" });

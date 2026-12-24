@@ -20,7 +20,6 @@
  * Every row says why it is here, and that line is written by the same rule
  * that placed the row.
  */
-import type { Face } from "@/lib/orbit/photos";
 import { calendarDaysBetween, countOf, shortDate, type HolidayCalendar } from "@/lib/orbit/dates";
 import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
 import { isParentAnnouncement } from "@/lib/orbit/opportunities/parent";
@@ -140,8 +139,6 @@ export type TodaySub = {
 
 export type TodayRow = {
   id: string;
-  /** "Whom to ask" rows: the people in range who have not been asked, to show as small round pictures after the row's first button. The loader adds each photo; without one the ring is drawn. */
-  faces?: Face[];
   group: TodayGroup;
   kind: TodayRowKind;
   /** Days waiting, or working days left. */
@@ -523,7 +520,6 @@ export function buildToday(facts: TodayFacts): TodayPage {
       why: short
         ? `Here because this kind of application usually takes ${RUNUP_DAYS[v.timing.size]} working days, and ${v.timing.working} ${v.timing.working === 1 ? "remains" : "remain"}.`
         : `Here because the ${internal ? "internal deadline" : n.bucket === "forecasted" ? "sponsor’s estimated date" : "sponsor’s date"} is ${countOf(daysLeft, "day")} away and nobody has been asked.${internal ? "" : ` A new ask is not started inside the last ${ASK_FLOOR_DAYS} days.`}`,
-      faces: unasked.map((p) => ({ id: p.investigatorId, name: p.name, photo: null })),
       main: { do: "compare", label: onlyFirst ? `See why ${onlyFirst}` : `Compare the ${numberWord(count).toLowerCase()}`, opportunityId: id },
       second: { do: "compose", label: onlyFirst ? `Ask ${onlyFirst}` : `Ask ${allOf(count)}`, opportunityId: id, people: unasked.map((p) => p.investigatorId) },
       quiet: undecided.length ? [{ do: "dismiss", label: "Not pursuing", opportunityId: id, people: undecided, said: `Set aside ${v.title} for the team.` }] : [],

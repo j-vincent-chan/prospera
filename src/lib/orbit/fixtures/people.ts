@@ -36,6 +36,9 @@ const WORK: Record<FixturePersonKey, { first: number; subjects: ReadonlyArray<re
   theo: { first: 2018, subjects: [["Beta cell stress", 10], ["Spatial imaging", 7], ["Type 1 diabetes", 4], ["Tissue injury", 3]] },
 };
 
+/** The same numbers, for the invented research records (`fixtures/research.ts`). */
+export const FIXTURE_WORK = WORK;
+
 /** Papers PubMed has not indexed yet. They are verified, and are counted but not drawn. */
 const UNINDEXED: Partial<Record<FixturePersonKey, number>> = { sana: 2 };
 

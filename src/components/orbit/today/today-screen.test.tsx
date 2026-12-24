@@ -398,11 +398,9 @@ describe("whom to ask", () => {
     world.answers.compare = { ok: true, people };
     const { host } = await mount(pageOf(), false, "dates");
     const row = rowOf(host, /^Decide whom to ask/);
-    // The three are shown as small round pictures after the button, and named once for a screen reader.
-    const faces = row.querySelector("[data-faces]")!;
-    expect(faces.getAttribute("data-faces")).toBe("3");
-    expect(faces.getAttribute("aria-label")).toMatch(/^[^,]+, [^,]+ and [^,]+$/);
-    expect(named(row, "Compare the three")!.contains(faces)).toBe(false);
+    // No photos stand beside the button (owner, 2026-12-24). The people are pictured in the panel it opens.
+    expect(row.querySelector("[data-faces]")).toBeNull();
+    expect(row.querySelector("[data-avatar]")).toBeNull();
     await click(named(row, "Compare the three"));
     expect(called("compare")).toEqual([{ opportunityId: id("repair"), community: null }]);
     const panel = row.querySelector('[role="region"]')!;
