@@ -23,6 +23,7 @@
     "atlas:sync": "tsx scripts/atlas-share-sync.ts",
     "atlas:link": "tsx scripts/atlas-link-people.ts",
     "orbit:people-check": "tsx scripts/orbit-people-atlas-check.ts",
+    "fit:evidence-compare": "tsx scripts/fit-evidence-compare.ts",
     "fit:v3": "node --import tsx scripts/fit-v3.ts",
     "fit:v2": "node --import tsx scripts/fit-v2.ts",
     "fit:inventory": "tsx scripts/fit-inventory.ts",
