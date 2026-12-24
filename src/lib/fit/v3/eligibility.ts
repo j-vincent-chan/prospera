@@ -1,3 +1,5 @@
+import { loadAtlasAwardRecords } from "@/lib/atlas-share/fit-records";
+import { loadFitEvidenceSource } from "../evidence-source";
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { normal, type Dossier } from "../v2/evidence";
@@ -64,6 +66,7 @@ export function verifyScreen(input: unknown, request: string, d: Dossier) {
 
 // Read only public RePORTER fields. Never export the raw payload or investigator contact details.
 export async function awardRecords(db: SupabaseClient, id: string) {
+  if ((await loadFitEvidenceSource(db)) === "atlas") return loadAtlasAwardRecords(db, id);
   const { data, error } = await db
     .from("investigator_nih_grants")
     .select(
