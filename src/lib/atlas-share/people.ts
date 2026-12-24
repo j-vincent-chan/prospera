@@ -75,8 +75,21 @@ export type AtlasPersonSummary = {
   first_year: number | null;
   last_year: number | null;
   award_families: number;
+  /** Awards Atlas called active on the day it fetched them (`grants_checked_on`), and the latest day one of those ends. */
+  active_awards: number;
+  latest_active_project_end: string | null;
   last_funded_year: number | null;
   trials: number;
+};
+
+/** Another person, as far as a page needs to name them and link to their own page. */
+export type AtlasPartner = {
+  person_id: string;
+  case_id: string;
+  name: string | null;
+  /** Prospera's record for them, to link to their page; null until the sync has linked or made one. */
+  investigator_id: string | null;
+  accepted_papers: number;
 };
 
 /** Everything the copy holds about one person. */
@@ -99,6 +112,8 @@ export type AtlasPersonCopy = {
   /** Every pair this person is one side of. They may be `person_id_a` or `person_id_b`. */
   connections: AtlasConnection[];
   sharedPapers: AtlasSharedPaper[];
+  /** Everyone named in `connections` or `sharedPapers`, by Atlas person id. */
+  partners: Map<string, AtlasPartner>;
 };
 
 export type AtlasPersonAnswer =
@@ -230,6 +245,8 @@ const summarySchema = z.object({
   first_year: z.number().nullable(),
   last_year: z.number().nullable(),
   award_families: z.coerce.number(),
+  active_awards: z.coerce.number(),
+  latest_active_project_end: z.string().nullable(),
   last_funded_year: z.number().nullable(),
   trials: z.coerce.number(),
 });
@@ -292,7 +309,7 @@ export async function readAtlasPerson(db: SupabaseClient, investigatorId: string
       return q.range(from, to);
     });
 
-  const [profile, communities, education, themes, paperThemes, subjects, papers, grants, grantYears, trials, asA, asB, sharedPapers] = await Promise.all([
+  const [profile, communities, education, themes, paperThemes, subjects, papers, grants, grantYears, trials, asA, asB, sharedPapers, everyone] = await Promise.all([
     mine<AtlasProfile>("atlas_profiles", ["person_id"]),
     mine<AtlasCommunityMember>("atlas_community_members", ["community"]),
     mine<AtlasEducation>("atlas_education", ["position"]),
@@ -306,7 +323,15 @@ export async function readAtlasPerson(db: SupabaseClient, investigatorId: string
     all<AtlasConnection>("atlas_connections", (from, to) => db.from("atlas_connections").select("*").eq("person_id_a", id).order("person_id_b", { ascending: true }).range(from, to)),
     all<AtlasConnection>("atlas_connections", (from, to) => db.from("atlas_connections").select("*").eq("person_id_b", id).order("person_id_a", { ascending: true }).range(from, to)),
     mine<AtlasSharedPaper>("atlas_shared_papers", ["pmid", "other_person_id"]),
+    // Everyone's name and Prospera id, so a pair can name its other person and link to their page. One small read of the view.
+    all<AtlasPartner>("atlas_people_summary", (from, to) => db.from("atlas_people_summary").select("person_id, case_id, name, investigator_id, accepted_papers").order("person_id", { ascending: true }).range(from, to)),
   ]);
+
+  const connections = [...(asA ?? []), ...(asB ?? [])];
+  const named = new Set<string>([...connections.flatMap((c) => [c.person_id_a, c.person_id_b]), ...(sharedPapers ?? []).map((s) => s.other_person_id)]);
+  named.delete(id);
+  const partners = new Map<string, AtlasPartner>();
+  for (const p of everyone ?? []) if (named.has(p.person_id)) partners.set(p.person_id, { ...p, accepted_papers: Number(p.accepted_papers) });
 
   return {
     state: "ready",
@@ -323,8 +348,9 @@ export async function readAtlasPerson(db: SupabaseClient, investigatorId: string
       grants: sortGrants(grants ?? []),
       grantYears: sortGrantYears(grantYears ?? []),
       trials: sortTrials(trials ?? []),
-      connections: [...(asA ?? []), ...(asB ?? [])],
+      connections,
       sharedPapers: sharedPapers ?? [],
+      partners,
     },
   };
 }

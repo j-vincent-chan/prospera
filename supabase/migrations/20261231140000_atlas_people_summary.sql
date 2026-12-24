@@ -1,6 +1,8 @@
 -- One row per Atlas person with the handful of numbers a list of people
 -- needs: how many accepted papers, over which years, how many they led, how
--- many award families and trials, and the last year an award was funded.
+-- many award families and trials, the last year an award was funded, and
+-- how many awards are active and the latest day one of those ends ("active"
+-- as Atlas worked it out on the day it fetched the grants, not today).
 --
 -- The People list must not read 8,000 papers to print 88 rows, so the
 -- database counts them. The counts follow Atlas's own page: a correction
@@ -35,6 +37,8 @@ select
   w.first_year,
   w.last_year,
   coalesce(g.award_families, 0)::integer as award_families,
+  coalesce(g.active_awards, 0)::integer as active_awards,
+  g.latest_active_project_end,
   g.last_funded_year,
   coalesce(t.trials, 0)::integer as trials
 from public.atlas_investigators i
@@ -51,7 +55,11 @@ left join (
   group by person_id
 ) w on w.person_id = i.person_id
 left join (
-  select person_id, count(*) as award_families, max(last_funded_year) as last_funded_year
+  select person_id,
+         count(*) as award_families,
+         count(*) filter (where status = 'active') as active_awards,
+         max(project_end) filter (where status = 'active') as latest_active_project_end,
+         max(last_funded_year) as last_funded_year
   from public.atlas_grants
   group by person_id
 ) g on g.person_id = i.person_id
