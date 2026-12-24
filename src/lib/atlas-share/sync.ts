@@ -206,9 +206,9 @@ export async function syncAtlasShare(store: AtlasCopyStore, opts: AtlasSyncOptio
 
 /** What a failure was, in words that never include the connection address (the reader has already scrubbed it). */
 function failureOf(e: unknown): { error: string; kind: Extract<AtlasSyncResult, { ok: false }>["kind"] } {
-  if (e instanceof AtlasShareError) return { error: `${e.message} Prospera's copy was left as it was.`, kind: e.kind };
-  if (e instanceof AtlasCopyError) return { error: `${e.message} Prospera's copy was left as it was.`, kind: "copy" };
-  return { error: `${e instanceof Error ? e.message : String(e)} Prospera's copy was left as it was.`, kind: "unknown" };
+  const message = e instanceof Error ? e.message : String(e);
+  const error = `${/[.!?]$/.test(message) ? message : `${message}.`} Prospera's copy was left as it was.`;
+  return { error, kind: e instanceof AtlasShareError ? e.kind : e instanceof AtlasCopyError ? "copy" : "unknown" };
 }
 
 /** The names a person has to settle, short enough for a log row. */

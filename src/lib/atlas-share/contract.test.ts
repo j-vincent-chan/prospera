@@ -135,9 +135,20 @@ describe("the migration against contract 1.1", () => {
     expect(key).toEqual(ATLAS_VIEWS[view].key);
   });
 
-  it("publishes every view the reader reads, in the reader's order", () => {
-    const list = /views constant text\[\] := array\[([\s\S]*?)\];/.exec(sql)![1]!.match(/'([a-z_]+)'/g)!.map((s) => s.replace(/'/g, ""));
+  // The function was replaced once (see the second file). Both definitions are held to the same rules.
+  const publishFix = readFileSync(path.resolve(__dirname, "../../../supabase/migrations/20261231110000_atlas_share_publish_where.sql"), "utf8");
+
+  it.each([["as first written", sql], ["as replaced", publishFix]])("publishes every view the reader reads, in the reader's order (%s)", (_label, text) => {
+    const list = /views constant text\[\] := array\[([\s\S]*?)\];/.exec(text)![1]!.match(/'([a-z_]+)'/g)!.map((s) => s.replace(/'/g, ""));
     expect(list).toEqual(ATLAS_VIEW_NAMES);
+  });
+
+  it("never deletes or updates without a WHERE clause: Supabase's Data API refuses such a statement", () => {
+    const statements = publishFix.replace(/--.*$/gm, "").split(";").map((st) => st.replace(/\s+/g, " ").trim());
+    const bare = statements.filter((st) => /\b(delete from|update public)\b/i.test(st) && !/\bwhere\b/i.test(st));
+    expect(bare).toEqual([]);
+    expect(publishFix).toContain("delete from public.atlas_version where true");
+    expect(publishFix).toContain("'delete from public.%I where true'");
   });
 });
 
