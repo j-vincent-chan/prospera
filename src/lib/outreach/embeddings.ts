@@ -10,6 +10,8 @@
 import { createHash } from "crypto";
 import OpenAI from "openai";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { loadAtlasSearchText } from "@/lib/atlas-share/fit-records";
+import { loadFitEvidenceSource } from "@/lib/fit/evidence-source";
 
 export const EMBEDDING_MODEL = "text-embedding-3-small";
 export const EMBEDDING_DIMS = 1536;
@@ -139,8 +141,28 @@ export async function collectInvestigatorEvidence(db: SupabaseClient, investigat
   return items;
 }
 
+/**
+ * The person's search vector when investigator evidence comes from Atlas
+ * (`fit_evidence_source` = atlas): one vector, made from the search text in
+ * the dated copy grading reads (`fit_atlas_records`). The vector changes
+ * only when that text does, so a shortlist does not move between refreshes.
+ * Someone Atlas does not have is left exactly as they are: their old vector
+ * is not removed and no new one is made.
+ */
+export async function syncAtlasInvestigatorEmbedding(db: SupabaseClient, investigatorId: string): Promise<{ items: number; embedded: number }> {
+  const search = await loadAtlasSearchText(db, investigatorId);
+  if (!search) return { items: 0, embedded: 0 };
+  const { data: cur } = await db.from("investigator_embeddings").select("content_hash").eq("investigator_id", investigatorId).maybeSingle();
+  if ((cur as { content_hash?: string } | null)?.content_hash === search.hash) return { items: 1, embedded: 0 };
+  const v = await embedText(search.text);
+  const { error } = await db.from("investigator_embeddings").upsert({ investigator_id: investigatorId, content_hash: search.hash, item_count: 1, embedding: toVector(v), updated_at: new Date().toISOString() }, { onConflict: "investigator_id" });
+  if (error) throw new Error(`investigator_embeddings: ${error.message}`);
+  return { items: 1, embedded: 1 };
+}
+
 /** Embed new/changed evidence for one person, drop stale rows, refresh the document vector. */
 export async function syncInvestigatorEmbeddings(db: SupabaseClient, investigatorId: string): Promise<{ items: number; embedded: number }> {
+  if ((await loadFitEvidenceSource(db)) === "atlas") return syncAtlasInvestigatorEmbedding(db, investigatorId);
   const items = await collectInvestigatorEvidence(db, investigatorId);
   const { data: existing } = await db.from("evidence_embeddings").select("id, kind, ref_id, content_hash").eq("investigator_id", investigatorId);
   const have = new Map((existing ?? []).map((r) => [`${r.kind}:${r.ref_id}`, r as { id: string; content_hash: string }]));

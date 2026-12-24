@@ -48,3 +48,13 @@ export function loadFitEvidenceSource(db: SupabaseClient, now: () => number = Da
   value.catch(() => remembered.delete(db));
   return value;
 }
+
+/**
+ * For scripts only: make this one database client answer `source`, whatever
+ * the setting says, for as long as the client lives. It is how a re-grade is
+ * prepared from Atlas's records before the setting is switched. Never call
+ * it from a page, a route or a cron job: those read the setting.
+ */
+export function pinFitEvidenceSource(db: SupabaseClient, source: FitEvidenceSource): void {
+  remembered.set(db, { at: Number.POSITIVE_INFINITY, value: Promise.resolve(source) });
+}

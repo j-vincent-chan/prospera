@@ -1,6 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
-import { atlasAwardLines, atlasRecordLines, authorPlace, loadAtlasAwardRecords, loadAtlasPublicRecords, projectCodes } from "@/lib/atlas-share/fit-records";
+import { asStoredVector, atlasAwardLines, atlasRecordLines, atlasSearchText, authorPlace, buildAtlasAwardRecords, buildAtlasPublicRecords, loadAtlasAwardRecords, loadAtlasPublicRecords, loadAtlasSearchText, projectCodes } from "@/lib/atlas-share/fit-records";
+import { searchHash } from "@/lib/atlas-share/grading-row";
+import type { AtlasGrant, AtlasPaper, AtlasProfile, AtlasTheme, AtlasTrial } from "@/lib/atlas-share/contract";
+import { syncInvestigatorEmbeddings } from "@/lib/outreach/embeddings";
 import { loadFitEvidenceSource } from "@/lib/fit/evidence-source";
 import { loadPublicRecords } from "@/lib/fit/v2/load";
 import { awardRecords } from "@/lib/fit/v3/eligibility";
@@ -54,6 +57,19 @@ const copy = (source: "prospera" | "atlas") => ({
   atlas_papers: PAPERS.map((p) => ({ ...p, person_id: "x:1", is_correction_notice: false, retracted: false })),
   atlas_grants: GRANTS.map((g) => ({ ...g, person_id: "x:1" })),
   atlas_trials: TRIALS.map((t) => ({ ...t, person_id: "x:1" })),
+  // The dated copy grading reads: the same lines, as they stood when they were taken.
+  fit_atlas_records: [
+    {
+      investigator_id: "inv-1",
+      person_id: "x:1",
+      records: atlasRecordLines({ papers: PAPERS, grants: GRANTS, trials: TRIALS }).records,
+      limited: false,
+      awards: atlasAwardLines(GRANTS),
+      search_text: "Invented islet biology",
+      search_hash: searchHash("Invented islet biology"),
+    },
+  ],
+  investigator_embeddings: [{ investigator_id: "inv-1", content_hash: searchHash("Invented islet biology") }],
   investigator_publications: [{ investigator_id: "inv-1", identity_status: "verified", title: "Prospera's own paper", publication_date: "2024-03-01", pmid: "111", author_position: "first" }],
   investigator_nih_grants: [],
   investigator_clinical_trials: [],
@@ -106,10 +122,10 @@ describe("record lines from Atlas", () => {
   });
 });
 
-describe("loading them", () => {
+describe("building them from the copy", () => {
   it("reads the copy by Prospera's investigator id, without corrections or retracted papers, and nothing private", async () => {
     const { db, asked } = fakeDb(copy("atlas"));
-    const { records } = await loadAtlasPublicRecords(db, "inv-1");
+    const { records } = await buildAtlasPublicRecords(db, "inv-1");
     expect(Object.keys(records)).toEqual(["P1", "P2", "P3", "G1", "G2", "T1"]);
     const papers = asked.find((a) => a.table === "atlas_papers")!;
     expect(papers.filters).toEqual({ person_id: "x:1", is_correction_notice: false, retracted: false });
@@ -119,14 +135,91 @@ describe("loading them", () => {
 
   it("gives no records for an investigator Atlas does not have", async () => {
     const { db, asked } = fakeDb(copy("atlas"));
-    expect(await loadAtlasPublicRecords(db, "inv-not-in-atlas")).toEqual({ records: {}, limited: false });
-    expect(await loadAtlasAwardRecords(db, "inv-not-in-atlas")).toEqual({});
+    expect(await buildAtlasPublicRecords(db, "inv-not-in-atlas")).toEqual({ records: {}, limited: false });
+    expect(await buildAtlasAwardRecords(db, "inv-not-in-atlas")).toEqual({});
     expect(asked.map((a) => a.table)).toEqual(["atlas_person_links", "atlas_person_links"]);
   });
 
   it("fails loudly when the copy cannot be read, and never returns 'no records' for that", async () => {
-    await expect(loadAtlasPublicRecords(fakeDb({ ...copy("atlas"), atlas_papers: { error: "timeout" } }).db, "inv-1")).rejects.toThrow("Public records unavailable.");
-    await expect(loadAtlasPublicRecords(fakeDb({ ...copy("atlas"), atlas_person_links: { error: "timeout" } }).db, "inv-1")).rejects.toThrow("Public records unavailable.");
+    await expect(buildAtlasPublicRecords(fakeDb({ ...copy("atlas"), atlas_papers: { error: "timeout" } }).db, "inv-1")).rejects.toThrow("Public records unavailable.");
+    await expect(buildAtlasPublicRecords(fakeDb({ ...copy("atlas"), atlas_person_links: { error: "timeout" } }).db, "inv-1")).rejects.toThrow("Public records unavailable.");
+  });
+});
+
+describe("the dated copy grading reads", () => {
+  it("reads only the dated copy, so a paper Atlas adds tomorrow does not change what was graded", async () => {
+    const tomorrow = copy("atlas");
+    tomorrow.atlas_papers.unshift({ pmid: "40000001", title: "Invented paper added later", year: 2026, author_role: "last", person_id: "x:1", is_correction_notice: false, retracted: false });
+    const { db, asked } = fakeDb(tomorrow);
+    const { records, limited } = await loadAtlasPublicRecords(db, "inv-1");
+    expect(records.P1).toBe("2025 | Invented islet paper | last | PMID 30000002");
+    expect(Object.keys(records)).toEqual(["P1", "P2", "P3", "G1", "G2", "T1"]);
+    expect(limited).toBe(false);
+    expect((await loadAtlasAwardRecords(db, "inv-1")).A1).toContain("R01DK999001");
+    expect(asked.map((a) => a.table)).toEqual(["fit_atlas_records", "fit_atlas_records"]);
+    for (const a of asked) expect(a.select).not.toContain("*");
+  });
+
+  it("gives no records for someone Atlas does not have, or whose lines have not been taken yet", async () => {
+    const { db } = fakeDb(copy("atlas"));
+    expect(await loadAtlasPublicRecords(db, "inv-not-in-atlas")).toEqual({ records: {}, limited: false });
+    expect(await loadAtlasAwardRecords(db, "inv-not-in-atlas")).toEqual({});
+    expect(await loadAtlasSearchText(db, "inv-not-in-atlas")).toBeNull();
+  });
+
+  it("fails loudly when it cannot be read: 'no records' would set a person's grades aside", async () => {
+    const { db } = fakeDb({ ...copy("atlas"), fit_atlas_records: { error: "timeout" } });
+    await expect(loadAtlasPublicRecords(db, "inv-1")).rejects.toThrow("Public records unavailable.");
+    await expect(loadAtlasAwardRecords(db, "inv-1")).rejects.toThrow("Public records unavailable.");
+  });
+});
+
+describe("the search profile", () => {
+  const profile = { title: "Professor", department: "Medicine", research_brief: "Studies invented islet biology.", profile_statement: ["My lab studies invented beta cells."], profile_interests: ["islets", "beta cells"] } as unknown as AtlasProfile;
+  const themes = [
+    { theme_index: 2, name: "Second theme", field: "Immunology", summary: "Invented summary two.", subjects: ["T cells"], methods: ["Flow cytometry"], is_primary: true, is_other: false },
+    { theme_index: 1, name: "First theme", field: "Diabetes", summary: "Invented summary one.", subjects: ["Islets"], methods: [], is_primary: true, is_other: false },
+    { theme_index: 3, name: "Leftover bucket", field: "", summary: "", subjects: [], methods: [], is_primary: true, is_other: true },
+    { theme_index: 0, name: "Minor theme", field: "", summary: "", subjects: [], methods: [], is_primary: false, is_other: false },
+  ] as unknown as AtlasTheme[];
+  const input = { profile, themes, papers: PAPERS as unknown as AtlasPaper[], grants: GRANTS as unknown as AtlasGrant[], trials: TRIALS as unknown as AtlasTrial[] };
+
+  it("puts the person's own words first, then themes in order, then awards, trials and papers", () => {
+    const text = atlasSearchText(input);
+    const at = (part: string) => text.indexOf(part);
+    expect(at("Studies invented islet biology.")).toBe(0);
+    expect(at("My lab studies invented beta cells.")).toBeGreaterThan(0);
+    expect(at("Interests: islets")).toBeGreaterThan(at("My lab studies"));
+    expect(at("First theme")).toBeGreaterThan(at("Interests:"));
+    expect(at("Second theme")).toBeGreaterThan(at("First theme"));
+    expect(at("Invented islet award")).toBeGreaterThan(at("Second theme"));
+    expect(at("Invented trial")).toBeGreaterThan(at("Invented islet award"));
+    expect(at("Invented islet paper")).toBeGreaterThan(at("Invented trial"));
+    expect(text).not.toMatch(/Leftover bucket|Minor theme/);
+    expect(text.endsWith("Professor, Medicine")).toBe(true);
+  });
+
+  it("is the same text for the same records, never longer than the embedding reads, and empty when there is nothing", () => {
+    expect(atlasSearchText(input)).toBe(atlasSearchText(structuredClone(input)));
+    const many = { ...input, papers: Array.from({ length: 900 }, (_, i) => ({ ...PAPERS[0], pmid: String(i), title: `Invented paper number ${i} about something` })) as unknown as AtlasPaper[] };
+    expect(atlasSearchText(many).length).toBeLessThanOrEqual(8_000);
+    expect(atlasSearchText({ profile: null, themes: [], papers: [], grants: [], trials: [] })).toBe("");
+  });
+
+  it("writes a vector the way the database stores it", () => {
+    // Stored as 4-byte numbers and printed as the shortest decimal that reads back the same.
+    expect(asStoredVector([0.1, -0.02541128359735012, 1, 0])).toEqual([0.1, -0.025411284, 1, 0]);
+    const v = asStoredVector([0.0123456789012345, -0.9876543210987654]);
+    expect(v.map((x) => Math.fround(x))).toEqual([Math.fround(0.0123456789012345), Math.fround(-0.9876543210987654)]);
+    expect(asStoredVector(v)).toEqual(v);
+  });
+
+  it("when the source is atlas, leaves alone anyone Atlas does not have and anyone whose text has not changed", async () => {
+    const { db, asked } = fakeDb(copy("atlas"));
+    expect(await syncInvestigatorEmbeddings(db, "inv-not-in-atlas")).toEqual({ items: 0, embedded: 0 });
+    expect(await syncInvestigatorEmbeddings(db, "inv-1")).toEqual({ items: 1, embedded: 0 });
+    // Nothing of Prospera's own evidence was read, and nothing was written or removed.
+    expect(asked.some((a) => a.table.startsWith("investigator_p") || a.table.startsWith("investigator_n") || a.table === "investigator_evidence_embeddings")).toBe(false);
   });
 });
 
