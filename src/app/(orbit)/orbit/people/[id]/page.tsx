@@ -40,14 +40,15 @@ export default async function OrbitPersonPage({ params, searchParams }: OrbitPag
     notFound();
   }
   const link = await loadPersonLink(context, params.id, community?.slug ?? null);
-  // The Atlas-style page (owner's request, 2026-12-24) shows only where its switch is on, and only when the research record could be read.
-  const research = peopleAtlasOn(context) ? await loadResearch(context, params.id, community?.slug ?? null) : null;
-  if (research)
+  // The Atlas-style page (owner's request, 2026-12-24) shows only where its switch is on. A person Atlas does not hold gets the same page with no research record.
+  if (peopleAtlasOn(context)) {
+    const research = await loadResearch(context, params.id, page.name, community?.slug ?? null);
     return (
-      <PersonAtlasScreen key={params.id} page={page} research={research} tab={personTabOf(searchParams?.tab)} community={community?.slug ?? null}>
+      <PersonAtlasScreen key={params.id} page={page} research={research.state === "ready" ? research.view : null} missing={research.state === "ready" ? undefined : research.state} tab={personTabOf(searchParams?.tab)} community={community?.slug ?? null}>
         <PersonLinkSection investigatorId={params.id} firstName={page.firstName} link={link} />
       </PersonAtlasScreen>
     );
+  }
   return (
     <>
       <PersonScreen page={page} community={community?.slug ?? null} />

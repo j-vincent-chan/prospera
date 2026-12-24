@@ -1,49 +1,67 @@
 /**
- * THE ONE PLACE where the People pages would read Atlas.
+ * THE ONE PLACE where the People pages read Atlas.
  *
- * Today it answers "not connected" for everyone, so the pages fall back to
- * Prospera's own records and say so. That is deliberate: the owner asked for
- * a placeholder (2026-12-24), and reading the Atlas copy in People waits for
- * his separate go-ahead (pull request #125 says so).
+ * Atlas is the only source of a person's research record (owner,
+ * 2026-12-24: "Prospera should not have its own data. It should always sync
+ * with Atlas"). Prospera keeps a copy of Atlas's read-only share in its own
+ * database (`lib/atlas-share`, tables `atlas_*`), refreshed once a day, and
+ * these functions read that copy and nothing else. They never contact Atlas
+ * (`reader.ts` and `sync.ts` do that, and no page calls them), and they
+ * never write.
  *
- * When that go-ahead comes, this function is the whole job. Prospera already
- * keeps a copy of Atlas's read-only share in its own database
- * (`lib/atlas-share`, tables `atlas_*`), readable by a signed-in session.
- * `ResearchRecord` (`people/research.ts`) was shaped to it:
+ * A person Atlas does not hold answers "not_in_atlas": the page then says so
+ * and shows no research record. A copy that cannot be read answers
+ * "unavailable", which is not the same thing and is worded differently.
  *
- *   investigator id     atlas_person_links (investigator_id -> person_id)
- *   asOf                atlas_version.page_results_date (what Atlas's own page calls "results of")
- *   profile             atlas_profiles (degrees, title, department, research_brief, research_brief_source)
- *   education           atlas_education (label, detail, organization, years, source), by position
- *   themes              atlas_themes where is_primary (name, is_other, subjects, methods, summary, color)
- *   papers              atlas_papers + atlas_paper_themes; `papersWithThemes` in lib/atlas-share/paper-themes.ts
- *                       already joins them. author_role sole|first|last is "led". A correction notice or a
- *                       retracted paper is `uncounted`, as on Atlas's own page, which leaves both out of every count.
- *   grants              atlas_grants (status, project_end, last_funded_year, roles); null while
- *                       atlas_profiles.grants_checked_on is empty: "not loaded" is not "none"
- *   trials              atlas_trials; null while atlas_profiles.trials_checked_on is empty
- *   net                 atlas_connections (papers_together, shared_subjects) + atlas_map_positions (x, y)
- *
- * The readers to call are written and wait in pull request #127
- * (`lib/atlas-share/people.ts`, not on main when this was written):
- * `readAtlasPerson(db, investigatorId)` for one person, `readAtlasPeopleList(db)`
- * for the list (it reads no papers) and `readAtlasNetwork(db)` for the map,
- * with Atlas's own rules as pure helpers (`shownPapers`, `isLed`,
- * `sortPapers`, `sortPeople`, `pairFor`). Atlas seeds its particles from
- * `summary.case_id`, so the same should seed the drawing here.
- *
- * Rules for whoever writes it: the tables have no foreign keys between them,
- * so each is read by person_id; PostgREST returns at most 1,000 rows a call
- * (`fetchAllRows`); never call `lib/atlas-share/reader.ts` or `sync.ts` from
- * a page, since those talk to Atlas over the network.
+ * `atlas-map.ts` shapes the rows; this file only fetches them.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { ResearchRecord } from "@/lib/orbit/people/research";
+import { readAtlasNetwork, readAtlasPeopleList, readAtlasPerson } from "@/lib/atlas-share/people";
+import { listFromAtlas, recordFromAtlas } from "@/lib/orbit/people/atlas-map";
+import type { ListResearch, ResearchRecord } from "@/lib/orbit/people/research";
 
-export type AtlasAnswer = { state: "not_connected" } | { state: "not_in_atlas" } | { state: "ready"; record: ResearchRecord };
+const warn = (what: string, e: unknown) => console.warn(`[orbit:people] ${what}: ${e instanceof Error ? e.message : String(e)}`);
 
-/** One person's research record from Atlas. Not connected yet: see the note above. */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-export async function readAtlasRecord(_db: SupabaseClient, _investigatorId: string): Promise<AtlasAnswer> {
-  return { state: "not_connected" };
+export type AtlasAnswer =
+  /** The copy could not be read, or has never been filled. */
+  | { state: "unavailable" }
+  /** Atlas does not hold this person. */
+  | { state: "not_in_atlas" }
+  | { state: "ready"; name: string | null; record: ResearchRecord };
+
+export type AtlasLinks = { mayOpen: (investigatorId: string) => boolean; hrefOf: (investigatorId: string) => string | null };
+
+/** One person's research record from Atlas, by Prospera's id for them. */
+export async function readAtlasRecord(db: SupabaseClient, investigatorId: string, links: AtlasLinks): Promise<AtlasAnswer> {
+  try {
+    // The map is decoration beside lists that say the same in words: a page without it is still whole.
+    const [person, network] = await Promise.all([
+      readAtlasPerson(db, investigatorId),
+      readAtlasNetwork(db).catch((e: unknown) => {
+        warn("atlas map", e);
+        return null;
+      }),
+    ]);
+    if (person.state === "not_copied") return { state: "unavailable" };
+    if (person.state === "not_in_atlas") return { state: "not_in_atlas" };
+    const map = network ? { people: network.people, positions: network.positions, connections: network.connections, ...links } : null;
+    return { state: "ready", name: person.person.summary.name, record: recordFromAtlas(person.person, person.asOf, map) };
+  } catch (e) {
+    warn("atlas person", e);
+    return { state: "unavailable" };
+  }
+}
+
+/** What the People list shows of everyone Atlas holds, by Prospera's id for them. Null when the copy could not be read. No paper is read. */
+export async function readAtlasList(db: SupabaseClient, today: string): Promise<Map<string, ListResearch> | null> {
+  try {
+    const list = await readAtlasPeopleList(db);
+    if (!list) return null;
+    const out = new Map<string, ListResearch>();
+    for (const row of list.people) if (row.summary.investigator_id) out.set(row.summary.investigator_id, listFromAtlas(row, today));
+    return out;
+  } catch (e) {
+    warn("atlas list", e);
+    return null;
+  }
 }

@@ -14,7 +14,7 @@ import { layoutNet, type NetPair, type NetPerson } from "@/lib/orbit/atlas/netwo
 import { FIXTURE_PEOPLE, type FixturePersonKey } from "@/lib/orbit/fixtures/data";
 import { FIXTURE_RECORDS } from "@/lib/orbit/fixtures/opportunity";
 import { FIXTURE_WORK, fixturePublications } from "@/lib/orbit/fixtures/people";
-import { ledRole, ownRecord, roleWord, type EducationRow, type GrantRow, type ResearchPaper, type ResearchRecord, type ResearchTheme, type TrialRow } from "@/lib/orbit/people/research";
+import { ledRole, roleWord, type EducationRow, type GrantRow, type ResearchPaper, type ResearchRecord, type ResearchTheme, type TrialRow } from "@/lib/orbit/people/research";
 
 export const FIXTURE_ATLAS_AS_OF = "2026-12-18";
 
@@ -170,7 +170,7 @@ function netOf(key: FixturePersonKey, hrefOf: (id: string) => string | null): Re
 
 /**
  * One invented person's research record, or null for an id the invented
- * directory does not hold. `hrefOf` gives the address of another person's
+ * directory does not hold and for the one person who is not in Atlas. `hrefOf` gives the address of another person's
  * page, for the map.
  */
 export function fixtureResearch(id: string, hrefOf: (id: string) => string | null = () => null): ResearchRecord | null {
@@ -180,22 +180,10 @@ export function fixtureResearch(id: string, hrefOf: (id: string) => string | nul
   const [title, department] = FIELD[who.key];
   const grants = grantsOf(who.key);
   const trials = trialsOf(who.key, n);
-  if (!IN_ATLAS.includes(who.key)) {
-    // Not in Atlas: Prospera's own records, grouped by subject heading, and nothing only Atlas holds.
-    const own = fixturePublications(who.key).filter((p) => p.verified);
-    return ownRecord({
-      papers: own.map((p, i) => ({ pmid: p.pmid, title: p.headings[0] ? `${TITLE[i % TITLE.length]} ${inSentence(p.headings[0].name)}` : null, journal: JOURNAL[i % JOURNAL.length]!, year: p.year, position: p.position, majors: p.headings.filter((h) => h.major && !/^Mice|^Humans$/.test(h.name)).map((h) => h.name) })),
-      title,
-      department,
-      degrees: who.degree,
-      profileUrl: null,
-      grants,
-      trials,
-    });
-  }
+  // Not in Atlas: no research record at all. The page says so.
+  if (!IN_ATLAS.includes(who.key)) return null;
   const { themes, papers } = papersOf(who.key);
   return {
-    source: "atlas",
     asOf: FIXTURE_ATLAS_AS_OF,
     profile: { degrees: who.degree, title, department, brief: BRIEF[who.key][0], briefSource: BRIEF[who.key][1], profileUrl: null },
     education: educationOf(who.key, who.degree),

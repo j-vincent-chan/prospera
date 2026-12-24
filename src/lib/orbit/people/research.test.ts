@@ -1,6 +1,6 @@
 /**
  * The Atlas-style People pages: the funding runway, a person's research
- * pages, the list, and the stand-in record for someone who is not in Atlas.
+ * pages, the list, and what stands for someone who is not in Atlas.
  * Everyone here is invented.
  */
 import { describe, expect, it, vi } from "vitest";
@@ -12,10 +12,8 @@ vi.mock("@/lib/supabase/server", () => ({ createClient: () => ({}) }));
 
 import { FIXTURE_PEOPLE, FIXTURE_TODAY } from "@/lib/orbit/fixtures/data";
 import { fixtureResearch } from "@/lib/orbit/fixtures/research";
-import { readAtlasRecord } from "@/lib/orbit/people/atlas-source";
-import { coreProject } from "@/lib/orbit/people/model";
-import { buildResearch, fundingRunway, grantRowsFrom, grantStatusWord, listResearch, NO_RESEARCH, orderPeople, ownRecord, PERSON_TABS, personTabOf, runwayRank, withResearch, type ResearchView } from "@/lib/orbit/people/research";
-import { loadPeopleResearch, loadResearch, ownPaperOf, peopleAtlasOn, trialRowOf } from "@/lib/orbit/people/research-load";
+import { buildResearch, fundingRunway, grantStatusWord, lastFundedOf, listResearch, orderPeople, PERSON_TABS, personTabOf, runwayRank, withResearch, type ResearchView } from "@/lib/orbit/people/research";
+import { loadPeopleResearch, loadResearch, peopleAtlasOn } from "@/lib/orbit/people/research-load";
 
 const id = (key: string) => FIXTURE_PEOPLE.find((p) => p.key === key)!.id;
 const view = (key: string): ResearchView => {
@@ -49,7 +47,7 @@ describe("the funding runway", () => {
   it("never mistakes awards that were not loaded, or have no date, for having none", () => {
     expect(fundingRunway(null, TODAY)).toMatchObject({ months: null, value: "Unknown", subtext: "NIH awards not loaded yet", outreach: false, tone: "unknown" });
     expect(fundingRunway([g(null, "active")], TODAY)).toMatchObject({ value: "Unknown", subtext: "An NIH award is active, with no end date on record", tone: "unknown" });
-    expect(fundingRunway([g(null, "ended")], TODAY)).toMatchObject({ value: "Unknown", subtext: "No end date on record", tone: "unknown" });
+    expect(fundingRunway([g(null, "unknown")], TODAY)).toMatchObject({ value: "Unknown", subtext: "No end date on record", tone: "unknown" });
   });
 
   it("puts nothing running first, then the shortest, and the unknown last", () => {
@@ -58,31 +56,17 @@ describe("the funding runway", () => {
   });
 });
 
-describe("NIH award rows as award families", () => {
-  const rows = [
-    { project_num: "5R01DK000001-03", project_title: "Islet repair, year three", org_name: "Example University", fiscal_year: 2025, end: "2027-06-30T00:00:00Z", role: "Contact PI" },
-    { project_num: "1R01DK000001-01", project_title: "Islet repair", org_name: "Example University", fiscal_year: 2023, end: "2026-06-30" },
-    { project_num: "1R21AI000002-01", project_title: "A finished pilot", fiscal_year: 2019, end: "2021-03-31" },
-    { project_num: "1K08AI000003-01", project_title: "An award with no end date", fiscal_year: 2026, end: null },
-    { project_num: "1U01AI000004-01", project_title: "An old award with no end date", fiscal_year: 2015, end: "not a date" },
-    { project_num: null, project_title: "No number", fiscal_year: 2020 },
-  ];
-  const out = grantRowsFrom(rows, TODAY, coreProject);
-
-  it("joins the years of one project, keeps its latest end date and its latest title", () => {
-    expect(out).toHaveLength(4);
-    expect(out[0]).toMatchObject({ key: "R01DK000001", title: "Islet repair, year three", years: "2023–2025", end: "2027-06-30", status: "active", lastYear: 2025, roles: ["Contact PI"], organization: "Example University" });
+describe("an award's status, in words", () => {
+  it("says when it ends or ended, and never guesses", () => {
+    expect(grantStatusWord({ status: "active", end: "2027-06-30" })).toBe("Active to Jun 2027");
+    expect(grantStatusWord({ status: "ended", end: "2021-03-31" })).toBe("Ended Mar 2021");
+    expect(grantStatusWord({ status: "active", end: null })).toBe("Active");
+    expect(grantStatusWord({ status: "unknown", end: null })).toBe("Unknown");
   });
 
-  it("goes by the end date, and by the last funded year only when there is none", () => {
-    const by = new Map(out.map((r) => [r.key, r]));
-    expect(by.get("R21AI000002")).toMatchObject({ status: "ended", years: "2019" });
-    expect(by.get("K08AI000003")).toMatchObject({ status: "active", end: null });
-    expect(by.get("U01AI000004")).toMatchObject({ status: "ended", end: null });
-    expect(grantStatusWord(by.get("R01DK000001")!)).toBe("Active to Jun 2027");
-    expect(grantStatusWord(by.get("R21AI000002")!)).toBe("Ended Mar 2021");
-    expect(grantStatusWord(by.get("K08AI000003")!)).toBe("Active");
-    expect(grantStatusWord({ status: "unknown", end: null })).toBe("Unknown");
+  it("does not count an award the record calls ended as running, whatever its last date", () => {
+    expect(fundingRunway([{ status: "ended", end: "2028-06-30" }], TODAY)).toMatchObject({ value: "None active", outreach: true });
+    expect(fundingRunway([{ status: "ended", end: null }], TODAY)).toMatchObject({ value: "None active", subtext: "Every NIH award on record has ended · Outreach recommended" });
   });
 });
 
@@ -98,9 +82,7 @@ describe("a person's research pages", () => {
   });
 
   it("says where the record comes from", () => {
-    expect(maya.source).toBe("atlas");
     expect(maya.sourceLine).toBe("Research record from Atlas, results of Dec 18, 2026. Atlas confirms the identity and accepts each paper.");
-    expect(maya.notInAtlas).toBeNull();
     expect(maya.roleLine).toBe("Associate Professor · Immunology");
   });
 
@@ -174,53 +156,36 @@ describe("a person's research pages", () => {
 });
 
 describe("a person who is not in Atlas", () => {
-  const theo = view("theo");
+  const theo = FIXTURE_PEOPLE.find((p) => p.key === "theo")!;
 
-  it("is shown from Prospera's own records, and says so", () => {
-    expect(theo.source).toBe("prospera");
-    expect(theo.notInAtlas).toBe("Theo Shah is not in Atlas yet, so this comes from Prospera’s own records.");
-    expect(theo.summary.glance[0]).toMatchObject({ label: "Verified papers", value: "24" });
+  it("has no research record: Prospera keeps none of its own", async () => {
+    expect(fixtureResearch(theo.id)).toBeNull();
+    expect(await loadResearch({ fixtures: true, today: FIXTURE_TODAY } as never, theo.id, theo.name, null)).toEqual({ state: "not_in_atlas" });
   });
 
-  it("has themes from subject headings, and nothing that only Atlas holds", () => {
-    expect(theo.research.rows.length).toBeGreaterThan(0);
-    expect(theo.research.rows.every((r) => r.name !== "Humans" && !r.name.startsWith("Mice"))).toBe(true);
-    expect(theo.summary.education).toBeNull();
-    expect(theo.summary.methods).toEqual([]);
-    expect(theo.summary.overview).toBeNull();
-    expect(theo.connections.net).toBeNull();
-    expect(theo.connections.sentence).toBe("Connections come from Atlas, and Theo Shah is not in Atlas yet.");
-    expect(theo.summary.runway.value).toBe("~6 mo");
-  });
-
-  it("groups papers under the commonest main headings and the rest under other topics", () => {
-    const paper = (pmid: string, majors: string[], position = "middle") => ({ pmid, title: null, journal: null, year: 2020, position, majors });
-    const r = ownRecord({ papers: [paper("1", ["A", "B"], "first"), paper("2", ["A"]), paper("3", ["B"], "last"), paper("4", ["B"]), paper("5", ["C"]), paper("6", [])], title: null, department: null, degrees: null, profileUrl: null, grants: null, trials: null });
-    expect(r.themes.map((t) => t.name)).toEqual(["B", "A", "Other topics"]);
-    expect(r.papers.map((p) => p.k)).toEqual([0, 1, 0, 0, 2, 2]);
-    expect(r.papers.map((p) => p.led)).toEqual([true, false, true, false, false, false]);
-    expect(r.papers[5]!.title).toBe("PubMed 6");
-    expect(r.education).toBeNull();
-    // With every paper in a theme there is no other-topics bucket.
-    const tidy = ownRecord({ papers: [paper("1", ["A"]), paper("2", ["A"])], title: null, department: null, degrees: null, profileUrl: null, grants: [], trials: [] });
-    expect(tidy.themes.map((t) => t.name)).toEqual(["A"]);
-  });
-
-  it("reads stored rows defensively", () => {
-    expect(ownPaperOf({ pmid: "9", title: " A title ", journal: null, publication_date: "2021-04-01", author_position: "last", mesh: [{ name: "Islets", major: true }, { name: "Humans", major: false }, "junk", null] })).toEqual({ pmid: "9", title: "A title", journal: null, year: 2021, position: "last", majors: ["Islets"] });
-    expect(ownPaperOf({ pmid: null, mesh: "not a list" })).toMatchObject({ pmid: "", year: null, majors: [] });
-    expect(trialRowOf({ nct_id: "NCT00000001", title: "", overall_status: "RECRUITING", conditions: ["One", 2, "Two"], start_date: "2025-03-01" })).toMatchObject({ nct: "NCT00000001", title: "NCT00000001", status: "RECRUITING", conditions: ["One", "Two"], start: "2025-03-01" });
+  it("is missing from the list's research, so the list can say so", async () => {
+    const { research, read } = await loadPeopleResearch({ fixtures: true, today: FIXTURE_TODAY } as never);
+    expect(read).toBe(true);
+    expect(research.has(theo.id)).toBe(false);
+    expect(research.size).toBe(FIXTURE_PEOPLE.length - 1);
   });
 });
 
 describe("the People list", () => {
   it("shows each person's ring, themes, counts and runway", () => {
     const r = listResearch(id("maya"), fixtureResearch(id("maya"))!, ["ImmunoX", "Diabetes Center"], FIXTURE_TODAY);
-    expect(r).toMatchObject({ source: "atlas", title: "Associate Professor", department: "Immunology", communities: ["ImmunoX", "Diabetes Center"], papers: 86, years: "2010–2026", grants: 1, trials: 1 });
+    expect(r).toMatchObject({ title: "Associate Professor", department: "Immunology", communities: ["ImmunoX", "Diabetes Center"], papers: 86, years: "2010–2026", grants: 1, trials: 1 });
     expect(r.themes.map((t) => t.name)).toEqual(["T cell regulation", "Type 1 diabetes", "Islet biology"]);
     expect(r.themes.every((t) => /^#[0-9A-F]{6}$/.test(t.hex))).toBe(true);
     expect(r.glyph.startsWith("conic-gradient(")).toBe(true);
     expect(r.runway.value).toBe("~8 mo");
+    expect(r.lastFunded).toMatch(/^20\d\d$/);
+  });
+
+  it("says not loaded and none apart for the last funded year", () => {
+    expect(lastFundedOf(null)).toEqual({ lastFunded: null, lastFundedWord: "Not loaded yet" });
+    expect(lastFundedOf([])).toEqual({ lastFunded: null, lastFundedWord: "None on record" });
+    expect(lastFundedOf([2019, null, 2024])).toMatchObject({ lastFunded: "2024" });
   });
 
   it("joins the research to the rows, widens the search to themes, and claims nothing for someone with no record", () => {
@@ -228,26 +193,28 @@ describe("the People list", () => {
     const out = withResearch(rows, new Map([["a", listResearch(id("maya"), fixtureResearch(id("maya"))!, ["ImmunoX"], FIXTURE_TODAY)]]));
     expect(out[0]!.hay).toContain("islet biology");
     expect(out[0]!.hay).toContain("immunox");
-    expect(out[1]!.research).toBe(NO_RESEARCH);
-    expect(NO_RESEARCH).toMatchObject({ papers: null, grants: null, trials: null });
-    expect(NO_RESEARCH.runway.value).toBe("Unknown");
+    expect(out[1]!.research).toBeNull();
+    expect(out[1]!.hay).toBe("no record");
   });
 
   it("can be put by last name or by the shortest runway, and is otherwise left as it came", async () => {
-    const research = await loadPeopleResearch({ fixtures: true, today: FIXTURE_TODAY } as never);
-    const rows = FIXTURE_PEOPLE.map((p) => ({ id: p.id, name: p.name, research: research.get(p.id)! }));
+    const { research } = await loadPeopleResearch({ fixtures: true, today: FIXTURE_TODAY } as never);
+    const rows = FIXTURE_PEOPLE.map((p) => ({ id: p.id, name: p.name, research: research.get(p.id) ?? null }));
     expect(orderPeople(rows, "office").map((r) => r.name)).toEqual(rows.map((r) => r.name));
     expect(orderPeople(rows, "name").map((r) => r.name)).toEqual(["Omar Bell", "Maya Chen", "Inés Duarte", "Sana Ellis", "Eli Navarro", "Theo Shah"]);
     const byRunway = orderPeople(rows, "runway");
     expect(byRunway[0]!.name).toBe("Omar Bell");
-    expect(byRunway[0]!.research.runway.value).toBe("None active");
-    expect(byRunway.map((r) => runwayRank(r.research.runway))).toEqual([...byRunway.map((r) => runwayRank(r.research.runway))].sort((a, b) => a - b));
+    expect(byRunway[0]!.research!.runway.value).toBe("None active");
+    // A person with no research record goes last: nothing is known of their funding.
+    expect(byRunway[byRunway.length - 1]!.name).toBe("Theo Shah");
+    const ranks = byRunway.filter((r) => r.research).map((r) => runwayRank(r.research!.runway));
+    expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
     // Every kind of runway is on the invented list, so each can be looked at.
-    expect(new Set(rows.map((r) => r.research.runway.tone))).toEqual(new Set(["critical", "warning", "neutral"]));
+    expect(new Set(rows.flatMap((r) => (r.research ? [r.research.runway.tone] : [])))).toEqual(new Set(["critical", "warning", "neutral"]));
   });
 });
 
-describe("the switch and the plug-in point", () => {
+describe("the switch and the loader", () => {
   it("is off on a live site unless the setting is there, and on in fixtures mode", () => {
     expect(peopleAtlasOn({ fixtures: false }, {})).toBe(false);
     expect(peopleAtlasOn({ fixtures: false }, { ORBIT_PEOPLE_ATLAS: "true" })).toBe(false);
@@ -256,17 +223,17 @@ describe("the switch and the plug-in point", () => {
     expect(peopleAtlasOn({ fixtures: true }, { ORBIT_PEOPLE_ATLAS: "0" })).toBe(false);
   });
 
-  it("does not read Atlas yet: it answers not connected, and touches nothing", async () => {
-    const db = new Proxy({}, { get: () => () => { throw new Error("the database was touched"); } });
-    expect(await readAtlasRecord(db as never, id("maya"))).toEqual({ state: "not_connected" });
-  });
-
   it("loads a person's pages in fixtures mode with links to the others' Connections tab", async () => {
     const context = { fixtures: true, today: FIXTURE_TODAY } as never;
-    const v = (await loadResearch(context, id("maya"), "immunox"))!;
+    const ready = async (community: string | null) => {
+      const answer = await loadResearch(context, id("maya"), "Maya Chen", community);
+      if (answer.state !== "ready") throw new Error("no record");
+      return answer.view;
+    };
+    const v = await ready("immunox");
     expect(v.connections.core[0]!.href).toBe(`/orbit/people/${id("ines")}?community=immunox&tab=connections`);
     expect(v.connections.core.find((c) => c.name === "Ada Lindqvist")!.href).toBeNull();
-    expect((await loadResearch(context, id("maya"), null))!.connections.core[0]!.href).toBe(`/orbit/people/${id("ines")}?tab=connections`);
-    expect(await loadResearch(context, "00000000-0000-4000-8000-00000000ffff", null)).toBeNull();
+    expect((await ready(null)).connections.core[0]!.href).toBe(`/orbit/people/${id("ines")}?tab=connections`);
+    expect(await loadResearch(context, "00000000-0000-4000-8000-00000000ffff", "Nobody", null)).toEqual({ state: "not_in_atlas" });
   });
 });

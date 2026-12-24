@@ -4,39 +4,27 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { button, field, labelled, overline, td, th } from "@/components/orbit/opportunity/styles";
 import { AtlasGlyph } from "@/components/orbit/person-avatar";
+import { PLAIN_GLYPH } from "@/lib/orbit/atlas/geometry";
 import { countOf } from "@/lib/orbit/dates";
 import { filterPeople, type PeoplePage, type PeopleRow } from "@/lib/orbit/people/model";
 import { orderPeople, PEOPLE_ORDERS, RUNWAY_CAVEAT, type ListResearch, type PeopleOrder, type Runway } from "@/lib/orbit/people/research";
 import type { OrbitState } from "@/lib/orbit/state";
 import { cn } from "@/lib/utils/cn";
 
-export type AtlasPeopleRow = PeopleRow & { research: ListResearch };
+/** A person and what Atlas holds of their research. Null: they are not in Atlas, and there is no research record to show. */
+export type AtlasPeopleRow = PeopleRow & { research: ListResearch | null };
 
 const STEP = 60;
 const NEEDS_OFFICE: ReadonlySet<OrbitState> = new Set<OrbitState>(["question", "interested", "address_failed"]);
 /** The runway's colour. The words beside it say the same, so the colour is never the only sign. */
 export const RUNWAY_TONE: Record<Runway["tone"], string> = { critical: "text-orbit-red", warning: "text-orbit-amber", neutral: "text-orbit-ink", unknown: "text-orbit-muted" };
 
-const counted = (n: number | null, one: string, many: string): string => (n == null ? `${many[0]!.toUpperCase()}${many.slice(1)} not counted` : n === 0 ? `No ${many}` : countOf(n, one, many));
+const counted = (n: number | null, one: string, many: string): string => (n == null ? `${many[0]!.toUpperCase()}${many.slice(1)} not loaded yet` : n === 0 ? `No ${many}` : countOf(n, one, many));
 
-function Row({ row }: { row: AtlasPeopleRow }) {
-  const r = row.research;
-  const under = [r.title, r.department].filter(Boolean).join(" · ") || row.role;
+/** Themes, the record and the runway: the three cells Atlas fills. */
+function Research({ r }: { r: ListResearch }) {
   return (
-    <tr role="row" className="max-[900px]:block max-[900px]:border-b max-[900px]:border-orbit-rule max-[900px]:py-3.5">
-      <td role="cell" className={cn(td, "min-[901px]:w-[25%]")}>
-        <div className="flex items-start gap-3.5">
-          <AtlasGlyph glyph={r.glyph} size={44} className="mt-0.5" />
-          <div className="flex min-w-0 flex-col">
-            <Link href={row.href} className="inline-flex min-h-[28px] items-center text-[16px] font-semibold text-orbit-ink underline decoration-orbit-blue/70 underline-offset-4 hover:text-orbit-ink max-[900px]:min-h-[44px]">
-              {row.name}
-            </Link>
-            <span className="text-[13px] text-orbit-muted">{under}</span>
-            {r.communities.length ? <span className="text-[13px] text-orbit-muted">{r.communities.join(" · ")}</span> : null}
-            {r.source === "prospera" ? <span className={cn(overline, "pt-0.5 text-orbit-muted")}>Not in Atlas yet</span> : null}
-          </div>
-        </div>
-      </td>
+    <>
       <td role="cell" data-l="Themes" className={cn(td, labelled, "min-[901px]:w-[19%]")}>
         {r.themes.length ? (
           <ul className="flex flex-col gap-0.5 max-[900px]:inline-flex max-[900px]:flex-row max-[900px]:flex-wrap max-[900px]:gap-x-3">
@@ -51,7 +39,7 @@ function Row({ row }: { row: AtlasPeopleRow }) {
           <span className="text-orbit-muted">{r.papers ? "Not grouped into themes" : "None on record"}</span>
         )}
       </td>
-      <td role="cell" data-l="Record" className={cn(td, labelled, "text-orbit-text min-[901px]:w-[13%]")}>
+        <td role="cell" data-l="Record" className={cn(td, labelled, "text-orbit-text min-[901px]:w-[13%]")}>
         <span className="block max-[900px]:inline">
           <span className={r.papers ? "text-orbit-ink" : "text-orbit-muted"}>{counted(r.papers, "paper", "papers")}</span>
           {r.years ? <span className="font-orbit-mono text-[12px] text-orbit-muted"> {r.years}</span> : null}
@@ -59,16 +47,56 @@ function Row({ row }: { row: AtlasPeopleRow }) {
         <span className="block text-orbit-text max-[900px]:inline max-[900px]:before:content-['_·_']">{counted(r.grants, "NIH award", "NIH awards")}</span>
         <span className="block text-orbit-text max-[900px]:inline max-[900px]:before:content-['_·_']">{counted(r.trials, "trial", "trials")}</span>
       </td>
-      <td role="cell" data-l="Funding runway" data-runway={r.runway.tone} className={cn(td, labelled, "min-[901px]:w-[13%]")}>
+        <td role="cell" data-l="Funding runway" data-runway={r.runway.tone} className={cn(td, labelled, "min-[901px]:w-[13%]")}>
         <span className={cn("text-[16px] font-semibold", RUNWAY_TONE[r.runway.tone])}>{r.runway.value}</span>
         {r.runway.ends ? <span className="block text-[13px] text-orbit-muted">{r.runway.ends}</span> : null}
         {r.runway.outreach ? <span className={cn(overline, "block pt-0.5", RUNWAY_TONE[r.runway.tone])}>Outreach recommended</span> : null}
       </td>
+    </>
+  );
+}
+
+/** The same three cells for a person Atlas does not hold. Prospera keeps no research record of its own. */
+function NoResearch() {
+  return (
+    <>
+      <td role="cell" data-l="Themes" className={cn(td, labelled, "text-orbit-muted min-[901px]:w-[19%]")}>
+        No research record
+      </td>
+      <td role="cell" data-l="Record" className={cn(td, labelled, "text-orbit-muted min-[901px]:w-[13%]")}>
+        No record
+      </td>
+      <td role="cell" data-l="Funding runway" data-runway="unknown" className={cn(td, labelled, "text-orbit-muted min-[901px]:w-[13%]")}>
+        Unknown
+      </td>
+    </>
+  );
+}
+
+function Row({ row }: { row: AtlasPeopleRow }) {
+  const r = row.research;
+  const under = [r?.title, r?.department].filter(Boolean).join(" · ") || row.role;
+  return (
+    <tr role="row" className="max-[900px]:block max-[900px]:border-b max-[900px]:border-orbit-rule max-[900px]:py-3.5">
+      <td role="cell" className={cn(td, "min-[901px]:w-[25%]")}>
+        <div className="flex items-start gap-3.5">
+          <AtlasGlyph glyph={r?.glyph ?? PLAIN_GLYPH} size={44} className="mt-0.5" />
+          <div className="flex min-w-0 flex-col">
+            <Link href={row.href} className="inline-flex min-h-[28px] items-center text-[16px] font-semibold text-orbit-ink underline decoration-orbit-blue/70 underline-offset-4 hover:text-orbit-ink max-[900px]:min-h-[44px]">
+              {row.name}
+            </Link>
+            <span className="text-[13px] text-orbit-muted">{under}</span>
+            {r?.communities.length ? <span className="text-[13px] text-orbit-muted">{r.communities.join(" · ")}</span> : null}
+            {r ? null : <span className={cn(overline, "pt-0.5 text-orbit-muted")}>Not in Atlas yet</span>}
+          </div>
+        </div>
+      </td>
+      {r ? <Research r={r} /> : <NoResearch />}
       <td role="cell" data-l="Open for them" className={cn(td, labelled, row.open ? "text-orbit-ink" : "text-orbit-muted")}>
         {row.openWord}
       </td>
-      <td role="cell" data-l="Last funded" className={cn(td, labelled, "text-orbit-text")}>
-        {row.lastFunded}
+      <td role="cell" data-l="Last funded" className={cn(td, labelled, r?.lastFunded ? "text-orbit-text" : "text-orbit-muted")}>
+        {r ? (r.lastFunded ?? r.lastFundedWord) : "No record"}
       </td>
       <td role="cell" data-l="With this office" className={cn(td, labelled, "min-[901px]:w-[15%]")}>
         {row.office ? (
@@ -97,14 +125,14 @@ function Row({ row }: { row: AtlasPeopleRow }) {
  * The rows come from the server whole. The box and the order above them
  * work in the browser, and nothing is read again.
  */
-export function PeopleAtlasScreen({ page, rows }: { page: PeoplePage; rows: AtlasPeopleRow[] }) {
+export function PeopleAtlasScreen({ page, rows, atlasRead = true }: { page: PeoplePage; rows: AtlasPeopleRow[]; /** False when Prospera's copy of Atlas could not be read: then nobody has a research record, and the list says why. */ atlasRead?: boolean }) {
   const [q, setQ] = useState("");
   const [order, setOrder] = useState<PeopleOrder>("office");
   const [shown, setShown] = useState(STEP);
   const found = useMemo(() => orderPeople(filterPeople(rows, q), order), [rows, q, order]);
   const visible = found.slice(0, shown);
   const total = rows.length;
-  const standIn = rows.some((r) => r.research.source === "prospera");
+  const outside = atlasRead && rows.some((r) => !r.research);
 
   return (
     <div className="flex flex-col" data-people="atlas">
@@ -149,7 +177,12 @@ export function PeopleAtlasScreen({ page, rows }: { page: PeoplePage; rows: Atla
           <p role="status" className="pt-4 text-[13px] text-orbit-muted">
             {q.trim() ? `${found.length} of ${countOf(total, "person", "people")}` : countOf(total, "person", "people")}
           </p>
-          {[...page.notes, RUNWAY_CAVEAT, ...(standIn ? ["A person marked “not in Atlas yet” is shown from Prospera’s own records."] : [])].map((n) => (
+          {[
+            ...page.notes,
+            RUNWAY_CAVEAT,
+            ...(outside ? ["Research records come from Atlas. A person marked “not in Atlas yet” has none to show."] : []),
+            ...(atlasRead ? [] : ["Prospera’s copy of Atlas could not be read just now, so no research record is shown. Try again shortly."]),
+          ].map((n) => (
             <p key={n} className="max-w-[860px] pt-1 text-[13px] text-orbit-muted">
               {n}
             </p>

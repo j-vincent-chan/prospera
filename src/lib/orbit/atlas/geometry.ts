@@ -55,7 +55,7 @@ export type AtlasPaper = {
   decision: "accept" | "uncertain" | "reject";
 };
 
-export type FingerprintPerson = { id: string; themes: readonly AtlasTheme[]; papers: readonly AtlasPaper[] };
+export type FingerprintPerson = { id: string; /** What the drawing is seeded with. Atlas uses the digits of its own id for the person, so the same number draws the same picture. Without one the id is hashed. */ seed?: number; themes: readonly AtlasTheme[]; papers: readonly AtlasPaper[] };
 
 export type LivePaper = AtlasPaper & { year: number };
 

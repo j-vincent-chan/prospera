@@ -113,7 +113,7 @@ export function createAtlasEngine(stage: HTMLElement, events: EngineEvents = {})
   function formPrint() {
     if (!P || !G) return;
     const geom = G;
-    const R = rng(7 + (hash32(P.id) % 100000) * 131), span = Math.max(1, geom.last - geom.first);
+    const R = rng(7 + (P.seed ?? hash32(P.id) % 100000) * 131), span = Math.max(1, geom.last - geom.first);
     const wob = Math.min(0.011, 0.26 / span), jit = Math.min(0.012, 0.24 / span), live = geom.live, arcs = geom.arcs;
     const put = (i: number, k: number, ang: number, rr: number, yi: number) => {
       const r = rr + wob * Math.sin(ang * 6 + yi * 1.7) + (R() - 0.5) * jit, a = ang - Math.PI / 2 + TW * r;

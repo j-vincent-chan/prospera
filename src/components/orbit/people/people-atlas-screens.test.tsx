@@ -29,17 +29,22 @@ import { buildResearch, listResearch, withResearch, type PersonTab } from "@/lib
 
 const person = (key: string) => FIXTURE_PEOPLE.find((p) => p.key === key)!;
 
-function list() {
+function list(atlasRead = true) {
   const page = buildPeople(fixturePeopleFacts({ community: null }));
-  const research = new Map(FIXTURE_PEOPLE.map((p) => [p.id, listResearch(p.id, fixtureResearch(p.id)!, FIXTURE_COMMUNITIES.filter((c) => p.communities.includes(c.slug)).map((c) => c.label), FIXTURE_TODAY)]));
-  return <PeopleAtlasScreen page={page} rows={withResearch(page.rows, research)} />;
+  // The one person who is not in Atlas has no research record, and so no entry here.
+  const research = new Map(FIXTURE_PEOPLE.flatMap((p) => {
+    const record = fixtureResearch(p.id);
+    return record ? [[p.id, listResearch(p.id, record, FIXTURE_COMMUNITIES.filter((c) => p.communities.includes(c.slug)).map((c) => c.label), FIXTURE_TODAY)] as const] : [];
+  }));
+  return <PeopleAtlasScreen page={page} rows={withResearch(page.rows, research)} atlasRead={atlasRead} />;
 }
-function one(key: string, tab: PersonTab = "summary") {
+function one(key: string, tab: PersonTab = "summary", missing: "not_in_atlas" | "unavailable" = "not_in_atlas") {
   const who = person(key);
   const page = buildPerson({ ...fixturePersonFacts(who.id, { community: null, calendar: "ucsf", papers: null })!, photo: null });
-  const research = buildResearch({ id: who.id, name: who.name, today: FIXTURE_TODAY, record: fixtureResearch(who.id, (other) => `/orbit/people/${other}?tab=connections`)! });
+  const record = fixtureResearch(who.id, (other) => `/orbit/people/${other}?tab=connections`);
+  const research = record ? buildResearch({ id: who.id, name: who.name, today: FIXTURE_TODAY, record }) : null;
   return (
-    <PersonAtlasScreen page={page} research={research} tab={tab} community={null}>
+    <PersonAtlasScreen page={page} research={research} missing={research ? undefined : missing} tab={tab} community={null}>
       <p data-testid="own-link">Their own link</p>
     </PersonAtlasScreen>
   );
@@ -93,7 +98,8 @@ describe("the Atlas-style People list", () => {
     expect(cells[3]).toBe("~8 moEnds Aug 2027Outreach recommended");
     expect(maya.querySelector("[data-runway]")!.getAttribute("data-runway")).toBe("critical");
     expect(cells[4]).toMatch(/opportunit/);
-    expect(cells[5]).toBe("2027");
+    // The last funded year is the research record's own, as Atlas gives it.
+    expect(cells[5]).toBe("2026");
     expect(cells[6].length).toBeGreaterThan(0);
     expect(maya.querySelector("a")!.getAttribute("href")).toBe(`/orbit/people/${person("maya").id}`);
   });
@@ -101,7 +107,13 @@ describe("the Atlas-style People list", () => {
   it("marks a person who is not in Atlas, and says once what that means", async () => {
     const host = await mount(list());
     expect(rows(host).filter((r) => text(r).includes("Not in Atlas yet")).map((r) => text(r.querySelector("a")))).toEqual(["Theo Shah"]);
-    expect(text(host)).toContain("A person marked “not in Atlas yet” is shown from Prospera’s own records.");
+    expect(text(host)).toContain("Research records come from Atlas. A person marked “not in Atlas yet” has none to show.");
+    const theo = rows(host).find((r) => text(r).includes("Theo Shah"))!;
+    const cells = Array.from(theo.querySelectorAll("td")).map(text);
+    // No papers, themes, awards or runway are claimed for them. What the office holds stays.
+    expect(cells.slice(1, 4)).toEqual(["No research record", "No record", "Unknown"]);
+    expect(cells[5]).toBe("No record");
+    expect(cells[4]!.length).toBeGreaterThan(0);
     expect(text(host)).toContain("From NIH project end dates.");
   });
 
@@ -204,15 +216,24 @@ describe("the Atlas-style person page", () => {
     expect(tab(host, "Grants").getAttribute("aria-selected")).toBe("true");
   });
 
-  it("says plainly what is missing for a person who is not in Atlas", async () => {
+  it("shows a person who is not in Atlas with no research record, and keeps what the office does for them", async () => {
     const host = await mount(one("theo"));
-    const panel = () => text(host.querySelector('[role="tabpanel"]'));
-    expect(text(host.querySelector("header"))).toContain("Theo Shah is not in Atlas yet, so this comes from Prospera’s own records.");
-    expect(panel()).toContain("Education or training comes from Atlas, which does not hold this person yet.");
-    expect(panel()).toContain("Methods or models comes from Atlas, which does not hold this person yet.");
-    expect(panel()).toContain("Verified papers");
-    await click(tab(host, "Connections"));
-    expect(panel()).toContain("Connections come from Atlas, and Theo Shah is not in Atlas yet.");
+    expect(host.querySelector('[data-person="atlas"]')!.getAttribute("data-record")).toBe("not_in_atlas");
+    expect(text(host.querySelector("[data-no-record]"))).toBe("Theo Shah is not in Atlas yet, so there is no research record to show. Prospera shows the papers, themes, awards and trials that Atlas holds, and keeps none of its own.");
+    // No tabs: there is nothing of Atlas's to open.
+    expect(host.querySelector('[role="tablist"]')).toBeNull();
     expect(host.querySelector("[data-atlas-canvas]")).toBeNull();
+    expect(text(host)).not.toMatch(/Verified papers|Accepted papers|Funding runway/);
+    expect(text(host)).toContain("Open for Theo");
+    expect(text(host)).toContain("History with this office");
+    expect(host.querySelector('[data-testid="own-link"]')).not.toBeNull();
+  });
+
+  it("says so when the copy of Atlas could not be read, which is not the same as not being in Atlas", async () => {
+    const host = await mount(one("theo", "summary", "unavailable"));
+    expect(text(host.querySelector("[data-no-record]"))).toBe("Prospera’s copy of Atlas could not be read just now, so the research record is not shown. Try again shortly.");
+    expect(text(host)).not.toContain("not in Atlas yet");
+    const all = await mount(list(false));
+    expect(text(all)).toContain("Prospera’s copy of Atlas could not be read just now, so no research record is shown. Try again shortly.");
   });
 });

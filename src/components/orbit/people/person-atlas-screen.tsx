@@ -8,7 +8,7 @@ import type { EngineInput } from "@/components/orbit/people/atlas-engine";
 import { RUNWAY_TONE } from "@/components/orbit/people/people-atlas-screen";
 import { PersonPhotoControl } from "@/components/orbit/people/person-photo";
 import { PersonScreen } from "@/components/orbit/people/person-screen";
-import { fingerprintLabels, fingerprintReadout, geo, glyph, hexOf } from "@/lib/orbit/atlas/geometry";
+import { fingerprintLabels, fingerprintReadout, geo, glyph, hexOf, PLAIN_GLYPH } from "@/lib/orbit/atlas/geometry";
 import { NET_DEFAULT_READOUT, netModel, netReadout } from "@/lib/orbit/atlas/network";
 import { ORBIT_ROOT, withCommunity } from "@/lib/orbit/paths";
 import type { PersonPage } from "@/lib/orbit/people/model";
@@ -32,9 +32,9 @@ function RunwayTile({ runway }: { runway: Runway }) {
   );
 }
 
-/** What stands where a section has nothing: either Atlas holds none, or the person is not in Atlas and the section is Atlas's to fill. */
-function Nothing({ research, what }: { research: ResearchView; what: string }) {
-  return <p className="text-[14px] text-orbit-muted">{research.source === "atlas" ? `No ${what} on record in Atlas.` : `${what[0]!.toUpperCase()}${what.slice(1)} comes from Atlas, which does not hold this person yet.`}</p>;
+/** What stands where Atlas holds nothing for a section. */
+function Nothing({ what }: { what: string }) {
+  return <p className="text-[14px] text-orbit-muted">{`No ${what} on record in Atlas.`}</p>;
 }
 
 function Summary({ research, go }: { research: ResearchView; go: (tab: PersonTab) => void }) {
@@ -87,7 +87,7 @@ function Summary({ research, go }: { research: ResearchView; go: (tab: PersonTab
             </tbody>
           </table>
         ) : (
-          <Nothing research={research} what="education or training" />
+          <Nothing what="education or training" />
         )}
       </section>
 
@@ -120,7 +120,7 @@ function Summary({ research, go }: { research: ResearchView; go: (tab: PersonTab
             <p className={small}>{s.overview.from}</p>
           </>
         ) : (
-          <Nothing research={research} what="research overview" />
+          <Nothing what="research overview" />
         )}
       </section>
 
@@ -154,7 +154,7 @@ function Summary({ research, go }: { research: ResearchView; go: (tab: PersonTab
             ))}
           </ul>
         ) : (
-          <Nothing research={research} what="methods or models" />
+          <Nothing what="methods or models" />
         )}
       </section>
 
@@ -196,7 +196,7 @@ function Research({ research }: { research: ResearchView }) {
   const G = useMemo(() => geo(research.fingerprint), [research.fingerprint]);
   const labels = useMemo(() => fingerprintLabels(G), [G]);
   const input = useMemo<EngineInput>(() => ({ mode: "print", person: research.fingerprint, theme, who }), [research.fingerprint, theme, who]);
-  const word = research.source === "atlas" ? "accepted" : "verified";
+  const word = "accepted";
   const toggle = (k: number) => setTheme((t) => (t === k ? null : k));
   const picked = theme != null ? r.rows.find((x) => x.k === theme) : null;
   const readout = hover ?? (picked ? `${picked.name} is highlighted. Select it again to show every theme.` : "Point at the fingerprint to read a year. Select a theme to highlight it.");
@@ -585,7 +585,65 @@ function Trials({ research }: { research: ResearchView }) {
  * Everything arrives from the server at once, so a tab opens without a
  * wait. The address keeps the open tab, so a link can point at one.
  */
-export function PersonAtlasScreen({ page, research, tab: first, community, children }: { page: PersonPage; research: ResearchView; tab: PersonTab; community: string | null; /** Shown under Recommendations, after the history: the person's own link. */ children?: ReactNode }) {
+export function PersonAtlasScreen(props: {
+  page: PersonPage;
+  /** Null: there is no research record to show, and `missing` says why. */
+  research: ResearchView | null;
+  missing?: "not_in_atlas" | "unavailable";
+  tab: PersonTab;
+  community: string | null;
+  /** Shown under Recommendations, after the history: the person's own link. */
+  children?: ReactNode;
+}) {
+  const { research, ...rest } = props;
+  return research ? <WithRecord {...rest} research={research} /> : <NoRecord {...rest} />;
+}
+
+const NO_RECORD = {
+  not_in_atlas: (name: string) => `${name} is not in Atlas yet, so there is no research record to show. Prospera shows the papers, themes, awards and trials that Atlas holds, and keeps none of its own.`,
+  unavailable: () => "Prospera’s copy of Atlas could not be read just now, so the research record is not shown. Try again shortly.",
+} as const;
+
+/**
+ * A person with no research record on the page: Atlas does not hold them,
+ * or its copy could not be read. What this office does with them is still
+ * here, since that is the office's own record and not research evidence.
+ */
+function NoRecord({ page, missing = "not_in_atlas", community, children }: { page: PersonPage; missing?: "not_in_atlas" | "unavailable"; community: string | null; children?: ReactNode }) {
+  const communities = page.meta.filter((m) => !/^\d|^No /.test(m));
+  return (
+    <div className="flex flex-col" data-person="atlas" data-record={missing}>
+      <p className="pt-[clamp(14px,2vw,26px)]">
+        <Link href={withCommunity(`${ORBIT_ROOT}/people`, community)} className={quiet}>
+          <span aria-hidden="true">←</span> People
+        </Link>
+      </p>
+      <header className="flex flex-col gap-3 pb-1 pt-2">
+        <PersonPhotoControl id={page.id} name={page.name} photo={page.photo} mini={null} glyph={PLAIN_GLYPH} />
+        <h1 className="text-balance font-orbit-serif text-orbit-h1 font-[450] text-orbit-ink">{page.name}</h1>
+        <p className="text-[15px] text-orbit-text">{page.overline}</p>
+        {communities.length ? <p className="text-[14px] text-orbit-muted">{communities.join(" · ")}</p> : null}
+        <p data-no-record className="max-w-[76ch] border-l-2 border-orbit-rule py-1 pl-4 font-orbit-serif text-orbit-lead text-orbit-text">
+          {NO_RECORD[missing](page.name)}
+        </p>
+        {page.doNotContact ? <p className="max-w-[640px] border-l-2 border-orbit-amber py-1 pl-4 text-[14px] text-orbit-amber">Marked do not contact on the profile. Nothing can be written to {page.firstName} from here.</p> : null}
+      </header>
+      <div className="pt-[clamp(20px,3vw,36px)]">
+        <PersonScreen page={page} community={community} part="recommendations" />
+        {children}
+      </div>
+      {page.classicHref ? (
+        <p className="pt-8">
+          <Link href={page.classicHref} prefetch={false} className={quiet}>
+            Open the classic profile
+          </Link>
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function WithRecord({ page, research, tab: first, community, children }: { page: PersonPage; research: ResearchView; tab: PersonTab; community: string | null; children?: ReactNode }) {
   const [tab, setTab] = useState<PersonTab>(first);
   const ring = useMemo(() => glyph(research.fingerprint), [research.fingerprint]);
   // The header names the communities. The counts that follow them on the older page are in "At a glance" here, in Atlas's words.
@@ -627,7 +685,6 @@ export function PersonAtlasScreen({ page, research, tab: first, community, child
         {research.lead ? <p className="max-w-[76ch] font-orbit-serif text-orbit-lead text-orbit-text">{research.lead}</p> : null}
         <p className={small}>
           {research.sourceLine}
-          {research.notInAtlas ? ` ${research.notInAtlas}` : ""}
         </p>
         {page.doNotContact ? <p className="max-w-[640px] border-l-2 border-orbit-amber py-1 pl-4 text-[14px] text-orbit-amber">Marked do not contact on the profile. Nothing can be written to {page.firstName} from here.</p> : null}
       </header>
