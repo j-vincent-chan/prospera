@@ -30,8 +30,6 @@
  * Nothing here writes, sends, or calls a model. In fixtures mode there is no
  * database at all, and the invented day is built instead.
  */
-import type { PersonPhoto } from "@/lib/orbit/photos";
-import { loadPagePhotos } from "@/lib/orbit/photos-load";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSessionWorkspace } from "@/lib/auth/session";
 import { loadNoticeFit } from "@/lib/funding-opportunities/notice-fit";
@@ -46,7 +44,7 @@ import { isCheckState, type CampusCheck, type PublishedOverlay } from "@/lib/orb
 import type { LimitFinding } from "@/lib/orbit/opportunity/limited-detect";
 import { scopeCommunity } from "@/lib/orbit/served";
 import type { RecipientRecord } from "@/lib/orbit/state";
-import { buildToday, type TodayFacts, type TodayMatch, type TodayNotice, type TodayPage, type TodayPair, type TodayRow } from "@/lib/orbit/today";
+import { buildToday, type TodayFacts, type TodayMatch, type TodayNotice, type TodayPage, type TodayPair } from "@/lib/orbit/today";
 import { SETTLED_LIMIT, settledSince, settledUndoOf, type SettledRecord } from "@/lib/orbit/today-settled";
 import { loadMatchBoard, type MatchBoard } from "@/lib/outreach/match-queries";
 import type { MatchRow } from "@/lib/outreach/matches";
@@ -341,18 +339,12 @@ export async function loadTodayFacts(context: OrbitContext, communitySlug: strin
   return loadLive(context, communitySlug);
 }
 
-/** Pure. The rows with each face's photo filled in, where the person has one. */
-export function withPhotos(rows: readonly TodayRow[], photos: ReadonlyMap<string, PersonPhoto>): TodayRow[] {
-  return rows.map((r) => (r.faces?.length ? { ...r, faces: r.faces.map((f) => ({ ...f, photo: photos.get(f.id)?.url ?? null })) } : r));
-}
-
 /**
  * Today's page. `stripDates` is for looking at the strip with none, one or
  * many dates on it, and is honored in fixtures mode only.
  */
 export async function loadToday(context: OrbitContext, communitySlug: string | null, opts: { stripDates?: number | null; /** Fixtures mode only: adds one invented answer that was found by searching. */ searched?: boolean } = {}): Promise<TodayPage> {
-  const built = buildToday(await loadTodayFacts(context, communitySlug, { searched: opts.searched }));
-  const page = { ...built, rows: withPhotos(built.rows, await loadPagePhotos(context, built.rows.flatMap((r) => (r.faces ?? []).map((f) => f.id)))) };
+  const page = buildToday(await loadTodayFacts(context, communitySlug, { searched: opts.searched }));
   if (context.fixtures && opts.stripDates != null) return { ...page, dates: fixtureStripDates(opts.stripDates, context.today) };
   return page;
 }

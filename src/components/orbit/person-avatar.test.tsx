@@ -19,7 +19,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined
 import { OrbitSurfaceProvider } from "@/components/orbit/orbit-surface";
 import { OrbitToastProvider } from "@/components/orbit/orbit-toast";
 import { PersonPhotoControl } from "@/components/orbit/people/person-photo";
-import { PersonAvatar, PersonFaces } from "@/components/orbit/person-avatar";
+import { PersonAvatar } from "@/components/orbit/person-avatar";
 import type { PersonPhoto } from "@/lib/orbit/photos";
 
 async function mount(node: React.ReactNode) {
@@ -78,15 +78,6 @@ describe("a person's round picture", () => {
     await act(async () => void host.querySelector("img")!.dispatchEvent(new Event("error")));
     expect(host.querySelector("[data-avatar]")!.getAttribute("data-avatar")).toBe("ring");
     expect(text(host)).toBe("MC");
-  });
-
-  it("shows a few people overlapping, counts the rest, and reads every name out once", () => {
-    const people = ["Maya Chen", "Sana Ellis", "Eli Navarro", "Omar Bell", "Theo Shah"].map((name, i) => ({ id: `p-${i}`, name, photo: null }));
-    const html = renderToString(<PersonFaces people={people} max={3} />);
-    expect(html).toContain('aria-label="Maya Chen, Sana Ellis, Eli Navarro, Omar Bell and Theo Shah"');
-    expect(html.split('data-avatar="ring"').length - 1).toBe(3);
-    expect(html.replace(/<!-- -->/g, "")).toContain(">+2<");
-    expect(renderToString(<PersonFaces people={[]} />)).toBe("");
   });
 });
 

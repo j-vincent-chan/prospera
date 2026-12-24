@@ -1,0 +1,444 @@
+/**
+ * A person's research record as the Atlas-style People pages show it
+ * (owner's request, 2026-12-24). Pure: records in, a page out. No Supabase,
+ * no clock.
+ *
+ * The record comes from Atlas and from nowhere else: Atlas confirms the
+ * identity, accepts the papers and groups them into themes, and Prospera
+ * keeps a copy of its read-only share (`lib/atlas-share`). A person Atlas
+ * does not hold has no research record here, and their page says so.
+ * `people/atlas-map.ts` shapes the copy's rows into this record.
+ *
+ * Nothing here measures fit.
+ */
+import { geo, glyph, hexOf, type AtlasPaper, type AtlasTheme, type FingerprintPerson, type Rgb } from "@/lib/orbit/atlas/geometry";
+import { netModel, surnameOf, type Net } from "@/lib/orbit/atlas/network";
+
+export type ResearchTheme = AtlasTheme & {
+  /** The subjects that make the theme, most characteristic first. */
+  subjects: readonly string[];
+  methods: readonly string[];
+  /** A paragraph on the theme, where the source wrote one. */
+  summary: string | null;
+};
+
+export type ResearchPaper = AtlasPaper & {
+  /** "First author", "Last author", "Sole author", "Co-author", "Group member", "Role unverified". */
+  role: string;
+  /** The subjects of its theme that this paper carries. */
+  tags: readonly string[];
+  /** A correction notice or a retracted paper is listed and left out of every count. */
+  uncounted?: boolean;
+};
+
+export type EducationRow = { label: string | null; detail: string | null; organization: string | null; years: string | null; source: string };
+
+export type GrantRow = {
+  key: string;
+  title: string;
+  /** "2011–2013". */
+  years: string | null;
+  status: "active" | "ended" | "unknown";
+  /** The project's end date, YYYY-MM-DD. */
+  end: string | null;
+  lastYear: number | null;
+  roles: readonly string[];
+  organization: string | null;
+  href: string | null;
+};
+
+export type TrialRow = {
+  nct: string;
+  title: string;
+  /** As the registry writes it: RECRUITING, COMPLETED. */
+  status: string | null;
+  phases: readonly string[];
+  start: string | null;
+  end: string | null;
+  role: string | null;
+  sponsor: string | null;
+  conditions: readonly string[];
+};
+
+export type ResearchRecord = {
+  /** What Atlas seeds this person's drawing with, so the fingerprint here is the one Atlas draws. */
+  seed?: number;
+  /** When the source last built its results, YYYY-MM-DD. */
+  asOf: string | null;
+  profile: {
+    degrees: string | null;
+    title: string | null;
+    department: string | null;
+    /** One or two sentences on the research, and whether they are the person's own words. */
+    brief: string | null;
+    briefSource: "profile" | "publications" | null;
+    profileUrl: string | null;
+  };
+  education: EducationRow[] | null;
+  themes: ResearchTheme[];
+  papers: ResearchPaper[];
+  /** Null: not loaded yet, which is not the same as none. */
+  grants: GrantRow[] | null;
+  trials: TrialRow[] | null;
+  /** The map around this person. Null where the source holds no connections. */
+  net: { net: Net; me: number; hrefs: ReadonlyArray<string | null> } | null;
+};
+
+const ACTIVE_TRIAL = new Set(["RECRUITING", "NOT_YET_RECRUITING", "ENROLLING_BY_INVITATION", "ACTIVE_NOT_RECRUITING"]);
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
+const monthYear = (iso: string): string => `${MONTHS[Number(iso.slice(5, 7)) - 1] ?? ""} ${iso.slice(0, 4)}`.trim();
+const listOf = (a: readonly string[]): string => (a.length > 2 ? `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}` : a.join(" and "));
+const count = (n: number, one: string, many: string): string => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+const NUM = ["No", "One", "Two", "Three", "Four", "Five"] as const;
+const firstSentence = (t: string | null | undefined): string => /^.*?[.!?](?=\s|$)/.exec((t ?? "").trim())?.[0] ?? "";
+const lower = (s: string): string => (/^[A-Z][a-z]/.test(s) ? s[0]!.toLowerCase() + s.slice(1) : s);
+
+// ---------------------------------------------------------------------------
+// Funding runway
+// ---------------------------------------------------------------------------
+
+export type Runway = {
+  /** Whole months from today to the latest end date among awards still running. Null when none is running or no date is on record. */
+  months: number | null;
+  /** "~14 mo", "None active", "Unknown". */
+  value: string;
+  /** "Latest NIH award ends Aug 2027 · Outreach recommended". */
+  subtext: string;
+  /** "Ends Aug 2027", "Ended Jun 2026". Null when no date is on record. */
+  ends: string | null;
+  outreach: boolean;
+  /** 18 months or less, or nothing running: critical. 19 to 24: warning. */
+  tone: "critical" | "warning" | "neutral" | "unknown";
+};
+
+/** What the runway cannot see, said wherever it is shown. */
+export const RUNWAY_CAVEAT = "From NIH project end dates. Awards from other funders are not in the record, and a renewal may not be yet.";
+
+/**
+ * Pure. How long a person's NIH funding runs, from the end dates on record:
+ * the tile the owner asked to have back, now read from real project end
+ * dates and not from an assumed award length.
+ *
+ * `grants` null means the awards were not loaded, which is "Unknown" and
+ * never "None".
+ */
+export function fundingRunway(grants: ReadonlyArray<Pick<GrantRow, "end" | "status">> | null, today: string): Runway {
+  if (grants == null) return { months: null, value: "Unknown", subtext: "NIH awards not loaded yet", ends: null, outreach: false, tone: "unknown" };
+  const ends = (rows: ReadonlyArray<Pick<GrantRow, "end" | "status">>) => rows.map((g) => g.end).filter((e): e is string => !!e && /^\d{4}-\d{2}-\d{2}/.test(e)).map((e) => e.slice(0, 10)).sort();
+  const dated = ends(grants);
+  // An award the record calls ended is not running, whatever its last date says.
+  const running = ends(grants.filter((g) => g.status !== "ended")).filter((e) => e >= today);
+  if (running.length) {
+    const end = running[running.length - 1]!;
+    const months = Math.max(0, (Number(end.slice(0, 4)) - Number(today.slice(0, 4))) * 12 + (Number(end.slice(5, 7)) - Number(today.slice(5, 7))) - (Number(end.slice(8, 10)) < Number(today.slice(8, 10)) ? 1 : 0));
+    const soon = months <= 18;
+    return { months, value: months < 1 ? "< 1 mo" : `~${months} mo`, subtext: `Latest NIH award ends ${monthYear(end)}${soon ? " · Outreach recommended" : ""}`, ends: `Ends ${monthYear(end)}`, outreach: soon, tone: soon ? "critical" : months <= 24 ? "warning" : "neutral" };
+  }
+  if (dated.length) return { months: null, value: "None active", subtext: `Latest NIH award ended ${monthYear(dated[dated.length - 1]!)} · Outreach recommended`, ends: `Ended ${monthYear(dated[dated.length - 1]!)}`, outreach: true, tone: "critical" };
+  if (grants.some((g) => g.status === "active")) return { months: null, value: "Unknown", subtext: "An NIH award is active, with no end date on record", ends: null, outreach: false, tone: "unknown" };
+  if (!grants.length) return { months: null, value: "None active", subtext: "No NIH award on record · Outreach recommended", ends: null, outreach: true, tone: "critical" };
+  if (grants.every((g) => g.status === "ended")) return { months: null, value: "None active", subtext: "Every NIH award on record has ended · Outreach recommended", ends: null, outreach: true, tone: "critical" };
+  return { months: null, value: "Unknown", subtext: "No end date on record", ends: null, outreach: false, tone: "unknown" };
+}
+
+// ---------------------------------------------------------------------------
+// The person's page
+// ---------------------------------------------------------------------------
+
+export const PERSON_TABS = [
+  ["summary", "Summary"],
+  ["research", "Research"],
+  ["connections", "Connections"],
+  ["papers", "Papers"],
+  ["grants", "Grants"],
+  ["trials", "Trials"],
+  ["recommendations", "Recommendations"],
+] as const;
+export type PersonTab = (typeof PERSON_TABS)[number][0];
+/** Pure. The tab an address names; Summary for anything else. */
+export const personTabOf = (value: string | string[] | null | undefined): PersonTab => {
+  const v = Array.isArray(value) ? value[0] : value;
+  return PERSON_TABS.find(([id]) => id === v)?.[0] ?? "summary";
+};
+
+export type GlanceItem = { label: string; value: string; /** A real number, set large. Words such as "Not loaded yet" are set smaller. */ big: boolean; tab: PersonTab };
+
+export type ThemeRow = {
+  k: number;
+  name: string;
+  rgb: Rgb;
+  other: boolean;
+  papers: number;
+  led: number;
+  /** The first sentence of the theme's summary, or its first subjects. */
+  line: string;
+  /** One cell for each year from the first to the last: how strongly it is filled, 0 to 1. */
+  strip: number[];
+};
+
+export type ConnectionRow = { index: number; name: string; href: string | null; line: string };
+
+export type ResearchView = {
+  /** "Research record from Atlas, results of Dec 20, 2026." */
+  sourceLine: string;
+  /** "PhD". */
+  degrees: string | null;
+  roleLine: string | null;
+  profileUrl: string | null;
+  /** The paragraph under the name. */
+  lead: string | null;
+  fingerprint: FingerprintPerson;
+  summary: {
+    title: string | null;
+    department: string | null;
+    education: EducationRow[] | null;
+    glance: GlanceItem[];
+    runway: Runway;
+    overview: { text: string; from: string } | null;
+    worksOn: string[];
+    methods: string[];
+    recent: { sentence: string; latest: { year: number; title: string; pmid: string } | null } | null;
+  };
+  research: {
+    sentence: string;
+    years: number[];
+    rows: ThemeRow[];
+    /** How many drawn papers the person led, and how many they did not. */
+    who: { all: number; led: number; other: number };
+    alt: string;
+  };
+  connections: {
+    sentence: string;
+    core: ConnectionRow[];
+    fresh: ConnectionRow[];
+    net: { net: Net; me: number; hrefs: ReadonlyArray<string | null> } | null;
+    caption: string;
+  };
+  papers: { rows: Array<{ pmid: string; year: number | null; title: string; journal: string | null; theme: string; themeK: number; role: string; led: boolean; note: string | null }>; line: string };
+  grants: { rows: GrantRow[] | null; line: string };
+  trials: { rows: TrialRow[] | null; line: string };
+};
+
+export type ResearchFacts = { id: string; name: string; today: string; record: ResearchRecord };
+
+const dayWords = (iso: string): string => `${MONTHS[Number(iso.slice(5, 7)) - 1] ?? ""} ${Number(iso.slice(8, 10))}, ${iso.slice(0, 4)}`;
+
+/** Pure. A person's research pages from their record. */
+export function buildResearch(facts: ResearchFacts): ResearchView {
+  const { record, name } = facts;
+  const last = surnameOf(name);
+  const counted = record.papers.filter((p) => !p.uncounted);
+  const fingerprint: FingerprintPerson = { id: facts.id, seed: record.seed, themes: record.themes, papers: counted };
+  const G = geo(fingerprint);
+  const accepted = counted.filter((p) => p.decision === "accept");
+  const ledAll = accepted.filter((p) => p.led).length;
+  const years = accepted.map((p) => p.year).filter((y): y is number => !!y);
+  const firstYear = years.length ? Math.min(...years) : null;
+  const lastYear = years.length ? Math.max(...years) : null;
+  const paperWord = "accepted";
+
+  // ---- Summary
+  const named = G.named.map((k) => record.themes[k]!);
+  const worksOn: string[] = [];
+  for (const t of named) if (!worksOn.includes(t.name)) worksOn.push(t.name);
+  for (const t of named) for (const s of t.subjects) if (worksOn.length < 5 && !worksOn.some((w) => w.toLowerCase() === s.toLowerCase())) worksOn.push(s);
+  const methods: string[] = [];
+  for (const t of named) for (const m of t.methods) if (methods.length < 5 && !methods.includes(m)) methods.push(m);
+
+  let recent: ResearchView["summary"]["recent"] = null;
+  if (lastYear != null) {
+    const decade = Math.floor(lastYear / 10) * 10;
+    const inPeriod = accepted.filter((p) => p.year != null && (decade < 2000 ? p.year < 2000 : p.year >= decade));
+    const tally = new Map<string, number>();
+    for (const p of inPeriod) for (const s of p.tags) tally.set(s, (tally.get(s) ?? 0) + 1);
+    const top = Array.from(tally.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 3).map(([s]) => lower(s));
+    const newest = [...accepted].filter((p) => p.year != null).sort((a, b) => b.year! - a.year! || b.pmid.localeCompare(a.pmid))[0] ?? null;
+    recent = {
+      sentence: `${decade < 2000 ? "Before 2000" : `In the ${decade}s`}: ${count(inPeriod.length, `${paperWord} paper`, `${paperWord} papers`)}${top.length ? `, most often on ${listOf(top)}` : ""}.`,
+      latest: newest ? { year: newest.year!, title: newest.title, pmid: newest.pmid } : null,
+    };
+  }
+
+  const active = record.grants?.filter((g) => g.status === "active").length ?? 0;
+  const glance: GlanceItem[] = [
+    { label: "Accepted papers", value: accepted.length.toLocaleString("en-US"), big: true, tab: "papers" },
+    { label: "Active years", value: firstYear != null ? (firstYear === lastYear ? String(firstYear) : `${firstYear}–${lastYear}`) : "No dated paper", big: firstYear != null, tab: "research" },
+    { label: "Papers they led", value: ledAll.toLocaleString("en-US"), big: true, tab: "papers" },
+    { label: "NIH award families", value: record.grants == null ? "Not loaded yet" : record.grants.length ? String(record.grants.length) : "None found", big: !!record.grants?.length, tab: "grants" },
+    { label: "Clinical trials", value: record.trials == null ? "Not loaded yet" : record.trials.length ? String(record.trials.length) : "None found", big: !!record.trials?.length, tab: "trials" },
+  ];
+
+  const brief = record.profile.brief?.trim() || null;
+  const topNames = named.slice(0, 3).map((t) => lower(t.name));
+  const lead = brief ?? (topNames.length ? `Research focuses on ${listOf(topNames)}.` : null);
+
+  // ---- Research
+  const maxC = Math.max(1, ...G.th.flatMap((_, k) => G.years.map((y) => G.cnt(k, y))));
+  const rows: ThemeRow[] = G.order
+    .filter((k) => G.n[k]! > 0)
+    .map((k) => {
+      const t = record.themes[k]!;
+      return { k, name: t.name, rgb: t.rgb, other: !!t.other, papers: G.n[k]!, led: G.led[k]!, line: firstSentence(t.summary) || (t.subjects.length ? `${listOf(t.subjects.slice(0, 3))}.` : ""), strip: G.years.map((y) => G.cnt(k, y) / maxC) };
+    });
+  const namedRows = rows.filter((r) => !r.other);
+  const researchSentence = !accepted.length
+    ? `${name} has no ${paperWord} paper, so there is nothing to group into themes.`
+    : !G.live.length
+      ? `These ${paperWord} papers are not grouped into themes yet.`
+      : `The work falls into ${(NUM[namedRows.length] ?? String(namedRows.length)).toLowerCase()} ${namedRows.length === 1 ? "theme" : "themes"}${namedRows.length ? `: ${listOf(namedRows.map((r) => lower(r.name)))}` : ""}.${rows.some((r) => r.other) ? " Papers outside them are grouped as other topics." : ""}`;
+  const drawnLed = G.live.filter((p) => p.led).length;
+
+  // ---- Connections
+  let core: ConnectionRow[] = [];
+  let fresh: ConnectionRow[] = [];
+  let connSentence = `Atlas holds no connections for ${last} yet.`;
+  if (record.net) {
+    const { net, me, hrefs } = record.net;
+    const model = netModel(net, me);
+    core = model.core.map(({ j, co }) => {
+      const shared = model.pair(me, j)?.shared ?? [];
+      return { index: j, name: net.people[j]!.name, href: hrefs[j] ?? null, line: `${count(co, "paper", "papers")} together${shared.length ? ` · both publish on ${listOf(shared.slice(0, 2).map(lower))}` : ""}` };
+    });
+    fresh = model.fresh.map(({ j, shared }) => ({ index: j, name: net.people[j]!.name, href: hrefs[j] ?? null, line: `Both publish on ${listOf(shared.slice(0, 3).map(lower))}` }));
+    const others = net.people.length - 1;
+    connSentence = `${last} has ${paperWord} papers with ${core.length} of the other ${count(others, "investigator", "investigators")} in Atlas.${fresh.length ? ` ${fresh.length} more share subjects with ${last} and have no joint paper.` : ""}`;
+  }
+
+  // ---- Papers, grants, trials
+  const paperRows = [...record.papers]
+    .sort((a, b) => (b.year ?? 0) - (a.year ?? 0) || b.pmid.localeCompare(a.pmid))
+    .map((p) => ({ pmid: p.pmid, year: p.year, title: p.title, journal: p.journal, theme: p.k >= 0 && record.themes[p.k] ? record.themes[p.k]!.name : "Not grouped", themeK: p.k, role: p.role, led: p.led, note: p.uncounted ? "Not counted" : null }));
+  const grants = record.grants;
+  const lastFunded = grants?.map((g) => g.lastYear).filter((y): y is number => y != null).sort((a, b) => b - a)[0] ?? null;
+  const trials = record.trials;
+  const activeTrials = trials?.filter((t) => t.status != null && ACTIVE_TRIAL.has(t.status)).length ?? 0;
+  const latestStart = trials?.map((t) => t.start?.slice(0, 4)).filter((y): y is string => !!y).sort().pop() ?? null;
+
+  return {
+    sourceLine: `Research record from Atlas${record.asOf ? `, results of ${dayWords(record.asOf)}` : ""}. Atlas confirms the identity and accepts each paper.`,
+    degrees: record.profile.degrees?.trim() || null,
+    roleLine: [record.profile.title, record.profile.department].map((s) => s?.trim()).filter(Boolean).join(" · ") || null,
+    profileUrl: record.profile.profileUrl,
+    lead,
+    fingerprint,
+    summary: {
+      title: record.profile.title?.trim() || null,
+      department: record.profile.department?.trim() || null,
+      education: record.education,
+      glance,
+      runway: fundingRunway(grants, facts.today),
+      overview: brief ? { text: brief, from: record.profile.briefSource === "profile" ? "From their UCSF profile" : record.profile.briefSource === "publications" ? "Written by Atlas from their accepted papers" : "From Atlas" } : null,
+      worksOn,
+      methods,
+      recent,
+    },
+    research: {
+      sentence: researchSentence,
+      years: G.years,
+      rows,
+      who: { all: G.live.length, led: drawnLed, other: G.live.length - drawnLed },
+      alt: `Fingerprint of ${name}. Each theme is a slice of the circle and each ring a year, oldest at the centre. The themes list gives the same information in text.`,
+    },
+    connections: { sentence: connSentence, core, fresh, net: record.net, caption: `The ring is ${last}. People who publish on similar subjects sit closer. Point size follows ${paperWord} papers.` },
+    papers: { rows: paperRows, line: `${count(accepted.length, `${paperWord} paper`, `${paperWord} papers`)}${firstYear != null ? `, ${firstYear === lastYear ? firstYear : `${firstYear} to ${lastYear}`}` : ""}. ${ledAll.toLocaleString("en-US")} led as first or last author.` },
+    grants: {
+      rows: grants,
+      line: grants == null ? "NIH awards are not loaded yet for this person. That is not the same as having none." : grants.length ? `${count(grants.length, "award family", "award families")}, ${active} active by project end date.${lastFunded != null ? ` Last funded in ${lastFunded}.` : ""}` : "No NIH award on record.",
+    },
+    trials: {
+      rows: trials,
+      line: trials == null ? "Clinical trials are not loaded yet for this person. That is not the same as having none." : trials.length ? `${count(trials.length, "study", "studies")}, ${activeTrials} active by registry status.${latestStart ? ` Latest study start: ${latestStart}.` : ""}` : "No clinical trial on record.",
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The People list
+// ---------------------------------------------------------------------------
+
+/** What the list shows of one person's research. */
+export type ListResearch = {
+  title: string | null;
+  department: string | null;
+  communities: readonly string[];
+  /** The largest named themes, largest first. */
+  themes: ReadonlyArray<{ name: string; hex: string }>;
+  /** The static ring: a CSS background. */
+  glyph: string;
+  /** Null: not counted. */
+  papers: number | null;
+  years: string | null;
+  grants: number | null;
+  trials: number | null;
+  /** The last year an NIH award was funded, and the words to show where there is none. */
+  lastFunded: string | null;
+  lastFundedWord: string;
+  runway: Runway;
+};
+
+/** Pure. What the list shows of a person, from their record. */
+/** Pure. The list's "Last funded": the latest year among a person's awards. Not loaded is not the same as none. */
+export function lastFundedOf(years: ReadonlyArray<number | null> | null): Pick<ListResearch, "lastFunded" | "lastFundedWord"> {
+  if (years == null) return { lastFunded: null, lastFundedWord: "Not loaded yet" };
+  const known = years.filter((y): y is number => y != null);
+  return { lastFunded: known.length ? String(Math.max(...known)) : null, lastFundedWord: "None on record" };
+}
+
+export function listResearch(id: string, record: ResearchRecord, communities: readonly string[], today: string): ListResearch {
+  const person: FingerprintPerson = { id, themes: record.themes, papers: record.papers.filter((p) => !p.uncounted) };
+  const G = geo(person);
+  const accepted = person.papers.filter((p) => p.decision === "accept");
+  const years = accepted.map((p) => p.year).filter((y): y is number => !!y);
+  return {
+    title: record.profile.title?.trim() || null,
+    department: record.profile.department?.trim() || null,
+    communities,
+    themes: G.named.slice(0, 3).map((k) => ({ name: record.themes[k]!.name, hex: hexOf(record.themes[k]!.rgb) })),
+    glyph: glyph(person),
+    papers: accepted.length,
+    years: years.length ? `${Math.min(...years)}–${Math.max(...years)}` : null,
+    grants: record.grants ? record.grants.length : null,
+    trials: record.trials ? record.trials.length : null,
+    ...lastFundedOf(record.grants ? record.grants.map((g) => g.lastYear) : null),
+    runway: fundingRunway(record.grants, today),
+  };
+}
+
+/** Pure. The list's rows with each person's research beside them (null for a person Atlas does not hold), and the words the search box reads widened to their themes. */
+export function withResearch<R extends { id: string; hay: string }>(rows: readonly R[], research: ReadonlyMap<string, ListResearch>): Array<R & { research: ListResearch | null }> {
+  return rows.map((r) => {
+    const mine = research.get(r.id) ?? null;
+    return mine ? { ...r, research: mine, hay: [r.hay, mine.title ?? "", mine.department ?? "", ...mine.communities, ...mine.themes.map((t) => t.name)].join(" ").toLowerCase() } : { ...r, research: null };
+  });
+}
+
+export const PEOPLE_ORDERS = [
+  ["office", "Needs this office first"],
+  ["name", "Last name, A to Z"],
+  ["runway", "Funding runway, shortest first"],
+] as const;
+export type PeopleOrder = (typeof PEOPLE_ORDERS)[number][0];
+
+/** Pure. Where a runway falls when the list is put shortest first: nothing running, then by months, then the unknown. */
+export const runwayRank = (r: Runway): number => (r.months != null ? 1 + r.months : r.value === "None active" ? 0 : 100000);
+
+/** Pure. A list in the order asked for. "office" is the order the rows arrive in. A person with no research record goes last by runway. */
+export function orderPeople<R extends { name: string; research: ListResearch | null }>(rows: readonly R[], order: PeopleOrder): R[] {
+  if (order === "name") return [...rows].sort((a, b) => surnameOf(a.name).localeCompare(surnameOf(b.name)) || a.name.localeCompare(b.name));
+  const rank = (r: R) => (r.research ? runwayRank(r.research.runway) : 200000);
+  if (order === "runway") return [...rows].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+  return [...rows];
+}
+
+/** Pure. "Active to Jun 2027", "Ended Jun 2019", "Unknown". */
+export const grantStatusWord = (g: Pick<GrantRow, "status" | "end">): string => (g.status === "unknown" ? "Unknown" : g.status === "active" ? (g.end ? `Active to ${monthYear(g.end)}` : "Active") : g.end ? `Ended ${monthYear(g.end)}` : "Ended");
+
+// ---------------------------------------------------------------------------
+// Authorship, in words
+// ---------------------------------------------------------------------------
+
+const ROLE_WORD: Record<string, string> = { first: "First author", last: "Last author", sole: "Sole author", middle: "Co-author", consortium: "Group member" };
+/** Pure. Atlas's word for a person's place on a paper. */
+export const roleWord = (role: string | null | undefined): string => ROLE_WORD[(role ?? "").toLowerCase()] ?? "Role unverified";
+/** Pure. Led means first, last or sole author, as on Atlas's own page. */
+export const ledRole = (role: string | null | undefined): boolean => ["first", "last", "sole"].includes((role ?? "").toLowerCase());

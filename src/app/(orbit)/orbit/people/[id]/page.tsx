@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
+import { PersonAtlasScreen } from "@/components/orbit/people/person-atlas-screen";
 import { PersonLinkSection } from "@/components/orbit/people/person-link";
 import { PersonScreen } from "@/components/orbit/people/person-screen";
 import { getOrbitContext } from "@/lib/orbit/context";
@@ -8,6 +9,8 @@ import { classicOnce } from "@/lib/orbit/cut-over";
 import { loadPersonLink } from "@/lib/orbit/investigator/strategist";
 import { chosenCommunity, COMMUNITY_PARAM } from "@/lib/orbit/paths";
 import { loadPerson } from "@/lib/orbit/people/load";
+import { personTabOf } from "@/lib/orbit/people/research";
+import { loadResearch, peopleAtlasOn } from "@/lib/orbit/people/research-load";
 import type { OrbitPageProps } from "../../section-page";
 
 export const metadata: Metadata = { title: "Person" };
@@ -37,6 +40,15 @@ export default async function OrbitPersonPage({ params, searchParams }: OrbitPag
     notFound();
   }
   const link = await loadPersonLink(context, params.id, community?.slug ?? null);
+  // The Atlas-style page (owner's request, 2026-12-24) shows only where its switch is on. A person Atlas does not hold gets the same page with no research record.
+  if (peopleAtlasOn(context)) {
+    const research = await loadResearch(context, params.id, page.name, community?.slug ?? null);
+    return (
+      <PersonAtlasScreen key={params.id} page={page} research={research.state === "ready" ? research.view : null} missing={research.state === "ready" ? undefined : research.state} tab={personTabOf(searchParams?.tab)} community={community?.slug ?? null}>
+        <PersonLinkSection investigatorId={params.id} firstName={page.firstName} link={link} />
+      </PersonAtlasScreen>
+    );
+  }
   return (
     <>
       <PersonScreen page={page} community={community?.slug ?? null} />

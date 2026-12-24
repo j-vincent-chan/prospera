@@ -126,6 +126,84 @@ function OpenLine({ row, firstName, pending, onWrite }: { row: OpenRow; firstNam
   );
 }
 
+/** The way back, the header and the ring: everything above "Open for them". */
+function PersonTop({ page, community, mini72 }: { page: PersonPage; community: string | null; mini72: ReturnType<typeof miniRing> }) {
+  return (
+    <>
+      <p className="pt-[clamp(14px,2vw,26px)]">
+        <Link href={withCommunity(`${ORBIT_ROOT}/people`, community)} className={quiet}>
+          <span aria-hidden="true">←</span> People
+        </Link>
+      </p>
+
+      {/* On a wide screen the ring stands beside the header and its themes. On a phone they follow in order: header, ring, themes. */}
+      <div className="grid gap-x-[clamp(28px,5vw,84px)] gap-y-8 pb-2 pt-2 min-[901px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] min-[901px]:grid-rows-[auto_1fr]">
+        <div className="flex flex-col gap-4 min-[901px]:col-start-1 min-[901px]:row-start-1">
+          <PersonPhotoControl id={page.id} name={page.name} photo={page.photo} mini={mini72} />
+          <p className={cn(overline, "text-orbit-blue")}>{page.overline}</p>
+          <h1 className="text-balance font-orbit-serif text-orbit-h1 font-[450] text-orbit-ink">{page.heading}</h1>
+          {page.works ? (
+            <p className="max-w-[640px] font-orbit-serif text-orbit-lead text-orbit-text">
+              <span className={cn(overline, "block pb-1.5 text-orbit-muted")}>Works on, from the directory</span>
+              {page.works}
+            </p>
+          ) : (
+            <p className="max-w-[640px] text-[15px] text-orbit-muted">What {page.firstName} works on is not on file in the directory.</p>
+          )}
+          {page.meta.length ? <p className="text-[14px] text-orbit-muted">{page.meta.join(" · ")}</p> : null}
+          {page.doNotContact ? (
+            <p className="max-w-[640px] border-l-2 border-orbit-amber py-1 pl-4 text-[14px] text-orbit-amber">
+              Marked do not contact on the profile. Nothing can be written to {page.firstName} from here.
+            </p>
+          ) : null}
+          {page.classicHref ? (
+            <p>
+              <Link href={page.classicHref} prefetch={false} className={quiet}>
+                Open the classic profile
+              </Link>
+            </p>
+          ) : null}
+        </div>
+        <div className="min-[901px]:col-start-2 min-[901px]:row-span-2 min-[901px]:row-start-1">
+          <RingPicture page={page} />
+        </div>
+        {page.ring.ring.drawable ? (
+          <div className="min-[901px]:col-start-1 min-[901px]:row-start-2">
+            <RingThemes page={page} />
+          </div>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
+function PersonAwards({ page }: { page: PersonPage }) {
+  return (
+        <section aria-labelledby="orbit-person-awards" className="flex flex-col">
+          <h2 id="orbit-person-awards" className={h2}>
+            Awards on record
+          </h2>
+          {page.awards == null ? (
+            <p className="pt-3 text-[15px] text-orbit-text">The award record could not be read just now.</p>
+          ) : page.awards.rows.length ? (
+            <>
+              <ul className="mt-4 flex flex-col border-b border-orbit-rule">
+                {page.awards.rows.map((a, i) => (
+                  <li key={`${a.title}:${i}`} className="flex flex-col gap-0.5 border-t border-orbit-rule py-3">
+                    <b className="text-[15px] font-semibold text-orbit-ink">{a.title}</b>
+                    <span className="text-[13px] text-orbit-muted">{a.meta}</span>
+                  </li>
+                ))}
+              </ul>
+              {page.awards.more ? <p className="pt-2 text-[13px] text-orbit-muted">{page.awards.more}</p> : null}
+            </>
+          ) : (
+            <p className="pt-3 text-[15px] text-orbit-text">No awards on record.</p>
+          )}
+        </section>
+  );
+}
+
 /**
  * One person (spec section 7): who they are, the ring, what is open for
  * them, the history with this office, the awards on record and the office's
@@ -139,7 +217,8 @@ function OpenLine({ row, firstName, pending, onWrite }: { row: OpenRow; firstNam
  * presses Send. A note is for this office only, and is never shown to the
  * investigator.
  */
-export function PersonScreen({ page, community }: { page: PersonPage; /** The chosen community's slug, carried into the way back. */ community: string | null }) {
+export function PersonScreen({ page, community, part = "all" }: { page: PersonPage; /** The chosen community's slug, carried into the way back. */ community: string | null; /** "recommendations": only what is open for the person and their history with this office, for the tab of that name on the Atlas-style page. */ part?: "all" | "recommendations" }) {
+  const whole = part === "all";
   const router = useRouter();
   const { pending, write } = useOrbitWrite();
   const [composing, setComposing] = useState<WriteRequest | null>(null);
@@ -185,51 +264,9 @@ export function PersonScreen({ page, community }: { page: PersonPage; /** The ch
 
   return (
     <div className="flex flex-col">
-      <p className="pt-[clamp(14px,2vw,26px)]">
-        <Link href={withCommunity(`${ORBIT_ROOT}/people`, community)} className={quiet}>
-          <span aria-hidden="true">←</span> People
-        </Link>
-      </p>
+      {whole ? <PersonTop page={page} community={community} mini72={mini72} /> : null}
 
-      {/* On a wide screen the ring stands beside the header and its themes. On a phone they follow in order: header, ring, themes. */}
-      <div className="grid gap-x-[clamp(28px,5vw,84px)] gap-y-8 pb-2 pt-2 min-[901px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] min-[901px]:grid-rows-[auto_1fr]">
-        <div className="flex flex-col gap-4 min-[901px]:col-start-1 min-[901px]:row-start-1">
-          <PersonPhotoControl id={page.id} name={page.name} photo={page.photo} mini={mini72} />
-          <p className={cn(overline, "text-orbit-blue")}>{page.overline}</p>
-          <h1 className="text-balance font-orbit-serif text-orbit-h1 font-[450] text-orbit-ink">{page.heading}</h1>
-          {page.works ? (
-            <p className="max-w-[640px] font-orbit-serif text-orbit-lead text-orbit-text">
-              <span className={cn(overline, "block pb-1.5 text-orbit-muted")}>Works on, from the directory</span>
-              {page.works}
-            </p>
-          ) : (
-            <p className="max-w-[640px] text-[15px] text-orbit-muted">What {page.firstName} works on is not on file in the directory.</p>
-          )}
-          {page.meta.length ? <p className="text-[14px] text-orbit-muted">{page.meta.join(" · ")}</p> : null}
-          {page.doNotContact ? (
-            <p className="max-w-[640px] border-l-2 border-orbit-amber py-1 pl-4 text-[14px] text-orbit-amber">
-              Marked do not contact on the profile. Nothing can be written to {page.firstName} from here.
-            </p>
-          ) : null}
-          {page.classicHref ? (
-            <p>
-              <Link href={page.classicHref} prefetch={false} className={quiet}>
-                Open the classic profile
-              </Link>
-            </p>
-          ) : null}
-        </div>
-        <div className="min-[901px]:col-start-2 min-[901px]:row-span-2 min-[901px]:row-start-1">
-          <RingPicture page={page} />
-        </div>
-        {page.ring.ring.drawable ? (
-          <div className="min-[901px]:col-start-1 min-[901px]:row-start-2">
-            <RingThemes page={page} />
-          </div>
-        ) : null}
-      </div>
-
-      <section aria-labelledby="orbit-person-open" className="pt-[clamp(28px,4vw,56px)]">
+      <section aria-labelledby="orbit-person-open" className={whole ? "pt-[clamp(28px,4vw,56px)]" : "pt-2"}>
         <h2 id="orbit-person-open" className={h2}>
           {page.open.heading}
         </h2>
@@ -360,28 +397,7 @@ export function PersonScreen({ page, community }: { page: PersonPage; /** The ch
           ) : null}
         </section>
 
-        <section aria-labelledby="orbit-person-awards" className="flex flex-col">
-          <h2 id="orbit-person-awards" className={h2}>
-            Awards on record
-          </h2>
-          {page.awards == null ? (
-            <p className="pt-3 text-[15px] text-orbit-text">The award record could not be read just now.</p>
-          ) : page.awards.rows.length ? (
-            <>
-              <ul className="mt-4 flex flex-col border-b border-orbit-rule">
-                {page.awards.rows.map((a, i) => (
-                  <li key={`${a.title}:${i}`} className="flex flex-col gap-0.5 border-t border-orbit-rule py-3">
-                    <b className="text-[15px] font-semibold text-orbit-ink">{a.title}</b>
-                    <span className="text-[13px] text-orbit-muted">{a.meta}</span>
-                  </li>
-                ))}
-              </ul>
-              {page.awards.more ? <p className="pt-2 text-[13px] text-orbit-muted">{page.awards.more}</p> : null}
-            </>
-          ) : (
-            <p className="pt-3 text-[15px] text-orbit-text">No awards on record.</p>
-          )}
-        </section>
+        {whole ? <PersonAwards page={page} /> : null}
       </div>
 
       <WriteComposer
