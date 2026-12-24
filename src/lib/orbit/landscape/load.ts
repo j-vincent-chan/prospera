@@ -32,9 +32,9 @@ import { fixtureLandscapeFacts } from "@/lib/orbit/fixtures/landscape";
 import { buildLandscape, MAX_RINGS, type GapsFacts, type LandscapeFacts, type LandscapePage, type LandscapeView } from "@/lib/orbit/landscape/model";
 import { loadRings } from "@/lib/orbit/landscape/rings";
 import { getCatalogIndex } from "@/lib/orbit/opportunities/cached-catalog";
-import { loadMatching, loadMembers, loadOpportunities, loadRecipients, rangeFrom } from "@/lib/orbit/opportunities/load";
+import { loadMatching, loadScopeMembers, loadOpportunities, loadRecipients, rangeFrom } from "@/lib/orbit/opportunities/load";
 import { DEFAULT_REQUEST, MAX_SHOWN, RANGE_NOTE, type OppRow } from "@/lib/orbit/opportunities/model";
-import { chosenCommunity } from "@/lib/orbit/paths";
+import { scopeCommunity } from "@/lib/orbit/served";
 import { lastFundedYear, pairsByPerson } from "@/lib/orbit/people/load";
 import { isOpenPair } from "@/lib/orbit/people/model";
 import { OPEN_STATES, type RecipientRecord } from "@/lib/orbit/state";
@@ -92,12 +92,12 @@ export function watchedGaps(rows: ReadonlyArray<Pick<OppRow, "id" | "title" | "d
 
 async function loadLive(context: OrbitContext, communitySlug: string | null, view: LandscapeView): Promise<LandscapeFacts> {
   const db = createClient();
-  const community = chosenCommunity(context.communities, communitySlug);
+  const community = scopeCommunity(context, communitySlug);
   const scope = { today: context.today, community: community ? { label: community.label, slug: community.slug } : null };
   const teamId = context.team.id;
 
   if (view === "community" || view === "awards") {
-    const [directory, members] = await Promise.all([readDirectory(db), community ? loadMembers(db, community.id) : Promise.resolve(null)]);
+    const [directory, members] = await Promise.all([readDirectory(db), loadScopeMembers(db, context, community)]);
     const people = directory ? directory.people.filter((p) => !members || members.has(p.id)) : null;
     if (view === "awards") return { ...scope, view, people: people ? people.map((p) => ({ id: p.id, name: p.fullName, lastFundedYear: lastFundedYear(p.grants) })) : null };
     const listed = people ? people.map((p) => ({ id: p.id, name: p.fullName })) : null;
@@ -105,7 +105,7 @@ async function loadLive(context: OrbitContext, communitySlug: string | null, vie
   }
 
   if (view === "themes") {
-    const [directory, index, matching, recipients, members] = await Promise.all([readDirectory(db), getCatalogIndex("current", context.today), loadMatching(db, context), loadRecipients(db, teamId), community ? loadMembers(db, community.id) : Promise.resolve(null)]);
+    const [directory, index, matching, recipients, members] = await Promise.all([readDirectory(db), getCatalogIndex("current", context.today), loadMatching(db, context), loadRecipients(db, teamId), loadScopeMembers(db, context, community)]);
     const range = rangeFrom(matching.queue, recipients, { today: context.today, includeLeads: matching.showLeads, members });
     const pairs: Array<{ opportunityId: string; personId: string }> = [];
     for (const [opportunityId, people] of Array.from(range.pairs)) for (const p of people) if (OPEN_STATES.has(p.state)) pairs.push({ opportunityId, personId: p.personId });
@@ -120,7 +120,7 @@ async function loadLive(context: OrbitContext, communitySlug: string | null, vie
     getCatalogIndex("current", context.today),
     loadMatching(db, context),
     loadRecipients(db, teamId),
-    community ? loadMembers(db, community.id) : Promise.resolve(null),
+    loadScopeMembers(db, context, community),
     loadSentTo(db, teamId),
     loadOpportunities(context, { ...DEFAULT_REQUEST, view: "watching", sort: "date", shown: MAX_SHOWN }, communitySlug).catch((e: unknown) => {
       console.warn(`[orbit:landscape] watched opportunities: ${e instanceof Error ? e.message : String(e)}`);

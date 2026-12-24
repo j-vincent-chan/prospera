@@ -24,6 +24,19 @@ export const TIER_LOOK: Record<OrbitTier, { word: string; shape: TierShape; colo
   not_assessed: { word: "Not assessed yet", shape: null, color: "muted" },
 };
 
+/**
+ * What each word means, said when a person asks (hover, focus or tap on the
+ * word). One or two plain sentences: what the assessment found, and what a
+ * strategist would usually do next. Nothing here is a score.
+ */
+export const TIER_MEANS: Record<OrbitTier, string> = {
+  close_fit: "Their published work, awards or trials directly match what this notice asks for. Usually worth asking.",
+  worth_checking: "Their record matches part of what this notice asks for, with a gap or an open question. Read the evidence before asking.",
+  possible_lead: "A stretch: related expertise that could apply, with nothing direct on record. Worth a look only if they want a new direction.",
+  ruled_out: "Read against this notice and found not to fit, or set aside by someone on the team. The reason is listed with the notice.",
+  not_assessed: "Nobody has read this person against this notice yet. It says nothing about whether they fit.",
+};
+
 const FROM_STORED: Record<StoredTier, OrbitTier> = {
   strong: "close_fit",
   moderate: "worth_checking",

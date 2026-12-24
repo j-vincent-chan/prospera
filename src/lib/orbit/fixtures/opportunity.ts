@@ -7,9 +7,11 @@
  * The facts are built in the shape the live loader builds them
  * (`PageFacts`), so a fixtures page runs the same pure model a live one does.
  */
+import type { FitAccount } from "@/lib/orbit/opportunity/account";
+import type { AboutFacts } from "@/lib/orbit/opportunity/about";
 import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
 import { yearOf, type BeatEvidence } from "@/lib/outreach/beats";
-import { fixtureCatalog } from "@/lib/orbit/fixtures/catalog";
+import { fixtureCatalog, fixtureExtra, FIXTURE_EXTRAS } from "@/lib/orbit/fixtures/catalog";
 import { FIXTURE_COMMUNITIES, FIXTURE_MATCHES, FIXTURE_NOTICES, FIXTURE_PEOPLE, FIXTURE_TEAM, FIXTURE_TODAY, FIXTURE_VIEWER, type FixtureNoticeKey, type FixturePersonKey } from "@/lib/orbit/fixtures/data";
 import { fixtureAssessed, fixtureCatalogIndex, FIXTURE_WATCHED } from "@/lib/orbit/fixtures/opportunities";
 import type { CampusCheck, PublishedOverlay } from "@/lib/orbit/opportunity/campus";
@@ -124,6 +126,58 @@ const UNSETTLED: Record<string, string> = {
   "memory~theo": "society membership is not on file",
 };
 
+/**
+ * Invented Fit-v3 answers, so the evidence panel's four-part account can be
+ * looked at without a database: one fuller answer with separate findings, and
+ * one first pass. The other pairs have none and show the reason and its
+ * records. The records named are the same invented ones `RECORDS` holds.
+ */
+function accountFor(pair: string, person: FixturePersonKey, why: readonly [string, string] | undefined, gap: string | null): FitAccount | null {
+  if (!why) return null;
+  const cite = (keys: string) => citedFor(person, keys).map((c) => ({ id: c.id, title: c.title, source: (c.source === "Award" ? "NIH RePORTER" : c.source === "Trial" ? "ClinicalTrials.gov" : "PubMed") as "NIH RePORTER" | "ClinicalTrials.gov" | "PubMed", href: null }));
+  const base = { reason: why[0], capability: "", requirement: "", noticeQuote: "", bridge: "", gap: gap ?? "", records: cite(why[1]), findings: [], uncertainty: null, boundary: null, eligibilityReason: null, wouldChange: null, nextStep: null, counterargument: null, conclusion: null };
+  if (pair === "tolerance~maya")
+    return {
+      ...base,
+      full: true,
+      capability: "Single-cell studies of regulatory T cells in pancreatic islets.",
+      requirement: "Mechanistic studies of how immune tolerance protects islets.",
+      noticeQuote: "explain how immune tolerance protects pancreatic islets",
+      bridge: "Her single-cell methods are the ones the notice names, applied to the tissue it names.",
+      findings: [
+        { finding: "Her lab already profiles regulatory T cells inside islets one cell at a time, which is the method and the tissue the notice asks for", noticeQuote: "Use cell experiments or single-cell assays", records: cite("0") },
+        { finding: "A current award funds her work on how those cells hold back autoimmune attack, so the question is one she is already paid to study", noticeQuote: "explain how immune tolerance protects pancreatic islets", records: cite("1g") },
+      ],
+      uncertainty: "Her published work is in mouse models. The record does not show human islet tissue.",
+      boundary: "The fit holds for a mechanistic proposal. It would not hold for one built around a trial.",
+      wouldChange: "A proposal that adds human islet samples through a clinical collaborator would make this stronger still.",
+      nextStep: "Ask whether she has access to human tissue, and who she would name as a clinical partner.",
+    };
+  if (pair === "tolerance~theo")
+    return {
+      ...base,
+      full: false,
+      capability: "Single-cell experiments that track beta cell survival during autoimmune attack.",
+      requirement: "The notice asks for cell experiments or single-cell assays on islet protection.",
+      noticeQuote: "Use cell experiments or single-cell assays",
+      bridge: "His assays measure the outcome the notice cares about, which is whether islet cells survive.",
+    };
+  return null;
+}
+
+/** What in the record brought a person up for a notice they were then ruled out for. */
+const CONSIDERED: Partial<Record<FixtureNoticeKey, string>> = {
+  tolerance: "Published work on autoimmune disease, which is the notice’s subject.",
+  repair: "Published work on pancreatic islets.",
+  early: "Recent papers on early immune changes in tissue.",
+};
+
+/** The notice's further stored fields, for "About this opportunity". */
+const ABOUT: Partial<Record<FixtureNoticeKey, AboutFacts>> = {
+  tolerance: { postedDate: "2026-10-06", openDate: "2026-11-16", earliestStart: "2027-12-01", expirationDate: "2029-01-08", applicantTypes: "Public and private institutions of higher education, nonprofits, hospitals", awardFloor: null, expectedAwards: 6, clinicalTrialNote: "Mechanistic studies only" },
+  early: { postedDate: "2026-11-02", applicantTypes: "Institutions of higher education, nonprofits", expectedAwards: 10 },
+};
+
 /** Why a stored Poor grade was given. */
 const POOR: Partial<Record<FixtureNoticeKey, string>> = {
   tolerance: "The research approach differs from what the notice asks for.",
@@ -172,6 +226,15 @@ const SUMMARY: Partial<Record<FixtureNoticeKey, string>> = {
 };
 
 const PERSON = new Map(FIXTURE_PEOPLE.map((p) => [p.key, p]));
+
+/** Who is in range for the notices only Today's invented day lists (`FIXTURE_EXTRAS`). */
+const EXTRA_PEOPLE: Record<string, ReadonlyArray<readonly [FixturePersonKey, "strong" | "moderate", string]>> = {
+  [FIXTURE_EXTRAS.short.id]: [["theo", "strong", "His single-cell experiments on beta cell survival are the kind of small, fast study this pilot funds."]],
+  [FIXTURE_EXTRAS.forecast.id]: [
+    ["sana", "strong", "Her tissue studies of local immune tolerance would supply the atlas with samples it asks for."],
+    ["eli", "moderate", "His islet injury experiments fit the resource, although he has not run a shared resource before."],
+  ],
+};
 const NOTICE_KEY = new Map(FIXTURE_NOTICES.map((n) => [n.id, n.key]));
 const recipientId = (notice: FixtureNoticeKey, person: FixturePersonKey) => `00000000-0000-4000-8000-0000006${String(FIXTURE_NOTICES.findIndex((n) => n.key === notice)).padStart(2, "0")}${String(FIXTURE_PEOPLE.findIndex((p) => p.key === person)).padStart(3, "0")}`;
 
@@ -207,19 +270,19 @@ function campusFor(key: FixtureNoticeKey | null, id: string): { overlay: Publish
 
 /** The facts for one invented opportunity, or null for an id the invented catalog does not hold. */
 export function fixturePageFacts(id: string, opts: { community: string | null; includeLeads: boolean }): PageFacts | null {
-  const notice: CatalogNotice | undefined = fixtureCatalogIndex().byId.get(id)?.notice;
+  const notice: CatalogNotice | undefined = fixtureCatalogIndex().byId.get(id)?.notice ?? fixtureExtra(id);
   if (!notice) return null;
   const key = NOTICE_KEY.get(id) ?? null;
   const today = FIXTURE_TODAY;
   const community = FIXTURE_COMMUNITIES.find((c) => c.slug === opts.community) ?? null;
 
   const people: PersonFacts[] = [];
-  const ruledOut: Array<{ id: string; name: string; reason: string }> = [];
+  const ruledOut: Array<{ id: string; name: string; reason: string; considered: string | null }> = [];
   for (const m of key ? FIXTURE_MATCHES.filter((x) => x.noticeKey === key) : []) {
     const who = PERSON.get(m.personKey)!;
     const tier = m.records.tier;
     if (tier === "poor") {
-      ruledOut.push({ id: who.id, name: who.name, reason: POOR[m.noticeKey] ?? "The record does not support it." });
+      ruledOut.push({ id: who.id, name: who.name, reason: POOR[m.noticeKey] ?? "The record does not support it.", considered: CONSIDERED[m.noticeKey] ?? null });
       continue;
     }
     if (!tier || (tier === "exploratory" && !opts.includeLeads)) continue;
@@ -240,6 +303,7 @@ export function fixturePageFacts(id: string, opts: { community: string | null; i
       gaps: [],
       eligibility: unsettled ? { text: unsettled, settled: false } : { text: "Eligible", settled: true },
       cited: why ? citedFor(m.personKey, why[1]) : [],
+      account: accountFor(pair, m.personKey, why, OWN_GAP[pair] ?? GAP[m.noticeKey] ?? null),
       lead: why ? leadFor(m.personKey, why[1]) : null,
       decision,
       recipient: m.records.recipient ? { ...m.records.recipient, id: recipientId(m.noticeKey, m.personKey), contactedAt: m.contactedAt, repliedAt: m.repliedAt } : null,
@@ -250,6 +314,12 @@ export function fixturePageFacts(id: string, opts: { community: string | null; i
       thread: THREADS[pair] ?? [],
     });
   }
+  // The notices only Today's invented day lists: people in range whom nobody has written to.
+  for (const [personKey, tier, why] of EXTRA_PEOPLE[id] ?? []) {
+    const who = PERSON.get(personKey)!;
+    people.push({ id: who.id, name: who.name, role: who.role, tier, cannotAssess: false, label: tier, why, gap: null, gaps: [], eligibility: { text: "Eligible", settled: true }, cited: [], account: null, lead: null, decision: null, recipient: null, doNotContact: false, flag: null, lastFundedYear: RECORDS[personKey].lastFunded, awardsRead: true, thread: [] });
+  }
+
   // Best first, as the live loader returns them.
   const rank = { strong: 0, moderate: 1, exploratory: 2, poor: 3 } as const;
   people.sort((a, b) => rank[a.tier ?? "poor"] - rank[b.tier ?? "poor"]);
@@ -260,8 +330,8 @@ export function fixturePageFacts(id: string, opts: { community: string | null; i
     people.push({ id: omar.id, name: omar.name, role: omar.role, tier: null, cannotAssess: false, label: null, why: null, gap: null, gaps: [], eligibility: null, cited: [], decision: null, recipient: { id: recipientId("rural", "omar"), status: "contacted", removedAt: null, pursuitStage: null, pursuitOutcome: null, pursuitNote: null, contactedAt: "2026-12-18", repliedAt: null }, doNotContact: false, flag: null, lastFundedYear: RECORDS.omar.lastFunded, awardsRead: true, thread: [{ when: "2026-12-18T17:00:00Z", kind: "sent", head: "Dec 18 · you sent", body: "A program grant on rural diabetes care" }] });
   }
 
-  const assessed = Boolean(key) ? key !== "rural" : fixtureAssessed([id]).has(id);
-  const matching: PageFacts["matching"] = notice.bucket === "closed" ? "closed" : notice.bucket === "forecasted" ? "unassessed" : assessed ? "ready" : "unassessed";
+  const assessed = Boolean(key) ? key !== "rural" : id in EXTRA_PEOPLE || fixtureAssessed([id]).has(id);
+  const matching: PageFacts["matching"] = notice.bucket === "closed" ? "closed" : notice.bucket === "forecasted" && !(id in EXTRA_PEOPLE) ? "unassessed" : assessed ? "ready" : "unassessed";
   const campus = campusFor(key, id);
   const ines = PERSON.get("ines")!;
 
@@ -270,6 +340,7 @@ export function fixturePageFacts(id: string, opts: { community: string | null; i
     calendar: "ucsf",
     notice,
     summary: (key && SUMMARY[key]) || null,
+    about: (key && ABOUT[key]) || null,
     standing: false,
     teamAward: /^(P|U)\d/.test(notice.code ?? "") && /center/i.test(notice.title),
     targeted: Boolean(key) && notice.funder === "NIH",

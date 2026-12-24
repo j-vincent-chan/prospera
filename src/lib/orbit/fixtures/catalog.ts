@@ -143,6 +143,40 @@ function build(): FixtureCatalog {
   return { notices, limited };
 }
 
+const extraId = (n: number) => `00000000-0000-4000-8000-0000000001${String(n).padStart(2, "0")}`;
+const parent = (n: number, title: string, code: string, due: string | null): CatalogNotice => ({ id: extraId(n), title, funder: "NIH", ics: [], number: null, code, mechanism: null, bucket: "open", due, dueNote: due ? null : "Standard NIH due dates", ceiling: null, loi: null, early: false, trial: "unknown" });
+
+/**
+ * Notices the invented day shows on Today that the searchable catalog does
+ * not list, so the catalog's counts stay as the other screens' tests read
+ * them. Each has its own page.
+ *
+ *   - `short`: a sponsor date inside thirty days with nobody asked, which
+ *     Today marks on the strip and raises no row for;
+ *   - `forecast`: a forecast with an estimated date, listed under Dates in
+ *     the Forecasted part;
+ *   - `parents`: NIH parent announcements, on their standard dates. These
+ *     are award types, not subjects, and their titles are the usual ones.
+ */
+export const FIXTURE_EXTRAS = {
+  short: { id: extraId(91), title: "Rapid pilots in islet autoimmunity", funder: "NIH", ics: ["NIDDK"], number: null, code: "R03", mechanism: null, bucket: "open", due: "2027-01-11", dueNote: null, ceiling: 100_000, loi: null, early: false, trial: "not_allowed" },
+  forecast: { id: extraId(92), title: "A shared atlas of human islet tissue", funder: "NIH", ics: ["NIDDK"], number: null, code: "U24", mechanism: null, bucket: "forecasted", due: "2027-02-22", dueNote: null, opens: "2027-01-15", ceiling: 600_000, loi: null, early: false, trial: "not_allowed" },
+  parents: [
+    parent(93, "NIH Research Project Grant (Parent R01 Clinical Trial Not Allowed)", "R01", "2027-02-05"),
+    parent(94, "NIH Research Project Grant (Parent R01 Clinical Trial Required)", "R01", "2027-02-05"),
+    parent(95, "Mentored Clinical Scientist Research Career Development Award (Parent K08 Independent Clinical Trial Not Allowed)", "K08", "2027-02-12"),
+    parent(96, "NIH Exploratory/Developmental Research Grant Program (Parent R21 Clinical Trial Not Allowed)", "R21", "2027-02-16"),
+    parent(97, "NIH Small Research Grant Program (Parent R03 Clinical Trial Not Allowed)", "R03", "2027-02-16"),
+    parent(98, "Individual Postdoctoral Fellowship (Parent F32)", "F32", "2027-04-08"),
+    parent(99, "NIH Support for Conferences and Scientific Meetings (Parent R13 Clinical Trial Not Allowed)", "R13", null),
+  ],
+} as const satisfies { short: CatalogNotice; forecast: CatalogNotice; parents: readonly CatalogNotice[] };
+
+/** Every extra notice, by id. */
+export function fixtureExtra(id: string): CatalogNotice | undefined {
+  return [FIXTURE_EXTRAS.short, FIXTURE_EXTRAS.forecast, ...FIXTURE_EXTRAS.parents].find((n) => n.id === id);
+}
+
 let built: FixtureCatalog | null = null;
 
 /** The invented catalog. Built once. */

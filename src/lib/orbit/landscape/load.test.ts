@@ -84,6 +84,7 @@ vi.mock("@/lib/orbit/opportunities/load", async (orig) => {
     loadMatching: async () => world.matching,
     loadRecipients: async () => world.recipients,
     loadMembers: async (_db: unknown, id: string) => world.members.get(id) ?? new Set<string>(),
+    loadScopeMembers: async (_db: unknown, _context: unknown, community: { id: string } | null) => (community ? (world.members.get(community.id) ?? new Set<string>()) : null),
     // The invented world answers for itself. A live team's answer is stood in for.
     loadOpportunities: async (context: { fixtures: boolean }, request: unknown, slug: string | null) => {
       if (context.fixtures) return real.loadOpportunities(context as never, request as never, slug);

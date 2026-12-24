@@ -20,9 +20,13 @@
  * (`fit_match_decisions`), so this model only reads where a match stands. It
  * never changes the assessment.
  */
+import { OWN_COMMUNITIES } from "@/lib/orbit/served";
+import { isParentAnnouncement, PARENT_PAGE } from "@/lib/orbit/opportunities/parent";
+import type { FitAccount } from "@/lib/orbit/opportunity/account";
 import { noticeStanding } from "@/lib/funding-opportunities/source-status";
 import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
 import { calendarDaysBetween, countOf, shortDate, workingDaysBetween, type HolidayCalendar } from "@/lib/orbit/dates";
+import { aboutOf, type About, type AboutFacts } from "@/lib/orbit/opportunity/about";
 import { askDraft, campusBlock, LSP, type AskDraft, type CampusCheck, type CampusResult, type PublishedOverlay } from "@/lib/orbit/opportunity/campus";
 import type { LimitFinding } from "@/lib/orbit/opportunity/limited-detect";
 import { RUNUP_DAYS, runupSizeOf, type RunupSize } from "@/lib/orbit/runup";
@@ -65,6 +69,8 @@ export type PersonFacts = {
   /** What the assessment says about eligibility; `settled` is false when it is unknown or against. */
   eligibility: { text: string; settled: boolean } | null;
   cited: readonly CitedInput[];
+  /** The stored Fit-v3 answer as an account, where the pair has one: findings, caveats, what would change the grade. */
+  account?: FitAccount | null;
   /** The first record the assessment cites, as the classic draft reads it for the "why you" line. Null when nothing is cited. */
   lead?: BeatEvidence | null;
   /** The team's decision as stored. Whether a snooze is over is worked out here. */
@@ -97,6 +103,8 @@ export type PageFacts = {
   notice: CatalogNotice;
   /** The notice's own summary, as stored. */
   summary: string | null;
+  /** The notice's further stored fields, for "About this opportunity". Absent on a record that holds none. */
+  about?: AboutFacts | null;
   /** Stored facts that name the notice's kind. */
   standing: boolean;
   teamAward: boolean;
@@ -110,8 +118,8 @@ export type PageFacts = {
   canDecide: boolean;
   /** Everyone with an assessment in range or a place on the notice in Outreach, best first. */
   people: readonly PersonFacts[];
-  /** Stored Poor grades, nearest first, with the assessment's reason. */
-  ruledOut: ReadonlyArray<{ id: string; name: string; reason: string }>;
+  /** Stored Poor grades, nearest first, with the assessment's reason. `considered` is what in the record brought the person up for this notice, where the assessment says. */
+  ruledOut: ReadonlyArray<{ id: string; name: string; reason: string; considered?: string | null }>;
   /** There are more ruled-out pairs than were read. */
   ruledOutMore: boolean;
   /** Investigators who asked their strategist about this notice themselves. */
@@ -138,9 +146,28 @@ export type CitedRecord = { title: string; meta: string | null; kind: CitedKind;
 
 export type SetAsideReason = { id: string; label: string; hint: string | null };
 
+/** One point for the match: the notice's own words, what the record shows for them, and the records behind it. */
+export type AccountPoint = { asks: string | null; shows: string; cited: CitedRecord[] };
+
+/**
+ * The assessment laid out as an answer to "why is this person this fit for
+ * this notice": the verdict in a sentence, why they fit, what holds the grade
+ * back, and what would change it. Every sentence is the assessment's own.
+ */
+export type EvidenceAccount = {
+  /** "Why Maya is a close fit", "Why it is not a close fit", "What would make it stronger". */
+  headings: { verdict: string; fits: string; caveats: string; stronger: string };
+  fits: AccountPoint[];
+  caveats: string[];
+  /** Empty for a first-pass assessment, which does not say. */
+  stronger: string[];
+};
+
 export type Evidence = {
   /** The assessment's reason. */
   reason: string;
+  /** The four-part account, for a pair with a Fit-v3 answer in range or ruled out. Null otherwise, and the panel shows the reason and its records. */
+  account: EvidenceAccount | null;
   cited: CitedRecord[];
   /** What the reason rests on, in words. Says so when no paper is cited. */
   rests: string;
@@ -214,7 +241,10 @@ export type OpportunityPage = {
   };
   /** Set aside or snoozed, with Bring back. */
   put: PersonRow[];
-  ruledOut: { rows: Array<{ id: string; name: string; reason: string }>; more: boolean };
+  /** `considered` is what brought the person up for this notice. `note` says how anyone comes to be read against a notice at all. */
+  ruledOut: { rows: Array<{ id: string; name: string; reason: string; considered: string | null }>; more: boolean; note: string };
+  /** Whether it is open, and the notice's stored facts in groups. */
+  about: About;
   reasons: SetAsideReason[];
   canDecide: boolean;
 };
@@ -371,12 +401,64 @@ function stateNoteOf(p: PersonFacts, state: OrbitState | null, ms: ReturnType<ty
   }
 }
 
-function evidenceOf(p: PersonFacts, state: OrbitState | null, ms: ReturnType<typeof matchState>, facts: PageFacts, timing: Timing): Evidence {
+const citedRecord = (c: CitedInput): CitedRecord => {
+  const kind = citedKind(c);
+  return { title: c.title.trim(), meta: c.meta?.trim() || null, kind, kindWord: KIND_WORD[kind], href: c.href && /^https:\/\//i.test(c.href) ? c.href : null };
+};
+
+/** "is a close fit for", as the verdict sentence says a tier. */
+const TIER_IS: Partial<Record<OrbitTier, string>> = { close_fit: "is a close fit for", worth_checking: "is worth checking for", possible_lead: "is a possible lead for", ruled_out: "was ruled out for" };
+const FITS_HEAD: Partial<Record<OrbitTier, (first: string) => string>> = {
+  close_fit: (f) => `Why ${f} is a close fit`,
+  worth_checking: (f) => `Why ${f} is worth checking`,
+  possible_lead: (f) => `Why ${f} is a possible lead`,
+  ruled_out: (f) => `Why ${f} was considered`,
+};
+const CAVEATS_HEAD: Partial<Record<OrbitTier, string>> = { close_fit: "What to check first", worth_checking: "Why it is not a close fit", possible_lead: "Why it is only a possible lead", ruled_out: "Why it was ruled out" };
+
+/**
+ * Pure. The assessment as a four-part account. `extra` is what speaks against
+ * the match from outside the assessment (days short, do not contact, a
+ * teammate's flag): it joins the caveats, after the assessment's own.
+ */
+export function accountOf(a: FitAccount, who: { name: string; firstName: string }, tier: OrbitTier, title: string, opts: { eligibility: { text: string; settled: boolean } | null; extra: readonly string[] }): EvidenceAccount | null {
+  const is = TIER_IS[tier];
+  if (!is) return null;
+  const cite = (r: { id: string; title: string; source: string; href: string | null }): CitedRecord => citedRecord({ id: r.id, title: r.title, source: r.source, href: r.href });
+  const quote = (q: string) => (q ? `“${q.replace(/^[“"]|[”"]$/g, "")}”` : null);
+
+  // A fuller answer gives a finding for each thing the notice asks. A first pass gives one: the capability, and how it meets the requirement.
+  const fits: AccountPoint[] = a.full
+    ? a.findings.map((f) => ({ asks: quote(f.noticeQuote), shows: sentence(f.finding), cited: f.records.map(cite) }))
+    : [{ asks: [a.requirement ? sentence(a.requirement) : null, quote(a.noticeQuote)].filter(Boolean).join(" ") || null, shows: [a.capability, a.bridge].filter(Boolean).map(sentence).join(" "), cited: a.records.map(cite) }].filter((f) => f.shows);
+
+  const caveats: string[] = [];
+  const add = (list: string[], s: string | null | undefined) => {
+    const t = s?.trim();
+    if (t && !list.some((x) => x.toLowerCase() === sentence(t).toLowerCase())) list.push(sentence(t));
+  };
+  add(caveats, a.gap);
+  add(caveats, a.uncertainty);
+  add(caveats, a.boundary);
+  add(caveats, a.counterargument);
+  if (opts.eligibility && !opts.eligibility.settled) add(caveats, `Eligibility is not settled: ${(a.eligibilityReason ?? opts.eligibility.text).replace(/[.]$/, "")}`);
+  for (const e of opts.extra) add(caveats, e);
+
+  const stronger: string[] = [];
+  add(stronger, a.wouldChange);
+  add(stronger, a.nextStep);
+
+  return {
+    headings: { verdict: `${who.name} ${is} ${title}.`, fits: FITS_HEAD[tier]!(who.firstName), caveats: CAVEATS_HEAD[tier]!, stronger: tier === "ruled_out" ? "What would change this" : "What would make it stronger" },
+    fits,
+    caveats,
+    stronger,
+  };
+}
+
+function evidenceOf(p: PersonFacts, state: OrbitState | null, ms: ReturnType<typeof matchState>, facts: PageFacts, timing: Timing, tier: OrbitTier): Evidence {
   const first = firstNameOf(p.name);
-  const cited: CitedRecord[] = p.cited.map((c) => {
-    const kind = citedKind(c);
-    return { title: c.title.trim(), meta: c.meta?.trim() || null, kind, kindWord: KIND_WORD[kind], href: c.href && /^https:\/\//i.test(c.href) ? c.href : null };
-  });
+  const cited: CitedRecord[] = p.cited.map(citedRecord);
   const assessed = p.tier != null;
   const reason = !assessed
     ? `Prospera has not read this notice against ${first}’s record. Nothing here says whether it fits.`
@@ -396,9 +478,14 @@ function evidenceOf(p: PersonFacts, state: OrbitState | null, ms: ReturnType<typ
     for (const g of p.gaps) add(g);
     if (p.eligibility && !p.eligibility.settled) add(`Eligibility is not settled: ${p.eligibility.text.replace(/[.]$/, "")}`);
   }
-  if (timing.slack != null && timing.slack < 0) add(`${countOf(-timing.slack, "working day")} short of the ${RUNUP_DAYS[timing.size]} an application like this usually takes`);
-  if (p.doNotContact) add(`${first} is marked do not contact on the profile`);
-  if (p.flag) add(`A teammate flagged this match${p.flag.by ? ` (${p.flag.by})` : ""}: ${p.flag.reason.replace(/_/g, " ")}`);
+  // What speaks against it from outside the assessment. The account lists these after the assessment's own caveats.
+  const outside = [
+    timing.slack != null && timing.slack < 0 ? `${countOf(-timing.slack, "working day")} short of the ${RUNUP_DAYS[timing.size]} an application like this usually takes` : null,
+    p.doNotContact ? `${first} is marked do not contact on the profile` : null,
+    p.flag ? `A teammate flagged this match${p.flag.by ? ` (${p.flag.by})` : ""}: ${p.flag.reason.replace(/_/g, " ")}` : null,
+  ].filter((x): x is string => Boolean(x));
+  for (const o of outside) add(o);
+  const account = assessed && !p.cannotAssess && p.account ? accountOf(p.account, { name: p.name, firstName: first }, tier, facts.notice.title, { eligibility: p.eligibility, extra: outside }) : null;
 
   // A decision is offered only on a pair the assessment placed in range, and only before a conversation has started.
   const inRange = p.tier === "strong" || p.tier === "moderate" || p.tier === "exploratory";
@@ -427,6 +514,7 @@ function evidenceOf(p: PersonFacts, state: OrbitState | null, ms: ReturnType<typ
 
   return {
     reason,
+    account,
     cited,
     rests: assessed ? restsOn(cited) : "No record is cited, because there is no assessment.",
     against,
@@ -447,7 +535,7 @@ function rowOf(p: PersonFacts, facts: PageFacts, timing: Timing): { row: PersonR
   const live = p.recipient && !p.recipient.removedAt ? p.recipient : null;
   const flaggedOut = Boolean(p.flag) && !live && ms?.source !== "decision";
   const tier: OrbitTier = p.cannotAssess ? "not_assessed" : orbitTier(p.tier, { ruledOutByPerson: flaggedOut });
-  const evidence = evidenceOf(p, state, ms, facts, timing);
+  const evidence = evidenceOf(p, state, ms, facts, timing, tier);
 
   // One main action: decide on someone new, write to someone shortlisted, answer someone who is waiting on the office.
   const mode = evidence.write?.mode ?? null;
@@ -476,6 +564,9 @@ function rowOf(p: PersonFacts, facts: PageFacts, timing: Timing): { row: PersonR
   const put = ms?.source === "decision" && (state === "set_aside" || state === "snoozed");
   return { row, fold: flaggedOut || (p.tier === "poor" && !live) ? "out" : put ? "put" : "range" };
 }
+
+/** Said once over the ruled-out list: how a person comes to be read against a notice at all. */
+export const RULED_OUT_NOTE = "Each person here was read against this notice because their papers, awards or trials are among the closest in the directory to its subject. The assessment then found a reason it does not fit, given beside each name.";
 
 const peopleCount = (n: number): string => `${NUMBER_WORDS[n] ?? String(n)} ${n === 1 ? "person" : "people"} in range`;
 
@@ -520,18 +611,18 @@ export function buildOpportunityPage(facts: PageFacts): OpportunityPage {
   const shown = facts.people.filter((p) => !members || members.has(p.id));
   const range: PersonRow[] = [];
   const put: PersonRow[] = [];
-  const flagged: Array<{ id: string; name: string; reason: string }> = [];
+  const flagged: Array<{ id: string; name: string; reason: string; considered: string | null }> = [];
   for (const p of shown) {
     const { row, fold } = rowOf(p, facts, timing);
     if (fold === "range") range.push(row);
     else if (fold === "put") put.push(row);
-    else flagged.push({ id: p.id, name: p.name, reason: p.flag ? `A teammate flagged this match${p.flag.by ? ` (${p.flag.by})` : ""}: ${p.flag.reason.replace(/_/g, " ")}.` : row.why });
+    else flagged.push({ id: p.id, name: p.name, reason: p.flag ? `A teammate flagged this match${p.flag.by ? ` (${p.flag.by})` : ""}: ${p.flag.reason.replace(/_/g, " ")}.` : row.why, considered: p.account?.capability ? sentence(p.account.capability) : null });
   }
   // Shortlisted first, then the order the assessments came in.
   const rows = [...range.filter((r) => r.state === "shortlisted"), ...range.filter((r) => r.state !== "shortlisted")];
 
   const listedIds = new Set([...range, ...put, ...flagged].map((r) => r.id));
-  const ruledOut = [...flagged, ...facts.ruledOut.filter((r) => !listedIds.has(r.id) && (!members || members.has(r.id)))];
+  const ruledOut = [...flagged, ...facts.ruledOut.filter((r) => !listedIds.has(r.id) && (!members || members.has(r.id))).map((r) => ({ id: r.id, name: r.name, reason: r.reason, considered: r.considered?.trim() ? sentence(r.considered) : null }))];
 
   const sameTier = rows.length > 1 && new Set(rows.map((r) => `${r.tier}|${r.tierNote ?? ""}`)).size === 1;
   const sameState = rows.length > 1 && new Set(rows.map((r) => `${r.stateWord}|${r.stateNote ?? ""}`)).size === 1;
@@ -551,11 +642,13 @@ export function buildOpportunityPage(facts: PageFacts): OpportunityPage {
     }
   } else if (rows.length) {
     heading = `${peopleCount(rows.length)}${inCommunity}`;
-    note = facts.community ? `Only people in ${facts.community.label} are listed. Choose all communities to see everyone.` : null;
+    note = facts.community ? `Only people in ${facts.community.label} are listed.${facts.community.label === OWN_COMMUNITIES.label ? "" : " Choose all communities to see everyone."}` : null;
   } else {
     heading = `Nobody is in range${inCommunity}`;
     note = put.length ? "Everyone in range has been set aside or snoozed." : ruledOut.length ? "Everyone who was read against this notice was ruled out." : facts.community ? `Nobody in ${facts.community.label} has been placed in range for this notice.` : "Nobody has been placed in range for this notice.";
   }
+  // A parent announcement has nobody recommended for it by design. Its page says why, where the list would be.
+  if (!rows.length && !put.length && isParentAnnouncement(n.title) && (facts.matching === "ready" || facts.matching === "unassessed")) ({ heading, note } = PARENT_PAGE);
 
   return {
     id: n.id,
@@ -572,7 +665,8 @@ export function buildOpportunityPage(facts: PageFacts): OpportunityPage {
     askedThemselves: facts.askedThemselves.filter((a) => !members || members.has(a.id)).map((a) => ({ id: a.id, line: `${a.name} found this and asked about it, ${shortDate(a.on.slice(0, 10), today)}.`, note: a.note?.trim() || null })),
     people: { heading, note, same: sameParts.length ? sameParts.join(" ") : null, showFit: !sameTier, showStands: !sameState, rows },
     put,
-    ruledOut: { rows: ruledOut, more: facts.ruledOutMore },
+    ruledOut: { rows: ruledOut, more: facts.ruledOutMore, note: RULED_OUT_NOTE },
+    about: aboutOf(n, facts.summary, lead, facts.about, today),
     reasons: [...SET_ASIDE_REASONS],
     canDecide: facts.canDecide,
   };

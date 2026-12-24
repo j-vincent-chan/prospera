@@ -63,7 +63,7 @@ export function OrbitTabBar() {
  * so it survives a reload, can be shared, and reaches the server with the
  * request. A slug that is not on the list reads as all communities.
  */
-export function OrbitCommunityPicker({ communities }: { communities: NavCommunity[] }) {
+export function OrbitCommunityPicker({ communities, own = false }: { communities: NavCommunity[]; /** The list is this person's own (`lib/orbit/served.ts`): the others are hidden from them, and "all" means theirs together. */ own?: boolean }) {
   const router = useRouter();
   const pathname = usePathname() ?? "";
   const params = useSearchParams();
@@ -78,19 +78,26 @@ export function OrbitCommunityPicker({ communities }: { communities: NavCommunit
   };
 
   return (
-    <select
-      aria-label="Community"
-      value={chosen?.slug ?? ""}
-      onChange={(e) => choose(e.target.value)}
-      // 16px on a phone: a smaller control makes iOS zoom the page when it takes focus. It gives up width before the logo or the search button does.
-      className="min-h-[44px] w-auto max-w-[190px] shrink cursor-pointer rounded-[7px] border border-orbit-line bg-orbit-ground px-1.5 py-1.5 text-[16px] font-medium text-orbit-ink hover:bg-orbit-raised min-[901px]:max-w-[220px] min-[901px]:shrink-0 min-[901px]:px-3 min-[901px]:py-2 min-[901px]:text-[15px]"
-    >
-      <option value="">All communities</option>
-      {communities.map((c) => (
-        <option key={c.slug} value={c.slug}>
-          {c.label}
-        </option>
-      ))}
-    </select>
+    // The browser's own arrow sits hard against the right edge, so the control draws its own, a little way in.
+    <span className="relative inline-flex min-w-0 max-w-[190px] shrink min-[901px]:max-w-[220px] min-[901px]:shrink-0">
+      <select
+        aria-label="Community"
+        value={chosen?.slug ?? (own && communities.length === 1 ? communities[0]!.slug : "")}
+        onChange={(e) => choose(e.target.value)}
+        // 16px on a phone: a smaller control makes iOS zoom the page when it takes focus. It gives up width before the logo or the search button does.
+        className="min-h-[44px] w-full min-w-0 cursor-pointer appearance-none truncate rounded-[7px] border border-orbit-line bg-orbit-ground py-1.5 pl-1.5 pr-7 text-[16px] font-medium text-orbit-ink hover:bg-orbit-raised min-[901px]:py-2 min-[901px]:pl-3 min-[901px]:pr-9 min-[901px]:text-[15px]"
+      >
+        {/* Someone who serves one community has nothing to choose between: the page is already about it. */}
+        {own && communities.length === 1 ? null : <option value="">{own ? "All my communities" : "All communities"}</option>}
+        {communities.map((c) => (
+          <option key={c.slug} value={c.slug}>
+            {c.label}
+          </option>
+        ))}
+      </select>
+      <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-orbit-muted min-[901px]:right-3">
+        <path d="m6 9 6 6 6-6" />
+      </svg>
+    </span>
   );
 }

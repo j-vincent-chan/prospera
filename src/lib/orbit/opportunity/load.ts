@@ -28,6 +28,10 @@
  * Nothing here writes, sends, or calls a model. In fixtures mode there is no
  * database at all, and the invented page is built instead.
  */
+import { fitAccount } from "@/lib/orbit/opportunity/account";
+import { directEvidence } from "@/lib/fit/v3/display";
+import { resolveExpectedNumberOfAwards } from "@/lib/funding-opportunities/expected-awards";
+import type { AboutFacts } from "@/lib/orbit/opportunity/about";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadTeamFitEngine, type FitEngine } from "@/lib/fit/flag";
 import { loadFitListForNotice, loadFitVerdictsForNoticeInvestigators } from "@/lib/fit/results";
@@ -42,11 +46,11 @@ import { overlayForOpportunity } from "@/lib/institution/curated";
 import type { OrbitContext } from "@/lib/orbit/context";
 import { fixturePageFacts } from "@/lib/orbit/fixtures/opportunity";
 import { CATALOG_COLUMNS, CATALOG_SOURCE, codesOf, toCatalogNotice, type CatalogRow } from "@/lib/orbit/opportunities/catalog";
-import { loadMembers } from "@/lib/orbit/opportunities/load";
+import { loadScopeMembers } from "@/lib/orbit/opportunities/load";
 import { isCheckState, type CampusCheck, type PublishedOverlay } from "@/lib/orbit/opportunity/campus";
 import { detectInstitutionLimit } from "@/lib/orbit/opportunity/limited-detect";
 import { buildOpportunityPage, type Matching, type OpportunityPage, type PageFacts, type PersonFacts, type PersonRecipient, type ThreadLine } from "@/lib/orbit/opportunity/model";
-import { chosenCommunity } from "@/lib/orbit/paths";
+import { scopeCommunity } from "@/lib/orbit/served";
 import { storedTier } from "@/lib/orbit/state";
 import { firstEvidence } from "@/lib/outreach/draft-queries";
 import { loadMatchBoard } from "@/lib/outreach/match-queries";
@@ -64,9 +68,47 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** How many ruled-out pairs the folded list reads. Past this it says there are more. */
 export const RULED_OUT_LIMIT = 100;
 
-const NOTICE_COLUMNS = `${CATALOG_COLUMNS}, description, guide_sections, raw_payload_json, guide_url, guide_fetch_status, source_system, source_opportunity_id`;
+const NOTICE_COLUMNS = `${CATALOG_COLUMNS}, description, guide_sections, raw_payload_json, guide_url, guide_fetch_status, source_system, source_opportunity_id, posted_date, open_date, earliest_start, applicant_types, award_floor, loi_note, clinical_trial_note`;
 
-type NoticeRow = CatalogRow & { description?: unknown; guide_sections?: unknown; raw_payload_json?: unknown; guide_url?: string | null; guide_fetch_status?: string | null; source_system?: string | null; source_opportunity_id?: string | null };
+type NoticeRow = CatalogRow & {
+  description?: unknown;
+  guide_sections?: unknown;
+  raw_payload_json?: unknown;
+  guide_url?: string | null;
+  guide_fetch_status?: string | null;
+  source_system?: string | null;
+  source_opportunity_id?: string | null;
+  posted_date?: string | null;
+  open_date?: string | null;
+  earliest_start?: string | null;
+  applicant_types?: unknown;
+  award_floor?: unknown;
+  loi_note?: string | null;
+  clinical_trial_note?: string | null;
+};
+
+const amountOf = (value: unknown): number | null => {
+  if (value == null || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+};
+
+/** Pure. The notice's further stored fields, as "About this opportunity" reads them. */
+export function aboutFactsOf(row: NoticeRow): AboutFacts {
+  const types = Array.isArray(row.applicant_types) ? row.applicant_types.map((x) => String(x).trim()).filter(Boolean).join(", ") : typeof row.applicant_types === "string" ? row.applicant_types.trim() : "";
+  return {
+    postedDate: row.posted_date ?? null,
+    openDate: row.open_date ?? null,
+    closeDate: row.close_date ?? null,
+    expirationDate: row.expiration_date ?? null,
+    earliestStart: row.earliest_start ?? null,
+    applicantTypes: types || null,
+    awardFloor: amountOf(row.award_floor),
+    expectedAwards: resolveExpectedNumberOfAwards(row.raw_payload_json),
+    loiNote: row.loi_note?.trim() || null,
+    clinicalTrialNote: row.clinical_trial_note?.trim() || null,
+  };
+}
 
 const warn = (what: string, message: string) => {
   if (!MISSING.test(message)) console.warn(`[orbit] ${what}: ${message}`);
@@ -253,7 +295,7 @@ async function loadLive(context: OrbitContext, id: string, communitySlug: string
   if (!found.data) return null;
   const row = found.data as unknown as NoticeRow;
   const notice = toCatalogNotice(row, today);
-  const community = chosenCommunity(context.communities, communitySlug);
+  const community = scopeCommunity(context, communitySlug);
 
   const [engine, showLeads] = await Promise.all([loadTeamFitEngine(db, teamId), loadShowExploratory(db, context.viewer.id)]);
   const assessed = engine !== "legacy";
@@ -272,7 +314,7 @@ async function loadLive(context: OrbitContext, id: string, communitySlug: string
     loadCampusCheck(db, teamId, id),
     loadWatched(db, teamId, id),
     loadConsults(db, teamId, id),
-    community ? loadMembers(db, community.id) : Promise.resolve(null),
+    loadScopeMembers(db, context, community),
   ]);
 
   const matches = fit?.matches ?? [];
@@ -284,13 +326,19 @@ async function loadLive(context: OrbitContext, id: string, communitySlug: string
   const poorIds = poorRows.slice(0, RULED_OUT_LIMIT).map((r) => r.investigator_id);
   const listed = [...Array.from(inRange), ...extras];
 
-  const [people, lastFunded, flags, threads, extraFit] = await Promise.all([
+  const [people, lastFunded, flags, threads, extraFit, poorDetail] = await Promise.all([
     loadPeople(db, Array.from(new Set([...listed, ...poorIds, ...consults.map((c) => c.id)]))),
     loadLastFunded(db, listed),
     loadFlags(db, id, Array.from(inRange)),
     outreach.itemId ? loadThreads(db, context, id) : Promise.resolve(new Map<string, ThreadLine[]>()),
     assessed && extras.length ? loadFitVerdictsForNoticeInvestigators(db, id, extras, { engine }) : Promise.resolve(null),
+    // The ruled-out list says what brought each person up. That is in the stored answer, which the list read above does not carry.
+    assessed && poorIds.length ? loadFitVerdictsForNoticeInvestigators(db, id, poorIds, { engine, tiers: ["poor"] }).catch(() => null) : Promise.resolve(null),
   ]);
+  const consideredFor = new Map((poorDetail && poorDetail.available && !poorDetail.error ? poorDetail.rows : []).flatMap((r) => {
+    const capability = fitAccount(directEvidence(r))?.capability;
+    return capability ? [[r.investigator_id, capability] as const] : [];
+  }));
   const names = await loadNames(db, [context.viewer.id, check?.updatedBy, ...Array.from(flags.values()).map((f) => f.labeler)].filter((x): x is string => Boolean(x)));
 
   const roleOf = (pid: string, department: string | null): string | null => {
@@ -321,6 +369,7 @@ async function loadLive(context: OrbitContext, id: string, communitySlug: string
       gaps: m.disclosure?.gaps ?? [],
       eligibility: v?.eligibility.text?.trim() ? { text: v.eligibility.text.trim(), settled: v.eligibility.tone === "ok" } : null,
       cited: m.disclosure?.items ?? [],
+      account: m.account ?? null,
       lead: firstEvidence(m.rationale?.evidence ?? []),
       flag: flag ? { reason: flag.reason, by: flag.labeler ? (names.get(flag.labeler) ?? null) : null } : null,
       ...common(m.investigatorId),
@@ -344,6 +393,7 @@ async function loadLive(context: OrbitContext, id: string, communitySlug: string
       gaps: [],
       eligibility: null,
       cited: [],
+      account: r ? fitAccount(directEvidence(r)) : null,
       flag: null,
       ...common(pid),
     });
@@ -355,6 +405,7 @@ async function loadLive(context: OrbitContext, id: string, communitySlug: string
     calendar: context.calendar,
     notice,
     summary: resolveFundingOpportunityDescription({ description: row.description, raw_payload_json: row.raw_payload_json }) || null,
+    about: aboutFactsOf(row),
     standing: row.standard_dates_apply === true,
     teamAward: codesOf(notice.code).some((c) => ["multi_project", "center"].includes(lookupMechanismTaxonomy(c)?.scale ?? "")),
     targeted: /^RFA-/i.test(notice.number ?? ""),
@@ -366,7 +417,7 @@ async function loadLive(context: OrbitContext, id: string, communitySlug: string
     people: rows,
     ruledOut: poorIds.flatMap((pid, i) => {
       const p = people.byId.get(pid);
-      return p ? [{ id: pid, name: p.full_name, reason: plainWhyLine(poorRows[i]!) }] : [];
+      return p ? [{ id: pid, name: p.full_name, reason: plainWhyLine(poorRows[i]!), considered: consideredFor.get(pid) ?? null }] : [];
     }),
     ruledOutMore: poorRows.length > RULED_OUT_LIMIT,
     askedThemselves: consults.flatMap((c) => {

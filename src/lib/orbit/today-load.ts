@@ -30,6 +30,8 @@
  * Nothing here writes, sends, or calls a model. In fixtures mode there is no
  * database at all, and the invented day is built instead.
  */
+import type { PersonPhoto } from "@/lib/orbit/photos";
+import { loadPagePhotos } from "@/lib/orbit/photos-load";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSessionWorkspace } from "@/lib/auth/session";
 import { loadNoticeFit } from "@/lib/funding-opportunities/notice-fit";
@@ -38,12 +40,14 @@ import type { OrbitContext } from "@/lib/orbit/context";
 import { fixtureStripDates, fixtureTodayFacts } from "@/lib/orbit/fixtures/today";
 import { getCatalogIndex } from "@/lib/orbit/opportunities/cached-catalog";
 import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
-import { loadMatching, loadMembers, loadRecipients, loadSearchPeople, rangeFrom } from "@/lib/orbit/opportunities/load";
+import { isParentAnnouncement } from "@/lib/orbit/opportunities/parent";
+import { loadMatching, loadScopeMembers, loadRecipients, loadSearchPeople, rangeFrom } from "@/lib/orbit/opportunities/load";
 import { isCheckState, type CampusCheck, type PublishedOverlay } from "@/lib/orbit/opportunity/campus";
 import type { LimitFinding } from "@/lib/orbit/opportunity/limited-detect";
-import { chosenCommunity } from "@/lib/orbit/paths";
+import { scopeCommunity } from "@/lib/orbit/served";
 import type { RecipientRecord } from "@/lib/orbit/state";
-import { buildToday, type TodayFacts, type TodayMatch, type TodayNotice, type TodayPage, type TodayPair } from "@/lib/orbit/today";
+import { buildToday, type TodayFacts, type TodayMatch, type TodayNotice, type TodayPage, type TodayPair, type TodayRow } from "@/lib/orbit/today";
+import { SETTLED_LIMIT, settledSince, settledUndoOf, type SettledRecord } from "@/lib/orbit/today-settled";
 import { loadMatchBoard, type MatchBoard } from "@/lib/outreach/match-queries";
 import type { MatchRow } from "@/lib/outreach/matches";
 import { matchKey } from "@/lib/review/decisions";
@@ -97,7 +101,18 @@ export type AssembleInput = {
   fresh: ReadonlySet<string>;
   /** What the assessment says about eligibility, by match, where it was read. */
   eligibility: ReadonlyMap<string, { text: string; settled: boolean }>;
+  /** NIH parent announcements in the catalog. They are the same for every community. */
+  parents?: readonly CatalogNotice[];
+  /** The lines the viewer settled in the last thirty days. */
+  settled?: readonly SettledRecord[];
 };
+
+/** Pure. The parent announcements in a catalog that are not closed. */
+export function parentNotices(notices: Iterable<CatalogNotice>): CatalogNotice[] {
+  const out: CatalogNotice[] = [];
+  for (const n of Array.from(notices)) if (n.bucket !== "closed" && isParentAnnouncement(n.title)) out.push(n);
+  return out;
+}
 
 /** Pure. One row of the Outreach board as Today reads it. The state and the group are the board's own. */
 export function todayMatchOf(row: Pick<MatchRow, "recipientId" | "opportunityId" | "investigatorId" | "name" | "noticeTitle" | "view" | "thread" | "stamps" | "origin">, tier: TodayMatch["tier"]): TodayMatch {
@@ -165,6 +180,8 @@ export function assembleToday(input: AssembleInput): TodayFacts {
     office: input.office,
     community: input.community,
     classic: input.classic,
+    parents: input.parents ?? [],
+    settled: input.settled ?? [],
   };
 }
 
@@ -204,6 +221,24 @@ export async function loadChecks(db: SupabaseClient, teamId: string): Promise<Ma
   return out;
 }
 
+/** The viewer's own settled lines from the last thirty days. Empty for a database without the table. */
+export async function loadSettled(db: SupabaseClient, opts: { teamId: string; userId: string; today: string }): Promise<SettledRecord[]> {
+  const { data, error } = await db
+    .from("orbit_today_settled")
+    .select("id, row_id, opportunity_id, notice_title, line, undo, settled_at")
+    .eq("team_id", opts.teamId)
+    .eq("user_id", opts.userId)
+    .is("undone_at", null)
+    .gte("settled_at", `${settledSince(opts.today)}T00:00:00Z`)
+    .order("settled_at", { ascending: false })
+    .limit(SETTLED_LIMIT);
+  if (error) {
+    warn("orbit_today_settled", error.message);
+    return [];
+  }
+  return ((data ?? []) as Array<{ id: string; row_id: string; opportunity_id: string | null; notice_title: string | null; line: string; undo: unknown; settled_at: string }>).map((r) => ({ id: r.id, rowId: r.row_id, opportunityId: r.opportunity_id, noticeTitle: r.notice_title, line: r.line, undo: settledUndoOf(r.undo), settledAt: r.settled_at }));
+}
+
 async function loadViewer(db: SupabaseClient, userId: string): Promise<{ name: string | null; lastVisitAt: string | null }> {
   const { data, error } = await db.from("profiles").select("full_name, last_home_visit_at").eq("id", userId).maybeSingle();
   if (error) warn("profiles", error.message);
@@ -219,10 +254,10 @@ async function loadLive(context: OrbitContext, communitySlug: string | null): Pr
   const db = createClient();
   const teamId = context.team.id;
   const { today } = context;
-  const community = chosenCommunity(context.communities, communitySlug);
+  const community = scopeCommunity(context, communitySlug);
   const boardOpts = { teamId, viewerId: context.viewer.id, routing: context.routing, today };
 
-  const [index, matching, recipients, board, overlays, checks, people, members, viewer, session] = await Promise.all([
+  const [index, matching, recipients, board, overlays, checks, people, members, viewer, session, settled] = await Promise.all([
     getCatalogIndex("current", today),
     loadMatching(db, context),
     loadRecipients(db, teamId),
@@ -233,9 +268,10 @@ async function loadLive(context: OrbitContext, communitySlug: string | null): Pr
     loadOverlays(db),
     loadChecks(db, teamId),
     loadSearchPeople(db),
-    community ? loadMembers(db, community.id) : Promise.resolve(null),
+    loadScopeMembers(db, context, community),
     loadViewer(db, context.viewer.id),
     getSessionWorkspace(),
+    loadSettled(db, { teamId, userId: context.viewer.id, today }),
   ]);
 
   const noticeOf = (id: string) => index.byId.get(id)?.notice;
@@ -272,6 +308,9 @@ async function loadLive(context: OrbitContext, communitySlug: string | null): Pr
     since: overnight?.since ?? null,
     fresh: new Set(overnight?.matchedIds ?? []),
     eligibility: new Map(),
+    // Read from the catalog that is already in hand: no further query.
+    parents: parentNotices(Array.from(index.byId.values(), (e) => e.notice)),
+    settled,
   };
 
   // Eligibility, for the few notices where someone is shortlisted and not yet written to.
@@ -298,8 +337,13 @@ async function loadLive(context: OrbitContext, communitySlug: string | null): Pr
 /** The records Today is built from. The caller has already passed the gate (`getOrbitContext`). */
 export async function loadTodayFacts(context: OrbitContext, communitySlug: string | null, opts: { searched?: boolean } = {}): Promise<TodayFacts> {
   // Leads are off in the invented world, as they are for a person who has not turned them on.
-  if (context.fixtures) return fixtureTodayFacts({ community: communitySlug, includeLeads: false, searched: opts.searched === true });
+  if (context.fixtures) return fixtureTodayFacts({ community: communitySlug, includeLeads: false, searched: opts.searched === true, extras: true });
   return loadLive(context, communitySlug);
+}
+
+/** Pure. The rows with each face's photo filled in, where the person has one. */
+export function withPhotos(rows: readonly TodayRow[], photos: ReadonlyMap<string, PersonPhoto>): TodayRow[] {
+  return rows.map((r) => (r.faces?.length ? { ...r, faces: r.faces.map((f) => ({ ...f, photo: photos.get(f.id)?.url ?? null })) } : r));
 }
 
 /**
@@ -307,7 +351,8 @@ export async function loadTodayFacts(context: OrbitContext, communitySlug: strin
  * many dates on it, and is honored in fixtures mode only.
  */
 export async function loadToday(context: OrbitContext, communitySlug: string | null, opts: { stripDates?: number | null; /** Fixtures mode only: adds one invented answer that was found by searching. */ searched?: boolean } = {}): Promise<TodayPage> {
-  const page = buildToday(await loadTodayFacts(context, communitySlug, { searched: opts.searched }));
+  const built = buildToday(await loadTodayFacts(context, communitySlug, { searched: opts.searched }));
+  const page = { ...built, rows: withPhotos(built.rows, await loadPagePhotos(context, built.rows.flatMap((r) => (r.faces ?? []).map((f) => f.id)))) };
   if (context.fixtures && opts.stripDates != null) return { ...page, dates: fixtureStripDates(opts.stripDates, context.today) };
   return page;
 }

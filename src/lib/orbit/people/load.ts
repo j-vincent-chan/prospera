@@ -42,9 +42,10 @@ import { loadDirectory, type DirectoryPerson } from "@/lib/investigators/directo
 import type { OrbitContext } from "@/lib/orbit/context";
 import { fixturePeopleFacts, fixturePersonFacts } from "@/lib/orbit/fixtures/people";
 import { getCatalogIndex } from "@/lib/orbit/opportunities/cached-catalog";
-import { loadMatching, loadMembers, loadRecipients, rangeFrom } from "@/lib/orbit/opportunities/load";
+import { loadMatching, loadScopeMembers, loadRecipients, rangeFrom } from "@/lib/orbit/opportunities/load";
 import type { CampusCheck, PublishedOverlay } from "@/lib/orbit/opportunity/campus";
-import { chosenCommunity } from "@/lib/orbit/paths";
+import { loadPagePhotos } from "@/lib/orbit/photos-load";
+import { scopeCommunity } from "@/lib/orbit/served";
 import { awardsFrom, buildPeople, buildPerson, type HistoryFacts, type ListPerson, type NoteFacts, type PeopleFacts, type PeoplePage, type PersonFacts, type PersonPair, type PersonPage, type PersonPairFacts } from "@/lib/orbit/people/model";
 import type { RingHeading, RingSource } from "@/lib/orbit/ring";
 import { matchState, type RecipientRecord } from "@/lib/orbit/state";
@@ -163,7 +164,7 @@ async function readBoard(db: SupabaseClient, context: OrbitContext): Promise<Mat
 
 async function loadLiveList(context: OrbitContext, communitySlug: string | null): Promise<PeopleFacts> {
   const db = createClient();
-  const community = chosenCommunity(context.communities, communitySlug);
+  const community = scopeCommunity(context, communitySlug);
   const [directory, index, matching, recipients, board, members] = await Promise.all([
     getDirectory(() => loadDirectory(db)).catch((e: unknown) => {
       console.warn(`[orbit:people] directory: ${e instanceof Error ? e.message : String(e)}`);
@@ -173,7 +174,7 @@ async function loadLiveList(context: OrbitContext, communitySlug: string | null)
     loadMatching(db, context),
     loadRecipients(db, context.team.id),
     readBoard(db, context),
-    community ? loadMembers(db, community.id) : Promise.resolve(null),
+    loadScopeMembers(db, context, community),
   ]);
   const titles = new Map((board?.rows ?? []).map((r) => [r.opportunityId, r.noticeTitle]));
   return {
@@ -279,7 +280,7 @@ async function loadLivePerson(context: OrbitContext, id: string, communitySlug: 
   const db = createClient();
   const inv = await readInvestigator(db, id);
   if (!inv) return null;
-  const community = chosenCommunity(context.communities, communitySlug);
+  const community = scopeCommunity(context, communitySlug);
   const teamId = context.team.id;
 
   const [index, matching, recipients, board, overlays, checks, publications, awards, trials, communities, notes, works] = await Promise.all([
@@ -348,5 +349,7 @@ async function loadLivePerson(context: OrbitContext, id: string, communitySlug: 
  */
 export async function loadPerson(context: OrbitContext, id: string, communitySlug: string | null, opts: { papers?: number | null } = {}): Promise<PersonPage | null> {
   const facts = context.fixtures ? fixturePersonFacts(id, { community: communitySlug, calendar: context.calendar, papers: opts.papers ?? null }) : await loadLivePerson(context, id, communitySlug);
-  return facts ? buildPerson(facts) : null;
+  if (!facts) return null;
+  const photo = (await loadPagePhotos(context, [facts.person.id])).get(facts.person.id) ?? null;
+  return buildPerson({ ...facts, photo });
 }

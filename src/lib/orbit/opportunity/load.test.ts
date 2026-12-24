@@ -107,6 +107,7 @@ vi.mock("@/lib/outreach/match-queries", () => ({ loadMatchBoard: async () => wor
 import type { OrbitContext } from "@/lib/orbit/context";
 import { FIXTURE_COMMUNITIES, FIXTURE_NOTICES, FIXTURE_PEOPLE, FIXTURE_TEAM, FIXTURE_TODAY, FIXTURE_VIEWER } from "@/lib/orbit/fixtures/data";
 import { loadOpportunity, loadOpportunityFacts, RULED_OUT_LIMIT } from "@/lib/orbit/opportunity/load";
+import { RULED_OUT_NOTE } from "@/lib/orbit/opportunity/model";
 
 const NOTICE = "00000000-0000-4000-8000-00000000a001";
 const person = (key: string) => FIXTURE_PEOPLE.find((p) => p.key === key)!;
@@ -261,7 +262,12 @@ describe("the same people and the same tiers as the classic screens", () => {
     world.poor = { available: true, rows: [{ investigator_id: person("omar").id, tier: "poor", rationale: { why: "The study design differs." } }], error: null };
     const page = (await load())!;
     expect(world.poorAsks).toEqual([[NOTICE, { engine: "fit-v3", tiers: ["poor"], limit: RULED_OUT_LIMIT + 1 }]]);
-    expect(page.ruledOut).toEqual({ rows: [{ id: person("omar").id, name: person("omar").name, reason: "The study design differs." }], more: false });
+    expect(page.ruledOut).toEqual({ rows: [{ id: person("omar").id, name: person("omar").name, reason: "The study design differs.", considered: null }], more: false, note: RULED_OUT_NOTE });
+    // What brought the person up is in the stored answer, which is read for the people listed and nobody else.
+    expect(world.extraAsks).toEqual([[NOTICE, [person("omar").id], { engine: "fit-v3", tiers: ["poor"] }]]);
+    world.extra = { available: true, rows: [{ investigator_id: person("omar").id, tier: "poor", components: { v3: { answer: { reason: "The study design differs.", capability: "Cohort studies of diabetes onset in children", record_ids: [] }, citations: {} } } }], error: null };
+    expect((await load())!.ruledOut.rows[0]!.considered).toBe("Cohort studies of diabetes onset in children.");
+    world.extra = { available: true, rows: [], error: null };
 
     world.tables.investigators = [...directory("maya", "theo", "eli"), ...Array.from({ length: RULED_OUT_LIMIT + 1 }, (_, i) => ({ id: `p-${i}`, full_name: `Invented person ${i}`, home_department: null, rank: null, research_community_id: null, do_not_contact_at: null }))];
     world.poor = { available: true, rows: Array.from({ length: RULED_OUT_LIMIT + 1 }, (_, i) => ({ investigator_id: `p-${i}`, tier: "poor", rationale: { why: "x" } })), error: null };

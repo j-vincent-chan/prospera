@@ -20,8 +20,10 @@
  * Every row says why it is here, and that line is written by the same rule
  * that placed the row.
  */
+import type { Face } from "@/lib/orbit/photos";
 import { calendarDaysBetween, countOf, shortDate, type HolidayCalendar } from "@/lib/orbit/dates";
 import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
+import { isParentAnnouncement } from "@/lib/orbit/opportunities/parent";
 import { campusBlock, LSP, type CampusCheck, type CampusResult, type PublishedOverlay } from "@/lib/orbit/opportunity/campus";
 import type { LimitFinding } from "@/lib/orbit/opportunity/limited-detect";
 import { campusPayload, noticeFacts, timingOf, type CampusPayload, type Timing } from "@/lib/orbit/opportunity/model";
@@ -29,6 +31,7 @@ import { EVIDENCE_PARAM, opportunityHref } from "@/lib/orbit/paths";
 import { RUNUP_DAYS } from "@/lib/orbit/runup";
 import { OPEN_STATES, type OrbitState, type StoredTier } from "@/lib/orbit/state";
 import { orbitTier, type OrbitTier } from "@/lib/orbit/tiers";
+import { settledLines, type SettledLine, type SettledRecord } from "@/lib/orbit/today-settled";
 import { NO_COUNTS, numberWord, TODAY_GROUPS, type TodayCounts, type TodayGroup } from "@/lib/orbit/today-words";
 import type { MatchGroup, MatchState as BoardState } from "@/lib/outreach/matches";
 
@@ -99,6 +102,10 @@ export type TodayFacts = {
   community: { label: string; slug: string } | null;
   /** Links into the classic screens can work. */
   classic: boolean;
+  /** NIH parent announcements in the catalog, whoever is or is not in range. They raise no row. */
+  parents?: readonly CatalogNotice[];
+  /** The lines this person settled, as stored. The page keeps the last thirty days of them. */
+  settled?: readonly SettledRecord[];
 };
 
 // ---------------------------------------------------------------------------
@@ -133,6 +140,8 @@ export type TodaySub = {
 
 export type TodayRow = {
   id: string;
+  /** "Whom to ask" rows: the people in range who have not been asked, to show as small round pictures after the row's first button. The loader adds each photo; without one the ring is drawn. */
+  faces?: Face[];
   group: TodayGroup;
   kind: TodayRowKind;
   /** Days waiting, or working days left. */
@@ -140,6 +149,8 @@ export type TodayRow = {
   over: string;
   /** The line above the headline is about a date, and takes the date color. */
   overWarn: boolean;
+  /** Under Dates: whether the sponsor lists the notice as open, or only forecasts it. Null on every other row. */
+  status: "open" | "forecast" | null;
   headline: string;
   body: string | null;
   /** A note that was recorded with an answer. Shown as a note, never as a quotation. */
@@ -171,6 +182,24 @@ export type StripDate = {
   /** "Jan 5 · Internal deadline". */
   sub: string;
   href: string;
+  /** A sponsor date inside `ASK_FLOOR_DAYS` with people in range and nobody asked. It raises no row: it is drawn apart on the strip, and its notice is one click away. */
+  tight?: boolean;
+};
+
+/** One NIH parent announcement: listed for its date, never for a person. */
+export type ParentDate = {
+  id: string;
+  title: string;
+  /** "R01". */
+  code: string | null;
+  /** The next date the sponsor receives applications; null where none is published. */
+  date: string | null;
+  /** Days from today; null with no date. */
+  day: number | null;
+  /** "Feb 5", or what stands in for a date: "Standard NIH due dates". */
+  when: string;
+  forecast: boolean;
+  href: string;
 };
 
 export type TodayPage = {
@@ -183,6 +212,10 @@ export type TodayPage = {
   motion: MotionRow[];
   /** Every date for a notice with someone in range, nearest first. The strip draws the next ten weeks of them. */
   dates: StripDate[];
+  /** NIH parent announcements, the dated ones nearest first and the rest after. Not counted in what needs anyone. */
+  parents: ParentDate[];
+  /** What this person settled in the last thirty days, newest first. Not counted in what needs anyone. */
+  settled: SettledLine[];
   /** The Outreach board's "Needs you today", for the same records. */
   needsYou: number;
 };
@@ -192,6 +225,23 @@ export const ELIGIBILITY_REVIEW = "/team/fit-review/eligibility";
 
 /** The strip shows this many days. */
 export const STRIP_DAYS = 70;
+
+/**
+ * A new ask is not started inside this many calendar days of a sponsor's
+ * date (the owner's rule, 2026-12-24). Such a date raises no row under Dates.
+ * It stays on the strip, drawn apart, and its notice is a click away for the
+ * case where someone is asked anyway.
+ *
+ * An internal deadline is exempt: the office works to it whatever the day,
+ * and the campus program, not the sponsor, sets it.
+ */
+export const ASK_FLOOR_DAYS = 30;
+
+/** Pure. Where a date stands for a new ask: "ask" while there is room, "tight" inside the floor, "far" beyond the strip. */
+export function askWindow(daysLeft: number, internal: boolean): "ask" | "tight" | "far" {
+  if (daysLeft > STRIP_DAYS) return "far";
+  return internal || daysLeft >= ASK_FLOOR_DAYS ? "ask" : "tight";
+}
 
 // ---------------------------------------------------------------------------
 // Words
@@ -271,7 +321,9 @@ export function buildToday(facts: TodayFacts): TodayPage {
   };
   const dateOf = (v: NoticeView): string => v.timing?.control ?? NO_DATE;
   const noticeLink = (v: NoticeView) => ({ title: v.title, href: v.href });
-  const blank: Pick<TodayRow, "note" | "main" | "second" | "quiet" | "campus" | "subs"> = { note: null, main: null, second: null, quiet: [], campus: null, subs: [] };
+  const blank: Pick<TodayRow, "note" | "main" | "second" | "quiet" | "campus" | "subs" | "status"> = { note: null, main: null, second: null, quiet: [], campus: null, subs: [], status: null };
+  /** A forecast is a notice the sponsor has announced and not yet opened. Any date on it is the sponsor's estimate. */
+  const statusOf = (n: CatalogNotice): "open" | "forecast" => (n.bucket === "forecasted" ? "forecast" : "open");
 
   /** Eligibility the assessment left open, by match. */
   const unsettled = new Map<string, string>();
@@ -389,6 +441,8 @@ export function buildToday(facts: TodayFacts): TodayPage {
 
   // 2 · Dates: ask the campus program, or decide whom to ask.
   const dated = new Set<string>();
+  /** Notices whose sponsor date is inside the floor with nobody asked. */
+  const tight = new Set<string>();
   for (const [id, pairs] of Array.from(pairsOf)) {
     const v = viewOf(id);
     const n = v.entry?.notice;
@@ -406,11 +460,13 @@ export function buildToday(facts: TodayFacts): TodayPage {
         id: `campus:${id}`,
         group: "dates",
         kind: "campus",
+        status: statusOf(n),
         wait: 0,
         date: n.due ?? NO_DATE,
         name: v.title,
         // The figure takes the date color only once the sponsor's date is inside the longest usual run-up.
-        figure: sponsorWorking == null ? { value: "–", label: "No sponsor date listed", warn: false } : { value: String(sponsorWorking), label: "Working days to the sponsor date", warn: sponsorWorking <= RUNUP_DAYS.large },
+        // Calendar days lead, since that is how a deadline is read; working days follow, since that is what the run-up is counted in.
+        figure: sponsorWorking == null ? { value: "–", label: "No sponsor date listed", warn: false } : { value: String(calendarDaysBetween(today, n.due!)), label: `Calendar ${calendarDaysBetween(today, n.due!) === 1 ? "day" : "days"} to the sponsor date · ${sponsorWorking} working`, warn: sponsorWorking <= RUNUP_DAYS.large },
         over: block.eyebrow,
         overWarn: true,
         headline: `Is campus running a selection for ${v.title}?`,
@@ -428,10 +484,19 @@ export function buildToday(facts: TodayFacts): TodayPage {
     // Waiting to hear from the program is not the office's move: it is listed under "In motion".
     if (block?.step === "asked") continue;
     const unasked = inRange.filter((p) => UNASKED.has(p.state));
-    if (asked(id) || !unasked.length || v.timing.working == null || v.timing.slack == null || v.timing.slack >= 0) continue;
+    if (asked(id) || !unasked.length || v.timing.working == null || v.timing.slack == null) continue;
+
+    // Whether to raise it is a matter of calendar days: from ten weeks out, and for a sponsor's date not inside the last thirty days.
+    const internal = v.timing.internal;
+    const daysLeft = calendarDaysBetween(today, v.timing.control!);
+    const window = askWindow(daysLeft, internal);
+    if (window === "tight") tight.add(id);
+    if (window !== "ask") continue;
+    const short = v.timing.slack < 0;
+    // A notice that has just joined the queue is read under New first. It moves here once its date presses.
+    if (!short && facts.since && v.entry?.fresh && pairs.some((p) => p.state === "new")) continue;
 
     const count = unasked.length;
-    const internal = v.timing.internal;
     const cap = v.entry?.overlay?.cap ?? null;
     const sponsorKind = n.loi != null && n.loi === n.due ? "letter of intent" : "application";
     const undecided = unasked.filter((p) => p.state === "new").map((p) => p.investigatorId);
@@ -442,18 +507,23 @@ export function buildToday(facts: TodayFacts): TodayPage {
       id: `whom:${id}`,
       group: "dates",
       kind: "whom",
+      status: statusOf(n),
       wait: 0,
       date: dateOf(v),
       name: v.title,
-      figure: { value: String(v.timing.working), label: `Working ${v.timing.working === 1 ? "day" : "days"} · ${calendarDaysBetween(today, v.timing.control!)} on the calendar`, warn: true },
-      over: internal ? `Internal deadline · ${cap === 1 ? "One per institution" : "Limited submission"}` : "Sponsor date · Nobody asked yet",
+      // The figure takes the date color once the working days left are short of the usual run-up.
+      figure: { value: String(daysLeft), label: `Calendar ${daysLeft === 1 ? "day" : "days"} · ${v.timing.working} working`, warn: short },
+      over: internal ? `Internal deadline · ${cap === 1 ? "One per institution" : "Limited submission"}` : `${n.bucket === "forecasted" ? "Estimated sponsor date" : "Sponsor date"} · Nobody asked yet`,
       overWarn: true,
       headline: `Decide whom to ask about ${v.title}.`,
       body: `${numberWord(count)} ${count === 1 ? "person is" : "people are"} in range and none has been asked.${internal && n.due ? ` ${LSP.name} chooses who goes forward. Internal applications are due ${shortDate(v.timing.control!, today)}, and the ${sponsorKind} is due to the sponsor ${shortDate(n.due, today)}.` : ""}`,
       facts: v.facts,
       tier: null,
       notice: noticeLink(v),
-      why: `Here because this kind of application usually takes ${RUNUP_DAYS[v.timing.size]} working days, and ${v.timing.working} ${v.timing.working === 1 ? "remains" : "remain"}.`,
+      why: short
+        ? `Here because this kind of application usually takes ${RUNUP_DAYS[v.timing.size]} working days, and ${v.timing.working} ${v.timing.working === 1 ? "remains" : "remain"}.`
+        : `Here because the ${internal ? "internal deadline" : n.bucket === "forecasted" ? "sponsor’s estimated date" : "sponsor’s date"} is ${countOf(daysLeft, "day")} away and nobody has been asked.${internal ? "" : ` A new ask is not started inside the last ${ASK_FLOOR_DAYS} days.`}`,
+      faces: unasked.map((p) => ({ id: p.investigatorId, name: p.name, photo: null })),
       main: { do: "compare", label: onlyFirst ? `See why ${onlyFirst}` : `Compare the ${numberWord(count).toLowerCase()}`, opportunityId: id },
       second: { do: "compose", label: onlyFirst ? `Ask ${onlyFirst}` : `Ask ${allOf(count)}`, opportunityId: id, people: unasked.map((p) => p.investigatorId) },
       quiet: undecided.length ? [{ do: "dismiss", label: "Not pursuing", opportunityId: id, people: undecided, said: `Set aside ${v.title} for the team.` }] : [],
@@ -537,7 +607,9 @@ export function buildToday(facts: TodayFacts): TodayPage {
     });
   }
 
-  rows.sort((a, b) => TODAY_GROUPS.indexOf(a.group) - TODAY_GROUPS.indexOf(b.group) || b.wait - a.wait || a.date.localeCompare(b.date) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  // Under Dates the forecasts come after the open notices, since nothing can be submitted to them yet.
+  const later = (r: Ranked) => (r.status === "forecast" ? 1 : 0);
+  rows.sort((a, b) => TODAY_GROUPS.indexOf(a.group) - TODAY_GROUPS.indexOf(b.group) || later(a) - later(b) || b.wait - a.wait || a.date.localeCompare(b.date) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   const counts: TodayCounts = { ...NO_COUNTS };
   for (const r of rows) counts[r.group] += 1;
   if (rows[0]?.group === "you" && counts.you > 1 && rows[0].wait > (rows[1]?.wait ?? 0)) rows[0] = { ...rows[0], why: "First because this has waited longest." };
@@ -567,9 +639,20 @@ export function buildToday(facts: TodayFacts): TodayPage {
     if (!n || n.bucket === "closed") continue;
     const internal = v.campus?.block?.step === "known" ? v.campus.block.internalDue : null;
     if (internal && internal >= today) dates.push({ id: `internal:${id}`, day: calendarDaysBetween(today, internal), date: internal, kind: "internal", title: n.title, sub: `${shortDate(internal, today)} · Internal deadline`, href: v.href });
-    if (n.due && n.due >= today) dates.push({ id: `sponsor:${id}`, day: calendarDaysBetween(today, n.due), date: n.due, kind: "sponsor", title: n.title, sub: `${shortDate(n.due, today)} · ${n.loi != null && n.loi === n.due ? "Letter" : "Application"}`, href: v.href });
+    if (n.due && n.due >= today) dates.push({ id: `sponsor:${id}`, day: calendarDaysBetween(today, n.due), date: n.due, kind: "sponsor", title: n.title, sub: `${shortDate(n.due, today)} · ${tight.has(id) ? "Nobody asked" : n.loi != null && n.loi === n.due ? "Letter" : "Application"}`, href: v.href, ...(tight.has(id) ? { tight: true } : {}) });
   }
   dates.sort((a, b) => a.day - b.day || (a.kind === b.kind ? 0 : a.kind === "internal" ? -1 : 1) || a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
+
+  // Parent announcements: every one that is not closed, by its next date. The title is tested again here, so a caller cannot list anything else.
+  const parents: ParentDate[] = [];
+  const seenParents = new Set<string>();
+  for (const n of facts.parents ?? []) {
+    if (seenParents.has(n.id) || n.bucket === "closed" || !isParentAnnouncement(n.title)) continue;
+    seenParents.add(n.id);
+    const date = n.due && n.due >= today ? n.due : null;
+    parents.push({ id: n.id, title: n.title, code: n.code, date, day: date ? calendarDaysBetween(today, date) : null, when: date ? shortDate(date, today) : (n.dueNote ?? "No date listed"), forecast: n.bucket === "forecasted", href: opportunityHref(n.id, slug) });
+  }
+  parents.sort((a, b) => (a.date ?? NO_DATE).localeCompare(b.date ?? NO_DATE) || a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
 
   const notes: string[] = [];
   if (facts.matching === "not_set_up") notes.push("Matching is not set up for this team, so no dates, new notices or missing facts are listed.");
@@ -583,6 +666,8 @@ export function buildToday(facts: TodayFacts): TodayPage {
     rows: rows.map((row) => without(row, ["wait", "date", "name"])),
     motion: motion.map((row) => without(row, ["waited"])),
     dates,
+    parents,
+    settled: settledLines(facts.settled ?? [], today, slug),
     needsYou: facts.matches.filter((m) => m.group === "now").length,
   };
 }

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { FIXTURE_NOTICES, FIXTURE_PEOPLE, FIXTURE_TODAY } from "@/lib/orbit/fixtures/data";
 import { fixturePageFacts } from "@/lib/orbit/fixtures/opportunity";
-import { buildOpportunityPage, citedKind, leadOf, restsOn, SET_ASIDE_REASONS, type CitedRecord, type PageFacts, type PersonFacts } from "@/lib/orbit/opportunity/model";
+import type { FitAccount } from "@/lib/orbit/opportunity/account";
+import { accountOf, buildOpportunityPage, citedKind, leadOf, restsOn, SET_ASIDE_REASONS, type CitedRecord, type PageFacts, type PersonFacts } from "@/lib/orbit/opportunity/model";
 
 const id = (key: string) => FIXTURE_NOTICES.find((n) => n.key === key)!.id;
 const person = (key: string) => FIXTURE_PEOPLE.find((p) => p.key === key)!;
@@ -247,7 +248,7 @@ describe("set aside, snoozed and ruled out", () => {
     const base = facts("tolerance");
     const flagged = buildOpportunityPage({ ...base, people: base.people.map((x) => (x.id === person("theo").id ? { ...x, flag: { reason: "wrong_person", by: "A teammate" } } : x)) });
     expect(flagged.people.rows.some((r) => r.id === person("theo").id)).toBe(false);
-    expect(flagged.ruledOut.rows[0]).toEqual({ id: person("theo").id, name: person("theo").name, reason: "A teammate flagged this match (A teammate): wrong person." });
+    expect(flagged.ruledOut.rows[0]).toEqual({ id: person("theo").id, name: person("theo").name, reason: "A teammate flagged this match (A teammate): wrong person.", considered: "Single-cell experiments that track beta cell survival during autoimmune attack." });
   });
   it("offers only reasons about the pair or the person", () => {
     expect(SET_ASIDE_REASONS.map((r) => r.id)).toEqual(["wrong_area", "not_eligible", "wrong_person", "already_aware", "already_funded", "do_not_contact"]);
@@ -353,5 +354,49 @@ describe("the notice's kind", () => {
 describe("today", () => {
   it("is the fixtures' day", () => {
     expect(facts("tolerance").today).toBe(FIXTURE_TODAY);
+  });
+});
+
+describe("the assessment as a four-part account", () => {
+  const maya = { name: "Maya Chen", firstName: "Maya" };
+  const base: FitAccount = { full: false, reason: "The record matches.", capability: "Single-cell work on islets", requirement: "Mechanistic studies of tolerance", noticeQuote: "explain how tolerance protects islets", bridge: "The methods are the ones the notice names", gap: "No human tissue on record", records: [{ id: "pub:1", title: "A paper. PMID 123", source: "PubMed", href: "https://pubmed.ncbi.nlm.nih.gov/123/" }], findings: [], uncertainty: null, boundary: null, eligibilityReason: null, wouldChange: null, nextStep: null, counterargument: null, conclusion: null };
+  const none = { eligibility: null, extra: [] };
+
+  it("heads each part with the person and the tier, in words", () => {
+    expect(accountOf(base, maya, "close_fit", "Islet tolerance", none)!.headings).toEqual({ verdict: "Maya Chen is a close fit for Islet tolerance.", fits: "Why Maya is a close fit", caveats: "What to check first", stronger: "What would make it stronger" });
+    expect(accountOf(base, maya, "worth_checking", "Islet tolerance", none)!.headings).toMatchObject({ verdict: "Maya Chen is worth checking for Islet tolerance.", fits: "Why Maya is worth checking", caveats: "Why it is not a close fit" });
+    expect(accountOf(base, maya, "possible_lead", "Islet tolerance", none)!.headings).toMatchObject({ fits: "Why Maya is a possible lead", caveats: "Why it is only a possible lead" });
+    expect(accountOf(base, maya, "ruled_out", "Islet tolerance", none)!.headings).toMatchObject({ verdict: "Maya Chen was ruled out for Islet tolerance.", fits: "Why Maya was considered", caveats: "Why it was ruled out", stronger: "What would change this" });
+    // Someone not assessed has no account to lay out.
+    expect(accountOf(base, maya, "not_assessed", "Islet tolerance", none)).toBeNull();
+  });
+  it("makes one point of a first pass: what the notice asks, what the record shows, and the records", () => {
+    const a = accountOf(base, maya, "close_fit", "Islet tolerance", none)!;
+    expect(a.fits).toEqual([{ asks: "Mechanistic studies of tolerance. “explain how tolerance protects islets”", shows: "Single-cell work on islets. The methods are the ones the notice names.", cited: [{ title: "A paper. PMID 123", meta: null, kind: "paper", kindWord: "Paper", href: "https://pubmed.ncbi.nlm.nih.gov/123/" }] }]);
+    expect(a.caveats).toEqual(["No human tissue on record."]);
+    expect(a.stronger).toEqual([]);
+  });
+  it("makes a point of each finding in a fuller answer, and says what would change the grade", () => {
+    const full: FitAccount = { ...base, full: true, findings: [{ finding: "Profiles islets cell by cell", noticeQuote: "single-cell assays", records: base.records }, { finding: "Holds an award on the question", noticeQuote: "", records: [] }], uncertainty: "Mouse models only", boundary: "Not for a trial", wouldChange: "Human samples", nextStep: "Ask about a clinical partner" };
+    const a = accountOf(full, maya, "worth_checking", "Islet tolerance", { eligibility: { text: "Verification needed", settled: false }, extra: ["3 working days short of the 30 an application like this usually takes", "No human tissue on record"] })!;
+    expect(a.fits.map((f) => [f.asks, f.shows, f.cited.length])).toEqual([
+      ["“single-cell assays”", "Profiles islets cell by cell.", 1],
+      [null, "Holds an award on the question.", 0],
+    ]);
+    // The assessment's own caveats first, then eligibility, then what speaks against it from outside. Nothing is said twice.
+    expect(a.caveats).toEqual(["No human tissue on record.", "Mouse models only.", "Not for a trial.", "Eligibility is not settled: Verification needed.", "3 working days short of the 30 an application like this usually takes."]);
+    expect(a.stronger).toEqual(["Human samples.", "Ask about a clinical partner."]);
+  });
+});
+
+describe("about this opportunity, on the page", () => {
+  it("says whether the notice is open, and carries its stored facts", () => {
+    const page = buildOpportunityPage(facts("tolerance"));
+    expect(page.about.status).toEqual({ word: "Open", tone: "open", note: null });
+    expect(page.about.groups.map((g) => g.heading)).toEqual(["Funder", "Award", "Who can apply", "Key dates"]);
+    expect(page.about.groups[2]!.items[0]).toEqual({ label: "Eligible applicants", value: "Public and private institutions of higher education, nonprofits, hospitals" });
+  });
+  it("says how people come to be on the ruled-out list", () => {
+    expect(buildOpportunityPage(facts("tolerance")).ruledOut.note).toContain("among the closest in the directory to its subject");
   });
 });

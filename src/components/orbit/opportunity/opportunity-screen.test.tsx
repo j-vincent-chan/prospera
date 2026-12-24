@@ -84,6 +84,29 @@ beforeEach(() => {
 });
 
 describe("the page as the server renders it", () => {
+  it("says the notice is open, and gives its stored facts under About this opportunity", () => {
+    const markup = html("tolerance");
+    expect(markup).toContain('data-status="open"');
+    const text = words(markup);
+    expect(text).toContain("About this opportunity");
+    expect(text).toContain("Sponsor NIH Institute NIDDK Award type R01");
+    expect(text).toContain("Amount Up to $500,000 The notice does not say whether this is for a year or for the whole award. Expected awards 6");
+    expect(text).toContain("Eligible applicants Public and private institutions of higher education, nonprofits, hospitals Clinical trials Not allowed. Mechanistic studies only");
+    expect(text).toContain("Posted Oct 6 Opened Nov 16 Next due Feb 16 · in 57 days");
+    // An open notice needs no sentence about its status.
+    expect(markup).not.toContain('role="note"');
+  });
+  it("says in a sentence that a closed notice is closed", () => {
+    const base = fixturePageFacts(id("tolerance"), { community: null, includeLeads: false })!;
+    const markup = html("tolerance", { notice: { ...base.notice, bucket: "closed", due: null, dueNote: "Closed Sep 3" }, matching: "closed", people: [], ruledOut: [] });
+    expect(markup).toContain('data-status="closed"');
+    expect(words(markup)).toContain("Closed. Closed Sep 3. Applications are no longer accepted, and closed notices are not read against anyone.");
+  });
+  it("names the two links apart: Prospera's page is this one, and the other is the funder's", () => {
+    const text = words(html("tolerance", { links: { notice: "https://example.org/notice", classic: null } }));
+    expect(text).toContain("Funder’s page");
+    expect(text).not.toContain("View notice");
+  });
   it("gives the notice's facts: kind, title, summary, amount and whose date", () => {
     const text = words(html("tolerance"));
     expect(text).toContain("NIH · NIDDK · R01 · Targeted");
@@ -126,8 +149,12 @@ describe("the page as the server renders it", () => {
     expect(text).toContain("Set aside or snoozed · 2");
     expect(text).toContain("Set aside · Reason: already aware");
     expect(text).toContain("Snoozed · Comes back Feb 10");
-    expect(text).toContain("Ruled out · 2");
-    expect(text).toContain("The record has too little overlap with the topic.");
+    expect(text).toContain("Considered and ruled out · 2");
+    // The list says how anyone comes to be read against a notice, and each row why this person was ruled out.
+    expect(text).toContain("Each person here was read against this notice because their papers, awards or trials are among the closest in the directory to its subject.");
+    expect(text).toContain("Ruled out because: The record has too little overlap with the topic.");
+    // Where the assessment says what brought the person up, the row says that too.
+    expect(words(html("tolerance"))).toContain("Considered because: Published work on autoimmune disease, which is the notice’s subject. Ruled out because: The research approach differs from what the notice asks for.");
   });
   it("puts someone who found it themselves above the table", () => {
     const markup = html("memory");
@@ -371,14 +398,47 @@ describe("the evidence panel", () => {
   };
 
   it("opens on the person, with the reason, the cited records and what the reason rests on", async () => {
-    const panel = await open("tolerance", "maya");
-    expect(panel.getAttribute("aria-label")).toBe(`Evidence for ${person("maya").name}`);
-    expect(panel.textContent).toContain(`${person("maya").name} and Immune tolerance in type 1 diabetes`);
-    expect(panel.textContent).toContain("Her single-cell studies show how regulatory T cells protect pancreatic islets");
-    expect(Array.from(panel.querySelectorAll("ol li")).length).toBe(3);
-    expect(panel.textContent).toContain("Rests on two papers and an award.");
+    // Eli has no Fit-v3 answer on file, so the panel shows the reason and its records.
+    const panel = await open("tolerance", "eli");
+    expect(panel.getAttribute("aria-label")).toBe(`Evidence for ${person("eli").name}`);
+    expect(panel.textContent).toContain(`${person("eli").name} and Immune tolerance in type 1 diabetes`);
+    expect(panel.textContent).toContain("His experiments connect immune checkpoints to the recovery of injured islets.");
+    expect(Array.from(panel.querySelectorAll("ol li")).length).toBe(2);
+    expect(panel.textContent).toContain("Rests on a paper and an award.");
     expect(panel.textContent).toContain("Clinical trials are excluded, so the proposal has to stay on mechanisms.");
+    expect(panel.querySelector("[data-account]")).toBeNull();
+    expect(window.location.search).toBe(`?evidence=${person("eli").id}`);
+  });
+  it("lays a fuller assessment out in four parts: the verdict, why they fit, the caveats, and what would make it stronger", async () => {
+    const panel = await open("tolerance", "maya");
+    const part = (name: string) => panel.querySelector<HTMLElement>(`[data-account="${name}"]`)!;
+    expect(part("verdict").textContent).toBe(`${person("maya").name} is a close fit for Immune tolerance in type 1 diabetes. Her single-cell studies show how regulatory T cells protect pancreatic islets, the central question here.`);
+    // Each point: the notice's own words, what the record shows for them, and the records behind it.
+    expect(part("fits").querySelector("h3")!.textContent).toBe("Why Maya is a close fit");
+    const points = Array.from(part("fits").querySelectorAll("ol > li"));
+    expect(points).toHaveLength(2);
+    expect(points[0]!.textContent).toContain("The notice asks: “Use cell experiments or single-cell assays”");
+    expect(points[0]!.textContent).toContain("Her lab already profiles regulatory T cells inside islets one cell at a time");
+    expect(points[0]!.querySelectorAll("ul li")).toHaveLength(1);
+    expect(points[1]!.querySelectorAll("ul li")).toHaveLength(2);
+    expect(part("fits").textContent).toContain("Rests on two papers and an award.");
+    expect(part("caveats").querySelector("h3")!.textContent).toBe("What to check first");
+    expect(part("caveats").textContent).toContain("Clinical trials are excluded, so the proposal has to stay on mechanisms.");
+    expect(part("caveats").textContent).toContain("Her published work is in mouse models.");
+    expect(part("stronger").querySelector("h3")!.textContent).toBe("What would make it stronger");
+    expect(part("stronger").textContent).toContain("Ask whether she has access to human tissue");
+    // No score anywhere in it.
+    expect(panel.textContent).not.toMatch(/\d\s?%|score/i);
     expect(window.location.search).toBe(`?evidence=${person("maya").id}`);
+  });
+  it("lays a first-pass assessment out shorter: one point, the caveats, and no section it has nothing for", async () => {
+    const panel = await open("tolerance", "theo");
+    const points = Array.from(panel.querySelectorAll('[data-account="fits"] ol > li'));
+    expect(points).toHaveLength(1);
+    expect(points[0]!.textContent).toContain("The notice asks: The notice asks for cell experiments or single-cell assays on islet protection. “Use cell experiments or single-cell assays”");
+    expect(points[0]!.textContent).toContain("Single-cell experiments that track beta cell survival during autoimmune attack. His assays measure the outcome the notice cares about");
+    expect(panel.querySelector('[data-account="caveats"]')).not.toBeNull();
+    expect(panel.querySelector('[data-account="stronger"]')).toBeNull();
   });
   it("says no paper is cited when the reason rests on a trial", async () => {
     expect((await open("therapy", "ines")).textContent).toContain("Rests on a trial. No paper is cited.");

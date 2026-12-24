@@ -27,6 +27,7 @@ vi.mock("@/app/actions/orbit-today-actions", () => ({
   undoTodayStageAction: stand("undoStage"),
   comparePeopleAction: stand("compare"),
 }));
+vi.mock("@/app/actions/orbit-settled-actions", () => ({ recordSettledAction: stand("recordSettled"), closeSettledAction: stand("closeSettled") }));
 vi.mock("@/app/actions/orbit-campus-actions", () => ({ recordCampusAction: stand("record"), clearCampusAction: stand("clear"), undoCampusAction: stand("undoCampus") }));
 vi.mock("@/app/actions/orbit-write-actions", async () => {
   const { fixtureWriteFacts } = await import("@/lib/orbit/fixtures/write");
@@ -47,6 +48,7 @@ import { FIXTURE_NOTICES, FIXTURE_PEOPLE, FIXTURE_TODAY } from "@/lib/orbit/fixt
 import { fixtureStripDates, fixtureTodayFacts } from "@/lib/orbit/fixtures/today";
 import { buildToday, type TodayFacts, type TodayPage } from "@/lib/orbit/today";
 import { laterLine, stripLayouts, stripTicks } from "@/lib/orbit/today-strip";
+import { TODAY_GROUPS, type TodayGroup } from "@/lib/orbit/today-words";
 
 const id = (key: string) => FIXTURE_NOTICES.find((n) => n.key === key)!.id;
 const person = (key: string) => FIXTURE_PEOPLE.find((p) => p.key === key)!;
@@ -54,20 +56,21 @@ const facts = (over: Partial<TodayFacts> = {}): TodayFacts => ({ ...fixtureToday
 const pageOf = (over: Partial<TodayFacts> = {}): TodayPage => buildToday(facts(over));
 const without = (page: TodayPage, ...ids: string[]): TodayPage => ({ ...page, rows: page.rows.filter((r) => !ids.includes(r.id)) });
 
-const screen = (page: TodayPage, showSettled = false) => {
+const screen = (page: TodayPage, showSettled = false, open?: TodayGroup) => {
   const layouts = stripLayouts(page.dates, FIXTURE_TODAY);
   return (
     <OrbitSurfaceProvider fontVariables="font-a">
       <OrbitToastProvider>
-        <TodayScreen page={page} strip={{ layouts, ticks: stripTicks(FIXTURE_TODAY), later: laterLine(layouts[0]!.layout.later, FIXTURE_TODAY) }} community={null} showSettled={showSettled} />
+        <TodayScreen page={page} strip={{ layouts, ticks: stripTicks(FIXTURE_TODAY), later: laterLine(layouts[0]!.layout.later, FIXTURE_TODAY) }} community={null} showSettled={showSettled} open={open} />
       </OrbitToastProvider>
     </OrbitSurfaceProvider>
   );
 };
-const html = (page: TodayPage) => renderToString(screen(page)).replace(/<!-- -->/g, "");
+/** The page as the server renders it. The screen shows one group at a time, so with no group named this is every group's render, in order. */
+const html = (page: TodayPage, open?: TodayGroup): string => (open ? renderToString(screen(page, false, open)).replace(/<!-- -->/g, "") : TODAY_GROUPS.map((g) => html(page, g)).join(""));
 const words = (markup: string) => markup.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/\s+/g, " ");
 
-async function mount(page: TodayPage, showSettled = false) {
+async function mount(page: TodayPage, showSettled = false, open?: TodayGroup) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const host = document.createElement("div");
   document.body.appendChild(host);
@@ -77,9 +80,9 @@ async function mount(page: TodayPage, showSettled = false) {
     host.remove();
     vi.unstubAllGlobals();
   });
-  await act(async () => root.render(screen(page, showSettled)));
+  await act(async () => root.render(screen(page, showSettled, open)));
   /** The server answering again with the page as it now stands. */
-  const again = (next: TodayPage) => act(async () => root.render(screen(next, showSettled)));
+  const again = (next: TodayPage) => act(async () => root.render(screen(next, showSettled, open)));
   return { host, again };
 }
 const text = (el: Element | null | undefined) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
@@ -117,7 +120,10 @@ describe("the page as the server renders it", () => {
   it("gives each row a figure, a headline, the facts line, a link to its notice and why it is here", () => {
     const page = words(html(pageOf()));
     expect(page).toContain("2 Days waiting Reply · Interested Sana Ellis is interested in New investigators in autoimmunity.");
-    expect(page).toContain("NIH · NIAID · R21 Up to $275,000 Sponsor date Feb 9 · 50 days · 31 working Close fit View notice : New investigators in autoimmunity");
+    expect(page).toContain("NIH · NIAID · R21 Up to $275,000 Sponsor date Feb 9 · 50 days · 31 working Close fit");
+    // The link into Prospera's own page for the notice is "Details": "View notice" read as the funder's page.
+    expect(page).toContain("Details of New investigators in autoimmunity");
+    expect(page).not.toContain("View notice");
     expect(page).toContain("Here because Sana answered and is waiting on you.");
     expect(page).toContain("Here because the team waits 10 days for an answer, and 11 have passed.");
     expect(page).toContain("Here because this kind of application usually takes 5 working days, and 4 remain.");
@@ -165,6 +171,28 @@ describe("the page as the server renders it", () => {
     for (const link of markup.match(/<a [^>]*data-label[^>]*>/g) ?? []) expect(link).toContain('tabindex="-1"');
   });
 
+  it("lists a day's notices under the line when its flag is clicked, and puts them away again", async () => {
+    // Two dates on one day make one flag, "2 dates".
+    const base = fixtureStripDates(2, FIXTURE_TODAY);
+    const dates = [base[0]!, { ...base[1]!, day: base[0]!.day, date: base[0]!.date, title: "A second notice that day" }];
+    const { host } = await mount({ ...pageOf(), dates });
+    const flag = host.querySelector<HTMLButtonElement>("button[data-label]")!;
+    expect(text(flag)).toContain("2 dates");
+    expect(host.querySelector("[data-day]")).toBeNull();
+    await click(flag);
+    const list = host.querySelector<HTMLElement>("[data-day]")!;
+    expect(list.dataset.day).toBe(base[0]!.date);
+    expect(text(list)).toContain("2 dates");
+    expect(Array.from(list.querySelectorAll("ol > li a")).map(text)).toEqual([base[0]!.title, "A second notice that day"]);
+    expect(flag.getAttribute("aria-pressed")).toBe("true");
+    await click(named(list, "Close"));
+    expect(host.querySelector("[data-day]")).toBeNull();
+    // Clicking the flag twice does the same.
+    await click(flag);
+    await click(flag);
+    expect(host.querySelector("[data-day]")).toBeNull();
+  });
+
   it("says so when there are no dates, and when there are many", () => {
     const none = words(html({ ...pageOf(), dates: [] }));
     expect(none).toContain("No dates on file for a notice with someone in range.");
@@ -190,15 +218,42 @@ describe("the page as the server renders it", () => {
 });
 
 describe("the groups", () => {
-  it("counts each group, and shows one group at a time when asked", async () => {
+  it("counts each group, opens on Waiting on you, and shows one group at a time", async () => {
     const { host } = await mount(pageOf());
     const group = host.querySelector('[role="group"][aria-label="Show"]')!;
-    expect(Array.from(group.querySelectorAll("button")).map(text)).toEqual(["Everything 8", "Waiting on you 3", "Dates 2", "No answer yet 1", "New 1", "Missing facts 1"]);
+    // There is no "Everything": the page opens on the people waiting.
+    expect(Array.from(group.querySelectorAll("button")).map(text)).toEqual(["Waiting on you 3", "Dates 2", "No answer yet 1", "New 1", "Missing facts 1", "Settled 0"]);
+    expect(chip(host, "Waiting on you").getAttribute("aria-pressed")).toBe("true");
+    expect(rows(host).map((r) => r.dataset.row)).toEqual(["write", "reply", "reply"]);
     await click(chip(host, "Dates"));
     expect(chip(host, "Dates").getAttribute("aria-pressed")).toBe("true");
     expect(rows(host).map((r) => r.dataset.row)).toEqual(["whom", "campus"]);
-    await click(chip(host, "Everything"));
-    expect(rows(host)).toHaveLength(8);
+  });
+
+  it("opens on the first group that holds anything when nobody is waiting", async () => {
+    const page = pageOf();
+    const quiet = without(page, ...page.rows.filter((r) => r.group === "you").map((r) => r.id));
+    const { host } = await mount({ ...quiet, counts: { ...quiet.counts, you: 0 } });
+    expect(chip(host, "Dates").getAttribute("aria-pressed")).toBe("true");
+    expect(rows(host).map((r) => r.dataset.row)).toEqual(["whom", "campus"]);
+  });
+
+  it("shows ten rows of a group, and ten more each time it is asked", async () => {
+    const page = pageOf();
+    const one = page.rows.find((r) => r.group === "quiet")!;
+    const many = Array.from({ length: 23 }, (_, i) => ({ ...one, id: `${one.id}:${i}` }));
+    const { host } = await mount({ ...page, rows: many, counts: { ...page.counts, quiet: 23 } }, false, "quiet");
+    expect(rows(host)).toHaveLength(10);
+    expect(text(named(host, /^Show 10 more/))).toBe("Show 10 more13 left");
+    await click(named(host, /^Show 10 more/));
+    expect(rows(host)).toHaveLength(20);
+    await click(named(host, /^Show 3 more/));
+    expect(rows(host)).toHaveLength(23);
+    expect(named(host, /^Show \d+ more/)).toBeUndefined();
+    // Another group starts again at ten.
+    await click(chip(host, "Waiting on you"));
+    await click(chip(host, "No answer yet"));
+    expect(rows(host)).toHaveLength(10);
   });
 
   it("says so when a group has nothing in it", async () => {
@@ -227,9 +282,9 @@ describe("settling a row", () => {
     const settledId = page.rows.find((r) => /^Sana Ellis/.test(r.headline))!.id;
     await again(without(page, settledId));
     const after = rows(host);
-    expect(after).toHaveLength(8);
+    expect(after).toHaveLength(3);
     expect(text(after[place])).toBe("✓ SettledMarked Sana Ellis as developing.Undo");
-    expect(after.filter((r) => r.dataset.row).map((r) => r.dataset.row)).toEqual(["write", "reply", "whom", "campus", "quiet", "new", "fact"]);
+    expect(after.filter((r) => r.dataset.row).map((r) => r.dataset.row)).toEqual(["write", "reply"]);
     expect(headline(host)).toBe("Seven things need you today.");
     expect(text(chip(host, "Waiting on you"))).toBe("Waiting on you 2");
     // The line says it. No toast repeats it.
@@ -249,7 +304,7 @@ describe("settling a row", () => {
     expect(toasts().join(" ")).toContain("Undone. It is back on your list.");
     // The server lists it again, and it is in its old place.
     await again(page);
-    expect(rows(host).map((r) => r.dataset.row)).toEqual(["write", "reply", "reply", "whom", "campus", "quiet", "new", "fact"]);
+    expect(rows(host).map((r) => r.dataset.row)).toEqual(["write", "reply", "reply"]);
     expect(headline(host)).toBe("Eight things need you today.");
   });
 
@@ -270,14 +325,14 @@ describe("settling a row", () => {
     const { host } = await mount(pageOf());
     await click(named(rowOf(host, /^Sana Ellis is interested/), "Mark developing"));
     expect(settledLines(host)).toHaveLength(0);
-    expect(rows(host)).toHaveLength(8);
+    expect(rows(host)).toHaveLength(3);
     expect(toasts().join(" ")).toContain("Fixtures mode. Nothing was saved or sent.");
     expect(world.refreshed).toBe(0);
   });
 
   it("lets a message with no answer go, as a closed match in Outreach", async () => {
     world.answers.stage = { ok: true, previous: { stage: null, itemStage: "contacting" }, stamp: "2026-12-21T18:00:00.000Z" };
-    const { host } = await mount(pageOf());
+    const { host } = await mount(pageOf(), false, "quiet");
     await click(named(rowOf(host, /^Omar Bell has not answered/), "Let it go"));
     expect(called("stage")[0]).toMatchObject({ opportunityId: id("cohort"), stage: "closed" });
     expect(text(settledLines(host)[0])).toContain("Let it go with Omar Bell.");
@@ -298,7 +353,7 @@ describe("new notices", () => {
   it("shortlists from the row, says nothing was sent, and undoes with the stamps", async () => {
     world.answers.shortlist = { ok: true, done: [{ investigatorId: ines, decidedAt: "2026-12-21T18:00:00.000Z" }], failed: 0 };
     world.answers.undoShortlist = { ok: true, undone: 1, changed: 0 };
-    const { host } = await mount(pageOf());
+    const { host } = await mount(pageOf(), false, "new");
     const row = rowOf(host, /^One new opportunity/);
     await click(named(row, "Shortlist Inés"));
     expect(called("shortlist")).toEqual([{ opportunityId: id("therapy"), people: [ines] }]);
@@ -315,7 +370,7 @@ describe("new notices", () => {
   it("sets a notice aside for the team, and undoes only what it cleared", async () => {
     world.answers.setAside = { ok: true, cleared: [ines] };
     world.answers.undoSetAside = { ok: true, undone: 1, changed: 0 };
-    const { host } = await mount(pageOf());
+    const { host } = await mount(pageOf(), false, "new");
     await click(named(rowOf(host, /^One new opportunity/), "Not for us"));
     expect(called("setAside")).toEqual([{ opportunityId: id("therapy"), people: [ines] }]);
     expect(text(settledLines(host)[0])).toContain("Set aside Cell therapy for refractory autoimmunity for the team.");
@@ -326,7 +381,7 @@ describe("new notices", () => {
   it("says how many were left alone when part of an Undo was refused", async () => {
     world.answers.setAside = { ok: true, cleared: [ines, person("omar").id] };
     world.answers.undoSetAside = { ok: true, undone: 1, changed: 1 };
-    const { host } = await mount(pageOf());
+    const { host } = await mount(pageOf(), false, "new");
     await click(named(rowOf(host, /^One new opportunity/), "Not for us"));
     await click(named(settledLines(host)[0]!, "Undo"));
     expect(toasts().join(" ")).toContain("Undone for 1 person. One had been changed since and stayed as it was.");
@@ -335,19 +390,26 @@ describe("new notices", () => {
 
 describe("whom to ask", () => {
   const people = [
-    { id: person("maya").id, name: "Maya Chen", firstName: "Maya", role: "Associate Professor of Immunology", tier: "worth_checking", tierNote: null, why: "Her work on stress signals in beta cells suggests a mechanism.", check: ["The record shows the methods, and less work on repair itself."], lastFunded: "2026", stateWord: "New", canAsk: true },
-    { id: person("eli").id, name: "Eli Navarro", firstName: "Eli", role: null, tier: "worth_checking", tierNote: null, why: "His perturbation experiments test how damaged islets recover.", check: [], lastFunded: "None on record", stateWord: "Asked", canAsk: false },
+    { id: person("maya").id, name: "Maya Chen", firstName: "Maya", role: "Associate Professor of Immunology", tier: "worth_checking", tierNote: null, why: "Her work on stress signals in beta cells suggests a mechanism.", check: ["The record shows the methods, and less work on repair itself."], lastFunded: "2026", stateWord: "New", canAsk: true, photo: "https://profiles.example/maya" },
+    { id: person("eli").id, name: "Eli Navarro", firstName: "Eli", role: null, tier: "worth_checking", tierNote: null, why: "His perturbation experiments test how damaged islets recover.", check: [], lastFunded: "None on record", stateWord: "Asked", canAsk: false, photo: null },
   ];
 
   it("shows the people side by side in the row, each with the reason and what to check", async () => {
     world.answers.compare = { ok: true, people };
-    const { host } = await mount(pageOf());
+    const { host } = await mount(pageOf(), false, "dates");
     const row = rowOf(host, /^Decide whom to ask/);
+    // The three are shown as small round pictures after the button, and named once for a screen reader.
+    const faces = row.querySelector("[data-faces]")!;
+    expect(faces.getAttribute("data-faces")).toBe("3");
+    expect(faces.getAttribute("aria-label")).toMatch(/^[^,]+, [^,]+ and [^,]+$/);
+    expect(named(row, "Compare the three")!.contains(faces)).toBe(false);
     await click(named(row, "Compare the three"));
     expect(called("compare")).toEqual([{ opportunityId: id("repair"), community: null }]);
     const panel = row.querySelector('[role="region"]')!;
     expect(panel.getAttribute("aria-label")).toBe("People in range for Islet repair after autoimmune injury");
     expect(text(panel)).toContain("Maya ChenAssociate Professor of Immunology");
+    // Each person in the panel has their round picture: the photo where there is one, the ring where there is not.
+    expect(Array.from(panel.querySelectorAll("[data-avatar]"), (a) => a.getAttribute("data-avatar"))).toEqual(["photo", "ring"]);
     expect(text(panel)).toContain("Her work on stress signals in beta cells suggests a mechanism.");
     expect(text(panel)).toContain("To check. The record shows the methods, and less work on repair itself.");
     expect(text(panel)).toContain("Last funded: None on record · Asked");
@@ -363,7 +425,7 @@ describe("whom to ask", () => {
 
   it("says so when the people cannot be read", async () => {
     world.answers.compare = { ok: false, error: "The people could not be read. Try again." };
-    const { host } = await mount(pageOf());
+    const { host } = await mount(pageOf(), false, "dates");
     const row = rowOf(host, /^Decide whom to ask/);
     await click(named(row, "Compare the three"));
     expect(text(row.querySelector('[role="alert"]'))).toBe("The people could not be read. Try again.");
@@ -371,7 +433,7 @@ describe("whom to ask", () => {
 
   it("asking opens the message to read, and sends nothing by itself", async () => {
     world.answers.compare = { ok: true, people };
-    const { host } = await mount(pageOf());
+    const { host } = await mount(pageOf(), false, "dates");
     const row = rowOf(host, /^Decide whom to ask/);
     await click(named(row, "Compare the three"));
     await click(named(row, "Ask Maya"));
@@ -382,7 +444,7 @@ describe("whom to ask", () => {
 
   it("sets the notice aside for the team from Not pursuing", async () => {
     world.answers.setAside = { ok: true, cleared: [person("maya").id, person("eli").id, person("theo").id] };
-    const { host } = await mount(pageOf());
+    const { host } = await mount(pageOf(), false, "dates");
     await click(named(rowOf(host, /^Decide whom to ask/), "Not pursuing"));
     expect(called("setAside")).toHaveLength(1);
     expect(text(settledLines(host)[0])).toContain("Set aside Islet repair after autoimmune injury for the team.");
@@ -419,7 +481,7 @@ describe("asking about campus", () => {
   it("has the campus controls in the row, and settles it when the record changes", async () => {
     world.answers.record = { ok: true, previous: null, stamp: "2026-12-21T18:00:00.000Z" };
     world.answers.undoCampus = { ok: true };
-    const { host } = await mount(pageOf());
+    const { host } = await mount(pageOf(), false, "dates");
     const row = rowOf(host, /^Is campus running a selection/);
     expect(text(row)).toContain("“Each institution may submit one concept note.”");
     expect(text(row)).toContain("It has not been confirmed with campus.");
@@ -446,9 +508,161 @@ describe("the visit, and the fixtures look at a settled line", () => {
 
   it("shows settled lines without writing anything when asked to in fixtures mode", async () => {
     const { host } = await mount(pageOf(), true);
-    expect(settledLines(host).length).toBeGreaterThanOrEqual(2);
+    // One group shows at a time, so the sample is counted across them.
+    let seen = 0;
+    for (const g of ["New", "Waiting on you"]) {
+      await click(chip(host, g));
+      seen += settledLines(host).length;
+    }
+    expect(seen).toBeGreaterThanOrEqual(2);
     await click(named(settledLines(host)[0]!, "Undo"));
     expect(toasts().join(" ")).toContain("Fixtures mode. Nothing was saved or sent.");
     expect(world.calls.filter(([n]) => n !== "visit")).toEqual([]);
+  });
+});
+
+describe("the Dates tab: open, forecasted, and parent announcements", () => {
+  const extras = buildToday(fixtureTodayFacts({ community: null, includeLeads: false, extras: true }));
+
+  it("puts open notices and forecasts under their own headings, each row saying which it is", () => {
+    const markup = html(extras, "dates");
+    expect(markup.indexOf('data-part="open"')).toBeGreaterThan(-1);
+    expect(markup.indexOf('data-part="forecast"')).toBeGreaterThan(markup.indexOf('data-part="open"'));
+    expect(words(markup)).toContain("Open 2 The sponsor is taking applications.");
+    expect(words(markup)).toContain("Forecasted 1 Announced, not open yet.");
+    expect(markup.match(/data-status="open"/g)).toHaveLength(2);
+    expect(markup.match(/data-status="forecast"/g)).toHaveLength(1);
+  });
+
+  it("has no headings on the other tabs, and no chip", () => {
+    const markup = html(extras, "you");
+    expect(markup).toContain('data-part="all"');
+    expect(markup).not.toMatch(/data-part="(open|forecast|parents)"|data-status=/);
+  });
+
+  it("lists the parent announcements under Dates, with nothing to send from them", async () => {
+    const { host } = await mount(extras, false, "dates");
+    const part = host.querySelector<HTMLElement>('[data-part="parents"]')!;
+    expect(text(part.querySelector("h2"))).toBe("NIH parent announcements 7");
+    expect(text(part)).toContain("Prospera recommends nobody for a parent announcement");
+    expect(Array.from(part.querySelectorAll("li")).map((li) => text(li).slice(0, 22))).toEqual(["Feb 5 · Parent R01NIH ", "Feb 5 · Parent R01NIH ", "Feb 12 · Parent K08Men", "Feb 16 · Parent R21NIH", "Feb 16 · Parent R03NIH", "Apr 8 · Parent F32Indi", "Standard NIH due dates"]);
+    expect(part.querySelectorAll("button")).toHaveLength(0);
+    expect(part.querySelectorAll("a")).toHaveLength(7);
+    // They are not counted in what needs anyone.
+    expect(headline(host)).toBe("Nine things need you today.");
+  });
+
+  it("marks each day a parent announcement is due under the line, and opens that day's list from the mark", async () => {
+    const { host } = await mount(extras, false, "you");
+    const line = host.querySelector<HTMLElement>("[data-strip]")!;
+    expect(Array.from(line.querySelectorAll<HTMLElement>("[data-parent-day]")).map((b) => [b.dataset.parentDay, b.title])).toEqual([["2027-02-05", "Feb 5 · 2 parent announcements"], ["2027-02-12", "Feb 12 · 1 parent announcement"], ["2027-02-16", "Feb 16 · 2 parent announcements"]]);
+    expect(host.querySelector('[data-legend="parent"]')).not.toBeNull();
+    await click(line.querySelector<HTMLElement>('[data-parent-day="2027-02-05"]')!);
+    const day = host.querySelector<HTMLElement>('[data-day="2027-02-05"]')!;
+    expect(text(day)).toContain("2 parent announcements");
+    expect(day.querySelectorAll("[data-parents] li")).toHaveLength(2);
+    await click(named(day, "Close"));
+    expect(host.querySelector("[data-day]")).toBeNull();
+  });
+
+  it("lists a parent announcement with a date that falls on the same day, both under the one mark's list", async () => {
+    // The tolerance R01 is due Feb 16, the day two parent announcements are.
+    const { host } = await mount(extras, false, "you");
+    await click(host.querySelector<HTMLElement>('[data-strip] [data-parent-day="2027-02-16"]')!);
+    const day = host.querySelector<HTMLElement>('[data-day="2027-02-16"]')!;
+    expect(text(day)).toContain("1 date · 2 parent announcements");
+    expect(text(day)).toContain("Immune tolerance in type 1 diabetes");
+  });
+
+  it("draws a sponsor date that is too near apart, and says what the mark means", () => {
+    const markup = html(extras, "you");
+    expect(markup).toContain('data-legend="tight"');
+    expect(words(markup)).toContain("Inside 30 days, nobody asked");
+    expect(words(markup)).toContain("Jan 11 · Nobody asked");
+    // Without such a date the legend does not mention it.
+    expect(html(pageOf(), "you")).not.toContain('data-legend="tight"');
+  });
+});
+
+describe("the Settled tab", () => {
+  const stored = (over: Partial<TodayPage["settled"][number]> = {}): TodayPage["settled"][number] => ({
+    id: "00000000-0000-4000-8000-000000000901",
+    rowId: "new",
+    text: "Shortlisted Maya Chen for Tissue-resident T cell memory. Nothing has been sent.",
+    when: "Dec 18",
+    notice: { title: "Tissue-resident T cell memory", href: `/orbit/opportunities/${id("memory")}` },
+    undo: { do: "shortlist", opportunityId: id("memory"), people: [{ investigatorId: person("maya").id, decidedAt: "2026-12-18T17:20:00Z" }] },
+    ...over,
+  });
+  const lines = (host: ParentNode) => Array.from(host.querySelectorAll<HTMLElement>("[data-history]"));
+  const stageAnswer = { ok: true, previous: { stage: null, itemStage: "contacting" }, stamp: "2026-12-21T18:00:00.000Z" };
+
+  it("keeps the line a row settled into, with what Undo needs, and lists it at once", async () => {
+    world.answers.stage = stageAnswer;
+    world.answers.recordSettled = { ok: true, id: "00000000-0000-4000-8000-000000000955" };
+    const { host } = await mount(pageOf());
+    await click(named(rowOf(host, /^Sana Ellis is interested/), "Mark developing"));
+    expect(called("recordSettled")).toEqual([
+      { rowId: expect.stringMatching(/^reply:/), opportunityId: id("early"), title: "New investigators in autoimmunity", text: "Marked Sana Ellis as developing.", undo: { do: "stage", recipientId: expect.any(String), opportunityId: id("early"), stage: "pursuing", stamp: stageAnswer.stamp, previous: stageAnswer.previous } },
+    ]);
+    expect(text(chip(host, "Settled"))).toBe("Settled 1");
+    await click(chip(host, "Settled"));
+    expect(lines(host).map(text)).toEqual(["Just nowMarked Sana Ellis as developing. Details of New investigators in autoimmunityUndo"]);
+    // It is not something that needs anyone.
+    expect(headline(host)).toBe("Seven things need you today.");
+  });
+
+  it("lists what was settled on earlier visits, newest first, and says where there is no way back", async () => {
+    const page = { ...pageOf(), settled: [stored(), stored({ id: "00000000-0000-4000-8000-000000000902", rowId: "write:x", text: "Message sent to Maya. Now waiting on them.", when: "Dec 17", undo: null })] };
+    const { host } = await mount(page, false, "you");
+    expect(text(chip(host, "Settled"))).toBe("Settled 2");
+    await click(chip(host, "Settled"));
+    expect(text(host.querySelector('[data-part="settled"] p'))).toContain("What you settled in the last 30 days");
+    expect(lines(host).map(text)).toEqual(["Dec 18Shortlisted Maya Chen for Tissue-resident T cell memory. Nothing has been sent. Details of Tissue-resident T cell memoryUndo", "Dec 17Message sent to Maya. Now waiting on them. Details of Tissue-resident T cell memoryNo undo"]);
+    expect(rows(host).filter((r) => r.dataset.row)).toEqual([]);
+  });
+
+  it("undoes a stored line through the change's own Undo, and takes it off the list", async () => {
+    world.answers.undoShortlist = { ok: true, undone: 1, changed: 0 };
+    const { host } = await mount({ ...pageOf(), settled: [stored()] }, false, "you");
+    await click(chip(host, "Settled"));
+    await click(named(lines(host)[0]!, "Undo"));
+    expect(called("undoShortlist")).toEqual([{ opportunityId: id("memory"), people: [{ investigatorId: person("maya").id, decidedAt: "2026-12-18T17:20:00Z" }] }]);
+    expect(called("closeSettled")).toEqual([{ id: "00000000-0000-4000-8000-000000000901", outcome: "undone" }]);
+    expect(lines(host)).toEqual([]);
+    expect(text(host.querySelector('[data-part="settled"]'))).toContain("Nothing settled in the last 30 days.");
+    expect(toasts().join(" ")).toContain("Undone. It is back on your list.");
+  });
+
+  it("keeps the line and stops offering Undo when the record has moved on", async () => {
+    world.answers.undoShortlist = { ok: false, error: "Someone has changed this since. Nothing was undone." };
+    const { host } = await mount({ ...pageOf(), settled: [stored()] }, false, "you");
+    await click(chip(host, "Settled"));
+    await click(named(lines(host)[0]!, "Undo"));
+    expect(called("closeSettled")).toEqual([{ id: "00000000-0000-4000-8000-000000000901", outcome: "refused" }]);
+    expect(lines(host).map(text)).toEqual(["Dec 18Shortlisted Maya Chen for Tissue-resident T cell memory. Nothing has been sent. Details of Tissue-resident T cell memoryNo undo"]);
+    expect(toasts().join(" ")).toContain("Someone has changed this since.");
+  });
+
+  it("marks the stored line undone when Undo is pressed on the line in the list itself", async () => {
+    world.answers.stage = stageAnswer;
+    world.answers.recordSettled = { ok: true, id: "00000000-0000-4000-8000-000000000955" };
+    const page = pageOf();
+    const { host, again } = await mount(page);
+    await click(named(rowOf(host, /^Sana Ellis is interested/), "Mark developing"));
+    await again(without(page, page.rows.find((r) => /^Sana Ellis/.test(r.headline))!.id));
+    await click(named(settledLines(host)[0]!, "Undo"));
+    expect(called("undoStage")).toHaveLength(1);
+    expect(called("closeSettled")).toEqual([{ id: "00000000-0000-4000-8000-000000000955", outcome: "undone" }]);
+    expect(text(chip(host, "Settled"))).toBe("Settled 0");
+  });
+
+  it("shows ten at a time", async () => {
+    const many = Array.from({ length: 13 }, (_, i) => stored({ id: `00000000-0000-4000-8000-0000000009${String(i + 10)}`, when: "Dec 1" }));
+    const { host } = await mount({ ...pageOf(), settled: many }, false, "you");
+    await click(chip(host, "Settled"));
+    expect(lines(host)).toHaveLength(10);
+    await click(named(host.querySelector('[data-part="settled"]')!, /^Show 3 more/));
+    expect(lines(host)).toHaveLength(13);
   });
 });

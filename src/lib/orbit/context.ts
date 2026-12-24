@@ -22,6 +22,7 @@ import { loadCommunityOptions } from "@/lib/communities/queries";
 import { FIXTURE_COMMUNITIES, FIXTURE_TEAM, FIXTURE_TODAY, FIXTURE_VIEWER } from "@/lib/orbit/fixtures/data";
 import { orbitFixtures } from "@/lib/orbit/fixtures/mode";
 import { loadTeamInterface, orbitIsDefault, orbitIsOn } from "@/lib/orbit/interface";
+import { loadServedIds, servedOf } from "@/lib/orbit/served";
 import { isoToday } from "@/lib/funding-opportunities/receipt-cycles";
 import { createClient } from "@/lib/supabase/server";
 import type { RoutingRule } from "@/lib/funding-opportunities/receipt-cycles";
@@ -39,8 +40,10 @@ export type OrbitContext = {
   calendar: HolidayCalendar;
   /** The team's own rule for the day an application is routed to OSR. Null where the team has none. Orbit calls that day "OSR routing", never "internal". */
   routing: RoutingRule | null;
-  /** The communities the picker offers, in the order the classic screens list them. */
+  /** The communities the picker offers, in the order the classic screens list them. For a person with a list of their own, only theirs. */
   communities: OrbitCommunity[];
+  /** An owner or admin has chosen which communities this person serves (`lib/orbit/served.ts`). Then `communities` is that list, and a view with none chosen is about those together. */
+  ownCommunities?: boolean;
   /** The day the screens count from. The invented world has its own. */
   today: string;
   /** Whether a link to a classic screen can work. False only in fixtures mode with no database configured, where a classic address has nothing to read. */
@@ -65,7 +68,8 @@ export const getOrbitContext = cache(async (): Promise<OrbitContext> => {
   const teamInterface = await loadTeamInterface(db, workspace.id);
   if (!orbitIsOn(teamInterface)) notFound();
 
-  const communities = await loadCommunityOptions(db).catch(() => []);
+  const [every, servedIds] = await Promise.all([loadCommunityOptions(db).catch(() => []), loadServedIds(db, workspace.id, user.id).catch(() => null)]);
+  const { communities, own } = servedOf(every, servedIds);
   return {
     fixtures: false,
     team: { id: workspace.id, name: workspace.name, archived: workspace.archived },
@@ -73,6 +77,7 @@ export const getOrbitContext = cache(async (): Promise<OrbitContext> => {
     calendar: session.current?.team.routingHolidayCalendar ?? "ucsf",
     routing: session.current ? { days: session.current.team.routingDays, dayType: session.current.team.routingDayType, holidayCalendar: session.current.team.routingHolidayCalendar } : null,
     communities: communities.map((c) => ({ id: c.id, slug: c.slug, label: c.label })),
+    ownCommunities: own,
     today: isoToday(),
     classicAvailable: true,
     isDefault: orbitIsDefault(teamInterface),

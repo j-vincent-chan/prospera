@@ -26,8 +26,8 @@ import { getMatchBoard } from "@/lib/home/cached";
 import type { OrbitContext } from "@/lib/orbit/context";
 import { addDays } from "@/lib/orbit/dates";
 import { fixturePipelineFacts } from "@/lib/orbit/fixtures/pipeline";
-import { loadMembers } from "@/lib/orbit/opportunities/load";
-import { chosenCommunity } from "@/lib/orbit/paths";
+import { loadScopeMembers } from "@/lib/orbit/opportunities/load";
+import { scopeCommunity } from "@/lib/orbit/served";
 import { internalDueOf } from "@/lib/orbit/people/load";
 import { BOARD_STAGE, buildPipeline, endOf, type DateFacts, type DateKind, type EndedFacts, type LiveFacts, type OwnStep, type PipelineFacts, type PipelinePage, type PipelineView } from "@/lib/orbit/pipeline/model";
 import { loadChecks, loadOverlays } from "@/lib/orbit/today-load";
@@ -228,8 +228,8 @@ async function readDates(db: SupabaseClient, context: OrbitContext, board: Match
 
 async function loadLive(context: OrbitContext, communitySlug: string | null, view: PipelineView): Promise<PipelineFacts> {
   const db = createClient();
-  const community = chosenCommunity(context.communities, communitySlug);
-  const [board, places, members] = await Promise.all([readBoard(db, context), readPlaces(db, context.team.id), community ? loadMembers(db, community.id) : Promise.resolve(null)]);
+  const community = scopeCommunity(context, communitySlug);
+  const [board, places, members] = await Promise.all([readBoard(db, context), readPlaces(db, context.team.id), loadScopeMembers(db, context, community)]);
   const steps = places ? stepsOf(places.rows) : new Map<string, OwnStep>();
   const live = board ? board.rows.map((r) => liveFactsOf(r, steps.get(r.recipientId) ?? null)) : null;
   const moving = (live ?? []).filter((m) => BOARD_STAGE[m.state] != null);

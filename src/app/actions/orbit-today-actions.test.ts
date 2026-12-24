@@ -324,7 +324,9 @@ describe("comparing the people in range", () => {
     ]);
     expect(res.people[0]!.why).toContain("stress signals in beta cells");
     expect(res.people[0]!.check.length).toBeGreaterThan(0);
-    expect(JSON.stringify(res)).not.toMatch(/\d\s?%|score|probab/i);
+// A photo's address is not something anyone reads, and an invented one is percent-encoded, so it is left out of this check.
+    expect(JSON.stringify(res, (key, value) => (key === "photo" ? undefined : value))).not.toMatch(/\d\s?%|score|probab/i);
+    expect(res.people.map((p) => (p.photo ? "photo" : "ring"))).toEqual(expect.arrayContaining(["ring"]));
   });
 
   it("asks who is looking for a live team, and answers a refusal as it came", async () => {

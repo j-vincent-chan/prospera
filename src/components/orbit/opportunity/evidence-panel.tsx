@@ -5,7 +5,7 @@ import { OrbitPanel } from "@/components/orbit/orbit-panel";
 import { ANSWER_WORD, type AnswerKind } from "@/components/orbit/opportunity/answers";
 import { button, lines, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
 import { TierMark } from "@/components/orbit/tier-mark";
-import type { PersonRow, SetAsideReason } from "@/lib/orbit/opportunity/model";
+import type { CitedRecord, EvidenceAccount, PersonRow, SetAsideReason } from "@/lib/orbit/opportunity/model";
 import { cn } from "@/lib/utils/cn";
 
 /**
@@ -13,10 +13,101 @@ import { cn } from "@/lib/utils/cn";
  * against it or needs checking, the decisions, and the conversation so far.
  *
  * Everything shown is the assessment's own: its reason, and the records it
- * cites. Nothing here is written for the occasion. A decision made here is
+ * cites. Nothing here is written for the occasion.
+ *
+ * A pair with a Fit-v3 answer reads as an answer to "why is this person this
+ * fit for this notice": the verdict in a sentence, why they fit (each point
+ * with the notice's own words and the records behind it), what holds the
+ * grade back, and what would make it stronger. A first-pass answer has one
+ * point and no "stronger" section, since it does not say. Any other pair
+ * shows the reason and its records, as before. A decision made here is
  * the team's record of what to do with the match, and never changes the
  * assessment.
  */
+function Records({ cited }: { cited: readonly CitedRecord[] }) {
+  if (!cited.length) return null;
+  return (
+    <ul className="flex flex-col gap-1 pt-1">
+      {cited.map((c, i) => (
+        <li key={`${c.title}-${i}`} className="text-[13px] text-orbit-muted">
+          <span className="font-orbit-mono text-[11px] uppercase tracking-[0.04em]">{c.kindWord}</span>{" "}
+          {c.href ? (
+            <a href={c.href} target="_blank" rel="noreferrer" className="text-orbit-text underline decoration-orbit-line underline-offset-[3px] hover:text-orbit-ink hover:decoration-orbit-ink">
+              {c.title}
+              <span className="sr-only"> (opens the source)</span>
+            </a>
+          ) : (
+            <span className="text-orbit-text">{c.title}</span>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Points({ items, color }: { items: readonly string[]; color: string }) {
+  return (
+    <ul className="flex flex-col gap-1.5 text-[15px] text-orbit-text">
+      {items.map((a) => (
+        <li key={a} className="flex gap-2.5">
+          <span aria-hidden="true" className={cn("mt-[9px] size-1.5 flex-none rotate-45", color)} />
+          <span>{a}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Account({ account, reason, rests, id }: { account: EvidenceAccount; reason: string; rests: string; id: string }) {
+  const h = account.headings;
+  return (
+    <>
+      <p data-account="verdict" className="border-t border-orbit-rule pt-4 text-[16px] leading-[1.5] text-orbit-ink">
+        <b className="font-semibold">{h.verdict}</b> {reason}
+      </p>
+
+      {account.fits.length ? (
+        <section aria-labelledby={`${id}-fits`} data-account="fits" className="flex flex-col gap-3 border-t border-orbit-rule pt-4">
+          <h3 id={`${id}-fits`} className={cn(overline, "text-orbit-mint")}>
+            {h.fits}
+          </h3>
+          <ol className="flex flex-col gap-4">
+            {account.fits.map((f, i) => (
+              <li key={`${f.shows}-${i}`} className="flex flex-col gap-1">
+                {f.asks ? (
+                  <p className="text-[13px] text-orbit-muted">
+                    <span className="font-semibold">The notice asks: </span>
+                    {f.asks}
+                  </p>
+                ) : null}
+                <p className="text-[15px] leading-[1.5] text-orbit-ink">{f.shows}</p>
+                <Records cited={f.cited} />
+              </li>
+            ))}
+          </ol>
+          <p className="text-[13px] text-orbit-muted">{rests}</p>
+        </section>
+      ) : null}
+
+      <section aria-labelledby={`${id}-caveats`} data-account="caveats" className="flex flex-col gap-2 border-t border-orbit-rule pt-4">
+        <h3 id={`${id}-caveats`} className={cn(overline, "text-orbit-amber")}>
+          {h.caveats}
+        </h3>
+        {account.caveats.length ? <Points items={account.caveats} color="bg-orbit-amber" /> : <p className="text-[14px] text-orbit-muted">Nothing against it is on file.</p>}
+      </section>
+
+      {account.stronger.length ? (
+        <section aria-labelledby={`${id}-stronger`} data-account="stronger" className="flex flex-col gap-2 border-t border-orbit-rule pt-4">
+          <h3 id={`${id}-stronger`} className={cn(overline, "text-orbit-blue")}>
+            {h.stronger}
+          </h3>
+          <Points items={account.stronger} color="bg-orbit-blue" />
+        </section>
+      ) : null}
+    </>
+  );
+}
+
 export function EvidencePanel({
   row,
   title,
@@ -98,58 +189,65 @@ export function EvidencePanel({
         </span>
         {noticeUrl ? (
           <a href={noticeUrl} target="_blank" rel="noreferrer" className="text-orbit-blue hover:text-orbit-blue hover:underline hover:underline-offset-4">
-            View notice<span className="sr-only"> (opens the funder’s page)</span>
+            Funder’s page<span aria-hidden="true"> ↗</span>
+            <span className="sr-only"> (opens in a new tab)</span>
           </a>
         ) : null}
       </p>
 
-      <section aria-labelledby={`${id}-for`} className="flex flex-col gap-2 border-t border-orbit-rule pt-4">
-        <h3 id={`${id}-for`} className={cn(overline, "text-orbit-mint")}>
-          For
-        </h3>
-        <p className="text-[16px] leading-[1.5] text-orbit-ink">{e.reason}</p>
-        {e.cited.length ? (
-          <ol className="flex flex-col">
-            {e.cited.map((c, i) => (
-              <li key={`${c.title}-${i}`} className="flex gap-3 border-t border-orbit-rule py-2.5 text-[14px] first:border-t-0">
-                <span aria-hidden="true" className="w-4 flex-none pt-px font-orbit-mono text-[12px] text-orbit-muted">
-                  {i + 1}
-                </span>
-                <span className="min-w-0">
-                  {c.href ? (
-                    <a href={c.href} target="_blank" rel="noreferrer" className="font-[560] text-orbit-ink underline decoration-orbit-line underline-offset-[3px] hover:text-orbit-ink hover:decoration-orbit-ink">
-                      {c.title}
-                      <span className="sr-only"> (opens the source)</span>
-                    </a>
-                  ) : (
-                    <span className="font-[560] text-orbit-ink">{c.title}</span>
-                  )}
-                  <span className="block text-[13px] text-orbit-muted">{[c.kindWord, c.meta].filter(Boolean).join(" · ")}</span>
-                </span>
-              </li>
-            ))}
-          </ol>
-        ) : null}
-        <p className="text-[13px] text-orbit-muted">{e.rests}</p>
-      </section>
+      {e.account ? (
+        <Account account={e.account} reason={e.reason} rests={e.rests} id={id} />
+      ) : (
+        <>
+        <section aria-labelledby={`${id}-for`} className="flex flex-col gap-2 border-t border-orbit-rule pt-4">
+          <h3 id={`${id}-for`} className={cn(overline, "text-orbit-mint")}>
+            For
+          </h3>
+          <p className="text-[16px] leading-[1.5] text-orbit-ink">{e.reason}</p>
+          {e.cited.length ? (
+            <ol className="flex flex-col">
+              {e.cited.map((c, i) => (
+                <li key={`${c.title}-${i}`} className="flex gap-3 border-t border-orbit-rule py-2.5 text-[14px] first:border-t-0">
+                  <span aria-hidden="true" className="w-4 flex-none pt-px font-orbit-mono text-[12px] text-orbit-muted">
+                    {i + 1}
+                  </span>
+                  <span className="min-w-0">
+                    {c.href ? (
+                      <a href={c.href} target="_blank" rel="noreferrer" className="font-[560] text-orbit-ink underline decoration-orbit-line underline-offset-[3px] hover:text-orbit-ink hover:decoration-orbit-ink">
+                        {c.title}
+                        <span className="sr-only"> (opens the source)</span>
+                      </a>
+                    ) : (
+                      <span className="font-[560] text-orbit-ink">{c.title}</span>
+                    )}
+                    <span className="block text-[13px] text-orbit-muted">{[c.kindWord, c.meta].filter(Boolean).join(" · ")}</span>
+                  </span>
+                </li>
+              ))}
+            </ol>
+          ) : null}
+          <p className="text-[13px] text-orbit-muted">{e.rests}</p>
+        </section>
 
-      <section aria-labelledby={`${id}-against`} className="flex flex-col gap-2 border-t border-orbit-rule pt-4">
-        <h3 id={`${id}-against`} className={cn(overline, "text-orbit-amber")}>
-          Against, or to check
-        </h3>
-        {e.against.length ? (
-          <ul className="flex flex-col gap-1.5 text-[15px] text-orbit-text">
-            {e.against.map((a) => (
-              <li key={a} className="flex gap-2.5">
-                <span aria-hidden="true" className="mt-[9px] size-1.5 flex-none rotate-45 bg-orbit-amber" />
-                <span>{a}</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-[14px] text-orbit-muted">Nothing against it is on file.</p>
-        )}
-      </section>
+        <section aria-labelledby={`${id}-against`} className="flex flex-col gap-2 border-t border-orbit-rule pt-4">
+          <h3 id={`${id}-against`} className={cn(overline, "text-orbit-amber")}>
+            Against, or to check
+          </h3>
+          {e.against.length ? (
+            <ul className="flex flex-col gap-1.5 text-[15px] text-orbit-text">
+              {e.against.map((a) => (
+                <li key={a} className="flex gap-2.5">
+                  <span aria-hidden="true" className="mt-[9px] size-1.5 flex-none rotate-45 bg-orbit-amber" />
+                  <span>{a}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-[14px] text-orbit-muted">Nothing against it is on file.</p>
+          )}
+        </section>
+        </>
+      )}
 
       <section aria-labelledby={`${id}-decide`} className="flex flex-col gap-2.5 border-t border-orbit-rule pt-4">
         <h3 id={`${id}-decide`} className={cn(overline, "text-orbit-muted")}>

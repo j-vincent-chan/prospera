@@ -42,7 +42,7 @@ describe("keeping rows in their places", () => {
 });
 
 const sub = (id: string): TodaySub => ({ id, title: id, href: "#", facts: [], tier: null, names: "", main: { do: "link", label: "x", href: "#" }, second: { do: "link", label: "y", href: "#" } });
-const today = (id: string, kind: TodayRow["kind"], group: TodayRow["group"], subs: TodaySub[] = []): TodayRow => ({ id, group, kind, figure: { value: "1", label: "", warn: false }, over: "", overWarn: false, headline: id, body: null, note: null, facts: [], tier: null, notice: null, why: "", main: null, second: null, quiet: [], campus: null, subs });
+const today = (id: string, kind: TodayRow["kind"], group: TodayRow["group"], subs: TodaySub[] = []): TodayRow => ({ id, group, kind, figure: { value: "1", label: "", warn: false }, over: "", overWarn: false, status: null, headline: id, body: null, note: null, facts: [], tier: null, notice: null, why: "", main: null, second: null, quiet: [], campus: null, subs });
 
 describe("keeping the New row's notices in their places", () => {
   const shown = [today("reply:1", "reply", "you"), today("new", "new", "new", [sub("n1"), sub("n2"), sub("n3")]), today("fact:1", "fact", "facts")];

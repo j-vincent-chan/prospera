@@ -32,7 +32,7 @@ import { FIXTURE_SAVED_SEARCHES, fixtureAssessed, fixtureOpportunityFacts } from
 import { getCatalogIndex } from "@/lib/orbit/opportunities/cached-catalog";
 import { buildOpportunities, countOpenNow, unmatchedShown, withAssessed, type OpportunityFacts, type OppRequest, type OppResult, type RangePair, type RangeTier } from "@/lib/orbit/opportunities/model";
 import { orbitSavedSearches, queryKey, type SavedOrbitSearch } from "@/lib/orbit/opportunities/saved";
-import { chosenCommunity } from "@/lib/orbit/paths";
+import { isOwnCommunities, scopeCommunity } from "@/lib/orbit/served";
 import type { SearchPerson } from "@/lib/orbit/search/parse";
 import { matchState, type OrbitState, type RecipientRecord } from "@/lib/orbit/state";
 import type { PursuitStage } from "@/lib/outreach/matches";
@@ -115,6 +115,20 @@ export async function loadMembers(db: SupabaseClient, communityId: string): Prom
   const { data, error } = await fetchAllRows<{ investigator_id: string }>(async (from, to) => await db.from("community_members").select("investigator_id").eq("community_id", communityId).order("investigator_id", { ascending: true }).range(from, to));
   if (error) console.warn(`[orbit] community_members: ${error}`);
   return new Set(data.map((r) => r.investigator_id));
+}
+
+/**
+ * The people a view is limited to. A chosen community: its members. None
+ * chosen: nobody is left out (null). For a person with a list of their own
+ * and none chosen (`OWN_COMMUNITIES`): the members of all their communities.
+ */
+export async function loadScopeMembers(db: SupabaseClient, context: Pick<OrbitContext, "communities">, community: { id: string; slug: string } | null): Promise<Set<string> | null> {
+  if (!community) return null;
+  if (!isOwnCommunities(community)) return loadMembers(db, community.id);
+  const sets = await Promise.all(context.communities.map((c) => loadMembers(db, c.id)));
+  const all = new Set<string>();
+  for (const set of sets) for (const id of Array.from(set)) all.add(id);
+  return all;
 }
 
 type RecipientRow = { item_id: string; investigator_id: string | null; status: RecipientStatus; pursuit_stage?: PursuitStage | null; pursuit_outcome?: Outcome | null };
@@ -230,7 +244,7 @@ export function rangeFrom(queue: Pick<ReviewQueue, "pairs" | "decisions"> | null
 async function loadLive(context: OrbitContext, request: OppRequest, communitySlug: string | null): Promise<OpportunitiesPayload> {
   const db = createClient();
   const teamId = context.team.id;
-  const community = chosenCommunity(context.communities, communitySlug);
+  const community = scopeCommunity(context, communitySlug);
   const [index, matching, recipients, limited, watched, dismissed, saved, people, members] = await Promise.all([
     getCatalogIndex(request.closed ? "all" : "current", context.today),
     loadMatching(db, context),
@@ -240,7 +254,7 @@ async function loadLive(context: OrbitContext, request: OppRequest, communitySlu
     loadIdSet(db, "dismissed_funding_opportunities", teamId),
     fetchSavedFundingSearchesForTeam(db, teamId, 50),
     loadSearchPeople(db),
-    community ? loadMembers(db, community.id) : Promise.resolve(null),
+    loadScopeMembers(db, context, community),
   ]);
 
   const facts: OpportunityFacts = {
