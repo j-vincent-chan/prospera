@@ -1,5 +1,5 @@
 /**
- * Atlas's read-only share, contract version 1.1, as Prospera reads it.
+ * Atlas's read-only share, contract version 1.2, as Prospera reads it.
  *
  * Atlas is a separate project with its own database. It shows Prospera
  * sixteen views in a schema called `atlas_share`: three from its results
@@ -26,8 +26,18 @@ import { z } from "zod";
 
 /** The major version this code reads. A different one means columns or meanings changed. */
 export const ATLAS_CONTRACT_MAJOR = 1;
-/** The People page views arrived in 1.1. Version 1.0 does not have them. */
-export const ATLAS_CONTRACT_MIN_MINOR = 1;
+/**
+ * The oldest minor version this code can read. 1.1 added the People page
+ * views; 1.2 added the four `profiles` columns this reader asks for by name.
+ */
+export const ATLAS_CONTRACT_MIN_MINOR = 2;
+/**
+ * The contract minor whose columns Prospera's copy holds. Raise it whenever
+ * a column is added to a schema here: a copy written before the change is
+ * then replaced at the next sync even though Atlas's fingerprints are the
+ * same, so the new column is filled without anyone forcing a run.
+ */
+export const ATLAS_COPY_COLUMNS_MINOR = 2;
 
 // ---------------------------------------------------------------------------
 // Column kinds
@@ -122,6 +132,11 @@ export const profileSchema = z.object({
   nih_profile: z.enum(["confirmed", "derived", "none"]).nullable(),
   grants_checked_on: day.nullable(),
   trials_checked_on: day.nullable(),
+  // Contract 1.2. Their own words from UCSF Profiles: not Prospera's self-declared interests.
+  profile_statement: z.array(text),
+  profile_statement_is_excerpt: bool.nullable(),
+  profile_interests: z.array(text),
+  profile_retrieved_on: day.nullable(),
 });
 
 export const communityMemberSchema = z.object({
@@ -403,7 +418,7 @@ export function assertSupportedContract(value: unknown): { major: number; minor:
   if (v.minor < ATLAS_CONTRACT_MIN_MINOR) {
     throw new AtlasShareError(
       "contract",
-      `Atlas serves contract version ${v.major}.${v.minor}. Prospera needs ${ATLAS_CONTRACT_MAJOR}.${ATLAS_CONTRACT_MIN_MINOR} or later, which is the version that added the People page views. Nothing was read.`,
+      `Atlas serves contract version ${v.major}.${v.minor}. Prospera needs ${ATLAS_CONTRACT_MAJOR}.${ATLAS_CONTRACT_MIN_MINOR} or later, the version whose columns it reads. Nothing was read.`,
     );
   }
   return v;
@@ -422,7 +437,7 @@ function issueLine(issue: z.core.$ZodIssue): string {
 export function parseVersionRow(row: unknown): AtlasVersion {
   const parsed = versionSchema.safeParse(row);
   if (!parsed.success) {
-    throw new AtlasShareError("data", `Atlas's version row does not match contract 1.1 (${issueLine(parsed.error.issues[0]!)}). Nothing was read.`);
+    throw new AtlasShareError("data", `Atlas's version row does not match contract 1.2 (${issueLine(parsed.error.issues[0]!)}). Nothing was read.`);
   }
   return parsed.data;
 }
@@ -434,7 +449,7 @@ export function parseViewRows<V extends AtlasViewName>(view: V, rows: readonly u
   for (let i = 0; i < rows.length; i += 1) {
     const parsed = schema.safeParse(rows[i]);
     if (!parsed.success) {
-      throw new AtlasShareError("data", `Atlas's view "${view}" does not match contract 1.1 (row ${i + 1}, ${issueLine(parsed.error.issues[0]!)}). Nothing was copied.`);
+      throw new AtlasShareError("data", `Atlas's view "${view}" does not match contract 1.2 (row ${i + 1}, ${issueLine(parsed.error.issues[0]!)}). Nothing was copied.`);
     }
     out.push(parsed.data as AtlasRow<V>);
   }

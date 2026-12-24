@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import columns from "@/lib/atlas-share/__fixtures__/contract-1.1-columns.json";
+import columns from "@/lib/atlas-share/__fixtures__/contract-columns.json";
 import { ANA, rawShare } from "@/lib/atlas-share/__fixtures__/share";
 import {
   ATLAS_VIEW_NAMES,
@@ -46,7 +46,7 @@ function snapshot(): AtlasSnapshot {
   return { version: parseVersionRow(raw.version), rows };
 }
 
-describe("the schemas against contract 1.1", () => {
+describe("the schemas against contract 1.2", () => {
   it("covers all sixteen views", () => {
     expect(Object.keys(contract).filter((k) => k !== "_note").sort()).toEqual([...ALL].sort());
     expect(ALL).toHaveLength(16);
@@ -109,20 +109,29 @@ describe("the schemas against contract 1.1", () => {
   });
 });
 
-describe("the migration against contract 1.1", () => {
+describe("the migrations against contract 1.2", () => {
   const sql = readFileSync(path.resolve(__dirname, "../../../supabase/migrations/20261231100000_atlas_share_copy.sql"), "utf8");
+  // Columns a later contract added arrive as "alter table ... add column if not exists" in a later file.
+  const later = readFileSync(path.resolve(__dirname, "../../../supabase/migrations/20261231120000_atlas_share_contract_1_2.sql"), "utf8");
+  const columnOf = (line: string): Column => {
+    const m = /^"?([a-z0-9_]+)"? (.+?)( not null)?( default '\{\}')?$/.exec(line);
+    if (!m) throw new Error(`unreadable column line: ${line}`);
+    return [m[1]!, m[2]!, Boolean(m[3])];
+  };
   const tableOf = (view: string): Column[] => {
     const body = new RegExp(`create table if not exists public\\.atlas_${view} \\(([\\s\\S]*?)\\n\\);`).exec(sql)?.[1];
     if (!body) throw new Error(`no table for ${view}`);
-    return body
+    const created = body
       .split("\n")
       .map((line) => line.trim().replace(/,$/, ""))
       .filter((line) => line && !line.startsWith("primary key") && !line.startsWith("--"))
-      .map((line) => {
-        const m = /^"?([a-z0-9_]+)"? (.+?)( not null)?$/.exec(line);
-        if (!m) throw new Error(`unreadable column line: ${line}`);
-        return [m[1]!, m[2]!, Boolean(m[3])];
-      });
+      .map(columnOf);
+    const added = (new RegExp(`alter table public\\.atlas_${view}\\n([\\s\\S]*?);`).exec(later)?.[1] ?? "")
+      .split("\n")
+      .map((line) => line.trim().replace(/,$/, ""))
+      .filter(Boolean)
+      .map((line) => columnOf(line.replace(/^add column if not exists /, "")));
+    return [...created, ...added];
   };
 
   it.each(ALL)("atlas_%s has the view's columns, types and never-null promises", (view) => {
@@ -135,10 +144,21 @@ describe("the migration against contract 1.1", () => {
     expect(key).toEqual(ATLAS_VIEWS[view].key);
   });
 
-  // The function was replaced once (see the second file). Both definitions are held to the same rules.
-  const publishFix = readFileSync(path.resolve(__dirname, "../../../supabase/migrations/20261231110000_atlas_share_publish_where.sql"), "utf8");
+  // The function was replaced twice (see the later files). Every definition is held to the same rules; the last is the live one.
+  const publishWhere = readFileSync(path.resolve(__dirname, "../../../supabase/migrations/20261231110000_atlas_share_publish_where.sql"), "utf8");
+  const publishFix = later;
 
-  it.each([["as first written", sql], ["as replaced", publishFix]])("publishes every view the reader reads, in the reader's order (%s)", (_label, text) => {
+  it("lets a link say the record was made from Atlas", () => {
+    const created = readFileSync(path.resolve(__dirname, "../../../supabase/migrations/20261231130000_atlas_person_links_created.sql"), "utf8");
+    expect(created).toContain("check (method in ('orcid', 'profile_url', 'name', 'manual', 'created'))");
+  });
+
+  it("records which contract minor the copy's columns were written with", () => {
+    expect(publishFix).toContain("coalesce((p_version ->> 'columns_minor')::integer, 1)");
+    expect(publishFix).toContain("columns_minor = excluded.columns_minor");
+  });
+
+  it.each([["as first written", sql], ["with its deletes fixed", publishWhere], ["as it stands", publishFix]])("publishes every view the reader reads, in the reader's order (%s)", (_label, text) => {
     const list = /views constant text\[\] := array\[([\s\S]*?)\];/.exec(text)![1]!.match(/'([a-z_]+)'/g)!.map((s) => s.replace(/'/g, ""));
     expect(list).toEqual(ATLAS_VIEW_NAMES);
   });
@@ -154,16 +174,20 @@ describe("the migration against contract 1.1", () => {
 
 describe("the version rule", () => {
   it("reads MAJOR.MINOR", () => {
-    expect(parseContractVersion("1.1")).toEqual({ major: 1, minor: 1 });
+    expect(parseContractVersion("1.2")).toEqual({ major: 1, minor: 2 });
     expect(parseContractVersion("12.30")).toEqual({ major: 12, minor: 30 });
     expect(parseContractVersion("1")).toBeNull();
     expect(parseContractVersion(1.1)).toBeNull();
     expect(parseContractVersion(null)).toBeNull();
   });
 
-  it("accepts 1.1 and any later minor", () => {
-    expect(assertSupportedContract("1.1")).toEqual({ major: 1, minor: 1 });
+  it("accepts 1.2 and any later minor", () => {
+    expect(assertSupportedContract("1.2")).toEqual({ major: 1, minor: 2 });
     expect(assertSupportedContract("1.7")).toEqual({ major: 1, minor: 7 });
+  });
+
+  it("refuses 1.1, which lacks columns the reader asks for by name", () => {
+    expect(() => assertSupportedContract("1.1")).toThrow(/needs 1\.2 or later/);
   });
 
   it("refuses another major version, and says the copy is unchanged", () => {
@@ -174,7 +198,7 @@ describe("the version rule", () => {
   });
 
   it("refuses 1.0, which has no People page views, and anything unreadable", () => {
-    expect(() => assertSupportedContract("1.0")).toThrow(/needs 1\.1 or later/);
+    expect(() => assertSupportedContract("1.0")).toThrow(/needs 1\.2 or later/);
     expect(() => assertSupportedContract("one")).toThrow(/did not say which contract version/);
     expect(() => assertSupportedContract(undefined)).toThrow(AtlasShareError);
   });

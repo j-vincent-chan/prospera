@@ -28,7 +28,8 @@
  */
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { ATLAS_VIEW_NAMES, AtlasShareError, atlasCounts, type AtlasSnapshot, type AtlasVersion, type AtlasViewName } from "@/lib/atlas-share/contract";
+import { ATLAS_COPY_COLUMNS_MINOR, ATLAS_VIEW_NAMES, AtlasShareError, atlasCounts, type AtlasSnapshot, type AtlasVersion, type AtlasViewName } from "@/lib/atlas-share/contract";
+import { planNewPeople, type HeldPerson } from "@/lib/atlas-share/new-people";
 import { AtlasCopyError, supabaseCopyStore, type AtlasCopyStore, type CopyState, type Counts } from "@/lib/atlas-share/copy-store";
 import { linkPeople, linkSummary, type AtlasPerson, type LinkReport } from "@/lib/atlas-share/link";
 import { atlasShareConfigured, readAtlasSnapshot, readAtlasVersion, withAtlasShare, type AtlasQueryClient } from "@/lib/atlas-share/reader";
@@ -62,7 +63,23 @@ export type AtlasSyncOptions = {
   batchId?: string;
 };
 
-export type LinkOutcome = { summary: string; stored: number; report: LinkReport } | { error: string };
+/** What happened to the Atlas people no Prospera investigator matched. */
+export type NewPeopleOutcome = {
+  /** Records made in this run. */
+  created: Array<{ person_id: string; name: string; investigator_id: string }>;
+  /** A dry run: the records a real run would make. */
+  wouldCreate: Array<{ person_id: string; name: string }>;
+  /** Left for a person to settle. */
+  held: HeldPerson[];
+  /** A record that could not be made this time; the next run tries again. */
+  failed: Array<{ person_id: string; name: string; error: string }>;
+  /** Waiting for the next run because of the per-run limit. */
+  deferred: number;
+  /** Atlas communities Prospera has no community for, among the people made. */
+  unmappedCommunities: string[];
+};
+
+export type LinkOutcome = { summary: string; stored: number; report: LinkReport; newPeople: NewPeopleOutcome } | { error: string };
 
 export type AtlasSyncReport = {
   /**
@@ -75,6 +92,8 @@ export type AtlasSyncReport = {
   dryRun: boolean;
   version: AtlasVersion;
   changed: { results: boolean; page: boolean };
+  /** True when the copy was written before a column this reader now copies existed, so it is replaced whatever the fingerprints say. */
+  columnsAdded: boolean;
   /** Rows per view in the copy before the run (null when there was no copy) and in what Atlas showed (null when it was not read). */
   before: CopyState["row_counts"] | null;
   after: Counts | null;
@@ -106,9 +125,14 @@ export function changedFrom(state: Pick<CopyState, "results_sha256" | "page_sha2
   return { results: version.results_sha256 !== state.results_sha256, page: version.page_sha256 !== state.page_sha256 };
 }
 
+/** Pure. True when the copy predates a column the reader now copies. With no copy yet there is nothing to predate. */
+export function copyPredatesColumns(state: Pick<CopyState, "columns_minor"> | null): boolean {
+  return state !== null && state.columns_minor < ATLAS_COPY_COLUMNS_MINOR;
+}
+
 /** Pure. One line on what a run did, for the log and the script. */
 export function atlasSyncSummary(r: AtlasSyncReport): string {
-  const what = [r.changed.results ? "results changed" : null, r.changed.page ? "People page data changed" : null].filter(Boolean).join(", ");
+  const what = [r.changed.results ? "results changed" : null, r.changed.page ? "People page data changed" : null, r.columnsAdded ? "the copy gains columns Atlas added" : null].filter(Boolean).join(", ");
   const size = r.after ? `${n(r.after.investigators)} investigators, ${n(r.after.papers)} accepted papers, ${n(r.after.grants)} awards, ${n(r.after.trials)} trials` : null;
   const head =
     r.state === "unchanged"
@@ -122,13 +146,50 @@ export function atlasSyncSummary(r: AtlasSyncReport): string {
   return [head, size, links].filter(Boolean).join(" · ");
 }
 
+/** Pure. A few words on the records made, or to be made, for Atlas people Prospera did not have; null when there is nothing to say. */
+export function newPeopleSummary(p: NewPeopleOutcome): string | null {
+  const records = (count: number) => `${count} new record${count === 1 ? "" : "s"}`;
+  const parts = [
+    p.created.length ? `${records(p.created.length)} made` : null,
+    p.wouldCreate.length ? `${records(p.wouldCreate.length)} would be made` : null,
+    p.held.length ? `${p.held.length} held for a person` : null,
+    p.failed.length ? `${p.failed.length} could not be made` : null,
+    p.deferred ? `${p.deferred} waiting for the next run` : null,
+  ];
+  return parts.some(Boolean) ? parts.filter(Boolean).join(", ") : null;
+}
+
 /** Ties Atlas people to Prospera investigators and, unless it is a dry run, stores the new ties. Never throws: the copy is already in place. */
 async function link(store: AtlasCopyStore, atlasPeople: AtlasPerson[] | null, apply: boolean): Promise<LinkOutcome> {
   try {
     const [atlas, prospera, existing] = await Promise.all([atlasPeople ? Promise.resolve(atlasPeople) : store.readAtlasPeople(), store.readProsperaPeople(), store.readLinks()]);
-    const report = linkPeople(atlas, prospera, existing);
+    let report = linkPeople(atlas, prospera, existing);
+    const stored = apply ? report.proposed.length : 0;
     if (apply) await store.insertLinks(report.proposed);
-    return { summary: linkSummary(report), stored: apply ? report.proposed.length : 0, report };
+
+    // Atlas decides who the investigators are: an Atlas person nobody matched gets a Prospera record.
+    const newPeople: NewPeopleOutcome = { created: [], wouldCreate: [], held: [], failed: [], deferred: 0, unmappedCommunities: [] };
+    if (report.unmatched.length) {
+      const context = await store.readNewPeopleContext(report.unmatched.map((u) => u.person_id));
+      const plan = planNewPeople(report.unmatched, context.details, context.communities, prospera);
+      newPeople.held = plan.held;
+      newPeople.deferred = plan.deferred;
+      newPeople.unmappedCommunities = Array.from(new Set(plan.create.flatMap((p) => p.unmappedCommunities))).sort();
+      if (!apply) newPeople.wouldCreate = plan.create.map((p) => ({ person_id: p.person_id, name: p.name }));
+      else {
+        for (const person of plan.create) {
+          try {
+            newPeople.created.push({ person_id: person.person_id, name: person.name, investigator_id: await store.createPerson(person) });
+          } catch (e) {
+            // One person failing (a duplicate ORCID on an old record, say) must not stop the rest.
+            newPeople.failed.push({ person_id: person.person_id, name: person.name, error: e instanceof Error ? e.message : String(e) });
+          }
+        }
+        // Say how things stand now, with the new records counted as linked.
+        if (newPeople.created.length) report = linkPeople(atlas, await store.readProsperaPeople(), await store.readLinks());
+      }
+    }
+    return { summary: [linkSummary(report), newPeopleSummary(newPeople)].filter(Boolean).join(" · "), stored, report, newPeople };
   } catch (e) {
     return { error: e instanceof Error ? e.message : String(e) };
   }
@@ -156,18 +217,20 @@ export async function syncAtlasShare(store: AtlasCopyStore, opts: AtlasSyncOptio
     else throw e;
   }
 
+  const columnsAdded = copyPredatesColumns(state);
+
   // One connection, opened once and closed before anything is written on Prospera's side.
   const read = await withAtlasShare(
     async (client) => {
       const version = await readAtlasVersion(client);
       const changed = changedFrom(state, version);
-      if (state && !changed.results && !changed.page && !opts.force) return { version, changed, snapshot: null };
+      if (state && !changed.results && !changed.page && !columnsAdded && !opts.force) return { version, changed, snapshot: null };
       return { version, changed, snapshot: await readAtlasSnapshot(client) };
     },
     { connect: opts.connect, env: opts.env },
   );
 
-  const base = { dryRun, before: state?.row_counts ?? null, copyNotSetUp };
+  const base = { dryRun, before: state?.row_counts ?? null, copyNotSetUp, columnsAdded };
 
   if (!read.snapshot) {
     if (!dryRun) await store.markChecked(now().toISOString());
@@ -215,7 +278,7 @@ function failureOf(e: unknown): { error: string; kind: Extract<AtlasSyncResult, 
 function unsettledForLog(links: LinkOutcome | null) {
   if (!links || "error" in links) return {};
   const brief = (u: LinkReport["unmatched"][number]) => ({ person_id: u.person_id, name: u.name, reason: u.reason, candidates: u.candidates.map((c) => c.name) });
-  return { unmatched: links.report.unmatched.map(brief), ambiguous: links.report.ambiguous.map(brief), brokenLinks: links.report.broken.map((b) => ({ person_id: b.person_id, name: b.name })), prosperaOnly: links.report.prosperaOnly.length };
+  return { newPeople: { created: links.newPeople.created, held: links.newPeople.held, failed: links.newPeople.failed, deferred: links.newPeople.deferred, unmappedCommunities: links.newPeople.unmappedCommunities }, unmatched: links.report.unmatched.map(brief), ambiguous: links.report.ambiguous.map(brief), brokenLinks: links.report.broken.map((b) => ({ person_id: b.person_id, name: b.name })), prosperaOnly: links.report.prosperaOnly.length };
 }
 
 /**

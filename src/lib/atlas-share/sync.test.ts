@@ -1,7 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { NewPerson } from "@/lib/atlas-share/new-people";
 import { describe, expect, it } from "vitest";
 import { ANA, BO, CY, SHA_PAGE, SHA_PAGE_2, SHA_RESULTS, SHA_RESULTS_2, fakeClient, rawShare, type FakeClient, type RawShare } from "@/lib/atlas-share/__fixtures__/share";
-import { ATLAS_VIEW_NAMES, AtlasShareError, type AtlasVersion, type AtlasViewName } from "@/lib/atlas-share/contract";
+import { ATLAS_COPY_COLUMNS_MINOR, ATLAS_VIEW_NAMES, AtlasShareError, type AtlasVersion, type AtlasViewName } from "@/lib/atlas-share/contract";
 import { AtlasCopyError, type AtlasCopyStore, type CopyState, type Counts } from "@/lib/atlas-share/copy-store";
 import type { ExistingLink, ProposedLink, ProsperaPerson } from "@/lib/atlas-share/link";
 import { ATLAS_SHARE_URL_ENV } from "@/lib/atlas-share/reader";
@@ -14,9 +15,9 @@ type Row = Record<string, unknown>;
  * does: refuses a batch that is not whole, then swaps every table at once.
  */
 type Staged = { view: AtlasViewName; seq: number; row: Row };
-type Memory = { calls: string[]; tables: Record<AtlasViewName, Row[]>; staged: Map<string, Staged[]>; links: ExistingLink[]; version: AtlasVersion | null; state: CopyState | null; store: AtlasCopyStore };
+type Memory = { calls: string[]; tables: Record<AtlasViewName, Row[]>; staged: Map<string, Staged[]>; links: ExistingLink[]; version: AtlasVersion | null; state: CopyState | null; prospera: ProsperaPerson[]; created: NewPerson[]; store: AtlasCopyStore };
 
-function memoryStore(opts: { prospera?: ProsperaPerson[]; notSetUp?: boolean; failStageOn?: AtlasViewName } = {}): Memory {
+function memoryStore(opts: { prospera?: ProsperaPerson[]; notSetUp?: boolean; failStageOn?: AtlasViewName; failCreate?: string } = {}): Memory {
   const calls: string[] = [];
   const tables = Object.fromEntries(ATLAS_VIEW_NAMES.map((v) => [v, [] as Row[]])) as Record<AtlasViewName, Row[]>;
   const staged = new Map<string, Staged[]>();
@@ -28,6 +29,8 @@ function memoryStore(opts: { prospera?: ProsperaPerson[]; notSetUp?: boolean; fa
     links,
     version: null,
     state: null,
+    prospera: [...(opts.prospera ?? [])],
+    created: [],
     store: {
       async readState() {
         calls.push("readState");
@@ -57,7 +60,7 @@ function memoryStore(opts: { prospera?: ProsperaPerson[]; notSetUp?: boolean; fa
         }
         for (const view of ATLAS_VIEW_NAMES) tables[view] = list.filter((s) => s.view === view).sort((a, b) => a.seq - b.seq).map((s) => s.row);
         mem.version = version;
-        mem.state = { results_sha256: version.results_sha256, page_sha256: version.page_sha256, contract_version: version.contract_version, generation: version.generation, row_counts: counts, synced_at: "now", checked_at: "now" };
+        mem.state = { results_sha256: version.results_sha256, page_sha256: version.page_sha256, contract_version: version.contract_version, generation: version.generation, row_counts: counts, columns_minor: ATLAS_COPY_COLUMNS_MINOR, synced_at: "now", checked_at: "now" };
         staged.delete(batchId);
       },
       async discard(batchId) {
@@ -69,7 +72,7 @@ function memoryStore(opts: { prospera?: ProsperaPerson[]; notSetUp?: boolean; fa
         return tables.investigators.map((r) => ({ person_id: String(r.person_id), name: r.name as string | null, orcid: r.orcid as string | null, profile_url: r.profile_url as string | null }));
       },
       async readProsperaPeople() {
-        return opts.prospera ?? [];
+        return [...mem.prospera];
       },
       async readLinks() {
         return [...links];
@@ -77,6 +80,26 @@ function memoryStore(opts: { prospera?: ProsperaPerson[]; notSetUp?: boolean; fa
       async insertLinks(proposed: readonly ProposedLink[]) {
         calls.push(`insertLinks:${proposed.length}`);
         for (const p of proposed) if (!links.some((l) => l.person_id === p.person_id)) links.push({ person_id: p.person_id, investigator_id: p.investigator_id, method: p.method });
+      },
+      async readNewPeopleContext(personIds) {
+        calls.push(`readNewPeopleContext:${personIds.length}`);
+        const details = new Map(
+          personIds.map((id) => {
+            const profile = tables.profiles.find((r) => r.person_id === id);
+            const communities = tables.community_members.filter((r) => r.person_id === id && !r.left_community).map((r) => String(r.community));
+            return [id, { degrees: (profile?.degrees as string | null) ?? null, title: (profile?.title as string | null) ?? null, department: (profile?.department as string | null) ?? null, communities }];
+          }),
+        );
+        return { details, communities: [{ id: "c-dc", slug: "diabetes_center" }, { id: "c-ix", slug: "immunox" }] };
+      },
+      async createPerson(person) {
+        calls.push(`createPerson:${person.name}`);
+        if (opts.failCreate === person.name) throw new AtlasCopyError(`adding ${person.name}: duplicate key value violates unique constraint "investigators_orcid_unique"`);
+        const id = `new-${person.person_id}`;
+        mem.created.push(person);
+        mem.prospera.push({ id, full_name: person.investigator.full_name, orcid: person.investigator.orcid, profiles_url_name: person.investigator.profiles_url_name });
+        links.push({ person_id: person.person_id, investigator_id: id, method: "created" });
+        return id;
       },
     },
   };
@@ -96,7 +119,7 @@ async function sync(mem: Memory, share: RawShare, opts: Parameters<typeof syncAt
   return { report, client };
 }
 
-const writes = (calls: string[]) => calls.filter((c) => c !== "readState" && c !== "readAtlasPeople");
+const writes = (calls: string[]) => calls.filter((c) => c !== "readState" && c !== "readAtlasPeople" && !c.startsWith("readNewPeopleContext"));
 
 describe("pure rules", () => {
   it("says which of the two fingerprints moved", () => {
@@ -134,7 +157,7 @@ describe("the daily sync", () => {
     expect(mem.calls.indexOf("publish")).toBeGreaterThan(mem.calls.lastIndexOf("stage:trials"));
     expect(mem.staged.size).toBe(0);
 
-    expect(mem.state).toMatchObject({ results_sha256: SHA_RESULTS, page_sha256: SHA_PAGE, contract_version: "1.1", generation: 93 });
+    expect(mem.state).toMatchObject({ results_sha256: SHA_RESULTS, page_sha256: SHA_PAGE, contract_version: "1.2", generation: 93, columns_minor: ATLAS_COPY_COLUMNS_MINOR });
     expect(mem.tables.papers).toHaveLength(6);
     expect(mem.tables.grants[0]).toMatchObject({ award_key: "R01DK900001", reporter_appl_id: 11642564, project_end: "2027-06-30" });
     expect(mem.version?.stored_at).toBe("2026-12-23T05:16:31.843Z");
@@ -143,11 +166,48 @@ describe("the daily sync", () => {
     expect(client.ended).toBe(1);
     expect(client.statements.filter((s) => s.startsWith("begin"))).toEqual(["begin isolation level repeatable read read only"]);
 
-    expect(report.links).toMatchObject({ stored: 2, summary: "2 linked (2 new) · 1 unmatched" });
+    // Cy matched nobody in Prospera, so a record was made for them and counted as linked.
+    expect(report.links).toMatchObject({ stored: 2, summary: "3 linked · 1 new record made" });
     expect(mem.links).toEqual([
       { person_id: ANA, investigator_id: "inv-ana", method: "orcid" },
       { person_id: BO, investigator_id: "inv-bo", method: "profile_url" },
+      { person_id: CY, investigator_id: `new-${CY}`, method: "created" },
     ]);
+  });
+
+  it("makes a bare Prospera record for an Atlas person nobody matched, from the copy alone", async () => {
+    const mem = memoryStore({ prospera: PROSPERA });
+    const { report } = await sync(mem, rawShare());
+    expect(mem.created).toHaveLength(1);
+    const made = mem.created[0]!;
+    expect(made.investigator).toMatchObject({ full_name: "Cy Okafor", first_name: "Cy", last_name: "Okafor", home_department: "Surgery", rank: "Assistant Professor", raw_profile_json: { source: "atlas", atlas_person_id: CY } });
+    // Cy has left the one community Atlas lists them in, so the record joins none.
+    expect(made.investigator.research_community_id).toBeNull();
+    const links = report.links as Extract<typeof report.links, { newPeople: unknown }>;
+    expect(links.newPeople.created).toEqual([{ person_id: CY, name: "Cy Okafor", investigator_id: `new-${CY}` }]);
+    expect(links.report.unmatched).toEqual([]);
+
+    // The next run finds them linked and makes nobody.
+    mem.calls.length = 0;
+    const again = await sync(mem, rawShare());
+    expect(again.report.links).toMatchObject({ summary: "3 linked" });
+    expect(mem.calls.some((c) => c.startsWith("createPerson"))).toBe(false);
+  });
+
+  it("holds a namesake for a person instead of making a second record", async () => {
+    const mem = memoryStore({ prospera: [...PROSPERA, { id: "inv-okafor", full_name: "Chidi Y Okafor", orcid: null, profiles_url_name: null }] });
+    const { report } = await sync(mem, rawShare());
+    expect(mem.created).toEqual([]);
+    expect(report.links).toMatchObject({ summary: "2 linked (2 new) · 1 unmatched · 1 held for a person" });
+  });
+
+  it("goes on when one record cannot be made, and says which", async () => {
+    const mem = memoryStore({ prospera: PROSPERA, failCreate: "Cy Okafor" });
+    const { report } = await sync(mem, rawShare());
+    expect(report.state).toBe("copied");
+    const links = report.links as Extract<typeof report.links, { newPeople: unknown }>;
+    expect(links.newPeople.failed).toEqual([{ person_id: CY, name: "Cy Okafor", error: expect.stringContaining("duplicate key") }]);
+    expect(links.summary).toBe("2 linked (2 new) · 1 unmatched · 1 could not be made");
   });
 
   it("does nothing when both fingerprints are unchanged: reads only the version row and writes no data", async () => {
@@ -220,6 +280,27 @@ describe("the daily sync", () => {
     expect(JSON.stringify(mem.tables)).not.toContain(CY);
   });
 
+  it("replaces a copy written before a column the reader now copies, though the fingerprints are the same", async () => {
+    const mem = memoryStore();
+    await sync(mem, rawShare());
+    mem.state = { ...mem.state!, columns_minor: ATLAS_COPY_COLUMNS_MINOR - 1 };
+    mem.tables.profiles = mem.tables.profiles.map((p) => ({ ...p, profile_statement: [], profile_interests: [] }));
+    mem.calls.length = 0;
+
+    const { report } = await sync(mem, rawShare());
+    expect(report.state).toBe("copied");
+    expect(report.changed).toEqual({ results: false, page: false });
+    expect(report.columnsAdded).toBe(true);
+    expect(atlasSyncSummary(report)).toContain("the copy gains columns Atlas added");
+    expect(mem.tables.profiles.find((p) => p.person_id === ANA)).toMatchObject({ profile_interests: ["Invented islets", "Invented tools"], profile_statement_is_excerpt: true });
+    expect(mem.state!.columns_minor).toBe(ATLAS_COPY_COLUMNS_MINOR);
+
+    // And the run after that has nothing to do.
+    const again = await sync(mem, rawShare());
+    expect(again.report.state).toBe("unchanged");
+    expect(again.report.columnsAdded).toBe(false);
+  });
+
   it("copies when forced, even with the same fingerprints", async () => {
     const mem = memoryStore();
     await sync(mem, rawShare());
@@ -276,7 +357,7 @@ describe("the daily sync", () => {
   it("leaves the old copy in place when writing fails half way, and clears what it staged", async () => {
     const mem = memoryStore({ failStageOn: "connections" });
     // A copy from an earlier day.
-    mem.state = { results_sha256: SHA_RESULTS_2, page_sha256: SHA_PAGE_2, contract_version: "1.1", generation: 92, row_counts: { investigators: 3, papers: 1 }, synced_at: "then", checked_at: "then" };
+    mem.state = { results_sha256: SHA_RESULTS_2, page_sha256: SHA_PAGE_2, contract_version: "1.2", generation: 92, columns_minor: ATLAS_COPY_COLUMNS_MINOR, row_counts: { investigators: 3, papers: 1 }, synced_at: "then", checked_at: "then" };
     mem.tables.papers = [{ person_id: ANA, pmid: "old" }];
     await expect(sync(mem, rawShare())).rejects.toThrow(/staging connections/);
     expect(mem.calls).not.toContain("publish");
@@ -288,7 +369,7 @@ describe("the daily sync", () => {
 
   it("holds a sharp drop and applies it only when told to", async () => {
     const mem = memoryStore();
-    mem.state = { results_sha256: SHA_RESULTS_2, page_sha256: SHA_PAGE_2, contract_version: "1.1", generation: 92, row_counts: { investigators: 88, papers: 8128, profiles: 88 }, synced_at: "then", checked_at: "then" };
+    mem.state = { results_sha256: SHA_RESULTS_2, page_sha256: SHA_PAGE_2, contract_version: "1.2", generation: 92, columns_minor: ATLAS_COPY_COLUMNS_MINOR, row_counts: { investigators: 88, papers: 8128, profiles: 88 }, synced_at: "then", checked_at: "then" };
     const { report } = await sync(mem, rawShare());
     expect(report.state).toBe("held");
     expect(report.reason).toMatch(/3 investigators where the copy holds 88/);
@@ -307,8 +388,9 @@ describe("the daily sync", () => {
     expect(report.after).toMatchObject({ investigators: 3, papers: 6 });
     expect(writes(mem.calls)).toEqual([]);
     expect(mem.state).toBeNull();
-    expect(report.links).toMatchObject({ stored: 0, summary: "2 linked (2 new) · 1 unmatched" });
+    expect(report.links).toMatchObject({ stored: 0, summary: "2 linked (2 new) · 1 unmatched · 1 new record would be made" });
     expect(mem.links).toEqual([]);
+    expect(mem.created).toEqual([]);
   });
 
   it("can dry-run before the migration is applied, and cannot apply", async () => {
@@ -377,11 +459,12 @@ describe("the logged job", () => {
     expect(result.ok).toBe(true);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ job_type: ATLAS_SYNC_JOB_TYPE, status: "success" });
-    expect(rows[0]!.message).toMatch(/^Copy replaced \(results changed, People page data changed\) · 3 investigators, 6 accepted papers, 1 awards, 1 trials · people: 2 linked \(2 new\) · 1 unmatched$/);
-    const details = rows[0]!.details as { state: string; after: Counts; links: { unmatched: Array<{ person_id: string }> }; source: string };
+    expect(rows[0]!.message).toMatch(/^Copy replaced \(results changed, People page data changed\) · 3 investigators, 6 accepted papers, 1 awards, 1 trials · people: 3 linked · 1 new record made$/);
+    const details = rows[0]!.details as { state: string; after: Counts; links: { unmatched: Array<{ person_id: string }>; newPeople: { created: Array<{ person_id: string }> } }; source: string };
     expect(details).toMatchObject({ state: "copied", source: "test" });
     expect(details.after.papers).toBe(6);
-    expect(details.links.unmatched.map((u) => u.person_id)).toEqual([CY]);
+    expect(details.links.unmatched).toEqual([]);
+    expect(details.links.newPeople.created.map((u) => u.person_id)).toEqual([CY]);
   });
 
   it("logs an unchanged run as a success that did nothing", async () => {
@@ -416,7 +499,7 @@ describe("the logged job", () => {
   it("logs a held change as an error someone should look at", async () => {
     const { rows, db } = logDb();
     const mem = memoryStore();
-    mem.state = { results_sha256: SHA_RESULTS_2, page_sha256: SHA_PAGE_2, contract_version: "1.1", generation: 92, row_counts: { investigators: 88, papers: 8128, profiles: 88 }, synced_at: "then", checked_at: "then" };
+    mem.state = { results_sha256: SHA_RESULTS_2, page_sha256: SHA_PAGE_2, contract_version: "1.2", generation: 92, columns_minor: ATLAS_COPY_COLUMNS_MINOR, row_counts: { investigators: 88, papers: 8128, profiles: 88 }, synced_at: "then", checked_at: "then" };
     const result = await runAtlasShareSyncJob(db, { store: mem.store, connect: async () => fakeClient(rawShare()), env });
     expect(result).toMatchObject({ ok: true, state: "held" });
     expect(rows[0]).toMatchObject({ status: "error" });
