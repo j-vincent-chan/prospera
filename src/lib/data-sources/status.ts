@@ -5,6 +5,7 @@
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { loadCatalogSyncHealth, reportOf, type CatalogSyncHealth } from "@/lib/data-sources/catalog-sync";
 
 export type SourceStatus = "healthy" | "degraded" | "failing" | "manual" | "not_connected";
 
@@ -27,6 +28,8 @@ export type SourceHealth = {
   stale: { hours: number; failures: number; since: string; error: string | null } | null;
   sources: SourceRow[];
   runs: RunRow[];
+  /** The catalog against Simpler.Grants.gov. Null until the reconciliation migration is applied. */
+  catalog: CatalogSyncHealth | null;
 };
 
 const STATUS_LABEL: Record<SourceStatus, string> = { healthy: "Healthy", degraded: "Degraded", failing: "Failing", manual: "Manual", not_connected: "Not connected" };
@@ -88,6 +91,7 @@ export async function sourceHealth(db: SupabaseClient): Promise<SourceHealth> {
   const all = (logs ?? []) as Log[];
   const byJob = (job: string) => all.filter((l) => l.job_type === job);
   const simpler = byJob("simpler_grants_sync");
+  const catalog = await loadCatalogSyncHealth(db, simpler).catch(() => null);
   const invJobs = byJob("investigator_sources");
   const src = (sources ?? []) as Array<{ source: string; state: string; identity_method: string | null; last_refreshed_at: string | null; last_attempted_at: string | null; external_id: string | null }>;
   const of = (k: string) => src.filter((s) => s.source === k);
@@ -102,7 +106,12 @@ export async function sourceHealth(db: SupabaseClient): Promise<SourceHealth> {
   const lastSimplerAt = lastOkSimpler?.finished_at ?? lastOkSimpler?.started_at ?? null;
   const hours = lastSimplerAt ? Math.floor((Date.now() - new Date(lastSimplerAt).getTime()) / 3_600_000) : null;
   const recentFailures = simpler.filter((s) => s.status === "error" && (!lastSimplerAt || s.started_at > lastSimplerAt)).length;
-  const simplerStatus = statusFromRuns(simpler) === "not_connected" ? "not_connected" : hours != null && hours >= 24 ? "failing" : statusFromRuns(simpler);
+  const fromRuns = statusFromRuns(simpler) === "not_connected" ? "not_connected" : hours != null && hours >= 24 ? "failing" : statusFromRuns(simpler);
+  // A sync that ran, and left the catalog out of step with the source or with changes waiting, is not healthy.
+  const simplerStatus: SourceStatus = fromRuns === "healthy" && catalog?.attention.length ? "degraded" : fromRuns;
+  const simplerCoverage = catalog
+    ? `${catalog.catalog.posted.toLocaleString("en-US")} open · ${catalog.catalog.forecasted.toLocaleString("en-US")} forecast · ${(catalog.catalog.closed + catalog.catalog.archived + catalog.catalog.removed).toLocaleString("en-US")} kept as history · ${(withCycles ?? 0).toLocaleString("en-US")} with cycles`
+    : `${(notices ?? 0).toLocaleString("en-US")} notices · ${(forecasted ?? 0).toLocaleString("en-US")} forecasted · ${(withCycles ?? 0).toLocaleString("en-US")} with cycles`;
   const stale = hours != null && hours >= 24 ? { hours, failures: recentFailures, since: new Date(lastSimplerAt!).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/Los_Angeles" }), error: simpler.find((s) => s.status === "error")?.message ?? null } : null;
 
   const pubErrors = pub.filter((s) => s.state === "error").length;
@@ -113,7 +122,7 @@ export async function sourceHealth(db: SupabaseClient): Promise<SourceHealth> {
   const fromAddress = (process.env.RESEND_FROM_EMAIL ?? "").replace(/^.*<([^>]+)>.*$/, "$1") || "not configured";
 
   const base: Array<Omit<SourceRow, "statusLabel">> = [
-    { key: "simpler", name: "Simpler.Grants.gov", what: "Funding notices, receipt cycles, attachments and eligibility text. The catalog every team shares.", status: simplerStatus, coverage: `${(notices ?? 0).toLocaleString("en-US")} notices · ${(forecasted ?? 0).toLocaleString("en-US")} forecasted · ${(withCycles ?? 0).toLocaleString("en-US")} with cycles`, last: fmtWhen(simpler[0]?.finished_at ?? simpler[0]?.started_at ?? null), next: nightly, action: { kind: "sync_simpler", label: stale ? "Retry now" : "Sync now", primary: Boolean(stale) } },
+    { key: "simpler", name: "Simpler.Grants.gov", what: "Funding notices, receipt cycles, attachments and eligibility text. The catalog every team shares.", status: simplerStatus, coverage: simplerCoverage, last: fmtWhen(simpler[0]?.finished_at ?? simpler[0]?.started_at ?? null), next: nightly, action: { kind: "sync_simpler", label: stale ? "Retry now" : "Sync now", primary: Boolean(stale) } },
     { key: "pubmed", name: "PubMed", what: "Publications matched to investigators by affiliation, ORCID or name. Drives research-alignment reasons.", status: pubErrors ? (invStatus === "failing" ? "failing" : "degraded") : invStatus === "not_connected" && !pub.some((s) => s.last_refreshed_at) ? "not_connected" : "healthy", coverage: `${pub.filter((s) => s.last_refreshed_at).length} of ${pub.length} profiles${pubErrors ? ` · ${pubErrors} profile${pubErrors === 1 ? "" : "s"} failing` : ""}${pubNever ? ` · ${pubNever} never fetched` : ""}`, last: fmtWhen(invJobs[0]?.finished_at ?? invJobs[0]?.started_at ?? null), next: nightly, action: pubErrors ? { kind: "retry_pubmed", label: `Retry ${pubErrors} failed` } : { kind: "link", label: "Review profiles", href: "/investigators?sources=missing_pubmed" } },
     { key: "reporter", name: "NIH RePORTER", what: "Awards, mechanisms and roles, matched by RePORTER profile ID only.", status: rep.some((s) => s.state === "error") ? "degraded" : "healthy", coverage: `${rep.filter((s) => s.identity_method === "profile_id").length} linked · ${rep.filter((s) => s.identity_method !== "profile_id").length} without a profile ID`, last: fmtWhen(invJobs[0]?.finished_at ?? invJobs[0]?.started_at ?? null), next: nightly, action: { kind: "link", label: "Review missing IDs", href: "/investigators?sources=missing_reporter" } },
     { key: "profiles", name: "UCSF Profiles", what: "Titles, departments, appointments and research interests for all faculty. Fixes ‘rank not on file’ and lets suggestions cover the campus.", status: prof.some((s) => s.state === "available") ? (prof.some((s) => s.state === "error") ? "degraded" : "healthy") : "not_connected", coverage: `${prof.filter((s) => s.state === "available").length} matched · ${prof.filter((s) => s.state !== "available" && s.last_attempted_at).length} no page found · ${prof.filter((s) => !s.last_attempted_at).length} not tried`, last: fmtWhen(prof.map((s) => s.last_refreshed_at).filter(Boolean).sort().slice(-1)[0] ?? null), next: "Nightly with the source refresh", action: { kind: "refresh_connectors", label: prof.some((s) => s.state === "available") ? "Refresh connectors" : "Connect", primary: !prof.some((s) => s.state === "available") } },
@@ -133,14 +142,19 @@ export async function sourceHealth(db: SupabaseClient): Promise<SourceHealth> {
   const manual = rows.filter((r) => r.status === "manual").length;
   const summary = [failing ? `${failing} failing` : null, degraded ? `${degraded} degraded` : null, `${healthy} healthy`, manual ? `${manual} manual` : null, notConnected ? `${notConnected} not connected` : null, "nightly at 1:00 AM PT"].filter(Boolean).join(" · ");
 
-  const runs: RunRow[] = all.slice(0, 40).map((l) => ({
-    id: l.id,
-    when: fmtWhen(l.finished_at ?? l.started_at),
-    what: `${JOB_NAME[l.job_type] ?? l.job_type} · ${(l.message ?? "").split("\n")[0]?.slice(0, 140) || (l.status === "started" ? "running" : "no details")}`,
-    result: l.status === "error" ? "Failed" : l.status === "started" ? "Running" : /failed|degraded|rate-limit/i.test(l.message ?? "") && /[1-9]\d* failed/.test(l.message ?? "") ? "Degraded" : "OK",
-    tone: l.status === "error" ? "bad" : /[1-9]\d* failed/.test(l.message ?? "") ? "warn" : "ok",
-  }));
+  const runs: RunRow[] = all.slice(0, 40).map((l) => {
+    // A Simpler run that synced, and then held changes or could not settle some, is a success that needs a look.
+    const state = l.job_type === "simpler_grants_sync" ? reportOf(l)?.state : undefined;
+    const waiting = l.status === "success" && (state === "held" || state === "partial");
+    return {
+      id: l.id,
+      when: fmtWhen(l.finished_at ?? l.started_at),
+      what: `${JOB_NAME[l.job_type] ?? l.job_type} · ${(l.message ?? "").split("\n")[0]?.slice(0, 140) || (l.status === "started" ? "running" : "no details")}`,
+      result: l.status === "error" ? "Failed" : l.status === "started" ? "Running" : waiting || (/failed|degraded|rate-limit/i.test(l.message ?? "") && /[1-9]\d* failed/.test(l.message ?? "")) ? "Degraded" : "OK",
+      tone: l.status === "error" ? "bad" : waiting || /[1-9]\d* failed/.test(l.message ?? "") ? "warn" : "ok",
+    };
+  });
 
   void people;
-  return { summary, stale, sources: rows, runs };
+  return { summary, stale, sources: rows, runs, catalog };
 }

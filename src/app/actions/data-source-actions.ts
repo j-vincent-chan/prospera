@@ -13,21 +13,36 @@ type Result<T = Record<never, never>> = ({ ok: true } & T) | { ok: false; error:
 
 const BUDGET_MS = 50_000;
 
-/** Run the Simpler.Grants.gov sync now (owners and admins). */
-export async function syncSimplerNowAction(): Promise<Result<{ summary: string }>> {
+async function runSimplerSync(allowLargeChange: boolean): Promise<Result<{ summary: string }>> {
   const guard = await requireTeamRole("admin");
   if (!guard.ok) return guard;
   try {
-    const r = await runSimplerGrantsSyncJob(guard.admin, { source: "manual_ui", enrichWithDetailFetch: false });
+    const r = await runSimplerGrantsSyncJob(guard.admin, { source: allowLargeChange ? "manual_ui_apply_held" : "manual_ui", enrichWithDetailFetch: false, allowLargeChange });
     revalidateFundingCatalogCache();
     revalidatePath("/team/data-sources");
     revalidatePath("/opportunities");
     revalidatePath("/review");
+    revalidatePath("/orbit", "layout");
     if (!r.ok) return { ok: false, error: r.error };
-    return { ok: true, summary: `${r.upserted} notice${r.upserted === 1 ? "" : "s"} upserted · ${r.pagesFetched} page${r.pagesFetched === 1 ? "" : "s"}${r.errors.length ? ` · ${r.errors.length} error${r.errors.length === 1 ? "" : "s"}` : ""}` };
+    return { ok: true, summary: r.summary };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
+}
+
+/** Run the Simpler.Grants.gov sync and reconciliation now (owners and admins). */
+export async function syncSimplerNowAction(): Promise<Result<{ summary: string }>> {
+  return runSimplerSync(false);
+}
+
+/**
+ * The same run, allowed to retire more notices than an unattended run may.
+ * For the case Data sources shows as "held": the source's listing arrived
+ * whole and an unusually large number of stored notices had left it. Each is
+ * still asked about by id before its status changes; nothing is deleted.
+ */
+export async function applyHeldCatalogChangesAction(): Promise<Result<{ summary: string }>> {
+  return runSimplerSync(true);
 }
 
 /** Re-run PubMed for the profiles whose last refresh failed, within the action's time budget. */

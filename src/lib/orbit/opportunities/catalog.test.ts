@@ -41,6 +41,9 @@ describe("a stored notice as the list reads it", () => {
       code: "R01",
       mechanism: "Research Project Grant",
       bucket: "open",
+      source: "open",
+      standing: "actionable",
+      reason: null,
       due: "2027-02-05",
       dueNote: null,
       ceiling: 500000,
@@ -185,5 +188,36 @@ describe("whether a notice answers a filter", () => {
     expect(passesFilter(entry({ foundation: true }), f({ kind: "foundations" }), facts)).toBe(true);
     expect(passesFilter(entry(), f({ kind: "person", personId: "p1" }), facts)).toBe(true);
     expect(passesFilter(entry(), f({ kind: "person", personId: "p2" }), facts)).toBe(false);
+  });
+});
+
+describe("the sponsor's status and Prospera's reading of the dates are kept apart", () => {
+  const seen = (over: Partial<CatalogRow>) => {
+    const n = toCatalogNotice(row(over), TODAY);
+    return { bucket: n.bucket, source: n.source, standing: n.standing, reason: n.reason };
+  };
+  it("keeps a notice the sponsor lists as open in the catalog when its dates need checking", () => {
+    expect(seen({ availability: "review", window_reason: "No future application cycle", current_due: null })).toEqual({ bucket: "closed", source: "open", standing: "verify", reason: "Every application date listed has passed" });
+  });
+  it("keeps one the sponsor lists as open when Prospera finds no date ahead, with the reason", () => {
+    expect(seen({ availability: "closed", window_reason: "Sponsor reports no upcoming dates and is awaiting a new publication", current_due: null })).toEqual({ bucket: "closed", source: "open", standing: "not_actionable", reason: "Sponsor reports no upcoming dates and is awaiting a new publication" });
+  });
+  it("lets the source close a notice", () => {
+    expect(seen({ status: "closed", availability: "closed", window_reason: "Closed by sponsor" })).toEqual({ bucket: "closed", source: "closed", standing: "not_actionable", reason: "Closed on Simpler.Grants.gov" });
+    expect(seen({ status: "archived", availability: "closed" }).source).toBe("archived");
+    expect(seen({ status: "removed", availability: "closed", window_reason: "No longer listed by the sponsor" })).toEqual({ bucket: "closed", source: "removed", standing: "not_actionable", reason: "No longer listed on Simpler.Grants.gov" });
+  });
+  it("reads a removed notice as closed even without the server's reading", () => {
+    expect(bucketOf({ status: "removed", forecasted: false, next_due: "2027-02-05", close_date: null }, TODAY)).toBe("closed");
+  });
+  it("works out the standing from the stored dates for a row that did not come from the catalog view", () => {
+    expect(seen({ next_due: "2026-09-03", receipt_cycles: null, close_date: "2026-09-03" })).toMatchObject({ bucket: "closed", source: "open", standing: "not_actionable", reason: "Its application deadline has passed" });
+  });
+  it("filters on standing", () => {
+    const index = buildCatalogIndex([toCatalogNotice(row({ id: "a", availability: "open" }), TODAY), toCatalogNotice(row({ id: "b", availability: "review", window_reason: "Missing application date" }), TODAY), toCatalogNotice(row({ id: "c", availability: "closed", window_reason: "Expired" }), TODAY)]);
+    const none = { limited: new Set<string>(), inRangeFor: () => new Set<string>() };
+    const pick = (standing: string) => index.entries.filter((e) => passesFilter(e, { label: "", raw: "", group: "", kind: "standing", standing } as SearchFilter, none)).map((e) => e.notice.id);
+    expect(pick("verify")).toEqual(["b"]);
+    expect(pick("not_actionable")).toEqual(["c"]);
   });
 });

@@ -20,14 +20,24 @@
 import { unstable_cache } from "next/cache";
 import { cache } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { applyNotClosedFilter } from "@/lib/funding-opportunities/fetch-funding-list-rows";
 import { FUNDING_CATALOG_CACHE_TAG } from "@/lib/funding-opportunities/funding-catalog-cache";
 import { buildCatalogIndex, CATALOG_COLUMNS, CATALOG_SOURCE, toCatalogNotice, type CatalogIndex, type CatalogNotice, type CatalogRow } from "@/lib/orbit/opportunities/catalog";
 import { createServiceRoleClient } from "@/lib/supabase/admin-service";
 import { createClient } from "@/lib/supabase/server";
 
-/** "current": open and forecast notices, which is all the page shows unless closed ones are asked for. "all": every notice. */
+/**
+ * "current": every notice the sponsor lists as open or forecast, which is
+ * all the page shows unless closed ones are asked for. That is decided by
+ * the source status alone, so a notice whose dates need checking, or that
+ * has not been assessed, is still in the catalog and can be found. "all":
+ * every notice, the closed, archived and removed ones too.
+ */
 export type CatalogScope = "current" | "all";
+
+/** Keeps the notices the source lists as current. A row with no status word predates status reconciliation and is read as current. */
+export function applySourceCurrentFilter<T>(query: { or: (filter: string) => T }): T {
+  return query.or("status.is.null,status.in.(posted,forecasted)");
+}
 
 export const CATALOG_PAGE_SIZE = 1000;
 /** Pages asked for at once. Four covers the catalog today in one round. */
@@ -38,7 +48,7 @@ const TTL_SECONDS = 10 * 60;
 
 async function readPage(db: SupabaseClient, scope: CatalogScope, today: string, page: number): Promise<CatalogNotice[]> {
   const base = db.from(CATALOG_SOURCE).select(CATALOG_COLUMNS);
-  const query = scope === "current" ? applyNotClosedFilter(base) : base;
+  const query = scope === "current" ? applySourceCurrentFilter(base) : base;
   const from = page * CATALOG_PAGE_SIZE;
   const { data, error } = await query.order("id", { ascending: true }).range(from, from + CATALOG_PAGE_SIZE - 1);
   if (error) throw new Error(`${CATALOG_SOURCE}: ${error.message}`);
@@ -51,7 +61,7 @@ const cachedPage = unstable_cache(
     if (!db) throw new Error("SUPABASE_SERVICE_ROLE_KEY is not configured");
     return readPage(db, scope, today, page);
   },
-  ["orbit-catalog-page"],
+  ["orbit-catalog-page-v2"],
   { revalidate: TTL_SECONDS, tags: [FUNDING_CATALOG_CACHE_TAG] },
 );
 
@@ -99,6 +109,7 @@ export function stampOf(scope: CatalogScope, today: string, notices: readonly Ca
     mix(n.code ?? "");
     mix(n.mechanism ?? "");
     mix(n.bucket);
+    mix(`${n.source ?? ""}|${n.standing ?? ""}|${n.reason ?? ""}`);
     mix(n.due ?? "");
     mix(n.dueNote ?? "");
     mix(n.opens ?? "");

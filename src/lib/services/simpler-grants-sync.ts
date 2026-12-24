@@ -1,24 +1,38 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { SimplerGrantsClient } from "@/lib/ingestion/simpler-grants/client";
-import type {
-  SimplerOpportunityHit,
-  SimplerSearchResponse,
-} from "@/lib/ingestion/simpler-grants/types";
+import type { SimplerOpportunityHit } from "@/lib/ingestion/simpler-grants/types";
 import { extractOpportunityFeatures } from "@/lib/funding-opportunities/extract-opportunity-features";
 import { normalizeAgencyDisplayName } from "@/lib/funding-opportunities/agency-display";
 import { buildRdSignalColumns } from "@/lib/funding-opportunities/rd-signals";
 import { coerceDateString } from "@/lib/formatting/coerce-plain-text";
 import { sourceUpdatedAt } from "@/lib/ingestion/simpler-grants/timestamps";
 import { agencyContactFromRaw, descriptionFromRaw } from "@/lib/ingestion/simpler-grants/fields";
+import { fetchAllRows } from "@/lib/supabase/fetch-all-rows";
+import { runWorkerPool } from "@/lib/utils/async-rate-limiter";
+import {
+  absentFromListing,
+  changeFor,
+  countByStatus,
+  deactivationGuard,
+  listAllByStatus,
+  resolveAbsent,
+  summarizeChanges,
+  type CatalogChange,
+  type ListedStatus,
+  type Listing,
+  type ReconciliationReport,
+  type Resolution,
+  type StatusCounts,
+  type StoredNotice,
+} from "@/lib/services/simpler-grants-reconcile";
 
 /** Default maximum opportunities fetched per sync (pages × page_size, capped by this) */
 export const DEFAULT_MAX_NOFOS_PER_SYNC = 5000;
 
 export type SimplerSyncParams = {
-  /** Max pages per run; capped so pages × page_size ≤ maxNofosPerRun */
-  maxPages?: number;
+  /** Records asked for in one request (1–100). */
   pageSize?: number;
-  /** Upper bound on opportunities to pull this run (default 5000) */
+  /** Upper bound on opportunities to pull this run (default 5000). A run cut short by it never retires a stored notice. */
   maxNofosPerRun?: number;
   /** Include forecasted + posted opportunities (excludes closed/archived in the request). */
   includeForecasted?: boolean;
@@ -28,6 +42,24 @@ export type SimplerSyncParams = {
    * often incomplete. Set false to skip extra requests (faster; thinner rows).
    */
   enrichWithDetailFetch?: boolean;
+  /** The sync log row this run writes under, stamped on every change it records. */
+  runId?: string | null;
+  /** Work everything out and write nothing. */
+  dryRun?: boolean;
+  /**
+   * Let a run retire more notices than the usual limit. Off by default: an
+   * unusually large number of notices leaving the source's listings at once
+   * is held for a person to confirm (Data sources, "Apply held changes").
+   */
+  allowLargeChange?: boolean;
+  /** Stop asking Simpler about absent notices after this long; the rest wait for the next run. */
+  statusCheckBudgetMs?: number;
+  /**
+   * How long the whole run may take before it stops asking about absent
+   * notices. Defaults to four minutes, inside the five a cron function is
+   * given. A script with no such limit can pass more.
+   */
+  runBudgetMs?: number;
 };
 
 export type SimplerSyncResult = {
@@ -36,10 +68,16 @@ export type SimplerSyncResult = {
   skippedClosed: number;
   /** Reserved for future “locked row” logic; always 0 after legacy matches removal. */
   skippedLocked: number;
-  /** From the latest search response `pagination_info`, when the API sends it. */
+  /** How many current notices the source reported, open and forecast together, when the listing arrived whole. */
   apiTotalRecords: number | null;
   apiTotalPages: number | null;
   errors: string[];
+  /** What the run found when it compared the source's full listing with the stored catalog. */
+  reconciliation: ReconciliationReport;
+  /** Every change the run made (in a dry run: would make). Not kept in the sync log; `funding_source_events` holds them. */
+  changes: CatalogChange[];
+  /** Whether the database has the reconciliation columns. Without them notices are stored and no status is reconciled. */
+  migrated: boolean;
 };
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -47,7 +85,7 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** Overlay detail GET onto search hit so nested objects (e.g. `dates`) and missing top-level keys fill in. */
-function mergeHitWithDetail(
+export function mergeHitWithDetail(
   hit: SimplerOpportunityHit,
   detail: SimplerOpportunityHit
 ): Record<string, unknown> {
@@ -511,197 +549,304 @@ export function hitToFundingRow(hit: SimplerOpportunityHit, raw: Record<string, 
   };
 }
 
-/**
- * `nih_ic_tokens` + `nih_ic_source` already stored for a page of hits, keyed by
- * Simpler opportunity id. One small read per page; a read failure yields an empty
- * map, in which case the upsert re-resolves from Simpler fields alone and the next
- * Guide sync restores any Guide-derived answer.
- */
-async function loadStoredIcResolutions(supabase: SupabaseClient, hits: SimplerOpportunityHit[]): Promise<Map<string, StoredIcResolution>> {
-  const keys = hits.map((h) => String(h.opportunity_id ?? "").trim()).filter(Boolean);
-  const out = new Map<string, StoredIcResolution>();
-  if (keys.length === 0) return out;
-  const { data } = await supabase
-    .from("funding_opportunities")
-    .select("source_opportunity_id, nih_ic_tokens, nih_ic_source")
-    .eq("source_system", "simpler_grants")
-    .in("source_opportunity_id", keys);
-  for (const r of (data ?? []) as Array<{ source_opportunity_id: string } & StoredIcResolution>) {
-    out.set(r.source_opportunity_id, { nih_ic_tokens: r.nih_ic_tokens, nih_ic_source: r.nih_ic_source });
-  }
-  return out;
-}
-
 function isClosedStatus(status: string | null | undefined): boolean {
   if (!status) return false;
   return status === "closed" || status === "archived";
 }
 
+const STORED_COLUMNS = "id, source_opportunity_id, opportunity_number, status, source_updated_at, close_date, nih_ic_tokens, nih_ic_source";
+const SOURCE_SYSTEM = "simpler_grants";
+/** Rows in one write. A row carries the whole source payload, so batches stay small. */
+const WRITE_CHUNK = 50;
+const EVENT_CHUNK = 500;
+const ID_CHUNK = 200;
+/** A cron function is given five minutes. The run stops asking about absent notices at four. */
+const RUN_BUDGET_MS = 240_000;
+const STATUS_CHECK_BUDGET_MS = 120_000;
+
+/** Every Simpler notice the catalog holds, as far as a run needs it: to tell what is new, what changed, and what has left the source's listings. */
+async function loadStoredNotices(supabase: SupabaseClient): Promise<{ stored: StoredNotice[]; error: string | null }> {
+  const { data, error, truncated } = await fetchAllRows<StoredNotice>(
+    async (from, to) => await supabase.from("funding_opportunities").select(STORED_COLUMNS).eq("source_system", SOURCE_SYSTEM).order("id", { ascending: true }).range(from, to)
+  );
+  if (error) return { stored: [], error };
+  if (truncated) return { stored: [], error: "the stored catalog is larger than one read allows" };
+  return { stored: data, error: null };
+}
+
+/** The catalog by source status, counted in the database. Null when a count could not be read. */
+async function countStored(supabase: SupabaseClient): Promise<StatusCounts | null> {
+  const words = ["posted", "forecasted", "closed", "archived", "removed"] as const;
+  const head = () => supabase.from("funding_opportunities").select("id", { count: "exact", head: true }).eq("source_system", SOURCE_SYSTEM);
+  const [total, ...each] = await Promise.all([head(), ...words.map((w) => head().eq("status", w))]);
+  if (total.error || total.count == null || each.some((r) => r.error || r.count == null)) return null;
+  const out: StatusCounts = { posted: 0, forecasted: 0, closed: 0, archived: 0, removed: 0, other: 0 };
+  words.forEach((w, i) => (out[w] = each[i]!.count ?? 0));
+  out.other = total.count - words.reduce((n, w) => n + out[w], 0);
+  return out;
+}
+
+type FundingRow = ReturnType<typeof hitToFundingRow> & { source_last_seen_at?: string; source_status_checked_at?: string };
+
 /**
- * Incremental sync from Simpler.Grants.gov: upsert by (source_system, source_opportunity_id).
- * No funding_category, agency, or free-text filter — all agencies that match the status filter are requested.
- * Caps pages so at most maxNofosPerRun rows are upserted (default 5000).
- * By default each hit is merged with GET /v1/opportunities/{id} so posted/close dates, instruments,
- * applicant types, and award bounds match the API detail shape (search hits are often incomplete).
- * Search is restricted to posted + forecasted statuses only (never closed/archived). Skips any closed/archived hits if present.
- * Skips upsert when the opportunity already exists and has any match in approved/rejected/hidden.
- * Dedupe key: UNIQUE (source_system, source_opportunity_id); IDs are trimmed from the API.
+ * Sync from Simpler.Grants.gov, then reconcile the stored catalog against it.
+ *
+ *   1. Read the source's whole listing of open ("posted") and forecast notices,
+ *      all agencies, each status on its own, in a stable order.
+ *   2. Upsert every listed notice by (source_system, source_opportunity_id),
+ *      noting what is new, what changed status (a forecast that opened), and
+ *      what the source revised (an amended deadline).
+ *   3. When, and only when, the listing arrived whole: take each stored notice
+ *      that still says "posted" or "forecasted" and is no longer listed, ask
+ *      Simpler about it by id, and store what it says: closed, archived, or
+ *      removed. Nothing is deleted; the row, its assessments, watches and
+ *      outreach history stay.
+ *
+ * A run with a failed page, a moved total, a failed write or an unusually
+ * large number of absent notices changes no notice's status. See
+ * `simpler-grants-reconcile.ts`.
+ *
+ * By default each hit is merged with GET /v1/opportunities/{id} so dates,
+ * instruments, applicant types and award bounds match the detail record.
  */
 export async function syncSimplerGrantsToSupabase(
   supabase: SupabaseClient,
   client: SimplerGrantsClient,
   params: SimplerSyncParams = {}
 ): Promise<SimplerSyncResult> {
-  const pageSize = Math.min(100, Math.max(1, params.pageSize ?? 50));
-  const maxNofos = Math.min(
-    10_000,
-    Math.max(1, params.maxNofosPerRun ?? DEFAULT_MAX_NOFOS_PER_SYNC)
-  );
-  const maxPagesByCap = Math.ceil(maxNofos / pageSize);
-  const maxPages = Math.min(params.maxPages ?? maxPagesByCap, maxPagesByCap);
-  const includeForecasted = params.includeForecasted ?? true;
+  const pageSize = Math.min(100, Math.max(1, params.pageSize ?? 100));
+  const maxNofos = Math.min(10_000, Math.max(1, params.maxNofosPerRun ?? DEFAULT_MAX_NOFOS_PER_SYNC));
+  const statuses: ListedStatus[] = (params.includeForecasted ?? true) ? ["posted", "forecasted"] : ["posted"];
   const enrichWithDetailFetch = params.enrichWithDetailFetch !== false;
-
-  const statuses = includeForecasted ? ["posted", "forecasted"] : ["posted"];
-
+  const dryRun = params.dryRun === true;
+  const startedMs = Date.now();
+  const stamp = new Date(startedMs).toISOString();
   const errors: string[] = [];
-  let upserted = 0;
+
+  // The reconciliation columns and the change log arrive in one migration. Without it the sync still
+  // stores what the source lists, as it always did, and leaves statuses alone.
+  const probe = await supabase.from("funding_opportunities").select("source_last_seen_at").limit(1);
+  // A dry run writes nothing, so it can say what a run would do whether or not the columns are there yet.
+  const migrated = dryRun || !(probe.error && (probe.error.code === "42703" || /source_last_seen_at/.test(probe.error.message ?? "")));
+
+  // 1. The source's listing, whole.
+  const listings: Listing[] = [];
+  let room = maxNofos;
+  for (const status of statuses) {
+    if (room <= 0) {
+      listings.push({ status, hits: [], totalRecords: null, pages: 0, complete: false, problems: [`${status}: not read, the run's limit of ${maxNofos} records was already reached`] });
+      continue;
+    }
+    const listing = await listAllByStatus(client, status, { pageSize, maxRecords: room });
+    listings.push(listing);
+    room -= listing.hits.length;
+  }
+  for (const l of listings) errors.push(...l.problems);
+  const listingComplete = listings.every((l) => l.complete);
+  const totalOf = (status: ListedStatus) => listings.find((l) => l.status === status && l.complete)?.totalRecords ?? null;
+  const upstream = { posted: totalOf("posted"), forecasted: totalOf("forecasted") };
+
+  // A notice that opened between the two reads is in both; the open record is the later one.
+  const hitById = new Map<string, SimplerOpportunityHit>();
+  for (const l of [...listings].reverse()) for (const hit of l.hits) hitById.set(String(hit.opportunity_id).trim(), hit);
+
+  // 2. What is stored now.
+  const { stored, error: storedError } = await loadStoredNotices(supabase);
+  if (storedError) errors.push(`stored catalog: ${storedError}`);
+  const storedBySource = new Map(stored.map((n) => [n.source_opportunity_id, n]));
+  const idBySource = new Map(stored.map((n) => [n.source_opportunity_id, n.id]));
+  const priorOf = (sourceId: string): StoredIcResolution | null => {
+    const n = storedBySource.get(sourceId);
+    return n ? { nih_ic_tokens: n.nih_ic_tokens, nih_ic_source: n.nih_ic_source } : null;
+  };
+
+  // 3. One row for each listed notice.
   let skippedClosed = 0;
-  const skippedLocked = 0;
-  let pagesFetched = 0;
-  let apiTotalRecords: number | null = null;
-  let apiTotalPages: number | null = null;
-
-  const basePagination = (page: number) => ({
-    page_offset: page,
-    page_size: pageSize,
-    sort_order: [{ order_by: "post_date" as const, sort_direction: "descending" as const }],
+  const rows: FundingRow[] = [];
+  const listed = Array.from(hitById.entries());
+  const prepared: Array<FundingRow | null> = new Array(listed.length).fill(null);
+  await runWorkerPool(listed, enrichWithDetailFetch ? 4 : 1, async ([sourceKey, hit], index) => {
+    if (isClosedStatus(hit.opportunity_status)) {
+      skippedClosed += 1;
+      return;
+    }
+    let rawPayload = hit as unknown as Record<string, unknown>;
+    if (enrichWithDetailFetch) {
+      try {
+        rawPayload = mergeHitWithDetail(hit, await client.getOpportunity(sourceKey));
+      } catch (e) {
+        errors.push(`getOpportunity ${sourceKey}: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+    const row = hitToFundingRow(rawPayload as unknown as SimplerOpportunityHit, rawPayload, priorOf(sourceKey));
+    if (row.source_opportunity_id) prepared[index] = migrated ? { ...row, source_last_seen_at: stamp, source_status_checked_at: stamp } : row;
   });
+  const changeBySource = new Map<string, CatalogChange>();
+  for (const row of prepared) {
+    if (!row) continue;
+    rows.push(row);
+    // With the stored catalog unread there is nothing to compare against: every notice would look new.
+    const change = storedError ? null : changeFor(storedBySource.get(row.source_opportunity_id), row);
+    if (change) changeBySource.set(row.source_opportunity_id, change);
+  }
 
-  for (let page = 1; page <= maxPages; page += 1) {
-    let resp: SimplerSearchResponse | null = null;
-    try {
-      resp = await client.searchOpportunities({
-        filters: {
-          opportunity_status: { one_of: statuses },
-        },
-        pagination: basePagination(page),
+  // The record of what changed, written as each change lands, so a run cut short leaves no change unrecorded.
+  const recorded: CatalogChange[] = [];
+  let recordFailed = false;
+  const record = async (batch: CatalogChange[]) => {
+    if (!batch.length) return;
+    recorded.push(...batch);
+    if (dryRun || !migrated || recordFailed) return;
+    const events = batch.flatMap((c) => {
+      const opportunityId = idBySource.get(c.sourceId);
+      return opportunityId ? [{ opportunity_id: opportunityId, run_id: params.runId ?? null, kind: c.kind, from_status: c.from, to_status: c.to, details: c.details }] : [];
+    });
+    for (let i = 0; i < events.length; i += EVENT_CHUNK) {
+      const { error } = await supabase.from("funding_source_events").insert(events.slice(i, i + EVENT_CHUNK));
+      if (error) {
+        recordFailed = true;
+        errors.push(`change record: ${error.message}`);
+        return;
+      }
+    }
+  };
+
+  // 4. Write them.
+  // Not when the stored catalog could not be read: the rows would be written without the institute
+  // resolutions other jobs have stored for them. The next run, with the catalog read, writes them.
+  let upserted = 0;
+  let writeFailed = false;
+  const failedSources = new Set<string>();
+  const writes = !dryRun && !storedError;
+  for (let i = 0; i < rows.length && writes; i += WRITE_CHUNK) {
+    const chunk = rows.slice(i, i + WRITE_CHUNK);
+    const { data: upData, error: upErr } = await supabase
+      .from("funding_opportunities")
+      .upsert(chunk, { onConflict: "source_system,source_opportunity_id" })
+      .select("id, source_opportunity_id");
+    if (upErr) {
+      writeFailed = true;
+      for (const r of chunk) failedSources.add(r.source_opportunity_id);
+      errors.push(`upsert rows ${i + 1}–${i + chunk.length}: ${upErr.message}`);
+      continue;
+    }
+    const written = (upData ?? []) as Array<{ id: string; source_opportunity_id: string }>;
+    upserted += written.length;
+    const bySource = new Map(chunk.map((r) => [r.source_opportunity_id, r]));
+    const featureRows = written.flatMap((r) => {
+      idBySource.set(r.source_opportunity_id, r.id);
+      const src = bySource.get(r.source_opportunity_id);
+      if (!src) return [];
+      return [{ opportunity_id: r.id, ...extractOpportunityFeatures({ title: src.title, description: src.description ?? "", category: src.category, funding_instrument: src.funding_instrument }) }];
+    });
+    if (featureRows.length > 0) {
+      const { error: featErr } = await supabase.from("opportunity_features").upsert(featureRows, { onConflict: "opportunity_id" });
+      if (featErr) errors.push(`features rows ${i + 1}–${i + chunk.length}: ${featErr.message}`);
+    }
+    await record(chunk.flatMap((r) => changeBySource.get(r.source_opportunity_id) ?? []));
+  }
+  if (dryRun) {
+    upserted = rows.length;
+    await record([...changeBySource.values()]);
+  }
+
+  // 5. The stored notices the source no longer lists.
+  const absent = storedError ? [] : absentFromListing(stored, new Set(hitById.keys()), statuses);
+  let state: ReconciliationReport["state"] = "skipped";
+  let reason: string | null = null;
+  let resolutions: Resolution[] = [];
+  if (!migrated) reason = "The database does not have the reconciliation columns yet (the migration has not been applied), so notices were stored and no status was reconciled.";
+  else if (storedError) reason = `The stored catalog could not be read (${storedError}), so nothing was written and no notice was retired.`;
+  else if (!listingComplete) reason = `The source's listing did not arrive whole (${listings.flatMap((l) => l.problems)[0] ?? "unknown"}), so no notice was retired.`;
+  else if (writeFailed) reason = "A write to the catalog failed, so no notice was retired.";
+  else {
+    const guard = deactivationGuard({ absent: absent.length, listed: hitById.size, allowLargeChange: params.allowLargeChange === true });
+    if (!guard.proceed) {
+      state = "held";
+      reason = guard.reason;
+    } else {
+      // Whatever the run has left of its time, and no more than the status checks' own allowance.
+      const left = (params.runBudgetMs ?? RUN_BUDGET_MS) - (Date.now() - startedMs);
+      resolutions = await resolveAbsent(client, absent, { knownActiveId: listed[0]?.[0] ?? null, budgetMs: Math.max(0, Math.min(params.statusCheckBudgetMs ?? STATUS_CHECK_BUDGET_MS, left)) });
+      const failed = new Set<string>();
+      const retired = (r: Resolution): CatalogChange => ({ sourceId: r.notice.source_opportunity_id, number: r.notice.opportunity_number, kind: "status", from: r.notice.status, to: r.outcome, details: r.note ? { note: r.note } : {} });
+
+      // Closed or archived: the source's final record for the notice, stored whole, under the id that was asked about.
+      const finals = resolutions.flatMap((r) => {
+        if ((r.outcome !== "closed" && r.outcome !== "archived") || !r.detail) return [];
+        const raw = r.detail as unknown as Record<string, unknown>;
+        const row = { ...hitToFundingRow(r.detail, raw, priorOf(r.notice.source_opportunity_id)), source_opportunity_id: r.notice.source_opportunity_id, source_status_checked_at: stamp } satisfies FundingRow;
+        return [{ row, resolution: r }];
       });
-    } catch (e) {
-      const lastErr = e instanceof Error ? e.message : String(e);
-      errors.push(`page ${page}: ${lastErr}`);
-      break;
-    }
-
-    if (!resp) {
-      break;
-    }
-
-    pagesFetched += 1;
-    const hits = resp.data ?? [];
-    const pi = resp.pagination_info;
-    if (pi && typeof pi.total_records === "number") {
-      apiTotalRecords = pi.total_records;
-    }
-    if (pi && typeof pi.total_pages === "number") {
-      apiTotalPages = pi.total_pages;
-    }
-    if (hits.length === 0) break;
-
-    // Prepare every row for the page (optionally enriched), then write in two batched upserts:
-    // one for funding_opportunities and one for opportunity_features. Per-row round-trips were the
-    // dominant cost and pushed full runs past serverless function time limits.
-    const remainingBeforePage = maxNofos - upserted;
-    if (remainingBeforePage <= 0) break;
-
-    type FundingRow = ReturnType<typeof hitToFundingRow>;
-    const pageRows: FundingRow[] = [];
-    const rowBySourceId = new Map<string, FundingRow>();
-    const priors = await loadStoredIcResolutions(supabase, hits);
-
-    for (const hit of hits) {
-      if (pageRows.length >= remainingBeforePage) break;
-      const raw = hit as unknown as Record<string, unknown>;
-      if (isClosedStatus(hit.opportunity_status)) {
-        skippedClosed += 1;
-        continue;
-      }
-
-      const sourceKey = String(hit.opportunity_id ?? "").trim();
-      if (!sourceKey) {
-        errors.push("skip hit: missing opportunity_id");
-        continue;
-      }
-      let rawPayload: Record<string, unknown> = raw;
-      if (enrichWithDetailFetch) {
-        try {
-          const detail = await client.getOpportunity(sourceKey);
-          rawPayload = mergeHitWithDetail(hit, detail);
-        } catch (e) {
-          const msg = e instanceof Error ? e.message : String(e);
-          errors.push(`getOpportunity ${sourceKey}: ${msg}`);
-          rawPayload = raw;
+      for (let i = 0; i < finals.length; i += WRITE_CHUNK) {
+        const chunk = finals.slice(i, i + WRITE_CHUNK);
+        if (!dryRun) {
+          const { error } = await supabase.from("funding_opportunities").upsert(chunk.map((f) => f.row), { onConflict: "source_system,source_opportunity_id" });
+          if (error) {
+            errors.push(`retire rows ${i + 1}–${i + chunk.length}: ${error.message}`);
+            for (const f of chunk) failed.add(f.row.source_opportunity_id);
+            continue;
+          }
         }
+        await record(chunk.map((f) => retired(f.resolution)));
       }
-
-      const mergedHit = rawPayload as unknown as SimplerOpportunityHit;
-      const row = hitToFundingRow(mergedHit, rawPayload, priors.get(sourceKey) ?? null);
-      if (!row.source_opportunity_id) {
-        errors.push("skip hit: empty source_opportunity_id after trim");
-        continue;
-      }
-      rowBySourceId.set(row.source_opportunity_id, row);
-      pageRows.push(row);
-    }
-
-    if (pageRows.length > 0) {
-      const { data: upData, error: upErr } = await supabase
-        .from("funding_opportunities")
-        .upsert(pageRows, { onConflict: "source_system,source_opportunity_id" })
-        .select("id, source_opportunity_id");
-      if (upErr) {
-        errors.push(`upsert page ${page}: ${upErr.message}`);
-      } else {
-        upserted += upData?.length ?? 0;
-        const featureRows = (upData ?? [])
-          .map((r: { id: string; source_opportunity_id: string }) => {
-            const src = rowBySourceId.get(r.source_opportunity_id);
-            if (!src) return null;
-            const feats = extractOpportunityFeatures({
-              title: src.title,
-              description: src.description ?? "",
-              category: src.category,
-              funding_instrument: src.funding_instrument,
-            });
-            return { opportunity_id: r.id, ...feats };
-          })
-          .filter((x): x is NonNullable<typeof x> => x !== null);
-        if (featureRows.length > 0) {
-          const { error: featErr } = await supabase
-            .from("opportunity_features")
-            .upsert(featureRows, { onConflict: "opportunity_id" });
-          if (featErr) errors.push(`features page ${page}: ${featErr.message}`);
+      // Removed: the source has no record to store, so only the status moves. Everything else on the row stays as it was.
+      const gone = resolutions.filter((r) => r.outcome === "removed");
+      for (let i = 0; i < gone.length; i += ID_CHUNK) {
+        const chunk = gone.slice(i, i + ID_CHUNK);
+        if (!dryRun) {
+          const { error } = await supabase.from("funding_opportunities").update({ status: "removed", forecasted: false, source_status_checked_at: stamp }).in("id", chunk.map((r) => r.notice.id));
+          if (error) {
+            errors.push(`mark removed ${i + 1}–${i + chunk.length}: ${error.message}`);
+            for (const r of chunk) failed.add(r.notice.source_opportunity_id);
+            continue;
+          }
         }
+        await record(chunk.map(retired));
       }
-    }
-
-    if (upserted >= maxNofos) {
-      break;
-    }
-
-    const totalPages = resp.pagination_info?.total_pages;
-    if (typeof totalPages === "number" && totalPages >= 1 && page >= totalPages) {
-      break;
+      resolutions = resolutions.map((r) => (failed.has(r.notice.source_opportunity_id) ? { ...r, outcome: "unresolved", note: "The catalog write failed" } : r));
+      const open = resolutions.filter((r) => r.outcome === "unresolved").length;
+      state = open ? "partial" : "complete";
+      reason = open ? `${open.toLocaleString("en-US")} absent notice${open === 1 ? "" : "s"} could not be settled this run (${resolutions.find((r) => r.outcome === "unresolved")?.note ?? "no answer"}). They are asked about again next run.` : null;
     }
   }
 
+  // 6. Where the catalog stands against the source.
+  const projected = new Map(stored.map((n) => [n.source_opportunity_id, n.status]));
+  for (const row of rows) if (!failedSources.has(row.source_opportunity_id) && !storedError) projected.set(row.source_opportunity_id, row.status);
+  for (const r of resolutions) if (r.outcome === "closed" || r.outcome === "archived" || r.outcome === "removed") projected.set(r.notice.source_opportunity_id, r.outcome);
+  const prospera = (dryRun ? null : await countStored(supabase)) ?? (storedError ? null : countByStatus(projected.values()));
+  const parity = !listingComplete || !prospera ? null : statuses.every((s) => upstream[s] === prospera[s]);
+
+  const count = (outcome: Resolution["outcome"]) => resolutions.filter((r) => r.outcome === outcome).length;
+  const reconciliation: ReconciliationReport = {
+    state,
+    reason,
+    dryRun,
+    upstream,
+    listingComplete,
+    ...summarizeChanges(recorded),
+    absent: absent.length,
+    closed: count("closed"),
+    archived: count("archived"),
+    removed: count("removed"),
+    stillActive: count("still_active"),
+    unresolved: count("unresolved"),
+    prospera,
+    parity,
+    listedAt: stamp,
+  };
+
   return {
-    pagesFetched,
+    pagesFetched: listings.reduce((n, l) => n + l.pages, 0),
     upserted,
     skippedClosed,
-    skippedLocked,
-    apiTotalRecords,
-    apiTotalPages,
+    skippedLocked: 0,
+    apiTotalRecords: listingComplete ? listings.reduce((n, l) => n + (l.totalRecords ?? 0), 0) : null,
+    apiTotalPages: null,
     errors,
+    reconciliation,
+    changes: recorded,
+    migrated,
   };
 }

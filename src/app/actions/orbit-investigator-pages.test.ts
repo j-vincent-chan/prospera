@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addDirectionAction, answerCardAction, clearLearnedAction, interestedAction, removeDirectionAction, searchOpenAction, shareDirectionAction } from "@/app/actions/orbit-investigator-actions";
 import { FIXTURE_LINK_TOKEN } from "@/lib/orbit/fixtures/investigator";
 import { FIXTURES_ACTION_MESSAGE } from "@/lib/orbit/fixtures/mode";
-import { CLOSED, ELI, EXPIRED_TOKEN, FOUND, INTERNAL, MAYA, seed, SENT, TEAM, TOKEN, UNRELATED } from "@/lib/orbit/investigator/__support__/world";
+import { CHECK_DATES, CLOSED, ELI, EXPIRED_TOKEN, FORECAST, FOUND, INTERNAL, MAYA, seed, SENT, TEAM, TOKEN, UNRELATED } from "@/lib/orbit/investigator/__support__/world";
 import { readSharedDirections } from "@/lib/orbit/investigator/directions";
 import { loadInvestigatorFacts } from "@/lib/orbit/investigator/load";
 import { buildInvestigatorPage } from "@/lib/orbit/investigator/model";
@@ -92,6 +92,19 @@ describe("searching everything open", () => {
     const text = JSON.stringify(all);
     for (const hidden of Object.values(INTERNAL)) expect(text).not.toContain(hidden);
     expect(text).not.toContain("Eli");
+  });
+
+  it("lists what the sponsor shows as open or forecast even when nobody can apply now, says why, and does not offer “I’m interested”", async () => {
+    const r = await search("rural kidney care");
+    expect(r.rows.map((x) => [x.id, x.canAsk, x.relationLine])).toEqual([
+      [CHECK_DATES, false, "The sponsor lists this as open. Its dates are being checked: Every application date listed has passed."],
+      [FORECAST, false, "A forecast: not open yet. Expected to open about Mar 1."],
+    ]);
+    expect(r.headline).toBe("2 opportunities, none matched to your record.");
+    // What can be applied to comes first.
+    expect((await search("rural")).rows.map((x) => x.id)).toEqual([UNRELATED, CHECK_DATES, FORECAST]);
+    // And neither can be asked about by calling the action directly.
+    for (const id of [CHECK_DATES, FORECAST]) expect(await interestedAction({ token: TOKEN, opportunityId: id })).toEqual({ ok: false, error: "That opportunity is not open any more. Nothing was saved." });
   });
 
   it("names nobody: “for Eli” is not a person here", async () => {

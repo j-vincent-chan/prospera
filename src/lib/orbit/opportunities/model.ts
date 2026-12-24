@@ -11,9 +11,16 @@
  *   - a fit is a shape and a label, never a score;
  *   - a value that is not on file is left out;
  *   - the usual run-up is a working assumption and says "usual".
+ *
+ * What is listed follows the sponsor, not Prospera's reading of the dates:
+ * every notice the sponsor lists as open is here, and every forecast is
+ * under Forecast. One whose dates need checking, or that has no date ahead,
+ * says so in a tag and gives the reason under "Why here". Matched and not
+ * matched are about people, and have nothing to do with either.
  */
 import { calendarDaysBetween, countOf, shortDate, workingDayCounter, type HolidayCalendar } from "@/lib/orbit/dates";
-import { passesFilter, type CatalogEntry, type CatalogIndex, type CatalogNotice } from "@/lib/orbit/opportunities/catalog";
+import { SOURCE_WORD, type Actionability } from "@/lib/funding-opportunities/source-status";
+import { listedOpen, noticeStanding, passesFilter, type CatalogEntry, type CatalogIndex, type CatalogNotice } from "@/lib/orbit/opportunities/catalog";
 import { DEFAULT_REQUEST, MAX_SHOWN, PAGE_STEP, type OppRequest, type OppSort, type OppView } from "@/lib/orbit/opportunities/request";
 import { RUNUP_DAYS, runupSizeOf, slackLine, type RunupSize } from "@/lib/orbit/runup";
 import { parseSearch, type ParsedSearch, type SearchPerson } from "@/lib/orbit/search/parse";
@@ -73,12 +80,14 @@ export type OppRow = {
   /** For a row with nobody in range, which of the two reasons it is. Filled by `withAssessed`. */
   rangeNote: string | null;
   watched: boolean;
-  /** "Closed" or "Dismissed", for rows that are only here because they were asked for. */
+  /** Whether someone could apply now. A row can be listed as open by the sponsor and still not be actionable. */
+  standing: Actionability;
+  /** What sets the row apart from an ordinary open notice: "Check dates" or "Not actionable" for one the sponsor lists as open; "Closed", "Archived", "Removed" or "Dismissed" for rows that are only here because they were asked for. */
   tag: string | null;
 };
 
 /** The two reasons a notice has nobody in range, which must not be confused (spec §3), and the two cases where Orbit cannot tell. */
-export const RANGE_NOTE = { nobody: "Nobody", unassessed: "Not assessed yet", closed: "Not assessed", unknown: "Not known", off: "Matching not set up" } as const;
+export const RANGE_NOTE = { nobody: "Nobody", unassessed: "Not assessed yet", verify: "Not assessed · dates need checking", closed: "Not assessed", unknown: "Not known", off: "Matching not set up" } as const;
 
 export type ForecastCard = { id: string; title: string; facts: string; when: string; watched: boolean };
 
@@ -98,8 +107,10 @@ export type OppCounts = Record<OppView, number>;
 
 export type OppResult = {
   request: OppRequest;
-  /** Every open notice in the catalog, for the search bar's prompt. */
+  /** Every notice the search covers, for the search bar's prompt: the ones the sponsor lists as open, and the forecasts. */
   catalogSize: number;
+  /** Of the notices the sponsor lists as open, how many Prospera cannot call actionable. Counted before any search. */
+  notActionable: { verify: number; noDate: number };
   /** Null when nothing was typed. */
   understood: Understood | null;
   /** The sentence a screen reader hears when the results change. Empty when nothing was typed. */
@@ -162,6 +173,9 @@ function dateCell(n: CatalogNotice, t: Timing, facts: OpportunityFacts): { text:
     return `${label} ${shortDate(iso, facts.today)} · ${days === 0 ? "today" : countOf(days, "day")} · ${t.working ?? 0} working`;
   };
   const short = t.slack != null && t.slack <= 0;
+  const standing = noticeStanding(n);
+  if (standing.source === "open" && standing.actionability === "verify") return { text: "Dates need checking", warn: true };
+  if (standing.source === "open" && standing.actionability === "not_actionable") return { text: "No application date ahead", warn: false };
   if (n.bucket === "closed") return { text: n.dueNote ?? "Closed", warn: false };
   if (facts.limited.has(n.id)) {
     const internal = facts.limited.get(n.id) ?? null;
@@ -190,7 +204,8 @@ export function buildOpportunities(request: OppRequest, facts: OpportunityFacts)
   const q = request.q.trim();
   const parsed: ParsedSearch | null = q ? parseSearch(q, { today, facets: index.facets, people: facts.people, isCatalogWord: index.hasWord }) : null;
 
-  const current = (e: CatalogEntry) => e.notice.bucket === "open" && !facts.dismissed.has(e.notice.id);
+  // Listed as open by the sponsor: that alone puts a notice in the list. Whether it is actionable is shown on the row.
+  const current = (e: CatalogEntry) => listedOpen(e.notice) && !facts.dismissed.has(e.notice.id);
   const asked = (e: CatalogEntry) => e.notice.bucket !== "forecasted" && (request.closed || current(e));
   const open = index.entries.filter(asked);
   const forecasts = index.entries.filter((e) => e.notice.bucket === "forecasted" && (request.closed || !facts.dismissed.has(e.notice.id)));
@@ -234,7 +249,9 @@ export function buildOpportunities(request: OppRequest, facts: OpportunityFacts)
     if (v == null) inTitle.set(e.notice.id, (v = titleHoldsAll(e.notice.title, matchers)));
     return v ? 0 : 1;
   };
-  const order = (a: CatalogEntry, b: CatalogEntry) => titleFirst(a) - titleFirst(b) || compare[request.sort](a, b) || byDate(a, b) || a.notice.title.localeCompare(b.notice.title) || a.notice.id.localeCompare(b.notice.id);
+  // What can be applied to first, then what the sponsor lists and cannot be acted on yet, then what is no longer current.
+  const notNow = (e: CatalogEntry): number => (e.notice.bucket === "forecasted" || noticeStanding(e.notice).actionability === "actionable" ? 0 : listedOpen(e.notice) ? 1 : 2);
+  const order = (a: CatalogEntry, b: CatalogEntry) => titleFirst(a) - titleFirst(b) || notNow(a) - notNow(b) || compare[request.sort](a, b) || byDate(a, b) || a.notice.title.localeCompare(b.notice.title) || a.notice.id.localeCompare(b.notice.id);
 
   const view = request.view;
   const list = view === "matched" ? matched.sort(order) : view === "unmatched" ? unmatched.sort(order) : view === "watching" ? watching.sort(order) : view === "all" ? [...matched.sort(order), ...unmatched.sort(order)] : [];
@@ -246,7 +263,10 @@ export function buildOpportunities(request: OppRequest, facts: OpportunityFacts)
     const pairs = facts.pairs.get(n.id) ?? [];
     const date = dateCell(n, t, facts);
     const inRange = TIER_ORDER.map((tier) => ({ tier, count: pairs.filter((p) => p.tier === tier).length })).filter((c) => c.count > 0);
-    const why = n.bucket === "closed" ? "Closed" : t.working == null ? "No date to count from" : slackLine(t.working, t.size);
+    const standing = noticeStanding(n);
+    const past = standing.source !== "open" && standing.source !== "forecasted";
+    const why = standing.actionability !== "actionable" ? (standing.reason ?? "Closed") : t.working == null ? "No date to count from" : slackLine(t.working, t.size);
+    const tag = past ? SOURCE_WORD[standing.source] : facts.dismissed.has(n.id) ? "Dismissed" : standing.actionability === "verify" ? "Check dates" : standing.actionability === "not_actionable" ? "Not actionable" : null;
     return {
       id: n.id,
       title: n.title,
@@ -262,7 +282,8 @@ export function buildOpportunities(request: OppRequest, facts: OpportunityFacts)
       matched: pairs.length > 0,
       rangeNote: null,
       watched: facts.watched.has(n.id),
-      tag: n.bucket === "closed" ? "Closed" : facts.dismissed.has(n.id) ? "Dismissed" : null,
+      standing: standing.actionability,
+      tag,
     };
   };
   const rows = shown.map(toRow);
@@ -322,7 +343,11 @@ export function buildOpportunities(request: OppRequest, facts: OpportunityFacts)
 
   return {
     request: { ...request, q },
-    catalogSize: index.entries.filter(current).length,
+    catalogSize: index.entries.filter(current).length + index.entries.filter((e) => e.notice.bucket === "forecasted" && !facts.dismissed.has(e.notice.id)).length,
+    notActionable: {
+      verify: index.entries.filter((e) => current(e) && noticeStanding(e.notice).actionability === "verify").length,
+      noDate: index.entries.filter((e) => current(e) && noticeStanding(e.notice).actionability === "not_actionable").length,
+    },
     understood,
     status,
     forecastAlso: parsed && view !== "forecast" ? forecastHits.length : 0,
@@ -352,7 +377,8 @@ export function withAssessed(result: OppResult, assessed: ReadonlySet<string> | 
     if (result.matching === "not_set_up") return RANGE_NOTE.off;
     if (result.matching === "unavailable" || !assessed) return RANGE_NOTE.unknown;
     if (assessed.has(r.id)) return RANGE_NOTE.nobody;
-    return r.tag === "Closed" ? RANGE_NOTE.closed : RANGE_NOTE.unassessed;
+    // Only an actionable notice is waiting to be assessed. One whose dates need checking is assessed once they are settled; one with no date ahead is not assessed.
+    return r.standing === "actionable" ? RANGE_NOTE.unassessed : r.standing === "verify" ? RANGE_NOTE.verify : RANGE_NOTE.closed;
   };
   return { ...result, rows: result.rows.map((r) => ({ ...r, rangeNote: note(r) })) };
 }

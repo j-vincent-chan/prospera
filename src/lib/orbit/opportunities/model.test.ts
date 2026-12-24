@@ -18,7 +18,8 @@ describe("the views", () => {
     expect(r.counts).toEqual({ matched: 7, unmatched: 1297, all: 1304, forecast: 1, watching: 4 });
     expect(r.rows).toHaveLength(7);
     expect(r.rows.every((row) => row.matched && row.people > 0)).toBe(true);
-    expect(r.catalogSize).toBe(1304);
+    // Every notice the search covers: the 1,304 the sponsor lists as open and the one forecast.
+    expect(r.catalogSize).toBe(1305);
     expect(r.understood).toBe(null);
     expect(r.status).toBe("");
   });
@@ -66,7 +67,7 @@ describe("closed and dismissed notices stay out unless asked for", () => {
     const r = ask({ view: "all" }, withClosed);
     expect(r.counts.all).toBe(1302);
     expect(r.counts.matched).toBe(6);
-    expect(r.catalogSize).toBe(1302);
+    expect(r.catalogSize).toBe(1303);
     expect(titles({ q: "islet", view: "all" }, withClosed)).toEqual(["Islet repair after autoimmune injury"]);
     expect(titles({ q: "rural families", view: "all", shown: 100 }, withClosed)).not.toContain("Reaching rural families with diabetes care");
   });
@@ -341,5 +342,60 @@ describe("speed: a search over 5,000 notices", () => {
     const ms = performance.now() - t;
     expect(r.understood!.corrected).toEqual([{ from: "diabetis", to: "diabetes" }]);
     expect(ms).toBeLessThan(50);
+  });
+});
+
+describe("every notice the sponsor lists as open is listed, whatever Prospera makes of its dates", () => {
+  const base = { funder: "NSF", ics: [] as string[], number: null, code: null, mechanism: "Grant", due: null, dueNote: null, ceiling: null, loi: null, early: false, trial: "unknown" } as const;
+  const verify: CatalogNotice = { ...base, id: "verify-1", title: "Quantum sensing of membrane lipids", bucket: "closed", source: "open", standing: "verify", reason: "Every application date listed has passed" };
+  const noDate: CatalogNotice = { ...base, id: "nodate-1", title: "Quantum sensing instrument program", bucket: "closed", source: "open", standing: "not_actionable", reason: "Sponsor reports no upcoming dates and is awaiting a new publication" };
+  const archived: CatalogNotice = { ...base, id: "archived-1", title: "Quantum sensing pilot awards", bucket: "closed", source: "archived", standing: "not_actionable", reason: "Archived on Simpler.Grants.gov", dueNote: "Closed Sep 3" };
+  const removed: CatalogNotice = { ...base, id: "removed-1", title: "Quantum sensing consortium", bucket: "closed", source: "removed", standing: "not_actionable", reason: "No longer listed on Simpler.Grants.gov" };
+  const wide: OpportunityFacts = { ...facts, index: buildCatalogIndex([...fixtureCatalog().notices, verify, noDate, archived, removed]) };
+  const found = (over: Partial<OppRequest> = {}) => ask({ q: "quantum sensing", view: "all", ...over }, wide).rows.map((r) => [r.title, r.tag, r.date, r.why]);
+
+  it("counts them in the catalog and in All, and leaves out what the source no longer lists", () => {
+    const r = ask({ view: "all" }, wide);
+    expect(r.counts.all).toBe(1306);
+    expect(r.catalogSize).toBe(1307);
+    expect(r.notActionable).toEqual({ verify: 1, noDate: 1 });
+  });
+  it("finds them by search, each with a tag, and the reason where the usual run-up would be", () => {
+    expect(found()).toEqual([
+      ["Quantum sensing instrument program", "Not actionable", "No application date ahead", "Sponsor reports no upcoming dates and is awaiting a new publication"],
+      ["Quantum sensing of membrane lipids", "Check dates", "Dates need checking", "Every application date listed has passed"],
+    ]);
+    expect(ask({ q: "quantum sensing", view: "all" }, wide).rows.find((r) => r.id === "verify-1")!.dateWarn).toBe(true);
+  });
+  it("lists what can be applied to first, in every order", () => {
+    // By title alone this one would come last; it has no date either, so only its standing puts it first.
+    const plain: CatalogNotice = { ...base, id: "plain-1", title: "Zebrafish quantum sensing", bucket: "open" };
+    const small: OpportunityFacts = { ...facts, index: buildCatalogIndex([verify, noDate, plain]) };
+    for (const sort of ["attention", "date", "fit", "amount"] as const) expect(ask({ view: "all", sort }, small).rows.map((r) => r.id)[0]).toBe("plain-1");
+  });
+  it("brings back what the source closed, archived or removed only when asked, and says which", () => {
+    expect(found({ closed: true }).map(([title, tag, , why]) => [title, tag, why])).toEqual(expect.arrayContaining([
+      ["Quantum sensing pilot awards", "Archived", "Archived on Simpler.Grants.gov"],
+      ["Quantum sensing consortium", "Removed", "No longer listed on Simpler.Grants.gov"],
+    ]));
+    expect(found({ closed: true })).toHaveLength(4);
+  });
+  it("answers “dates need checking” and “not actionable” as filters", () => {
+    expect(ask({ q: "dates need checking", view: "all" }, wide).rows.map((r) => r.id)).toEqual(["verify-1"]);
+    expect(ask({ q: "not actionable", view: "all" }, wide).rows.map((r) => r.id)).toEqual(["nodate-1"]);
+    expect(ask({ q: "dates need checking", view: "all" }, wide).understood?.filters.map((f) => f.label)).toEqual(["Dates need checking"]);
+  });
+  it("keeps matched and unmatched about people, not about status", () => {
+    const pairs = new Map(wide.pairs);
+    pairs.set("verify-1", [{ personId: person("maya"), tier: "strong", state: "new" }]);
+    const r = ask({ q: "quantum sensing", view: "matched" }, { ...wide, pairs });
+    expect(r.rows.map((row) => [row.id, row.matched, row.tag])).toEqual([["verify-1", true, "Check dates"]]);
+    expect(r.counts).toMatchObject({ matched: 1, unmatched: 1, all: 2 });
+  });
+  it("says why an unmatched one has nobody in range: only an actionable notice is waiting to be assessed", () => {
+    const r = withAssessed(ask({ q: "quantum sensing", view: "all" }, { ...wide, matching: "ready" }), new Set());
+    expect(r.rows.map((row) => [row.id, row.rangeNote])).toEqual([["nodate-1", RANGE_NOTE.closed], ["verify-1", RANGE_NOTE.verify]]);
+    const assessed = withAssessed(ask({ q: "quantum sensing", view: "all" }, { ...wide, matching: "ready" }), new Set(["verify-1"]));
+    expect(assessed.rows.find((row) => row.id === "verify-1")!.rangeNote).toBe(RANGE_NOTE.nobody);
   });
 });

@@ -20,6 +20,7 @@
  * (`fit_match_decisions`), so this model only reads where a match stands. It
  * never changes the assessment.
  */
+import { noticeStanding } from "@/lib/funding-opportunities/source-status";
 import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
 import { calendarDaysBetween, countOf, shortDate, workingDaysBetween, type HolidayCalendar } from "@/lib/orbit/dates";
 import { askDraft, campusBlock, LSP, type AskDraft, type CampusCheck, type CampusResult, type PublishedOverlay } from "@/lib/orbit/opportunity/campus";
@@ -283,7 +284,13 @@ export function timingOf(notice: CatalogNotice, internalDue: string | null, toda
 
 /** Pure. The date fact: whose date it is, the day, the days and the working days left. */
 export function dateFact(notice: CatalogNotice, t: Timing, today: string): string {
-  if (notice.bucket === "closed") return notice.dueNote ?? "Closed";
+  if (notice.bucket === "closed") {
+    // The sponsor's word and Prospera's reading of the dates are said apart, so neither hides the other.
+    const standing = noticeStanding(notice);
+    if (standing.source === "open") return `Listed as open by the sponsor · ${standing.actionability === "verify" ? "dates need checking" : "not actionable now"}${standing.reason ? `: ${standing.reason}` : ""}`;
+    const said = notice.dueNote ?? "Closed";
+    return standing.reason && standing.source !== "closed" ? `${said} · ${standing.reason}` : said;
+  }
   if (!t.control) return notice.dueNote ?? "No sponsor date listed";
   const days = calendarDaysBetween(today, t.control);
   const label = t.internal ? "Internal deadline" : notice.loi != null && notice.loi === notice.due ? "Letter of intent" : "Sponsor date";
@@ -533,8 +540,16 @@ export function buildOpportunityPage(facts: PageFacts): OpportunityPage {
   const inCommunity = facts.community ? ` in ${facts.community.label}` : "";
   let heading: string;
   let note: string | null = null;
-  if (facts.matching !== "ready") ({ heading, note } = EMPTY_NOTE[facts.matching]);
-  else if (rows.length) {
+  if (facts.matching !== "ready") {
+    ({ heading, note } = EMPTY_NOTE[facts.matching]);
+    const standing = noticeStanding(n);
+    if (facts.matching === "closed" && standing.source === "open" && standing.actionability !== "actionable") {
+      const why = standing.reason ? `: ${standing.reason}` : "";
+      note = standing.actionability === "verify"
+        ? `The sponsor lists this notice as open, and its dates need checking${why}. It is read against people once the dates are settled.`
+        : `The sponsor lists this notice as open, and nothing can be sent in now${why}. A notice that is not actionable is not read against anyone.`;
+    }
+  } else if (rows.length) {
     heading = `${peopleCount(rows.length)}${inCommunity}`;
     note = facts.community ? `Only people in ${facts.community.label} are listed. Choose all communities to see everyone.` : null;
   } else {

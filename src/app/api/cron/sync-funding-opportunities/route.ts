@@ -7,7 +7,8 @@ import { createServiceRoleClient } from "@/lib/supabase/admin-service";
 export const maxDuration = 300;
 
 /**
- * Nightly sync: Simpler.Grants.gov → `funding_opportunities` (NIH and other federal notices).
+ * Nightly sync: Simpler.Grants.gov → `funding_opportunities` (NIH and other federal notices),
+ * then a reconciliation of every stored notice's source status against the source's full listing.
  * Vercel Cron uses GET; manual runs may use POST.
  * Headers: Authorization: Bearer <CRON_SECRET>
  * Requires SUPABASE_SERVICE_ROLE_KEY and SIMPLER_GRANTS_API_KEY.
@@ -39,11 +40,13 @@ async function handleCronSync(req: Request) {
 
   return NextResponse.json({
     ok: true,
+    summary: result.summary,
     upserted: result.upserted,
     pagesFetched: result.pagesFetched,
     skippedClosed: result.skippedClosed,
     maxNofosPerRun: result.maxNofosPerRun,
-    errors: result.errors,
+    reconciliation: result.reconciliation,
+    errors: result.errors.slice(0, 40),
   });
 }
 

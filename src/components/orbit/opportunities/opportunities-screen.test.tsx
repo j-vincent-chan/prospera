@@ -58,7 +58,7 @@ describe("the first render", () => {
   it("opens on Matched, with the catalog's size in the search bar and searches to try", async () => {
     const page = await html();
     expect(page).toContain("What is out there, and for whom.");
-    expect(page).toContain('placeholder="Search 1,304 opportunities by topic, person, funder, amount or date"');
+    expect(page).toContain('placeholder="Search 1,305 opportunities by topic, person, funder, amount or date"');
     expect(words(page)).toContain("Try T cell memory R01 due before March");
     expect(page).toMatch(/<a href="\/orbit\/opportunities" aria-current="page"[^>]*>Matched <span[^>]*>7<\/span><\/a>/);
   });

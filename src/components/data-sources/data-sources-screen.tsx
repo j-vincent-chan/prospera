@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { refreshConnectorsAction, retryFailedPubmedAction, sendTestEmailAction, syncSimplerNowAction } from "@/app/actions/data-source-actions";
+import { applyHeldCatalogChangesAction, refreshConnectorsAction, retryFailedPubmedAction, sendTestEmailAction, syncSimplerNowAction } from "@/app/actions/data-source-actions";
+import { CatalogCheck } from "@/components/data-sources/catalog-check";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import type { SourceHealth, SourceRow } from "@/lib/data-sources/status";
@@ -53,6 +54,8 @@ export function DataSourcesScreen({ health, teamName, canRun, fullLog, viewerEma
       return { ok: true, message: `Simpler.Grants.gov synced${b.ok && b.retried ? ` · ${b.retried} PubMed profiles retried` : ""} · connectors run nightly` };
     });
 
+  const applyHeld = () => run("apply_held", async () => { const r = await applyHeldCatalogChangesAction(); return r.ok ? { ok: true, message: `Simpler.Grants.gov · ${r.summary}` } : r; });
+
   const runs = fullLog ? health.runs : health.runs.slice(0, 6);
   return (
     <div className="flex max-w-[1040px] flex-col gap-5">
@@ -100,6 +103,8 @@ export function DataSourcesScreen({ health, teamName, canRun, fullLog, viewerEma
         ))}
         <div className="border-t border-line-row px-5 py-3 text-meta leading-normal text-ink-muted">Nightly jobs run at 1:00 AM PT. A source is marked <span className="font-medium text-warning">Degraded</span> after one failed run and <span className="font-medium text-danger">Failing</span> after two; owners and admins are emailed at Failing. Freshness stamps across the product (“refreshed Aug 28”, “synced 1:02 AM”) come from this page. Test messages go to {viewerEmail || "your address"}.</div>
       </section>
+
+      <CatalogCheck catalog={health.catalog} canRun={canRun} pending={pending} busy={busy === "apply_held"} onApplyHeld={applyHeld} />
 
       <section className="rounded-card border border-line bg-card">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3.5"><h2 className="m-0 text-[12px] font-semibold uppercase tracking-[0.06em] text-ink">Recent runs</h2>{fullLog ? <Link href="/team/data-sources" className="text-dense text-teal hover:text-navy">Recent only</Link> : <Link href="/team/data-sources?log=1" className="text-dense text-teal hover:text-navy">Full log →</Link>}</div>

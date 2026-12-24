@@ -21,6 +21,10 @@ export const FOUND = "00000000-0000-4000-8000-0000000000c2";
 export const SET_ASIDE = "00000000-0000-4000-8000-0000000000c3";
 /** Found, and closed since. */
 export const CLOSED = "00000000-0000-4000-8000-0000000000c4";
+/** Listed as open by the sponsor; its dates need a person to check them. */
+export const CHECK_DATES = "00000000-0000-4000-8000-0000000000d1";
+/** Not out yet. */
+export const FORECAST = "00000000-0000-4000-8000-0000000000d2";
 /** A notice Maya has nothing to do with. */
 export const UNRELATED = "00000000-0000-4000-8000-0000000000c5";
 
@@ -67,8 +71,10 @@ export function seed(): Record<string, Array<Record<string, unknown>>> {
       notice(SENT, "Immune tolerance in type 1 diabetes"),
       notice(FOUND, "Memory T cells in chronic disease"),
       notice(SET_ASIDE, "Islet repair after autoimmune injury"),
-      notice(CLOSED, "Spatial maps of inflamed tissue", { availability: "closed", current_due: null }),
+      notice(CLOSED, "Spatial maps of inflamed tissue", { status: "closed", availability: "closed", current_due: null, window_reason: "Closed by sponsor" }),
       notice(UNRELATED, "Reaching rural families with diabetes care"),
+      notice(CHECK_DATES, "Rural clinic networks for kidney care", { availability: "review", current_due: null, window_reason: "No future application cycle" }),
+      notice(FORECAST, "Rural telehealth for kidney care", { status: "forecasted", forecasted: true, availability: "forecasted", current_due: null, window_reason: "Forecast", close_date: null, next_due: null, opens: "2027-03-01" }),
     ],
     outreach_recipients: [
       { id: "place-maya-sent", item_id: "item-sent", investigator_id: MAYA, status: "contacted", removed_at: null, personal_line: "Your islet tolerance work is close to this.", reply_note: null, outreach_items: { team_id: TEAM, opportunity_id: SENT } },

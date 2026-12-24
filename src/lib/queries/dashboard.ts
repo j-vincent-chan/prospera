@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isInactiveStatusWord } from "@/lib/funding-opportunities/source-status";
 import { DEFAULT_MAX_NOFOS_PER_SYNC } from "@/lib/services/simpler-grants-sync";
 
 export type FundingOppListRow = {
@@ -51,7 +52,7 @@ export async function fetchFundingDashboard(
       if (!r.close_date) return false;
       if (r.close_date < today) return false;
       if (r.close_date > soon) return false;
-      if (r.status === "closed" || r.status === "archived") return false;
+      if (isInactiveStatusWord(r.status)) return false;
       return true;
     })
     .sort((a, b) => (a.close_date ?? "").localeCompare(b.close_date ?? ""))

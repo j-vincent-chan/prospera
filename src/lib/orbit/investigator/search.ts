@@ -1,7 +1,11 @@
 /**
  * An investigator's own search (spec section 11, plan PR 10). Pure.
  *
- * Everything open, matched to them or not. It is PR 2's parser and search,
+ * Everything the sponsor lists as open or forecast, matched to them or not.
+ * A notice that is not actionable now (its dates need checking, or no date is
+ * ahead) and a forecast are listed with the reason, and without "I'm
+ * interested": that is only offered for a notice someone could apply to.
+ * It is PR 2's parser and search,
  * with no directory handed in: "for Maya" names nobody here, and no person
  * can be looked up from this page.
  *
@@ -18,11 +22,11 @@
  */
 import { shortDate } from "@/lib/orbit/dates";
 import type { CardFacts } from "@/lib/orbit/investigator/model";
-import { passesFilter, type CatalogEntry, type CatalogIndex } from "@/lib/orbit/opportunities/catalog";
+import { listedOpen, noticeStanding, passesFilter, type CatalogEntry, type CatalogIndex, type CatalogNotice } from "@/lib/orbit/opportunities/catalog";
 import { factsLine, money } from "@/lib/orbit/opportunities/model";
-import { parseSearch } from "@/lib/orbit/search/parse";
+import { parseSearch, type SearchFilter } from "@/lib/orbit/search/parse";
 import { QUERY_MAX } from "@/lib/orbit/search/query";
-import { runSearch, titleHoldsAll } from "@/lib/orbit/search/run";
+import { groupTest, runSearch, titleHoldsAll } from "@/lib/orbit/search/run";
 import { markSpans } from "@/lib/orbit/search/topic";
 
 /** The most results shown for one search. */
@@ -75,6 +79,15 @@ function relationOf(card: CardFacts | undefined, today: string, office: string):
   return { relation: "found", relationLine: "Close to your record. It is on your For you page.", canAsk: false, onPage: true };
 }
 
+/** Pure. For a notice nobody could apply to now, the line that says so in place of "I'm interested". Null for an actionable notice. */
+function notNowLine(n: CatalogNotice, today: string): string | null {
+  const standing = noticeStanding(n);
+  if (standing.actionability === "actionable") return null;
+  if (standing.actionability === "forecast") return n.opens ? `A forecast: not open yet. ${n.opens >= today ? "Expected" : "Was expected"} to open about ${shortDate(n.opens, today)}.` : "A forecast: not open yet. The sponsor has not said when it opens.";
+  const why = standing.reason ? `: ${standing.reason}` : "";
+  return standing.actionability === "verify" ? `The sponsor lists this as open. Its dates are being checked${why}.` : `The sponsor lists this as open, and nothing can be sent in now${why}.`;
+}
+
 /** Pure. */
 export function searchOpen(
   rawQuery: string,
@@ -87,29 +100,38 @@ export function searchOpen(
   // No directory: nobody can be named from this page.
   const parsed = parseSearch(query, { today, facets: index.facets, people: [], isCatalogWord: index.hasWord });
   const filters = parsed.filters.filter((f) => f.kind !== "person");
-  const open = index.entries.filter((e) => e.notice.bucket === "open");
-  const run = runSearch<CatalogEntry>(
-    { ...parsed, filters },
-    { items: open, text: (e) => e.text, passes: (e, f) => passesFilter(e, f, { limited: input.limited, inRangeFor: () => new Set() }), vocabulary: index.vocabulary },
-  );
+  const open = index.entries.filter((e) => listedOpen(e.notice));
+  const passes = (e: CatalogEntry, f: SearchFilter) => passesFilter(e, f, { limited: input.limited, inRangeFor: () => new Set() });
+  const run = runSearch<CatalogEntry>({ ...parsed, filters }, { items: open, text: (e) => e.text, passes, vocabulary: index.vocabulary });
+  // A forecast answers the search when it passes the filters and holds every word, as on the office's list.
+  const forecastTest = groupTest<CatalogEntry>(filters, passes);
+  const forecasts = index.entries
+    .filter((e) => e.notice.bucket === "forecasted" && forecastTest(e) && run.matchers.every((m) => m.test(e.text)))
+    .sort((a, b) => (a.notice.opens ?? "9999").localeCompare(b.notice.opens ?? "9999") || a.notice.title.localeCompare(b.notice.title));
 
   const byId = new Map(input.cards.map((c) => [c.opportunityId, c]));
-  const ordered = [...run.list].sort((a, b) => {
+  const listed = [...run.list].sort((a, b) => {
     const t = Number(titleHoldsAll(b.notice.title, run.matchers)) - Number(titleHoldsAll(a.notice.title, run.matchers));
     if (t) return t;
     return (a.notice.due ?? "9999").localeCompare(b.notice.due ?? "9999") || a.notice.title.localeCompare(b.notice.title);
   });
+  // What can be applied to comes first, then what the sponsor lists as open and cannot be applied to now, then forecasts.
+  const actionable = (e: CatalogEntry) => noticeStanding(e.notice).actionability === "actionable";
+  const ordered = [...listed.filter(actionable), ...listed.filter((e) => !actionable(e)), ...forecasts];
 
   const rows: SearchRow[] = ordered.slice(0, SEARCH_SHOWN).map((e) => {
     const n = e.notice;
     const facts = [factsLine(n, { limited: input.limited.has(n.id), today }), n.ceiling != null ? `Up to ${money(n.ceiling)}` : null, n.due ? `Due ${shortDate(n.due, today)}` : n.dueNote].filter(Boolean).join(" · ");
-    return { id: n.id, title: n.title, marks: markSpans(n.title, run.matchers), facts, noticeUrl: null, ...relationOf(byId.get(n.id), today, input.office) };
+    const relation = relationOf(byId.get(n.id), today, input.office);
+    const notNow = notNowLine(n, today);
+    // Already on their page: that card's own line stands. Otherwise say why it cannot be asked about.
+    return { id: n.id, title: n.title, marks: markSpans(n.title, run.matchers), facts, noticeUrl: null, ...(notNow && relation.relation === "none" ? { ...relation, relationLine: notNow, canAsk: false } : notNow ? { ...relation, canAsk: false } : relation) };
   });
 
   const total = ordered.length;
   const close = ordered.filter((e) => { const c = byId.get(e.notice.id); return c && (c.invitation || !c.asked); }).length;
   const count = `${total.toLocaleString("en-US")} ${total === 1 ? "opportunity" : "opportunities"}`;
-  const headline = total === 0 ? "Nothing open matches that." : `${count}, ${close === 0 ? "none matched to your record" : `${close.toLocaleString("en-US")} close to your record`}.`;
+  const headline = total === 0 ? "Nothing open or forecast matches that." : `${count}, ${close === 0 ? "none matched to your record" : `${close.toLocaleString("en-US")} close to your record`}.`;
 
   const notes: string[] = [];
   if (filters.length) notes.push(`Understood: ${filters.map((f) => f.label).join(", ")}.`);

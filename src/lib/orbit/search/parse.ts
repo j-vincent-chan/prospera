@@ -49,6 +49,8 @@ export type SearchFilter = {
   | { kind: "letter" }
   | { kind: "early" }
   | { kind: "no_trial" }
+  /** Sponsor lists it as open, and Prospera cannot say it is actionable: its dates need checking, or no date is ahead. */
+  | { kind: "standing"; standing: "verify" | "not_actionable" }
   | { kind: "mechanism"; code: string }
   | { kind: "sponsor"; sponsor: string }
   | { kind: "institute"; institute: string }
@@ -209,6 +211,8 @@ export function parseSearch(query: string, ctx: ParseContext): ParsedSearch {
   take(/\s(letters? of intent|letter first|concept notes?|loi)\s/, () => ({ kind: "letter", label: "Letter first", group: "letter" }));
   take(/\s(early[- ](?:career|stage)(?: investigators?| faculty| awards?)?|new investigators?|junior faculty)\s/, () => ({ kind: "early", label: "Early-career", group: "early" }));
   take(/\s(no clinical trials?|without an? clinical trial)\s/, () => ({ kind: "no_trial", label: "No clinical trial", group: "no_trial" }));
+  take(/\s(dates? (?:needs?|needing|to) (?:check(?:ing)?|verif(?:y|ying|ication))|needs? (?:checking|verification|verifying)|check dates?|to verify)\s/, () => ({ kind: "standing", label: "Dates need checking", group: "standing", standing: "verify" }));
+  take(/\s(not actionable|no dates? ahead|not accepting(?: applications)?)\s/, () => ({ kind: "standing", label: "Not actionable now", group: "standing", standing: "not_actionable" }));
 
   // Mechanisms: every code the catalog holds. One the catalog does not hold stays a topic word.
   for (const m of Array.from(s.matchAll(/(?<=\s)([a-z]{1,2}\d{2})s?(?=\s)/g))) {
