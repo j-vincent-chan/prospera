@@ -42,7 +42,7 @@ const paper = (person_id: string, case_id: string, pmid: string, extra: Row = {}
 export function rawShare(): RawShare {
   return {
     version: {
-      contract_version: "1.1",
+      contract_version: "1.2",
       results_sha256: SHA_RESULTS,
       generation: "93",
       results_created_at: new Date("2026-12-22T18:00:00Z"),
@@ -69,9 +69,9 @@ export function rawShare(): RawShare {
         paper(BO, "IX-902", "2001", { author_position: null, author_role: "consortium", acceptance_basis: "consortium_member_on_investigator_list" }),
       ],
       profiles: [
-        { person_id: ANA, case_id: "DC-901", degrees: "MD, PhD", title: "Professor", department: "Medicine", position_line: "Professor · Medicine", research_brief: "Studies invented islets.", research_brief_source: "profile", nih_profile: "confirmed", grants_checked_on: "2026-12-20", trials_checked_on: "2026-12-20" },
-        { person_id: BO, case_id: "IX-902", degrees: "PhD", title: null, department: null, position_line: null, research_brief: null, research_brief_source: null, nih_profile: null, grants_checked_on: null, trials_checked_on: null },
-        { person_id: CY, case_id: "IX-903", degrees: null, title: "Assistant Professor", department: "Surgery", position_line: "Assistant Professor · Surgery", research_brief: "Works on invented grafts.", research_brief_source: "publications", nih_profile: "none", grants_checked_on: "2026-12-20", trials_checked_on: null },
+        { person_id: ANA, case_id: "DC-901", degrees: "MD, PhD", title: "Professor", department: "Medicine", position_line: "Professor · Medicine", research_brief: "Studies invented islets.", research_brief_source: "profile", nih_profile: "confirmed", grants_checked_on: "2026-12-20", trials_checked_on: "2026-12-20", profile_statement: ["My lab studies invented islets.", "We also build invented tools."], profile_statement_is_excerpt: true, profile_interests: ["Invented islets", "Invented tools"], profile_retrieved_on: "2026-12-19" },
+        { person_id: BO, case_id: "IX-902", degrees: "PhD", title: null, department: null, position_line: null, research_brief: null, research_brief_source: null, nih_profile: null, grants_checked_on: null, trials_checked_on: null, profile_statement: [], profile_statement_is_excerpt: false, profile_interests: [], profile_retrieved_on: null },
+        { person_id: CY, case_id: "IX-903", degrees: null, title: "Assistant Professor", department: "Surgery", position_line: "Assistant Professor · Surgery", research_brief: "Works on invented grafts.", research_brief_source: "publications", nih_profile: "none", grants_checked_on: "2026-12-20", trials_checked_on: null, profile_statement: ["Invented grafts, in one paragraph."], profile_statement_is_excerpt: null, profile_interests: ["Invented grafts"], profile_retrieved_on: "2026-12-19" },
       ],
       community_members: [
         { person_id: ANA, case_id: "DC-901", community: "dc", community_name: "UCSF Diabetes Center", membership: "Core faculty", left_community: false },

@@ -22,6 +22,7 @@ import { config } from "dotenv";
 import { createClient } from "@supabase/supabase-js";
 import { ATLAS_VIEW_NAMES } from "../src/lib/atlas-share/contract";
 import { atlasShareConfigured } from "../src/lib/atlas-share/reader";
+import { MAX_NEW_PEOPLE_PER_RUN } from "../src/lib/atlas-share/new-people";
 import { runAtlasShareSyncJob, type AtlasSyncReport } from "../src/lib/atlas-share/sync";
 
 config({ path: ".env.local", quiet: true });
@@ -63,7 +64,24 @@ function printReport(r: AtlasSyncReport) {
     return;
   }
   console.log(`\nPeople: ${links.summary}${r.dryRun ? "  (nothing stored: dry run)" : ""}`);
-  for (const [title, list] of [["Ambiguous", links.report.ambiguous], ["Unmatched", links.report.unmatched]] as const) {
+  const made = links.newPeople;
+  if (made.created.length) {
+    console.log(`\n  New Prospera records made (${made.created.length}):`);
+    for (const p of made.created) console.log(`    ${p.person_id.padEnd(22)} ${p.name}  ${p.investigator_id}`);
+  }
+  if (made.wouldCreate.length) {
+    console.log(`\n  New Prospera records a real run would make (${made.wouldCreate.length}):`);
+    for (const p of made.wouldCreate) console.log(`    ${p.person_id.padEnd(22)} ${p.name}`);
+  }
+  if (made.held.length) {
+    console.log(`\n  Held for a person (${made.held.length}). Link with --set, or make a record with: npm run atlas:link -- --new <person_id>`);
+    for (const p of made.held) console.log(`    ${p.person_id.padEnd(22)} ${p.name ?? "(no name)"}: ${p.reason}`);
+  }
+  for (const p of made.failed) console.log(`\n  Could not make a record for ${p.name} (${p.person_id}): ${p.error}`);
+  if (made.deferred) console.log(`\n  ${made.deferred} more wait for the next run (at most ${MAX_NEW_PEOPLE_PER_RUN} records are made at a time).`);
+  if (made.unmappedCommunities.length) console.log(`\n  Atlas communities with no Prospera community: ${made.unmappedCommunities.join(", ")}.`);
+  const waiting = new Set([...made.wouldCreate.map((p) => p.person_id), ...made.held.map((p) => p.person_id)]);
+  for (const [title, list] of [["Ambiguous", links.report.ambiguous], ["Unmatched", links.report.unmatched.filter((u) => !waiting.has(u.person_id))]] as const) {
     if (!list.length) continue;
     console.log(`\n  ${title} (${list.length}). Settle with: npm run atlas:link -- --set <person_id> <investigator id>`);
     for (const u of list) {

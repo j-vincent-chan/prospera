@@ -72,7 +72,7 @@ describe("reading", () => {
     expect(client.statements.slice(3, -1)).toEqual(ATLAS_VIEW_NAMES.map(selectFor));
     expect(client.statements.at(-1)).toBe("commit");
 
-    expect(snapshot.version.contract_version).toBe("1.1");
+    expect(snapshot.version.contract_version).toBe("1.2");
     expect(snapshot.version.generation).toBe(93);
     expect(snapshot.rows.investigators.map((i) => i.person_id)).toEqual([ANA, "ix:IX-902", "ix:IX-903"]);
     expect(snapshot.rows.papers).toHaveLength(6);

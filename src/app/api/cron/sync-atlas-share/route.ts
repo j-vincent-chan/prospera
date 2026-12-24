@@ -1,13 +1,15 @@
 import { NextResponse } from "next/server";
 import { runAtlasShareSyncJob } from "@/lib/atlas-share/sync";
+import { revalidateDirectory } from "@/lib/investigators/cached-directory";
 import { authorizeCronRequest } from "@/lib/cron/authorize-cron-request";
 import { createServiceRoleClient } from "@/lib/supabase/admin-service";
 
 export const maxDuration = 300;
 
 /**
- * Daily: copy Atlas's read-only share into Prospera's `atlas_*` tables, and
- * tie Atlas people to Prospera's own investigator records.
+ * Daily: copy Atlas's read-only share into Prospera's `atlas_*` tables, tie
+ * Atlas people to Prospera's own investigator records, and make a record for
+ * an Atlas person who has none.
  *
  * It does nothing when Atlas shows the same results and page data as the
  * copy. Otherwise it replaces the copy in one step. If Atlas cannot be
@@ -16,7 +18,7 @@ export const maxDuration = 300;
  * Vercel Cron uses GET; manual runs may use POST.
  * Headers: Authorization: Bearer <CRON_SECRET>
  * Requires SUPABASE_SERVICE_ROLE_KEY and ATLAS_SHARE_DATABASE_URL, and the
- * migration 20261231100000_atlas_share_copy.sql.
+ * migrations 20261231100000 to 20261231130000 (atlas_share_*).
  */
 async function handle(req: Request) {
   const denied = authorizeCronRequest(req);
@@ -29,7 +31,13 @@ async function handle(req: Request) {
   if (!result.ok) {
     return NextResponse.json({ ok: false, error: result.error, kind: result.kind }, { status: result.kind === "config" ? 503 : 500 });
   }
-  const links = result.links && !("error" in result.links) ? { summary: result.links.summary, stored: result.links.stored, unmatched: result.links.report.unmatched.length, ambiguous: result.links.report.ambiguous.length } : result.links;
+  const made = result.links && !("error" in result.links) ? result.links.newPeople : null;
+  // A new investigator belongs in the directory at once, not when its five-minute cache runs out.
+  if (made?.created.length) revalidateDirectory();
+  const links =
+    result.links && !("error" in result.links)
+      ? { summary: result.links.summary, stored: result.links.stored, unmatched: result.links.report.unmatched.length, ambiguous: result.links.report.ambiguous.length, newRecords: made!.created.length, held: made!.held.length, failed: made!.failed.length }
+      : result.links;
   return NextResponse.json({
     ok: true,
     state: result.state,

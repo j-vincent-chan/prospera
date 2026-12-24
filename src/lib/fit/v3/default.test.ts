@@ -57,6 +57,17 @@ it("scales selection without assigning grades or selecting missing evidence", ()
     pick({ id: "N", title: "Care", notice: "N", sponsor_document: "Care", vector: [1] }).map((p) => p.id),
   ).toEqual(["A"]);
 });
+it("does not widen the shortlist for people who have no records", () => {
+  // 144 people with records are shortlisted ten at a time. Thirty more with nothing on file
+  // (records made from Atlas before any evidence is read) must leave it at ten: an eleventh
+  // and twelfth place would send more of the existing people to a paid review.
+  const withRecords = Array.from({ length: 144 }, (_, i) => ({ id: `P${String(i).padStart(3, "0")}`, records: { P1: "Care access study" }, vector: [] }));
+  const empty = Array.from({ length: 30 }, (_, i) => ({ id: `Z${i}`, records: {}, vector: [] }));
+  const notice = { id: "N", title: "Care", notice: "N", sponsor_document: "Care access", vector: [] };
+  expect(retriever(withRecords)(notice)).toHaveLength(10);
+  expect(retriever([...withRecords, ...empty])(notice)).toHaveLength(10);
+  expect(retriever([...withRecords, ...empty])(notice).map((p) => p.id)).toEqual(retriever(withRecords)(notice).map((p) => p.id));
+});
 it("accounts for batch discounts and retains the hold for unknown usage or model switches", () => {
   const model = "claude-opus-5-6",
     usage = { input_tokens: 10000, output_tokens: 1000 };

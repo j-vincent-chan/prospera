@@ -86,6 +86,8 @@ export function addedViaLabel(raw: unknown): string | null {
     case "csv":
     case "csv_import":
       return "CSV import";
+    case "atlas":
+      return "Atlas";
     default:
       return null;
   }

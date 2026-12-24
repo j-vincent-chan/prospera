@@ -9,6 +9,13 @@ export type Candidate = { investigator_id: string; opportunity_id: string; token
 type Profile = { id: string; records: Record<string, string>; vector: number[] };
 type Announcement = Omit<Dossier, "records" | "case"> & { id: string; vector: number[] };
 
+/**
+ * How many people are shortlisted for one notice: ten for every 144 people
+ * who have public records. People with no records are never shortlisted, so
+ * they are not counted either: a record added with nothing in it (one made
+ * from Atlas before its evidence is read, say) must not widen the shortlist
+ * and send more existing people to a paid review.
+ */
 export const poolSize = (n: number) => Math.min(n, Math.max(10, Math.round((n * 10) / 144)));
 function terms(text: string) {
   return new Set(text.toLowerCase().match(/[a-z][a-z0-9-]{3,}/g) ?? []);
@@ -47,7 +54,7 @@ export function retriever(profiles: Profile[]) {
     }
     return ranked
       .sort((a, b) => b.rank - a.rank || a.p.id.localeCompare(b.p.id))
-      .slice(0, poolSize(profiles.length))
+      .slice(0, poolSize(index.length))
       .map((r) => r.p);
   };
 }

@@ -5,6 +5,7 @@
  *   npm run atlas:link -- --apply                         # stores the links that are certain (the daily sync does the same)
  *   npm run atlas:link -- --set <person_id> <investigator id>   # link one Atlas person by hand
  *   npm run atlas:link -- --unset <person_id>             # remove one link
+ *   npm run atlas:link -- --new <person_id>               # make a Prospera record for an Atlas person held for a decision
  *   npm run atlas:link -- --prospera-only                 # also list Prospera investigators no Atlas person is tied to
  *   npm run atlas:link -- --atlas-file people.json        # dry run against a saved list of Atlas people instead of the copy
  *
@@ -23,6 +24,7 @@ import { config } from "dotenv";
 import { createClient } from "@supabase/supabase-js";
 import { supabaseCopyStore } from "../src/lib/atlas-share/copy-store";
 import { linkPeople, linkSummary, type AtlasPerson, type Unsettled } from "../src/lib/atlas-share/link";
+import { planNewPeople } from "../src/lib/atlas-share/new-people";
 
 config({ path: ".env.local", quiet: true });
 
@@ -87,6 +89,24 @@ async function main() {
     const { error } = await db.from("atlas_person_links").upsert({ person_id: personId, investigator_id: investigatorId, method: "manual", detail: "Linked by hand", linked_at: new Date().toISOString() }, { onConflict: "person_id" });
     if (error) throw new Error(/atlas_person_links_investigator_id_key|duplicate key/i.test(error.message) ? `${investigator.full_name} is already linked to another Atlas person. Remove that link first (--unset).` : error.message);
     console.log(`Linked ${person.name ?? personId} (Atlas ${personId}) to ${investigator.full_name} (Prospera ${investigatorId}).`);
+    return;
+  }
+
+  if (flag("--new")) {
+    // A person's decision that this Atlas person is nobody Prospera already has: make their record.
+    const personId = after("--new");
+    if (!personId) throw new Error("--new expects an Atlas person_id");
+    const [atlas, prospera, links] = await Promise.all([store.readAtlasPeople(), store.readProsperaPeople(), store.readLinks()]);
+    const person = atlas.find((a) => a.person_id === personId);
+    if (!person) throw new Error(`${personId} is not in Prospera's copy of Atlas.`);
+    if (links.some((l) => l.person_id === personId)) throw new Error(`${person.name ?? personId} is already linked. Remove that link first (--unset).`);
+    const context = await store.readNewPeopleContext([personId]);
+    // No candidates are passed: the person running this has ruled them out.
+    const plan = planNewPeople([{ ...person, reason: "", candidates: [] }], context.details, context.communities, prospera);
+    const made = plan.create[0];
+    if (!made) throw new Error(plan.held[0]?.reason ?? "No record could be planned.");
+    const id = await store.createPerson(made);
+    console.log(`Made a Prospera record for ${made.name} (Atlas ${personId}): ${id}.`);
     return;
   }
 
