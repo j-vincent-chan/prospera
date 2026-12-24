@@ -31,6 +31,8 @@ function copyOf(links: Array<{ person_id: string; investigator_id: string }> = [
       accepted_papers: works.length, led_papers: works.filter((p) => ["first", "last", "sole"].includes(p.author_role as string)).length,
       first_year: years.length ? Math.min(...years) : null, last_year: years.length ? Math.max(...years) : null,
       award_families: grants.length, last_funded_year: funded.length ? Math.max(...funded) : null,
+      active_awards: grants.filter((g) => g.status === "active").length,
+      latest_active_project_end: grants.filter((g) => g.status === "active" && g.project_end).map((g) => g.project_end as string).sort().pop() ?? null,
       trials: tables.atlas_trials!.filter((t) => t.person_id === i.person_id).length,
     };
   });
@@ -135,6 +137,10 @@ describe("reading one person from the copy", () => {
     expect(shownPapers(p.papers)).toHaveLength(3);
     expect(p.connections.length).toBeGreaterThan(0);
     expect(p.connections.every((c) => c.person_id_a === ANA || c.person_id_b === ANA)).toBe(true);
+    // Each other person in a pair comes with their name and their Prospera id, where they have one, and never the person themself.
+    expect(p.partners.has(ANA)).toBe(false);
+    expect(p.partners.get(BO)).toMatchObject({ name: "Bo Chen", investigator_id: "inv-bo", case_id: "IX-902" });
+    for (const c of p.connections) expect(p.partners.has(c.person_id_a === ANA ? c.person_id_b : c.person_id_a)).toBe(true);
     expect(answer.asOf).toMatchObject({ contractVersion: "1.2", generation: 93, copiedAt: "2026-12-24T16:28:10Z" });
     // Nothing outside the copy is read: no investigators row, no email, no Prospera evidence table.
     expect(reads.every((t) => t.startsWith("atlas_"))).toBe(true);
@@ -203,6 +209,7 @@ describe("the counting view", () => {
     expect(sql).toContain("with (security_invoker = true)");
     expect(sql).toContain("where not is_correction_notice and not retracted");
     expect(sql).toContain("author_role in ('first', 'last', 'sole')");
+    expect(sql).toContain("max(project_end) filter (where status = 'active') as latest_active_project_end");
     expect(sql).toMatch(/revoke all on public\.atlas_people_summary from public, anon;/);
   });
 });
