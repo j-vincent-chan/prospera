@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
+import { loadAtlasPublicRecords } from "@/lib/atlas-share/fit-records";
+import { loadFitEvidenceSource } from "../evidence-source";
 import { dossier } from "./evidence";
 
 // The caller has checked team membership. Use the session client and public fields only.
@@ -46,7 +48,15 @@ export async function loadPair(db: SupabaseClient, investigator: string, opportu
   };
 }
 
+// Where the records come from is one setting for the whole database (see ../evidence-source).
+// The shape is the same either way: keys P1.., G1.., T1.., one line of text each.
 export async function loadPublicRecords(db: SupabaseClient, investigator: string) {
+  if ((await loadFitEvidenceSource(db)) === "atlas") return loadAtlasPublicRecords(db, investigator);
+  return loadProsperaPublicRecords(db, investigator);
+}
+
+/** The records from Prospera's own evidence tables, whatever the setting says. Grading calls `loadPublicRecords`. */
+export async function loadProsperaPublicRecords(db: SupabaseClient, investigator: string) {
   const [pubs, grants, trials] = await Promise.all([
     db
       .from("investigator_publications")
