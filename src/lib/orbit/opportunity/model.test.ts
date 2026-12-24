@@ -292,6 +292,18 @@ describe("when there are no assessments to read", () => {
     expect(page("tolerance", { matching: "closed", people: [], ruledOut: [] }).people.note).toMatch(/closed notices are not read/);
     expect(page("tolerance", { matching: "unavailable", people: [], ruledOut: [] }).people.heading).toBe("The assessments could not be read");
   });
+  it("keeps the sponsor's word and Prospera's reading apart for a notice that is listed as open and is not actionable", () => {
+    const base = facts("tolerance");
+    const verify = buildOpportunityPage({ ...base, matching: "closed", people: [], ruledOut: [], notice: { ...base.notice, bucket: "closed", due: null, source: "open", standing: "verify", reason: "Every application date listed has passed" } });
+    expect(verify.people.heading).toBe("Not assessed");
+    expect(verify.people.note).toBe("The sponsor lists this notice as open, and its dates need checking: Every application date listed has passed. It is read against people once the dates are settled.");
+    expect(JSON.stringify(verify)).toContain("Listed as open by the sponsor · dates need checking: Every application date listed has passed");
+    const noDate = buildOpportunityPage({ ...base, matching: "closed", people: [], ruledOut: [], notice: { ...base.notice, bucket: "closed", due: null, source: "open", standing: "not_actionable", reason: "The notice has expired" } });
+    expect(noDate.people.note).toMatch(/^The sponsor lists this notice as open, and nothing can be sent in now: The notice has expired\./);
+    const archived = buildOpportunityPage({ ...base, matching: "closed", people: [], ruledOut: [], notice: { ...base.notice, bucket: "closed", due: null, dueNote: "Closed Sep 3", source: "archived", standing: "not_actionable", reason: "Archived on Simpler.Grants.gov" } });
+    expect(archived.people.note).toMatch(/closed notices are not read/);
+    expect(JSON.stringify(archived)).toContain("Closed Sep 3 · Archived on Simpler.Grants.gov");
+  });
   it("says nobody is in range when everyone was ruled out or put away", () => {
     const base = facts("tolerance");
     expect(buildOpportunityPage({ ...base, people: [] }).people.note).toBe("Everyone who was read against this notice was ruled out.");

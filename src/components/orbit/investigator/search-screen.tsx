@@ -72,7 +72,7 @@ export function SearchScreen({ token, office, initial = null }: { token: string;
     <div>
       <p className={cn(overline, "m-0 tracking-[0.07em] text-orbit-blue")}>Search</p>
       <h1 className={cn(pageTitle, "mt-2")}>Look for something yourself.</h1>
-      <p className="mb-0 mt-3 max-w-[760px] font-orbit-serif text-[clamp(18px,2vw,22px)] leading-snug text-orbit-text">For you holds what fits your record. This searches everything that is open, matched or not.</p>
+      <p className="mb-0 mt-3 max-w-[760px] font-orbit-serif text-[clamp(18px,2vw,22px)] leading-snug text-orbit-text">For you holds what fits your record. This searches everything that is open or forecast, matched or not.</p>
 
       <form role="search" onSubmit={submit} className="mt-5 flex flex-wrap items-end gap-2.5">
         <label className="min-w-0 flex-[1_1_320px]">

@@ -11,10 +11,20 @@
  * Dates follow the rules the classic screens already use (`dueDisplay`): an
  * NIH notice with no dates from the Guide has an expiration, not a receipt
  * date, and is shown as having no sponsor date yet.
+ *
+ * A notice carries three separate facts (`source-status.ts`): what the
+ * sponsor's listing says (`source`), whether someone could apply now
+ * (`standing`, with `reason` when not), and, apart from both, whether it has
+ * been assessed. `bucket` is the older single word, kept for the screens that
+ * only ask "can this be worked on now": it is "open" only for a notice that
+ * is actionable.
  */
 import { normalizeAgencyDisplayName } from "@/lib/funding-opportunities/agency-display";
 import type { FundingListRowBucket } from "@/lib/funding-opportunities/funding-list-row-scope";
 import { cycleFactsFromRow, dueDisplay, isNihNotice } from "@/lib/funding-opportunities/receipt-cycles";
+import { isInactiveStatusWord, noticeStanding, standingOf, type Actionability, type SourceStatus, type Standing } from "@/lib/funding-opportunities/source-status";
+
+export { listedOpen, noticeStanding } from "@/lib/funding-opportunities/source-status";
 import { shortDate } from "@/lib/orbit/dates";
 import type { SearchFacets, SearchFilter } from "@/lib/orbit/search/parse";
 import { searchText, vocabularyOf } from "@/lib/orbit/search/topic";
@@ -75,6 +85,12 @@ export type CatalogNotice = {
   /** What kind of award it is in words, where the notice says: "Research Project Grant", "Cooperative agreement". */
   mechanism: string | null;
   bucket: FundingListRowBucket;
+  /** What the sponsor's listing says: open, forecast, or no longer current. Absent on a hand-built record, where `bucket` stands in. */
+  source?: SourceStatus;
+  /** Whether someone could apply now, as Prospera reads the dates. A notice the sponsor lists as open can still need its dates checked, or have no date ahead. */
+  standing?: Actionability;
+  /** Why it is not actionable or needs checking, as a sentence without a full stop. */
+  reason?: string | null;
   /** The next date the sponsor receives applications, when one is published and still ahead. */
   due: string | null;
   /** What stands in for a date when there is none ahead: "Due dates not yet published", "Closed Sep 3". */
@@ -124,7 +140,7 @@ const EARLY_TAGS = new Set(["early_stage_investigator", "new_investigator"]);
  */
 export function bucketOf(row: Pick<CatalogRow, "status" | "forecasted" | "next_due" | "close_date" | "availability">, today: string): FundingListRowBucket {
   if (row.availability) return row.availability === "review" ? "closed" : row.availability;
-  if (row.status === "closed" || row.status === "archived") return "closed";
+  if (isInactiveStatusWord(row.status)) return "closed";
   if (row.forecasted === true || row.status === "forecasted") return "forecasted";
   const last = row.next_due ?? row.close_date;
   return last == null || last.slice(0, 10) >= today ? "open" : "closed";
@@ -133,6 +149,9 @@ export function bucketOf(row: Pick<CatalogRow, "status" | "forecasted" | "next_d
 /** Pure. One stored notice as the list reads it, seen from `today`. */
 export function toCatalogNotice(row: CatalogRow, today: string): CatalogNotice {
   const bucket = bucketOf(row, today);
+  const read = standingOf(row);
+  // A row that did not come from the catalog view has no reading of its window: the stored dates decide, as they do for the bucket.
+  const standing: Standing = !row.availability && read.actionability === "actionable" && bucket === "closed" ? { ...read, actionability: "not_actionable", reason: "Its application deadline has passed" } : read;
   // With the server's reading on the row, its date is the next date, as on the classic list.
   const shown = dueDisplay(cycleFactsFromRow(row.availability ? { ...row, next_due: row.current_due ?? null } : row), today);
   const ahead = shown.tone === "urgent" || shown.tone === "normal";
@@ -163,6 +182,9 @@ export function toCatalogNotice(row: CatalogRow, today: string): CatalogNotice {
     code: row.activity_code?.trim() || null,
     mechanism: row.activity_title?.trim() || INSTRUMENT_WORDS[instrument] || null,
     bucket,
+    source: standing.source,
+    standing: standing.actionability,
+    reason: standing.reason,
     due: ahead || shown.tone === "forecast" ? shown.date : null,
     dueNote,
     ...(bucket === "forecasted" ? { opens } : {}),
@@ -238,6 +260,8 @@ export function passesFilter(entry: CatalogEntry, filter: SearchFilter, facts: F
       return n.early;
     case "no_trial":
       return n.trial === "not_allowed";
+    case "standing":
+      return noticeStanding(n).actionability === filter.standing;
     case "mechanism":
       return entry.codes.includes(filter.code);
     case "sponsor":

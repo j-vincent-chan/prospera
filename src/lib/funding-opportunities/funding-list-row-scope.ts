@@ -1,4 +1,5 @@
 import type { FundingListScope } from "@/lib/funding-opportunities/funding-list-url";
+import { isInactiveStatusWord } from "@/lib/funding-opportunities/source-status";
 
 export type FundingListRowBucket = "open" | "forecasted" | "closed";
 
@@ -11,7 +12,7 @@ export type FundingListScopeRowInput = {
 
 export function fundingListRowScope(r: FundingListScopeRowInput, today: Date): FundingListRowBucket {
   if (r.availability) return r.availability === "review" ? "closed" : r.availability;
-  const closedStatus = r.status === "closed" || r.status === "archived";
+  const closedStatus = isInactiveStatusWord(r.status);
   const isFc = r.forecasted === true || r.status === "forecasted";
 
   if (closedStatus) return "closed";

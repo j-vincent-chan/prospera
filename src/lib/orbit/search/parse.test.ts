@@ -46,6 +46,19 @@ describe("dates", () => {
   });
 });
 
+describe("standing", () => {
+  it("reads the ways of asking for notices whose dates need a look", () => {
+    for (const q of ["dates need checking", "needs checking", "check dates", "needs verification", "date needs verifying"]) expect(labels(q)).toEqual(["Dates need checking"]);
+    expect(parseSearch("NIH dates need checking", ctx).filters.find((f) => f.kind === "standing")).toMatchObject({ standing: "verify", raw: "dates need checking" });
+  });
+  it("reads the ways of asking for notices nothing can be sent in to now", () => {
+    for (const q of ["not actionable", "no date ahead", "not accepting applications"]) expect(labels(q)).toEqual(["Not actionable now"]);
+  });
+  it("leaves ordinary words as the topic", () => {
+    expect(parseSearch("checking account verification", ctx).filters).toEqual([]);
+  });
+});
+
 describe("amounts", () => {
   it("needs a dollar sign, a unit or four digits", () => {
     expect(labels("over $150k")).toEqual(["At least $150,000"]);

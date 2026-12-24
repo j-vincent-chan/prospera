@@ -270,6 +270,7 @@ export function OpportunitiesScreen({ initial, community, noticeLinks }: Props) 
   const onScreen = result.rows.length + (view === "watching" ? result.forecasts.length : 0);
   const placeholder = `Search ${n0(result.catalogSize)} opportunities by topic, person, funder, amount or date`;
   const typed = q.trim().length > 0;
+  const { verify: pendingDates, noDate: noDateAhead } = result.notActionable;
 
   return (
     <div className="flex flex-col">
@@ -524,8 +525,24 @@ export function OpportunitiesScreen({ initial, community, noticeLinks }: Props) 
           </Empty>
         )}
 
+        {!typed && pendingDates + noDateAhead > 0 ? (
+          <p className="mt-4 flex max-w-[860px] flex-wrap items-center gap-x-3 text-[13px] text-orbit-muted">
+            Every notice the sponsor lists as open is here.
+            {pendingDates > 0 ? (
+              <button type="button" className={quiet} onClick={() => setSearch("dates need checking")}>
+                {n0(pendingDates)} {pendingDates === 1 ? "has dates that need" : "have dates that need"} checking
+              </button>
+            ) : null}
+            {noDateAhead > 0 ? (
+              <button type="button" className={quiet} onClick={() => setSearch("not actionable")}>
+                {n0(noDateAhead)} {noDateAhead === 1 ? "has" : "have"} no application date ahead
+              </button>
+            ) : null}
+            Each says why.
+          </p>
+        ) : null}
         <p className="mt-4 flex flex-wrap items-center gap-x-3 text-[13px] text-orbit-muted">
-          {request.closed ? "Closed and dismissed notices are included." : "Closed and dismissed notices are left out."}
+          {request.closed ? "Notices that are no longer current, and dismissed ones, are included." : "Notices that are no longer current, and dismissed ones, are left out."}
           <a href={hrefFor({ closed: !request.closed, shown: PAGE_STEP })} onClick={go({ closed: !request.closed, shown: PAGE_STEP })} className={quiet}>
             {request.closed ? "Leave them out" : "Include them"}
           </a>
