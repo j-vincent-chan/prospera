@@ -93,6 +93,8 @@ export function recordFromAtlas(person: AtlasPersonCopy, asOf: AtlasAsOf, map: M
     ? person.grants.map((g) => ({
         key: g.award_key,
         title: text(g.title) ?? g.core_projects[0] ?? g.award_key,
+        // A family can hold more than one number (a UG3 that became a UH3). Atlas lists them in no order of time, so none is singled out.
+        number: text(g.core_projects.join(" / ")),
         years: text(g.years),
         status: g.status ?? "unknown",
         end: g.project_end,

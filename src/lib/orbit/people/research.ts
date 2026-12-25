@@ -13,6 +13,7 @@
  */
 import { geo, glyph, hexOf, type AtlasPaper, type AtlasTheme, type FingerprintPerson, type Rgb } from "@/lib/orbit/atlas/geometry";
 import { netModel, surnameOf, type Net } from "@/lib/orbit/atlas/network";
+import { addDays, calendarDaysBetween, isWorkingDay } from "@/lib/orbit/dates";
 
 export type ResearchTheme = AtlasTheme & {
   /** The subjects that make the theme, most characteristic first. */
@@ -36,6 +37,8 @@ export type EducationRow = { label: string | null; detail: string | null; organi
 export type GrantRow = {
   key: string;
   title: string;
+  /** The award's NIH number without its year: "R01DK133645". A family with more than one has them all: "UG3DK142187 / UH3DK142187". Null where none is on record. */
+  number: string | null;
   /** "2011–2013". */
   years: string | null;
   status: "active" | "ended" | "unknown";
@@ -142,6 +145,100 @@ export function fundingRunway(grants: ReadonlyArray<Pick<GrantRow, "end" | "stat
 }
 
 // ---------------------------------------------------------------------------
+// Funding runway, drawn: one bar for each award still running
+// ---------------------------------------------------------------------------
+
+const GRANT_ROLE_WORD: Record<string, string> = { "PI (not contact)": "PI, not contact", "Component Contact PI": "Leads a component" };
+/** Pure. Atlas's word for a person's part in an award, said plainly. */
+export const grantRoleWord = (role: string): string => GRANT_ROLE_WORD[role] ?? role;
+
+const fullDay = (iso: string): string => `${MONTHS[Number(iso.slice(5, 7)) - 1] ?? ""} ${Number(iso.slice(8, 10))}, ${iso.slice(0, 4)}`;
+
+/** The days NIH takes new R01 applications each year. One that falls on a weekend or a federal holiday moves to the next working day. */
+const R01_DATES = ["02-05", "06-05", "10-05"] as const;
+
+/** Pure. The next day NIH takes new R01 applications, on or after `today`. */
+export function nextR01Date(today: string): string {
+  const year = Number(today.slice(0, 4));
+  for (const y of [year, year + 1]) {
+    for (const md of R01_DATES) {
+      let day = `${y}-${md}`;
+      while (!isWorkingDay(day, "us_federal")) day = addDays(day, 1);
+      if (day >= today) return day;
+    }
+  }
+  return `${year + 1}-${R01_DATES[0]}`;
+}
+
+export type RunwayBar = {
+  key: string;
+  title: string;
+  /** "R01DK133645 · Contact PI". Null where neither is on record. */
+  meta: string | null;
+  /** The project's end date, YYYY-MM-DD. */
+  end: string;
+  /** "Ends Dec 31, 2026" on the first bar, which says what the dates are; "Apr 30, 2027" after it. */
+  label: string;
+  /** Ends within a year of today. */
+  soon: boolean;
+  /** Where the bar ends, from 0 (the left of the chart) to 1. */
+  x: number;
+  /** Where its date is written: past the bar, and past the two marked days when the bar stops short of them. */
+  labelX: number;
+};
+
+export type RunwayChart = {
+  /** Awards still running, the first to end first. Empty when none is running with an end date on record. */
+  bars: RunwayBar[];
+  years: Array<{ year: number; x: number }>;
+  today: { x: number; label: string };
+  /** The next day NIH takes new R01 applications. */
+  next: { x: number; label: string };
+};
+
+/**
+ * Pure. The runway as a chart: each NIH award still running, as a bar that
+ * stops on the day the project ends. The chart starts half a year back, so
+ * today is a line with room on its left, and runs to the January after the
+ * last award ends (at least four years out, so one short award is not
+ * stretched across the page).
+ *
+ * Null when the awards were not loaded, which is not the same as none.
+ */
+export function runwayChart(grants: readonly GrantRow[] | null, today: string): RunwayChart | null {
+  if (grants == null) return null;
+  // The same rule as the runway's number: an award the record calls ended is not running, whatever its last date says.
+  const running = grants
+    .filter((g) => g.status !== "ended" && !!g.end && /^\d{4}-\d{2}-\d{2}/.test(g.end) && g.end.slice(0, 10) >= today)
+    .map((g) => ({ ...g, end: g.end!.slice(0, 10) }))
+    .sort((a, b) => a.end.localeCompare(b.end) || a.title.localeCompare(b.title) || a.key.localeCompare(b.key));
+  const from = addDays(today, -183);
+  const lastYear = Math.max(Number(today.slice(0, 4)) + 3, ...running.map((g) => Number(g.end.slice(0, 4))));
+  const to = `${lastYear + 1}-01-01`;
+  const span = calendarDaysBetween(from, to);
+  const at = (iso: string): number => Math.min(1, Math.max(0, calendarDaysBetween(from, iso) / span));
+  const next = nextR01Date(today);
+  const withinYear = addDays(today, 365);
+  const years: RunwayChart["years"] = [];
+  for (let y = Number(from.slice(0, 4)) + 1; y <= lastYear + 1; y++) years.push({ year: y, x: at(`${y}-01-01`) });
+  return {
+    bars: running.map((g, i) => ({
+      key: g.key,
+      title: g.title,
+      meta: [g.number, g.roles.map(grantRoleWord).join(", ")].filter(Boolean).join(" · ") || null,
+      end: g.end,
+      label: `${i === 0 ? "Ends " : ""}${fullDay(g.end)}`,
+      soon: g.end <= withinYear,
+      x: at(g.end),
+      labelX: Math.max(at(g.end), g.end <= next ? at(next) : 0),
+    })),
+    years,
+    today: { x: at(today), label: `Today, ${fullDay(today)}` },
+    next: { x: at(next), label: `Next R01 date, ${fullDay(next)}` },
+  };
+}
+
+// ---------------------------------------------------------------------------
 // The person's page
 // ---------------------------------------------------------------------------
 
@@ -215,7 +312,7 @@ export type ResearchView = {
     caption: string;
   };
   papers: { rows: Array<{ pmid: string; year: number | null; title: string; journal: string | null; theme: string; themeK: number; role: string; led: boolean; note: string | null }>; line: string };
-  grants: { rows: GrantRow[] | null; line: string };
+  grants: { rows: GrantRow[] | null; line: string; /** Null: the awards are not loaded yet. */ runway: RunwayChart | null };
   trials: { rows: TrialRow[] | null; line: string };
 };
 
@@ -344,6 +441,7 @@ export function buildResearch(facts: ResearchFacts): ResearchView {
     grants: {
       rows: grants,
       line: grants == null ? "NIH awards are not loaded yet for this person. That is not the same as having none." : grants.length ? `${count(grants.length, "award family", "award families")}, ${active} active by project end date.${lastFunded != null ? ` Last funded in ${lastFunded}.` : ""}` : "No NIH award on record.",
+      runway: runwayChart(grants, facts.today),
     },
     trials: {
       rows: trials,

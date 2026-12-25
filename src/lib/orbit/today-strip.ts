@@ -139,38 +139,136 @@ export function layoutStrip(dates: readonly StripDate[], today: string, opts: St
   const far = dates.filter((d) => d.day > opts.days).sort((a, b) => a.day - b.day);
   const days = Array.from(byDay.keys()).sort((a, b) => a - b);
 
+  const spots = placeLabels(days.map((day) => (day / opts.days) * (opts.width - opts.label)), opts);
+  const flags: StripFlag[] = days.map((day, i) => ({ ...flagOf(day, byDay.get(day)!, today), x: day / opts.days, lane: spots.at[i]!.lane, side: spots.at[i]!.side }));
+
+  return {
+    flags,
+    lanes: spots.lanes,
+    unlabelled: flags.filter((f) => f.lane == null).length,
+    later: far.length ? { count: far.length, last: far[far.length - 1]!.date } : null,
+  };
+}
+
+/**
+ * Pure. A lane and a side for each mark, given where each sits on the line
+ * in pixels, nearest first. A mark that fits nowhere gets no lane. Lanes
+ * nobody used are closed up: the order of the lanes is kept, and the rules
+ * only ask which lane is nearer the line.
+ */
+function placeLabels(marks: readonly number[], opts: { width: number; label: number; gap: number; margin: number; lanes: number }): { at: Array<{ lane: number | null; side: StripSide }>; lanes: number } {
   const placed: Box[] = [];
-  const flags: StripFlag[] = [];
-  for (const day of days) {
-    const x = day / opts.days;
-    const px = x * (opts.width - opts.label);
-    let found: { lane: number; side: StripSide } | null = null;
-    for (let lane = opts.lanes - 1; lane >= 0 && !found; lane--) {
+  const at = marks.map((px) => {
+    for (let lane = opts.lanes - 1; lane >= 0; lane--) {
       for (const side of ["right", "left"] as const) {
         const box = boxOf(px, side, opts);
         if (!box) continue;
         const candidate = { px, ...box, lane };
         if (placed.every((p) => clear(candidate, p, opts))) {
           placed.push(candidate);
-          found = { lane, side };
-          break;
+          return { lane: lane as number | null, side: side as StripSide };
         }
       }
     }
-    flags.push({ ...flagOf(day, byDay.get(day)!, today), x, lane: found?.lane ?? null, side: found?.side ?? "right" });
-  }
-
-  // Close up the lanes nobody used. The order of the lanes is kept, and the rules only ask which lane is above which.
-  const used = Array.from(new Set(flags.flatMap((f) => (f.lane == null ? [] : [f.lane])))).sort((a, b) => a - b);
+    return { lane: null, side: "right" as StripSide };
+  });
+  const used = Array.from(new Set(at.flatMap((f) => (f.lane == null ? [] : [f.lane])))).sort((a, b) => a - b);
   const rank = new Map(used.map((lane, i) => [lane, i]));
-  for (const f of flags) if (f.lane != null) f.lane = rank.get(f.lane)!;
+  for (const f of at) if (f.lane != null) f.lane = rank.get(f.lane)!;
+  return { at, lanes: used.length };
+}
 
+// ---------------------------------------------------------------------------
+// NIH parent announcements: gold squares under the line, each with a label
+// ---------------------------------------------------------------------------
+
+/**
+ * Parent announcements are marked under the line (owner's request,
+ * 2026-12-25: gold, and labelled), so they read apart from the dates above
+ * it, which are the ones that ask something of the office. Their labels are
+ * shorter than a date's and are placed by the same two rules, in lanes that
+ * count down from the line. The lane nearest the line is also where every
+ * labelled square sits, so a label there starts beside its own square.
+ */
+export const PARENT_STRIP = {
+  /** A label's box, in pixels. */
+  label: 150,
+  gap: 10,
+  margin: 6,
+  /** Lanes under the line. */
+  lanes: 3,
+} as const;
+
+export type ParentFlag = {
+  date: string;
+  /** Days from today. */
+  day: number;
+  /** Where the square sits on the line, from 0 (today) to 1. */
+  x: number;
+  count: number;
+  /** "Parent R01" for one, "3 parents" for several. */
+  title: string;
+  /** "Feb 5". */
+  when: string;
+  /** The lane its label sits on, 0 nearest the line. Null: a square with no label, drawn over the line. */
+  lane: number | null;
+  side: StripSide;
+};
+
+export type ParentLayout = { flags: ParentFlag[]; lanes: number };
+
+/** What the layout reads of a parent announcement (`ParentDate`). */
+type ParentDay = { date: string | null; day: number | null; code: string | null; when: string };
+
+/** Pure. One flag for each day on the line that a parent announcement is due, placed for one width of the strip. */
+export function layoutParents(parents: readonly ParentDay[], width: number, days: number = STRIP.days): ParentLayout {
+  const byDay = new Map<number, ParentDay[]>();
+  for (const p of parents) if (p.date != null && p.day != null && p.day >= 0 && p.day <= days) byDay.set(p.day, [...(byDay.get(p.day) ?? []), p]);
+  const order = Array.from(byDay.keys()).sort((a, b) => a - b);
+  // The line is as long as it is for the dates above it: the strip less one of their labels.
+  const plot = width - STRIP.label;
+  const spots = placeLabels(order.map((day) => (day / days) * plot), { ...PARENT_STRIP, width });
   return {
-    flags,
-    lanes: used.length,
-    unlabelled: flags.filter((f) => f.lane == null).length,
-    later: far.length ? { count: far.length, last: far[far.length - 1]!.date } : null,
+    flags: order.map((day, i) => {
+      const on = byDay.get(day)!;
+      const first = on[0]!;
+      return { date: first.date!, day, x: day / days, count: on.length, title: on.length > 1 ? `${on.length} parents` : first.code ? `Parent ${first.code}` : "1 parent", when: first.when, lane: spots.at[i]!.lane, side: spots.at[i]!.side };
+    }),
+    lanes: spots.lanes,
   };
+}
+
+/** Pure. The parent layouts the page draws, one for each range of screen widths. */
+export function parentLayouts(parents: readonly ParentDay[]): Array<{ from: number; layout: ParentLayout }> {
+  return STRIP_LAYOUTS.map((l) => ({ from: l.from, layout: layoutParents(parents, l.width) }));
+}
+
+/**
+ * Pure. The two rules, checked for the parent labels at a given width of the
+ * strip, and one more: no label in the lane nearest the line covers another
+ * day's square, which sits in that lane. Empty when the layout holds.
+ */
+export function parentFaults(layout: ParentLayout, width: number): string[] {
+  const faults: string[] = [];
+  const plot = width - STRIP.label;
+  const labelled = layout.flags.flatMap((f) => {
+    if (f.lane == null) return [];
+    const px = f.x * plot;
+    const a = f.side === "right" ? px : px - PARENT_STRIP.label;
+    return [{ id: f.date, px, a, b: a + PARENT_STRIP.label, lane: f.lane }];
+  });
+  for (const f of labelled) if (f.a < -0.001 || f.b > width + 0.001) faults.push(`${f.id} runs off the strip`);
+  for (let i = 0; i < labelled.length; i++) {
+    for (let j = 0; j < labelled.length; j++) {
+      if (i === j) continue;
+      const f = labelled[i]!;
+      const g = labelled[j]!;
+      if (i < j && f.lane === g.lane && f.a < g.b && g.a < f.b) faults.push(`${f.id} touches ${g.id}`);
+      if (g.lane < f.lane && g.a < f.px && f.px < g.b) faults.push(`the stem of ${f.id} crosses ${g.id}`);
+      if (g.lane === 0 && g.a < f.px && f.px < g.b) faults.push(`the square of ${f.id} is under ${g.id}`);
+    }
+  }
+  return faults;
 }
 
 /**

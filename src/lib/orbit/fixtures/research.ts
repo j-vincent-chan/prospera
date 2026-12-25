@@ -82,8 +82,10 @@ function grantsOf(key: FixturePersonKey): GrantRow[] {
   // Omar's one award has ended: the list needs someone with nothing running.
   const end = key === "omar" ? "2026-06-30" : key === "maya" ? `${to}-08-31` : `${to}-06-30`;
   const today = "2026-12-21";
-  const rows: GrantRow[] = [{ key: `fixture-award-${key}`, title, years: `${from}–${Math.min(to, 2026)}`, status: end >= today ? "active" : "ended", end, lastYear: Math.min(to, 2026), roles: ["Contact PI"], organization: "Example University", href: null }];
-  for (const [t, f, e] of MORE_AWARDS[key] ?? []) rows.push({ key: `fixture-award-${key}-${f}`, title: t, years: `${f}–${Math.min(Number(e.slice(0, 4)), 2026)}`, status: e >= today ? "active" : "ended", end: e, lastYear: Math.min(Number(e.slice(0, 4)), 2026), roles: ["PI (not contact)"], organization: "Example University", href: null });
+  // An invented number: no NIH institute has the letters XX.
+  const n = Object.keys(FIXTURE_RECORDS).indexOf(key) + 1;
+  const rows: GrantRow[] = [{ key: `fixture-award-${key}`, title, number: `R01XX9${String(from).slice(2)}00${n}`, years: `${from}–${Math.min(to, 2026)}`, status: end >= today ? "active" : "ended", end, lastYear: Math.min(to, 2026), roles: ["Contact PI"], organization: "Example University", href: null }];
+  for (const [t, f, e] of MORE_AWARDS[key] ?? []) rows.push({ key: `fixture-award-${key}-${f}`, title: t, number: `U01XX9${String(f).slice(2)}10${n}`, years: `${f}–${Math.min(Number(e.slice(0, 4)), 2026)}`, status: e >= today ? "active" : "ended", end: e, lastYear: Math.min(Number(e.slice(0, 4)), 2026), roles: ["PI (not contact)"], organization: "Example University", href: null });
   return rows.sort((a, b) => (b.end ?? "").localeCompare(a.end ?? ""));
 }
 

@@ -555,6 +555,12 @@ describe("the Dates tab: open, forecasted, and parent announcements", () => {
     const line = host.querySelector<HTMLElement>("[data-strip]")!;
     expect(Array.from(line.querySelectorAll<HTMLElement>("[data-parent-day]")).map((b) => [b.dataset.parentDay, b.title])).toEqual([["2027-02-05", "Feb 5 · 2 parent announcements"], ["2027-02-12", "Feb 12 · 1 parent announcement"], ["2027-02-16", "Feb 16 · 2 parent announcements"]]);
     expect(host.querySelector('[data-legend="parent"]')).not.toBeNull();
+    // Each is a gold square with a label: the award type for one, the number for several, and the day.
+    expect(Array.from(line.querySelectorAll<HTMLElement>("[data-parent-label]")).map(text)).toEqual(["2 parentsFeb 5", "Parent K08Feb 12", "2 parentsFeb 16"]);
+    expect(Array.from(line.querySelectorAll<HTMLElement>("[data-parent-day] > span")).every((m) => m.className.includes("bg-orbit-gold"))).toBe(true);
+    // The label opens the day's list as the square does.
+    await click(line.querySelector<HTMLElement>('[data-parent-label="2027-02-12"]')!);
+    expect(text(host.querySelector<HTMLElement>('[data-day="2027-02-12"]'))).toContain("1 parent announcement");
     await click(line.querySelector<HTMLElement>('[data-parent-day="2027-02-05"]')!);
     const day = host.querySelector<HTMLElement>('[data-day="2027-02-05"]')!;
     expect(text(day)).toContain("2 parent announcements");

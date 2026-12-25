@@ -8,11 +8,12 @@ import type { EngineInput } from "@/components/orbit/people/atlas-engine";
 import { RUNWAY_TONE } from "@/components/orbit/people/people-atlas-screen";
 import { PersonPhotoControl } from "@/components/orbit/people/person-photo";
 import { PersonScreen } from "@/components/orbit/people/person-screen";
+import { RunwayChartView } from "@/components/orbit/people/runway-chart";
 import { fingerprintLabels, fingerprintReadout, geo, glyph, hexOf, PLAIN_GLYPH } from "@/lib/orbit/atlas/geometry";
 import { NET_DEFAULT_READOUT, netModel, netReadout } from "@/lib/orbit/atlas/network";
 import { ORBIT_ROOT, withCommunity } from "@/lib/orbit/paths";
 import type { PersonPage } from "@/lib/orbit/people/model";
-import { grantStatusWord, PERSON_TABS, RUNWAY_CAVEAT, type ConnectionRow, type PersonTab, type ResearchView, type Runway } from "@/lib/orbit/people/research";
+import { grantRoleWord, grantStatusWord, PERSON_TABS, RUNWAY_CAVEAT, type ConnectionRow, type PersonTab, type ResearchView, type Runway } from "@/lib/orbit/people/research";
 import { cn } from "@/lib/utils/cn";
 
 const h2 = "font-orbit-serif text-[21px] font-[500] leading-[1.3] tracking-[-0.012em] text-orbit-ink";
@@ -489,6 +490,7 @@ function Grants({ research }: { research: ResearchView }) {
         <p className={cn(body, "flex-[1_1_360px]")}>{g.line}</p>
         <RunwayTile runway={research.summary.runway} />
       </div>
+      {g.runway ? <RunwayChartView chart={g.runway} /> : null}
       {g.rows?.length ? (
         <table role="table" className="w-full border-separate border-spacing-0 max-[900px]:block">
           <thead role="rowgroup" className="max-[900px]:hidden">
@@ -513,7 +515,7 @@ function Grants({ research }: { research: ResearchView }) {
                   {grantStatusWord(r)}
                 </td>
                 <td role="cell" data-l="Their role" className={cn(td, labelled, "text-orbit-text")}>
-                  {r.roles.length ? r.roles.join(", ") : "Not given"}
+                  {r.roles.length ? r.roles.map(grantRoleWord).join(", ") : "Not given"}
                 </td>
                 <td role="cell" data-l="Funded organization" className={cn(td, labelled, "text-orbit-text")}>
                   {r.organization ?? "Not given"}
@@ -523,7 +525,7 @@ function Grants({ research }: { research: ResearchView }) {
           </tbody>
         </table>
       ) : null}
-      <p className={small}>{RUNWAY_CAVEAT} No dollar amounts are held or shown.</p>
+      <p className={small}>{g.runway ? "" : `${RUNWAY_CAVEAT} `}No dollar amounts are held or shown.</p>
     </div>
   );
 }

@@ -116,7 +116,7 @@ describe("one person's record from Atlas", () => {
       { label: "MD", detail: null, organization: "Invented University", years: "2001", source: "UCSF Profiles" },
       { label: "Fellowship", detail: "Endocrinology", organization: "Invented Hospital", years: "2005–2008", source: "NIH biosketch" },
     ]);
-    expect(record.grants).toEqual([{ key: "R01DK900001", title: "Invented islet biology", years: "2019–2026", status: "active", end: "2027-06-30", lastYear: 2026, roles: ["Contact PI"], organization: "Invented University", href: "https://reporter.nih.gov/project-details/11642564" }]);
+    expect(record.grants).toEqual([{ key: "R01DK900001", title: "Invented islet biology", number: "R01DK900001", years: "2019–2026", status: "active", end: "2027-06-30", lastYear: 2026, roles: ["Contact PI"], organization: "Invented University", href: "https://reporter.nih.gov/project-details/11642564" }]);
     expect(record.trials).toEqual([]);
   });
 

@@ -3,7 +3,7 @@ import { addDays } from "@/lib/orbit/dates";
 import { FIXTURE_TODAY } from "@/lib/orbit/fixtures/data";
 import { fixtureStripDates, fixtureTodayFacts } from "@/lib/orbit/fixtures/today";
 import { buildToday, type StripDate } from "@/lib/orbit/today";
-import { laterLine, layoutStrip, STRIP, STRIP_LAYOUTS, stripFaults, stripLayouts, stripTicks } from "@/lib/orbit/today-strip";
+import { laterLine, layoutParents, layoutStrip, PARENT_STRIP, parentFaults, parentLayouts, STRIP, STRIP_LAYOUTS, stripFaults, stripLayouts, stripTicks } from "@/lib/orbit/today-strip";
 
 const today = FIXTURE_TODAY;
 const date = (day: number, over: Partial<StripDate> = {}): StripDate => ({ id: `d${day}-${over.kind ?? "sponsor"}-${over.title ?? ""}`, day, date: addDays(today, day), kind: "sponsor", title: `Notice ${day}`, sub: "x", href: `/orbit/opportunities/${day}`, ...over });
@@ -155,6 +155,58 @@ describe("the invented day", () => {
     expect(layout.flags[0]).toMatchObject({ kind: "internal", title: "Islet repair after autoimmune injury", sub: "Dec 29 · Internal deadline" });
     expect(layout.unlabelled).toBe(0);
     expect(laterLine(layout.later, today)).toBe("4 more by Apr 14");
+  });
+});
+
+describe("parent announcements under the line", () => {
+  const parent = (day: number | null, code: string | null = "R01") => ({ date: day == null ? null : addDays(today, day), day, code, when: day == null ? "Standard NIH due dates" : `day ${day}` });
+  /** Each layout, checked at every width from the one it was worked out for up. */
+  const holds = (parents: ReadonlyArray<ReturnType<typeof parent>>) => {
+    for (const { width } of STRIP_LAYOUTS) {
+      const layout = layoutParents(parents, width);
+      for (let w = width; w <= 2200; w += 20) expect(parentFaults(layout, w), `the ${width}px layout at ${w}px`).toEqual([]);
+    }
+  };
+
+  it("labels one by its award type and several on a day by their number", () => {
+    const { flags, lanes } = layoutParents([parent(46), parent(46, "R21"), parent(66, "K08"), parent(20, null)], 780);
+    expect(flags.map((f) => [f.day, f.title, f.when, f.count])).toEqual([[20, "1 parent", "day 20", 1], [46, "2 parents", "day 46", 2], [66, "Parent K08", "day 66", 1]]);
+    // Far enough apart to share the lane nearest the line, each beside its own square.
+    expect(flags.map((f) => [f.lane, f.side])).toEqual([[0, "right"], [0, "right"], [0, "right"]]);
+    expect(lanes).toBe(1);
+  });
+
+  it("leaves out one with no date, a date that has passed, and one past the end of the line", () => {
+    expect(layoutParents([parent(null), parent(-1), parent(71), parent(70)], 780).flags.map((f) => f.day)).toEqual([70]);
+    expect(layoutParents([], 780)).toEqual({ flags: [], lanes: 0 });
+  });
+
+  it("steps the NIH standard dates, which fall close together, down from the line", () => {
+    // Feb 5, Feb 12 and Feb 16 from Dec 21.
+    const { flags, lanes } = layoutParents([parent(46), parent(53, "K08"), parent(57, "R21")], 780);
+    expect(flags.map((f) => f.lane)).toEqual([2, 1, 0]);
+    expect(lanes).toBe(3);
+    holds([parent(46), parent(53, "K08"), parent(57, "R21")]);
+  });
+
+  it("never lets two labels touch, a stem cross a label or a label cover a square, at any width", () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      let s = seed;
+      const next = () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648;
+      holds(Array.from({ length: 2 + (seed % 9) }, () => parent(Math.floor(next() * 71))));
+    }
+    holds(Array.from({ length: 71 }, (_, day) => parent(day)));
+  });
+
+  it("keeps a square for a day whose label does not fit, and never uses more lanes than it has", () => {
+    const crowded = layoutParents(Array.from({ length: 71 }, (_, day) => parent(day)), 780);
+    expect(crowded.flags).toHaveLength(71);
+    expect(crowded.flags.some((f) => f.lane == null)).toBe(true);
+    expect(crowded.lanes).toBeLessThanOrEqual(PARENT_STRIP.lanes);
+  });
+
+  it("works out one layout for each range of screen widths", () => {
+    expect(parentLayouts([parent(46)]).map((l) => l.from)).toEqual(STRIP_LAYOUTS.map((l) => l.from));
   });
 });
 

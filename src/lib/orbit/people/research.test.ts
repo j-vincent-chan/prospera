@@ -12,7 +12,7 @@ vi.mock("@/lib/supabase/server", () => ({ createClient: () => ({}) }));
 
 import { FIXTURE_PEOPLE, FIXTURE_TODAY } from "@/lib/orbit/fixtures/data";
 import { fixtureResearch } from "@/lib/orbit/fixtures/research";
-import { buildResearch, fundingRunway, grantStatusWord, lastFundedOf, listResearch, orderPeople, PERSON_TABS, personTabOf, runwayRank, withResearch, type ResearchView } from "@/lib/orbit/people/research";
+import { buildResearch, fundingRunway, grantRoleWord, grantStatusWord, lastFundedOf, listResearch, nextR01Date, orderPeople, PERSON_TABS, personTabOf, runwayChart, runwayRank, withResearch, type GrantRow, type ResearchView } from "@/lib/orbit/people/research";
 import { loadPeopleResearch, loadResearch, peopleAtlasOn } from "@/lib/orbit/people/research-load";
 
 const id = (key: string) => FIXTURE_PEOPLE.find((p) => p.key === key)!.id;
@@ -21,6 +21,77 @@ const view = (key: string): ResearchView => {
   return buildResearch({ id: who.id, name: who.name, today: FIXTURE_TODAY, record: fixtureResearch(who.id)! });
 };
 const TODAY = "2026-12-21";
+
+describe("the funding runway, drawn", () => {
+  const award = (title: string, end: string | null, over: Partial<GrantRow> = {}): GrantRow => ({ key: title, title, number: "R01XX900001", years: null, status: "active", end, lastYear: null, roles: ["Contact PI"], organization: null, href: null, ...over });
+  // The owner's example: five awards, today a week before the first one ends.
+  const five = [
+    award("Treg persistence", "2031-07-31"),
+    award("Research center", "2030-05-31", { number: "P30XX900002", roles: ["Component Contact PI"] }),
+    award("Stem cell modeling", "2026-12-31", { number: "UG3XX900003 / UH3XX900003", roles: ["PI (not contact)"] }),
+    award("Genome editing", "2027-04-30"),
+    award("An award that ended", "2025-06-30", { status: "ended" }),
+  ];
+
+  it("finds the next day NIH takes new R01 applications, moved off a weekend", () => {
+    expect(nextR01Date("2026-12-18")).toBe("2027-02-05");
+    expect(nextR01Date("2027-02-05")).toBe("2027-02-05");
+    expect(nextR01Date("2027-02-06")).toBe("2027-06-07"); // Jun 5, 2027 is a Saturday.
+    expect(nextR01Date("2027-10-06")).toBe("2028-02-07"); // Feb 5, 2028 is a Saturday.
+  });
+
+  it("draws each award still running, the first to end first, and leaves out the ended", () => {
+    const chart = runwayChart(five, "2026-12-18")!;
+    expect(chart.bars.map((b) => [b.title, b.label, b.soon])).toEqual([
+      ["Stem cell modeling", "Ends Dec 31, 2026", true],
+      ["Genome editing", "Apr 30, 2027", true],
+      ["Research center", "May 31, 2030", false],
+      ["Treg persistence", "Jul 31, 2031", false],
+    ]);
+    expect(chart.bars.map((b) => b.meta)).toEqual(["UG3XX900003 / UH3XX900003 · PI, not contact", "R01XX900001 · Contact PI", "P30XX900002 · Leads a component", "R01XX900001 · Contact PI"]);
+    expect(chart.today.label).toBe("Today, Dec 18, 2026");
+    expect(chart.next.label).toBe("Next R01 date, Feb 5, 2027");
+  });
+
+  it("puts today, the next R01 date and every bar's end in order along the chart, inside it", () => {
+    const chart = runwayChart(five, "2026-12-18")!;
+    const xs = [0, chart.today.x, chart.bars[0]!.x, chart.next.x, chart.bars[1]!.x, chart.bars[2]!.x, chart.bars[3]!.x, 1];
+    expect([...xs].sort((a, b) => a - b)).toEqual(xs);
+    expect(chart.today.x).toBeGreaterThan(0.05);
+    // A year for each January on the chart, the last at its right edge.
+    expect(chart.years.map((y) => y.year)).toEqual([2027, 2028, 2029, 2030, 2031, 2032]);
+    expect(chart.years[chart.years.length - 1]!.x).toBe(1);
+    // A bar that stops before the next R01 date has its date written past that line, so the line does not cross it.
+    expect(chart.bars[0]!.labelX).toBe(chart.next.x);
+    expect(chart.bars[1]!.labelX).toBe(chart.bars[1]!.x);
+  });
+
+  it("is gold only for an award that ends within a year", () => {
+    const chart = runwayChart([award("a", "2027-12-21"), award("b", "2027-12-22")], TODAY)!;
+    expect(chart.bars.map((b) => b.soon)).toEqual([true, false]);
+  });
+
+  it("does not stretch one short award across the page", () => {
+    const chart = runwayChart([award("a", "2027-03-31")], TODAY)!;
+    expect(chart.years.map((y) => y.year)).toEqual([2027, 2028, 2029, 2030]);
+    expect(chart.bars[0]!.x).toBeLessThan(0.25);
+  });
+
+  it("has no bars when nothing is running, and is not drawn at all when the awards were not loaded", () => {
+    expect(runwayChart([award("ended", "2025-06-30", { status: "ended" }), award("no date", null), award("past", "2026-11-30")], TODAY)!.bars).toEqual([]);
+    expect(runwayChart([], TODAY)!.bars).toEqual([]);
+    expect(runwayChart(null, TODAY)).toBeNull();
+  });
+
+  it("says a person's part in an award plainly", () => {
+    expect(["Contact PI", "PI (not contact)", "Component Contact PI", "Something new"].map(grantRoleWord)).toEqual(["Contact PI", "PI, not contact", "Leads a component", "Something new"]);
+  });
+
+  it("is on the Grants tab of a person's page", () => {
+    expect(view("ines").grants.runway!.bars.map((b) => [b.label, b.soon])).toEqual([["Ends Jun 30, 2028", false]]);
+    expect(view("omar").grants.runway!.bars).toEqual([]);
+  });
+});
 
 describe("the funding runway", () => {
   const g = (end: string | null, status: "active" | "ended" | "unknown" = "active") => ({ end, status });
