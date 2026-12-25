@@ -1,3 +1,4 @@
+import { sponsorParentDesignation } from "./announcement-scope";
 import { coercePlainTextFromUnknown } from "@/lib/formatting/coerce-plain-text";
 import {
   classifyMechanismSimilarity,
@@ -72,6 +73,7 @@ type FundingOpportunityRow = {
   nih_ic_source?: string | null;
   nih_ic_reason?: string | null;
   rd_announcement_class?: string | null;
+  announcement_scope?: string | null;
   rd_investigator_tags?: string[] | null;
   rd_collaboration?: string | null;
   rd_human_subjects?: string | null;
@@ -198,12 +200,17 @@ function humanSubjectsLabel(fo: FundingOpportunityRow, title: string, descriptio
   return "Human subjects unclear";
 }
 
-function announcementLabel(value: string | null | undefined): string {
-  if (value === "parent_notice") return "Parent announcement (PA/PAR)";
-  if (value === "targeted_rfa") return "Targeted RFA";
-  if (value === "nos") return "Notice of special interest";
-  if (value === "other") return "Program announcement";
-  return "Standard funding notice";
+/**
+ * What the notice is, in a few words. Whether it is a parent announcement is
+ * its stored scope, never its number: a PA or PAR number is a program
+ * announcement, which may be a parent or tightly targeted. A row from before
+ * the scope column falls back to the sponsor's designation in the title.
+ */
+function announcementLabel(series: string | null | undefined, scope: string | null | undefined, title: string): string {
+  if (scope === undefined ? sponsorParentDesignation(title) != null : scope === "parent") return "Parent announcement";
+  const kind = scope === "scientific" ? "Scientifically targeted" : scope === "broad_targeted" ? "Broad but targeted" : scope === "eligibility" ? "Eligibility-driven" : null;
+  const issued = series === "targeted_rfa" ? "Request for applications (RFA)" : series === "nos" ? "Notice of special interest" : series === "program_announcement" || series === "parent_notice" ? "Program announcement (PA/PAR)" : series === "other" ? "Funding announcement" : "Standard funding notice";
+  return kind ? `${kind} · ${issued}` : issued;
 }
 
 export function buildPiDecisionBrief(
@@ -253,7 +260,7 @@ export function buildPiDecisionBrief(
     nihInstitutes: Array.isArray(fo.nih_ic_tokens) ? fo.nih_ic_tokens : [],
     nihInstitutesSource: isNihIcSourceColumn(fo.nih_ic_source) ? fo.nih_ic_source : null,
     nihInstitutesReason: typeof fo.nih_ic_reason === "string" && fo.nih_ic_reason.trim() ? fo.nih_ic_reason : null,
-    announcementLabel: announcementLabel(fo.rd_announcement_class),
+    announcementLabel: announcementLabel(fo.rd_announcement_class, fo.announcement_scope, title),
     investigatorInitiated,
     earlyCareerFriendly,
     largeCollaborative,

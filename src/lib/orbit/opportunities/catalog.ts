@@ -27,6 +27,7 @@ import { isInactiveStatusWord, noticeStanding, standingOf, type Actionability, t
 export { listedOpen, noticeStanding } from "@/lib/funding-opportunities/source-status";
 import { shortDate } from "@/lib/orbit/dates";
 import type { SearchFacets, SearchFilter } from "@/lib/orbit/search/parse";
+import type { AnnouncementScope } from "@/lib/funding-opportunities/announcement-scope";
 import { searchText, vocabularyOf } from "@/lib/orbit/search/topic";
 
 /**
@@ -39,7 +40,7 @@ export const CATALOG_SOURCE = "funding_catalog";
 
 /** The columns the slim read asks for. No description, no guide sections; from the raw payload, only the day a forecast is expected to open. */
 export const CATALOG_COLUMNS =
-  "id, title, agency, agency_code, opportunity_number, activity_code, activity_title, funding_instrument, nih_ic_tokens, close_date, next_due, receipt_cycles, cycles_source, standard_dates_apply, expiration_date, status, forecasted, availability, current_due, window_reason, award_ceiling, loi_due, clinical_trial_mode, rd_investigator_tags, opens:raw_payload_json->summary->>forecasted_post_date";
+  "id, title, agency, agency_code, opportunity_number, activity_code, activity_title, funding_instrument, nih_ic_tokens, close_date, next_due, receipt_cycles, cycles_source, standard_dates_apply, expiration_date, status, forecasted, availability, current_due, window_reason, award_ceiling, loi_due, clinical_trial_mode, rd_investigator_tags, announcement_scope, opens:raw_payload_json->summary->>forecasted_post_date";
 
 export type CatalogRow = {
   id: string;
@@ -70,6 +71,8 @@ export type CatalogRow = {
   opens?: string | null;
   clinical_trial_mode?: string | null;
   rd_investigator_tags?: string[] | null;
+  /** What the notice asks for, as stored. Null on a notice not yet classified; absent on a row read before the column existed. */
+  announcement_scope?: AnnouncementScope | null;
 };
 
 export type CatalogNotice = {
@@ -106,6 +109,8 @@ export type CatalogNotice = {
   trial: "required" | "allowed" | "not_allowed" | "unknown";
   /** A foundation or society. The federal feed has none, so this is true only for curated records and for fixtures. */
   foundation?: boolean;
+  /** What the notice asks for, as stored: a parent announcement, targeted, and so on. Null when not yet classified; absent on a record that carries no stored answer. */
+  scope?: AnnouncementScope | null;
 };
 
 /** Agency-code parts that are not the name people use. */
@@ -192,6 +197,7 @@ export function toCatalogNotice(row: CatalogRow, today: string): CatalogNotice {
     loi: row.loi_due ?? null,
     early: (row.rd_investigator_tags ?? []).some((t) => EARLY_TAGS.has(t)),
     trial: TRIAL_MODES.has(row.clinical_trial_mode ?? "") ? (row.clinical_trial_mode as CatalogNotice["trial"]) : "unknown",
+    ...(row.announcement_scope !== undefined ? { scope: row.announcement_scope } : {}),
   };
 }
 

@@ -221,6 +221,18 @@ describe("which notice", () => {
     expect(page.eyebrow).toContain("Team award");
     expect(page.eyebrow).not.toContain("Targeted");
   });
+  it("calls a program announcement targeted when its stored scope says it asks for something of its own", async () => {
+    world.tables.funding_catalog = [noticeRow({ opportunity_number: "PAR-XX-27-072", announcement_scope: "broad_targeted" })];
+    expect((await load())!.eyebrow).toContain("Targeted");
+    world.tables.funding_catalog = [noticeRow({ opportunity_number: "PAR-XX-27-072", announcement_scope: "eligibility" })];
+    expect((await load())!.eyebrow).not.toContain("Targeted");
+  });
+  it("names a parent announcement by its stored scope, and never calls it targeted", async () => {
+    world.tables.funding_catalog = [noticeRow({ opportunity_number: "RFA-XX-27-001", announcement_scope: "parent" })];
+    const page = (await load())!;
+    expect(page.eyebrow).toContain("Parent announcement");
+    expect(page.eyebrow).not.toContain("Targeted");
+  });
 });
 
 describe("the same people and the same tiers as the classic screens", () => {

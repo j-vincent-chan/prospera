@@ -21,7 +21,7 @@
  * never changes the assessment.
  */
 import { OWN_COMMUNITIES } from "@/lib/orbit/served";
-import { isParentAnnouncement, PARENT_PAGE } from "@/lib/orbit/opportunities/parent";
+import { isParentAnnouncement, PARENT_KIND, PARENT_PAGE } from "@/lib/orbit/opportunities/parent";
 import type { FitAccount } from "@/lib/orbit/opportunity/account";
 import { noticeStanding } from "@/lib/funding-opportunities/source-status";
 import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
@@ -595,7 +595,7 @@ export function buildOpportunityPage(facts: PageFacts): OpportunityPage {
   // The kinds, from stored fields only. A limit read from the notice's words is a suggestion, so it is not named as a kind.
   const cap = facts.overlay?.cap ?? null;
   const limitedKind = block && block.basis !== "notice" ? (cap === 1 ? "One per institution" : cap && cap > 1 ? `${NUMBER_WORDS[cap] ?? cap} per institution` : "Limited submission") : null;
-  const kinds = [limitedKind, letterFirst ? "Letter first" : null, facts.standing ? "Standing announcement" : null, facts.teamAward ? "Team award" : null, facts.targeted ? "Targeted" : null, n.early ? "Early-career" : null].filter((k): k is string => Boolean(k));
+  const kinds = [limitedKind, letterFirst ? "Letter first" : null, facts.standing ? "Standing announcement" : null, facts.teamAward ? "Team award" : null, isParentAnnouncement(n.title, n.scope) ? PARENT_KIND : facts.targeted ? "Targeted" : null, n.early ? "Early-career" : null].filter((k): k is string => Boolean(k));
   const sponsorPart = n.ics.length && n.ics.length <= 2 ? `${n.funder} · ${n.ics.join(", ")}` : n.funder;
   const mechanism = n.code ?? n.mechanism;
 
@@ -650,7 +650,7 @@ export function buildOpportunityPage(facts: PageFacts): OpportunityPage {
     note = put.length ? "Everyone in range has been set aside or snoozed." : ruledOut.length ? "Everyone who was read against this notice was ruled out." : facts.community ? `Nobody in ${facts.community.label} has been placed in range for this notice.` : "Nobody has been placed in range for this notice.";
   }
   // A parent announcement has nobody recommended for it by design. Its page says why, where the list would be.
-  if (!rows.length && !put.length && isParentAnnouncement(n.title) && (facts.matching === "ready" || facts.matching === "unassessed")) ({ heading, note } = PARENT_PAGE);
+  if (!rows.length && !put.length && isParentAnnouncement(n.title, n.scope) && (facts.matching === "ready" || facts.matching === "unassessed")) ({ heading, note } = PARENT_PAGE);
 
   return {
     id: n.id,

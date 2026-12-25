@@ -108,7 +108,7 @@ export type AssembleInput = {
 /** Pure. The parent announcements in a catalog that are not closed. */
 export function parentNotices(notices: Iterable<CatalogNotice>): CatalogNotice[] {
   const out: CatalogNotice[] = [];
-  for (const n of Array.from(notices)) if (n.bucket !== "closed" && isParentAnnouncement(n.title)) out.push(n);
+  for (const n of Array.from(notices)) if (n.bucket !== "closed" && isParentAnnouncement(n.title, n.scope)) out.push(n);
   return out;
 }
 

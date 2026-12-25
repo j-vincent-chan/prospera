@@ -3,10 +3,17 @@ import {
   inferHumanSubjectsRelevance,
   inferMechanismType,
 } from "./mechanism-heuristics";
+import { announcementSeries } from "./announcement-scope";
 import { resolveNihIcTokens, type NihIcResolutionInput, type NihIcSourceColumn } from "./nih-ic-resolution";
 
 export type ClinicalTrialMode = "unknown" | "required" | "allowed" | "not_allowed";
-export type RdAnnouncementClass = "unknown" | "parent_notice" | "targeted_rfa" | "nos" | "other";
+/**
+ * The announcement series a notice's number belongs to. `parent_notice` is no
+ * longer written: until 2026-12 every PA and PAR number was stored under it,
+ * which named 508 notices parents when 54 were. Whether a notice is a parent
+ * announcement is `announcement_scope` now (see `announcement-scope.ts`).
+ */
+export type RdAnnouncementClass = "unknown" | "parent_notice" | "program_announcement" | "targeted_rfa" | "nos" | "other";
 export type RdResearchPathway =
   | "unknown"
   | "basic"
@@ -63,15 +70,6 @@ function inferClinicalTrialMode(blob: string): ClinicalTrialMode {
   if (/clinical trial.{0,40}allowed|clinical trials? permitted|ct\s*allowed|may include a clinical trial/.test(b)) {
     return "allowed";
   }
-  return "unknown";
-}
-
-function inferAnnouncementClass(oppNo: string | null | undefined): RdAnnouncementClass {
-  const u = (oppNo ?? "").toUpperCase();
-  if (/^NOT-|^NOT\s/i.test(oppNo ?? "")) return "nos";
-  if (u.startsWith("RFA-") || u.includes("RFA-")) return "targeted_rfa";
-  if (u.startsWith("PAR-") || u.startsWith("PA-")) return "parent_notice";
-  if (u.length > 0) return "other";
   return "unknown";
 }
 
@@ -168,7 +166,7 @@ export function buildRdSignalColumns(input: {
     nih_ic_tokens: ic.tokens,
     nih_ic_source: ic.source,
     nih_ic_reason: ic.reason,
-    rd_announcement_class: inferAnnouncementClass(input.opportunity_number),
+    rd_announcement_class: announcementSeries(input.opportunity_number),
     rd_research_pathway: inferResearchPathway(blob),
     rd_investigator_tags: inferInvestigatorTags(blob),
     rd_mechanism_type: inferMechanismType(input.title, input.description),

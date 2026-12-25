@@ -18,6 +18,7 @@
  * says so in a tag and gives the reason under "Why here". Matched and not
  * matched are about people, and have nothing to do with either.
  */
+import { isParentAnnouncement, PARENT_KIND } from "@/lib/orbit/opportunities/parent";
 import { calendarDaysBetween, countOf, shortDate, workingDayCounter, type HolidayCalendar } from "@/lib/orbit/dates";
 import { SOURCE_WORD, type Actionability } from "@/lib/funding-opportunities/source-status";
 import { listedOpen, noticeStanding, passesFilter, type CatalogEntry, type CatalogIndex, type CatalogNotice } from "@/lib/orbit/opportunities/catalog";
@@ -140,6 +141,7 @@ export function factsLine(n: CatalogNotice, opts: { limited: boolean; today: str
     opts.limited ? "One per institution" : null,
     n.loi && n.loi >= opts.today ? (n.loi === n.due ? "Letter first" : `Letter of intent ${shortDate(n.loi, opts.today)}`) : null,
     n.early ? "Early-career" : null,
+    isParentAnnouncement(n.title, n.scope) ? PARENT_KIND : null,
   ];
   return [sponsor, n.code ?? n.mechanism, ...kinds].filter(Boolean).join(" · ");
 }

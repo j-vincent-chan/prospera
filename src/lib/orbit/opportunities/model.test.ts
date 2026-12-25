@@ -167,6 +167,12 @@ describe("a row", () => {
     expect(factsLine(n, { limited: false, today: "2026-12-21" })).toBe("NIH · R01 · Letter of intent Feb 1");
     expect(factsLine({ ...n, loi: "2026-11-01" }, { limited: false, today: "2026-12-21" })).toBe("NIH · R01");
   });
+  it("names a parent announcement as one, so a row with nobody matched does not read as a poor match", () => {
+    const n: CatalogNotice = { id: "p", title: "NIH Research Project Grant (Parent R01 Clinical Trial Not Allowed)", funder: "NIH", ics: [], number: "PA-25-301", code: "R01", mechanism: "Research Project Grant", bucket: "open", due: "2027-02-05", dueNote: null, ceiling: null, loi: null, early: false, trial: "not_allowed", scope: "parent" };
+    expect(factsLine(n, { limited: false, today: "2026-12-21" })).toBe("NIH · R01 · Parent announcement");
+    // The same number series with a subject of its own carries no such word.
+    expect(factsLine({ ...n, title: "Bioengineering Research Grants (BRG) (R01 Clinical Trial Optional)", number: "PAR-27-072", scope: "broad_targeted" }, { limited: false, today: "2026-12-21" })).toBe("NIH · R01");
+  });
   it("marks the words of the search in the title", () => {
     const r = ask({ q: "T cell memory", view: "all" }).rows[0]!;
     expect(r.marks.map(([a, b]) => r.title.slice(a, b))).toEqual(["cell", "memory"]);

@@ -28,6 +28,7 @@
  * Nothing here writes, sends, or calls a model. In fixtures mode there is no
  * database at all, and the invented page is built instead.
  */
+import { isTargetedScope } from "@/lib/funding-opportunities/announcement-scope";
 import { fitAccount } from "@/lib/orbit/opportunity/account";
 import { directEvidence } from "@/lib/fit/v3/display";
 import { resolveExpectedNumberOfAwards } from "@/lib/funding-opportunities/expected-awards";
@@ -412,7 +413,8 @@ async function loadLive(context: OrbitContext, id: string, communitySlug: string
     about: aboutFactsOf(row),
     standing: row.standard_dates_apply === true,
     teamAward: codesOf(notice.code).some((c) => ["multi_project", "center"].includes(lookupMechanismTaxonomy(c)?.scale ?? "")),
-    targeted: /^RFA-/i.test(notice.number ?? ""),
+    // What the notice asks for decides, where it has been classified. Before that, a request for applications is targeted by definition.
+    targeted: notice.scope ? isTargetedScope(notice.scope) : /^RFA-/i.test(notice.number ?? ""),
     routing: context.routing && notice.due && notice.bucket === "open" ? internalRoutingDate(notice.due, context.routing) : null,
     links: { notice: resolveNoticeLinks(row).primary?.url ?? null, classic: context.classicAvailable ? `/opportunities/${id}` : null },
     watched,
