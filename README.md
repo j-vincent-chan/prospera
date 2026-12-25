@@ -100,6 +100,7 @@ The **Funding Opportunities** list is refreshed from **Simpler.Grants.gov** (Gra
 | Schedule (UTC) | Route | Purpose |
 |----------------|-------|---------|
 | `0 8 * * *` | `GET /api/cron/sync-funding-opportunities` | Full Simpler sync (up to 5,000 notices per run) |
+| `10,56 8 * * *` | `GET /api/cron/nsf-page-status` | Reads NSF's program pages and holds notices NSF is not accepting proposals for |
 
 `0 8 * * *` is **midnight US Pacific (PST)**. During daylight saving time the job runs at **1:00 AM Pacific**. To use another local midnight, change the hour in `vercel.json` (cron is always UTC) and redeploy.
 
