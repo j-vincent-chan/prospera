@@ -139,8 +139,26 @@ describe("regression: genuine parent announcements stay parents", () => {
     const c = PARENTS[0]!;
     const v = verifyScopeAssessment({ id: c.number, scope: "parent", targets: ["none"], reason: "It supports a project in any area the investigator chooses within the institutes' missions, and names no topic of its own.", quote: "supports a discrete, specified, circumscribed project in areas representing the specific interests and competencies of the investigator(s)", confidence: "high" }, noticeOf(c), { now: NOW, reader: "test" });
     expect(v.ok && v.stored.announcement_scope).toBe("parent");
-    expect(v.ok && v.stored.announcement_scope_basis).toBe("assessment");
+    // The designation is what makes it a parent; the reading is kept as evidence beside it.
+    expect(v.ok && v.stored.announcement_scope_basis).toBe("sponsor_designation");
     expect(v.ok && v.stored.announcement_scope_evidence?.designation).toBe("(Parent R01 Clinical Trial Not Allowed)");
+    expect(v.ok && v.stored.announcement_scope_evidence?.quote).toContain("discrete, specified, circumscribed project");
+    expect(v.ok && v.stored.announcement_scope_evidence?.review).toBeUndefined();
+    // The nightly rule leaves it exactly as stored.
+    if (v.ok) expect(decideAnnouncementScope({ title: c.title }, v.stored, "2027-01-01T00:00:00.000Z")).toBe(v.stored);
+  });
+
+  it("a parent recorded from a reading alone is put back into matching, and its basis corrected where the sponsor designates it", () => {
+    const c = PARENTS[0]!;
+    const fromReading: StoredScope = { announcement_scope: "parent", announcement_scope_basis: "assessment", announcement_scope_reason: "The generic research project grant.", announcement_scope_evidence: { quote: "a discrete, specified, circumscribed project", targets: ["none"] }, announcement_scope_text_hash: "h", announcement_scope_at: NOW };
+    const designated = decideAnnouncementScope({ title: c.title }, fromReading, NOW);
+    expect(designated.announcement_scope).toBe("parent");
+    expect(designated.announcement_scope_basis).toBe("sponsor_designation");
+    expect(designated.announcement_scope_evidence?.quote).toBe("a discrete, specified, circumscribed project");
+    const undesignated = decideAnnouncementScope({ title: "Research Project Grant (R01 Clinical Trial Not Allowed)" }, fromReading, NOW);
+    expect(undesignated.announcement_scope).toBe("uncertain");
+    expect(isRoutinelyMatched(undesignated.announcement_scope)).toBe(true);
+    expect(undesignated.announcement_scope_evidence?.proposed).toBe("parent");
   });
 
   it("a reading that disagrees with the sponsor does not move it: it is kept a parent and put to a person", () => {
@@ -273,14 +291,13 @@ describe("checking a reading", () => {
     expect(isRoutinelyMatched("uncertain")).toBe(true);
   });
 
-  it("stores a parent for an undesignated notice only when a person has confirmed it", () => {
+  it("never stores a parent for an undesignated notice from a reading: that takes a person's decision", () => {
     const generic = { id: "g", title: "Research Project Grant", document: "This announcement supports investigator-initiated research in any area within the mission of the agency and names no topic of its own.", textHash: "g1", read: "full_text" as const };
     const answer = { id: "g", scope: "parent", targets: ["none"], reason: "The text leaves the science entirely to the applicant and names no area.", quote: "supports investigator-initiated research in any area within the mission of the agency", confidence: "high" };
     const held = verifyScopeAssessment(answer, generic, opts);
     expect(held.ok && held.stored.announcement_scope).toBe("uncertain");
-    const confirmed = verifyScopeAssessment(answer, generic, { ...opts, allowParent: true });
-    expect(confirmed.ok && confirmed.stored.announcement_scope).toBe("parent");
-    expect(confirmed.ok && confirmed.stored.announcement_scope_basis).toBe("assessment");
+    expect(held.ok && held.stored.announcement_scope_evidence?.proposed).toBe("parent");
+    expect(held.ok && held.stored.announcement_scope_evidence?.review).toMatch(/until a person decides/);
   });
 });
 

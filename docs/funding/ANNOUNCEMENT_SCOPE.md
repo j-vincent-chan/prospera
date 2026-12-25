@@ -132,6 +132,9 @@ set announcement_scope = null, announcement_scope_basis = null,
 where announcement_scope_basis = 'assessment';
 ```
 
+Then run `npm run scope -- sweep --apply`, which restores the sponsor's
+designation on any Parent that statement cleared.
+
 The old number-based label can be restored from the baseline rows
 (`prior->>'rd_announcement_class'`), though nothing reads it as "Parent" any
 longer.

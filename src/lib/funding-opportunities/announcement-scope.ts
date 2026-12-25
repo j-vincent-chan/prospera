@@ -137,21 +137,24 @@ export function isTargetedScope(scope: AnnouncementScope | null | undefined): bo
 
 const designationReason = (designation: string) => `The sponsor names this a parent announcement in its title: “${designation}”. It sets out an award type and no research area of its own.`;
 
+const UNDESIGNATED_PARENT_REVIEW = "Reads as a general funding vehicle, and the sponsor has not designated it a parent announcement. It stays in matching until a person decides.";
+
 /**
  * What to store for a notice, given its title and what is stored now.
  * Returns the same object when nothing changes, so a caller can tell.
  *
  * A text assessment is kept until the text is assessed again; whether it has
- * gone stale is `needsAssessment`'s question, not this one's.
+ * gone stale is `needsAssessment`'s question, not this one's. A notice is a
+ * parent only by the sponsor's designation or a person's decision.
  */
 export function decideAnnouncementScope(notice: { title: string | null | undefined }, prior: StoredScope | null, now: string): StoredScope {
   const stored = prior ?? UNASSESSED;
   if (stored.announcement_scope_basis === "reviewer") return stored;
   const designation = sponsorParentDesignation(notice.title);
   if (designation) {
-    if (stored.announcement_scope === "parent" && (stored.announcement_scope_evidence?.designation ?? null) === designation) return stored;
-    // An assessment that agreed it is a parent keeps its sentence and quote; the designation is added beside them.
-    if (stored.announcement_scope === "parent" && stored.announcement_scope_basis === "assessment") return { ...stored, announcement_scope_evidence: { ...stored.announcement_scope_evidence, designation } };
+    if (stored.announcement_scope === "parent" && stored.announcement_scope_basis === "sponsor_designation" && (stored.announcement_scope_evidence?.designation ?? null) === designation) return stored;
+    // A reading that agreed keeps its sentence and quotation. The designation is what makes it a parent.
+    if (stored.announcement_scope === "parent" && stored.announcement_scope_basis === "assessment") return { ...stored, announcement_scope_basis: "sponsor_designation", announcement_scope_evidence: { ...stored.announcement_scope_evidence, designation }, announcement_scope_at: now };
     return {
       announcement_scope: "parent",
       announcement_scope_basis: "sponsor_designation",
@@ -164,6 +167,8 @@ export function decideAnnouncementScope(notice: { title: string | null | undefin
   }
   // The title no longer carries the designation that made it a parent: it goes back to unassessed, and is matched.
   if (stored.announcement_scope_basis === "sponsor_designation") return { ...UNASSESSED, announcement_scope_at: now };
+  // A reading alone never keeps a notice out of matching.
+  if (stored.announcement_scope === "parent") return { ...stored, announcement_scope: "uncertain", announcement_scope_evidence: { ...stored.announcement_scope_evidence, proposed: "parent", review: UNDESIGNATED_PARENT_REVIEW }, announcement_scope_at: now };
   return stored;
 }
 
@@ -242,12 +247,11 @@ export type VerifiedAssessment = { ok: true; stored: StoredScope } | { ok: false
  * low-confidence answer is stored as uncertain, with what was proposed kept
  * beside it.
  *
- * `allowParent` is false unless a person has confirmed it for this notice:
- * an assessment alone never takes a notice out of matching. Without it, a
- * "parent" answer for a notice the sponsor has not designated is stored as
- * uncertain and marked for review, and the notice stays matched.
+ * An assessment alone never takes a notice out of matching: a "parent"
+ * answer for a notice the sponsor has not designated is stored as uncertain
+ * and marked for review, and the notice stays matched.
  */
-export function verifyScopeAssessment(input: unknown, notice: { id: string; title: string | null; document: string; textHash: string; read: "full_text" | "synopsis" }, opts: { now: string; reader: string; allowParent?: boolean }): VerifiedAssessment {
+export function verifyScopeAssessment(input: unknown, notice: { id: string; title: string | null; document: string; textHash: string; read: "full_text" | "synopsis" }, opts: { now: string; reader: string }): VerifiedAssessment {
   const a = input as Partial<ScopeAssessment> | null;
   if (!a || typeof a !== "object") return { ok: false, error: "Not an object" };
   if (a.id !== notice.id) return { ok: false, error: "Wrong notice" };
@@ -284,15 +288,15 @@ export function verifyScopeAssessment(input: unknown, notice: { id: string; titl
       ok: true,
       stored: {
         announcement_scope: "parent",
-        announcement_scope_basis: agrees ? "assessment" : "sponsor_designation",
+        announcement_scope_basis: "sponsor_designation",
         announcement_scope_reason: agrees ? reason : `${designationReason(designation)} A reading of its text found requirements of its own: ${reason}`,
         announcement_scope_evidence: { ...evidence, ...(agrees ? {} : { proposed: scope, review: "The sponsor designates this a parent announcement, and its text sets requirements of its own. It stays out of routine matching until a person decides." }) },
         ...base,
       },
     };
   }
-  if (scope === "parent" && !opts.allowParent) {
-    return { ok: true, stored: { announcement_scope: "uncertain", announcement_scope_basis: "assessment", announcement_scope_reason: reason, announcement_scope_evidence: { ...evidence, proposed: "parent", review: "Reads as a general funding vehicle, and the sponsor has not designated it a parent announcement. It stays in matching until a person decides." }, ...base } };
+  if (scope === "parent") {
+    return { ok: true, stored: { announcement_scope: "uncertain", announcement_scope_basis: "assessment", announcement_scope_reason: reason, announcement_scope_evidence: { ...evidence, proposed: "parent", review: UNDESIGNATED_PARENT_REVIEW }, ...base } };
   }
   if (confidence === "low" && scope !== "uncertain") {
     return { ok: true, stored: { announcement_scope: "uncertain", announcement_scope_basis: "assessment", announcement_scope_reason: reason, announcement_scope_evidence: { ...evidence, proposed: scope, review: "The assessment was not confident. The notice stays in matching." }, ...base } };
