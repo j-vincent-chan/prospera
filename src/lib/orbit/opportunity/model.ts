@@ -83,6 +83,8 @@ export type PersonFacts = {
   lastFundedYear: number | null;
   /** False when the award record could not be read, which is not the same as holding nothing. */
   awardsRead: boolean;
+  /** The words to show where there is no year, when the record comes from Atlas ("Not in Atlas yet"). */
+  awardsWord?: string;
   thread: readonly ThreadLine[];
 };
 
@@ -553,7 +555,7 @@ function rowOf(p: PersonFacts, facts: PageFacts, timing: Timing): { row: PersonR
     tierNote: p.tier != null && !p.cannotAssess && p.eligibility && !p.eligibility.settled ? "Eligibility not settled" : null,
     label: p.label,
     why: p.tier == null ? "Not assessed against this notice." : p.cannotAssess ? "The notice text on file is incomplete." : p.why?.trim() ? sentence(p.why) : "No reason on file.",
-    lastFunded: p.lastFundedYear != null ? String(p.lastFundedYear) : p.awardsRead ? "None on record" : "Could not be read",
+    lastFunded: p.lastFundedYear != null ? String(p.lastFundedYear) : p.awardsWord ? p.awardsWord : p.awardsRead ? "None on record" : "Could not be read",
     state,
     stateWord: state ? STATE_WORD[state] : "No place yet",
     stateNote: stateNoteOf(p, state, ms, facts.today),

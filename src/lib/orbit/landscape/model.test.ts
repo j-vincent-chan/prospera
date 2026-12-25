@@ -322,6 +322,13 @@ describe("award years", () => {
     expect(view.notes).toEqual(["1 person has no award on record. That is not the same as no funding: the record comes from NIH RePORTER, so awards from other funders are not in it."]);
   });
 
+  it("does not call a person outside Atlas, or not loaded there, someone with no award", () => {
+    const view = buildAwards(awards({ people: [{ id: "a", name: "Maya Chen", lastFundedYear: null, awardsWord: "Not in Atlas yet" }, { id: "b", name: "Eli Navarro", lastFundedYear: null, awardsWord: "None on record" }, { id: "c", name: "Sana Ellis", lastFundedYear: 2026, awardsWord: "None on record" }] }));
+    expect(view.rows.map((r) => [r.name, r.word])).toEqual([["Sana Ellis", "2026"], ["Eli Navarro", "None on record"], ["Maya Chen", "Not in Atlas yet"]]);
+    expect(view.notes[0]).toBe("1 person has no award record to read, so their year is not known.");
+    expect(view.notes[1]).toContain("1 person has no award on record.");
+  });
+
   it("says nobody is on file, or that the directory could not be read", () => {
     expect(buildAwards(awards({ people: [] })).empty).toBe("Nobody is on file yet.");
     expect(buildAwards(awards({ people: null })).empty).toBe("The directory could not be read, so no award years can be shown.");

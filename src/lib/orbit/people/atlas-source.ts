@@ -19,6 +19,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { readAtlasNetwork, readAtlasPeopleList, readAtlasPerson } from "@/lib/atlas-share/people";
 import { listFromAtlas, recordFromAtlas } from "@/lib/orbit/people/atlas-map";
 import type { ListResearch, ResearchRecord } from "@/lib/orbit/people/research";
+import { fetchAllRows } from "@/lib/supabase/fetch-all-rows";
 
 const warn = (what: string, e: unknown) => console.warn(`[orbit:people] ${what}: ${e instanceof Error ? e.message : String(e)}`);
 
@@ -50,6 +51,37 @@ export async function readAtlasRecord(db: SupabaseClient, investigatorId: string
     warn("atlas person", e);
     return { state: "unavailable" };
   }
+}
+
+/** A person's last funded year, and the words to show where there is none. */
+export type AwardYear = { lastFundedYear: number | null; awardsWord: string };
+
+/**
+ * Everyone's last funded year from Atlas, for the screens that show only
+ * that: the same figure and the same words as the People list. Look a
+ * person up with `awardYearOf`. Null when the copy could not be read.
+ */
+export async function readAtlasAwardYears(db: SupabaseClient): Promise<Map<string, AwardYear> | null> {
+  const res = await fetchAllRows<{ investigator_id: string | null; grants_checked_on: string | null; last_funded_year: number | null }>(
+    async (from, to) => await db.from("atlas_people_summary").select("investigator_id, grants_checked_on, last_funded_year").order("person_id", { ascending: true }).range(from, to),
+  );
+  // An empty copy has never been filled: that says nothing about anyone.
+  if (res.error || !res.data.length) {
+    warn("atlas award years", res.error ?? "the copy is empty");
+    return null;
+  }
+  const out = new Map<string, AwardYear>();
+  for (const r of res.data) {
+    if (!r.investigator_id) continue;
+    out.set(r.investigator_id, r.grants_checked_on ? { lastFundedYear: r.last_funded_year, awardsWord: "None on record" } : { lastFundedYear: null, awardsWord: "Not loaded yet" });
+  }
+  return out;
+}
+
+/** Pure. One person's answer. Not in Atlas, not loaded, none and not readable are four different things. */
+export function awardYearOf(years: ReadonlyMap<string, AwardYear> | null, investigatorId: string): AwardYear {
+  if (!years) return { lastFundedYear: null, awardsWord: "Could not be read" };
+  return years.get(investigatorId) ?? { lastFundedYear: null, awardsWord: "Not in Atlas yet" };
 }
 
 /** What the People list shows of everyone Atlas holds, by Prospera's id for them. Null when the copy could not be read. No paper is read. */

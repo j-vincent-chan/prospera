@@ -6,7 +6,7 @@
  *
  * Every person and notice here is invented.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const world = vi.hoisted(() => ({
   tables: {} as Record<string, Array<Record<string, unknown>>>,
@@ -475,6 +475,29 @@ describe("the rest of the page", () => {
   it("says the award record could not be read rather than that it holds nothing", async () => {
     world.failing.investigator_nih_grants = "statement timeout";
     expect((await load())!.people.rows.map((r) => r.lastFunded)).toEqual(["Could not be read", "Could not be read", "Could not be read"]);
+  });
+  describe("where People reads Atlas", () => {
+    beforeEach(() => vi.stubEnv("ORBIT_PEOPLE_ATLAS", "1"));
+    afterEach(() => vi.unstubAllEnvs());
+    const word = async (name: string) => (await load())!.people.rows.find((r) => r.firstName === name)!.lastFunded;
+
+    it("takes the year from Atlas and never from Prospera's own award record", async () => {
+      world.tables.investigator_nih_grants = [{ id: 1, investigator_id: person("maya").id, fiscal_year: 2019, identity_status: "verified" }];
+      world.tables.atlas_people_summary = [{ person_id: "x:1", investigator_id: person("maya").id, grants_checked_on: "2026-12-20", last_funded_year: 2026 }];
+      expect(await word("Maya")).toBe("2026");
+      expect(await word("Theo")).toBe("Not in Atlas yet");
+      expect(world.reads.some((r) => r.table === "investigator_nih_grants")).toBe(false);
+    });
+    it("tells none on record from not loaded and not readable", async () => {
+      world.tables.atlas_people_summary = [
+        { person_id: "x:1", investigator_id: person("maya").id, grants_checked_on: "2026-12-20", last_funded_year: null },
+        { person_id: "x:2", investigator_id: person("theo").id, grants_checked_on: null, last_funded_year: null },
+      ];
+      expect(await word("Maya")).toBe("None on record");
+      expect(await word("Theo")).toBe("Not loaded yet");
+      world.failing.atlas_people_summary = "statement timeout";
+      expect(await word("Maya")).toBe("Could not be read");
+    });
   });
   it("reads a second Outreach item for the same notice too, and keeps the furthest state", async () => {
     world.tables.outreach_items = [{ id: "item-1", team_id: FIXTURE_TEAM.id, opportunity_id: NOTICE }, { id: "item-2", team_id: FIXTURE_TEAM.id, opportunity_id: NOTICE }];

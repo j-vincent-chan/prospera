@@ -4,8 +4,9 @@
  * Only the chosen view is read. Each view asks for what a screen already
  * reads, through that screen's own loader, so they agree:
  *
- *   - who is on file, and their award years: the Investigators directory
- *     (`loadDirectory`, through its cache), as People does;
+ *   - who is on file: the Investigators directory (`loadDirectory`, through
+ *     its cache), as People does. Their award years come from Atlas wherever
+ *     the People pages do, and from the directory otherwise;
  *   - who is in range for what: the review queue (`loadMatching`), with the
  *     team's engine and the viewer's own switch for possible leads, as
  *     Discover asks for it. No result table is queried here (trap 6);
@@ -35,8 +36,10 @@ import { getCatalogIndex } from "@/lib/orbit/opportunities/cached-catalog";
 import { loadMatching, loadScopeMembers, loadOpportunities, loadRecipients, rangeFrom } from "@/lib/orbit/opportunities/load";
 import { DEFAULT_REQUEST, MAX_SHOWN, RANGE_NOTE, type OppRow } from "@/lib/orbit/opportunities/model";
 import { scopeCommunity } from "@/lib/orbit/served";
+import { awardYearOf, readAtlasAwardYears } from "@/lib/orbit/people/atlas-source";
 import { lastFundedYear, pairsByPerson } from "@/lib/orbit/people/load";
 import { isOpenPair } from "@/lib/orbit/people/model";
+import { peopleAtlasOn } from "@/lib/orbit/people/atlas-on";
 import { OPEN_STATES, type RecipientRecord } from "@/lib/orbit/state";
 import { fetchAllRows } from "@/lib/supabase/fetch-all-rows";
 import { createClient } from "@/lib/supabase/server";
@@ -99,6 +102,10 @@ async function loadLive(context: OrbitContext, communitySlug: string | null, vie
   if (view === "community" || view === "awards") {
     const [directory, members] = await Promise.all([readDirectory(db), loadScopeMembers(db, context, community)]);
     const people = directory ? directory.people.filter((p) => !members || members.has(p.id)) : null;
+    if (view === "awards" && people && peopleAtlasOn(context)) {
+      const years = await readAtlasAwardYears(db);
+      return { ...scope, view, people: people.map((p) => ({ id: p.id, name: p.fullName, ...awardYearOf(years, p.id) })) };
+    }
     if (view === "awards") return { ...scope, view, people: people ? people.map((p) => ({ id: p.id, name: p.fullName, lastFundedYear: lastFundedYear(p.grants) })) : null };
     const listed = people ? people.map((p) => ({ id: p.id, name: p.fullName })) : null;
     return { ...scope, view, people: listed, rings: listed && listed.length <= MAX_RINGS ? await loadRings(db, listed.map((p) => p.id)) : null };
