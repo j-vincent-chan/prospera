@@ -158,15 +158,30 @@ async function gradingRow<T>(db: SupabaseClient, investigatorId: string, columns
   return (data as T | null) ?? null;
 }
 
+const KIND_ORDER = "PGTA";
+
+/**
+ * The lines in the order they were built: P1, P2, .. P10, G1.., T1.. (A1..).
+ *
+ * The database does not keep the order of a jsonb object's keys (it returns
+ * G1, P1, .. P9, P10), and a grade is tied to the exact text it was given,
+ * order included. Every read of the dated copy goes through this, or no
+ * grade would match its own evidence.
+ */
+export function inRecordOrder(lines: Record<string, string>): Record<string, string> {
+  const rank = (key: string) => KIND_ORDER.indexOf(key[0]!) * 1_000_000 + Number(key.slice(1));
+  return Object.fromEntries(Object.entries(lines).sort(([a], [b]) => rank(a) - rank(b)));
+}
+
 /** One investigator's record lines for grading. Someone Atlas does not have, or whose lines have not been taken yet, has none. */
 export async function loadAtlasPublicRecords(db: SupabaseClient, investigatorId: string): Promise<{ records: Record<string, string>; limited: boolean }> {
   const row = await gradingRow<Pick<AtlasGradingRow, "records" | "limited">>(db, investigatorId, "records, limited");
-  return { records: row?.records ?? {}, limited: row?.limited ?? false };
+  return { records: inRecordOrder(row?.records ?? {}), limited: row?.limited ?? false };
 }
 
 /** One investigator's award lines for the eligibility screen. */
 export async function loadAtlasAwardRecords(db: SupabaseClient, investigatorId: string): Promise<Record<string, string>> {
-  return (await gradingRow<Pick<AtlasGradingRow, "awards">>(db, investigatorId, "awards"))?.awards ?? {};
+  return inRecordOrder((await gradingRow<Pick<AtlasGradingRow, "awards">>(db, investigatorId, "awards"))?.awards ?? {});
 }
 
 /** The text a person's search vector is made from, and its hash; null for someone Atlas does not have. */

@@ -18,7 +18,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { config } from "dotenv";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { asStoredVector, atlasSearchText, buildAtlasAwardRecords, buildAtlasPublicRecords, type AtlasGradingRow } from "../src/lib/atlas-share/fit-records";
+import { asStoredVector, atlasSearchText, buildAtlasAwardRecords, buildAtlasPublicRecords, inRecordOrder, type AtlasGradingRow } from "../src/lib/atlas-share/fit-records";
 import { buildAtlasGradingRow } from "../src/lib/atlas-share/grading-row";
 import { readAtlasPerson, shownPapers, sortGrants, sortPapers, sortTrials } from "../src/lib/atlas-share/people";
 import { pinFitEvidenceSource } from "../src/lib/fit/evidence-source";
@@ -130,7 +130,7 @@ function service(): SupabaseClient {
 async function tableRows(db: SupabaseClient) {
   const { data, error } = await db.from("fit_atlas_records").select("investigator_id, person_id, records, limited, awards, search_text, search_hash, atlas_generation").order("investigator_id").limit(2000);
   if (error) throw new Error(`fit_atlas_records: ${error.message}`);
-  return new Map((data as AtlasGradingRow[]).map((r) => [r.investigator_id, r]));
+  return new Map((data as AtlasGradingRow[]).map((r) => [r.investigator_id, { ...r, records: inRecordOrder(r.records), awards: inRecordOrder(r.awards) }]));
 }
 
 async function setting(db: SupabaseClient) {
@@ -161,7 +161,9 @@ async function load(folder: string, apply: boolean) {
     if (e) throw new Error(`fit_atlas_records: ${e.message}`);
   }
   const after = await tableRows(db);
-  console.log({ stored: after.size, identicalToFrozen: rows.filter((r) => same(after.get(r.investigator_id)?.records, r.records) && same(after.get(r.investigator_id)?.awards, r.awards) && after.get(r.investigator_id)?.search_text === r.search_text).length });
+  const identical = rows.filter((r) => same(after.get(r.investigator_id)?.records, r.records) && same(after.get(r.investigator_id)?.awards, r.awards) && after.get(r.investigator_id)?.search_text === r.search_text).length;
+  console.log({ stored: after.size, identicalToFrozen: identical });
+  if (identical !== rows.length) throw new Error("The stored copy is not what was graded. Do not go further: every grade would be refused.");
 }
 
 /** What the live shortlist would be under atlas, with the frozen vectors laid over the stored ones. */
@@ -188,6 +190,7 @@ async function check(folder: string, write: boolean) {
   const changed = Array.from(a.keys()).filter((id) => b.has(id) && (a.get(id)!.size !== b.get(id)!.size || Array.from(a.get(id)!).some((k) => !b.get(id)!.has(k))));
   const added = Array.from(b.keys()).filter((id) => !a.has(id));
   console.log({ frozenNotices: a.size, stillTheSame: a.size - gone.length - changed.length, noLongerOpen: gone.length, changedSinceFreeze: changed.length, newSinceFreeze: added.length });
+  if (write && gone.length + changed.length === a.size) throw new Error("Every notice differs from the freeze: that is a fault, not news. Nothing was written.");
   if (write) {
     const prior = existsSync(`${folder}/withdrawn.json`) ? readJson<string[]>(`${folder}/withdrawn.json`) : [];
     writeFileSync(`${folder}/withdrawn.json`, JSON.stringify(Array.from(new Set([...prior, ...changed, ...gone]))), { mode: 0o600 });

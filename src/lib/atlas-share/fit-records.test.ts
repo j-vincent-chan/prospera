@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
-import { asStoredVector, atlasAwardLines, atlasRecordLines, atlasSearchText, authorPlace, buildAtlasAwardRecords, buildAtlasPublicRecords, loadAtlasAwardRecords, loadAtlasPublicRecords, loadAtlasSearchText, projectCodes } from "@/lib/atlas-share/fit-records";
+import { asStoredVector, atlasAwardLines, atlasRecordLines, atlasSearchText, authorPlace, buildAtlasAwardRecords, buildAtlasPublicRecords, inRecordOrder, loadAtlasAwardRecords, loadAtlasPublicRecords, loadAtlasSearchText, projectCodes } from "@/lib/atlas-share/fit-records";
 import { searchHash } from "@/lib/atlas-share/grading-row";
 import type { AtlasGrant, AtlasPaper, AtlasProfile, AtlasTheme, AtlasTrial } from "@/lib/atlas-share/contract";
 import { syncInvestigatorEmbeddings } from "@/lib/outreach/embeddings";
@@ -158,6 +158,21 @@ describe("the dated copy grading reads", () => {
     expect((await loadAtlasAwardRecords(db, "inv-1")).A1).toContain("R01DK999001");
     expect(asked.map((a) => a.table)).toEqual(["fit_atlas_records", "fit_atlas_records"]);
     for (const a of asked) expect(a.select).not.toContain("*");
+  });
+
+  it("puts the lines back in the order they were graded in, which the database does not keep", async () => {
+    const built = Object.fromEntries([...Array.from({ length: 12 }, (_, i) => `P${i + 1}`), "G1", "G2", "G10", "T1"].map((k) => [k, `line ${k}`]));
+    // jsonb returns keys by length, then alphabetically.
+    const asJsonb = (o: Record<string, string>) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => a.length - b.length || (a < b ? -1 : 1)));
+    expect(JSON.stringify(asJsonb(built))).not.toBe(JSON.stringify(built));
+    expect(JSON.stringify(inRecordOrder(asJsonb(built)))).toBe(JSON.stringify(built));
+
+    const stored = copy("atlas");
+    const row = (stored.fit_atlas_records as unknown as Array<{ records: Record<string, string>; awards: Record<string, string> }>)[0]!;
+    const graded = JSON.stringify(row.records);
+    row.records = asJsonb(row.records);
+    expect(JSON.stringify(row.records)).not.toBe(graded);
+    expect(JSON.stringify((await loadAtlasPublicRecords(fakeDb(stored).db, "inv-1")).records)).toBe(graded);
   });
 
   it("gives no records for someone Atlas does not have, or whose lines have not been taken yet", async () => {
