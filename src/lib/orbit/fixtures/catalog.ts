@@ -157,8 +157,8 @@ const parent = (n: number, title: string, code: string, due: string | null): Cat
  *     the Forecasted part;
  *   - `parents`: NIH parent announcements, on their standard dates. These
  *     are award types, not subjects, and their titles are the usual ones.
- *     Career development and fellowship awards are not among them: those
- *     are matched on eligibility.
+ *     Career development (K) awards are not among them: those are
+ *     matched on eligibility.
  */
 export const FIXTURE_EXTRAS = {
   short: { id: extraId(91), title: "Rapid pilots in islet autoimmunity", funder: "NIH", ics: ["NIDDK"], number: null, code: "R03", mechanism: null, bucket: "open", due: "2027-01-11", dueNote: null, ceiling: 100_000, loi: null, early: false, trial: "not_allowed" },

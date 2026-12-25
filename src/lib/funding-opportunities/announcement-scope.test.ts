@@ -172,15 +172,15 @@ describe("regression: genuine parent announcements stay parents", () => {
   });
 });
 
-describe("career development and fellowship awards (owner's decision, 2026-12-25)", () => {
+describe("career development awards (owner's decision, 2026-12-25)", () => {
   // Titles as NIH writes them.
   const CAREER = [
     ["Mentored Research Scientist Development Award (Parent K01 - Independent Clinical Trial Required)", "K"],
     ["Mentored Clinical Scientist Research Career Development Award (Parent K08  Independent Clinical Trial Not Allowed)", "K"],
     ["NIH Pathway to Independence Award (Parent K99/R00 Independent Clinical Trial Not Allowed)", "K"],
     ["Institutional Mentored Career Development Award (Parent K12) (Clinical Trials Not Allowed)", "K"],
-    ["Predoctoral to Postdoctoral Transition Award (Parent F99/K00 - Clinical Trial Not Allowed)", "F"],
-    ["Ruth L. Kirschstein National Research Service Award (NRSA) Individual Predoctoral Fellowship (Parent F31)", "F"],
+    ["Mentored Patient-Oriented Research Career Development Award (Parent K23 Independent Clinical Trial Required)", "K"],
+    ["Midcareer Investigator Award in Patient-Oriented Research (Parent K24 Independent Clinical Trial Not Allowed)", "K"],
   ] as const;
   const GENERAL = [
     "NIH Research Project Grant (Parent R01 Clinical Trial Required)",
@@ -191,7 +191,11 @@ describe("career development and fellowship awards (owner's decision, 2026-12-25
     "Change of Recipient Organization (Type 7 Parent Clinical Trial Optional)",
     "Administrative Supplements to Existing NIH Grants and Cooperative Agreements (Parent Admin Supp Clinical Trial Optional)",
     "Investigator-Focused Award (Parent R35)",
-    // Training grants fund places for trainees: they stay parents.
+    // Fellowships and training grants are for trainees: they stay parents.
+    "Ruth L. Kirschstein National Research Service Award (NRSA) Individual Predoctoral Fellowship (Parent F31)",
+    "Ruth L. Kirschstein National Research Service Award (NRSA) Individual Postdoctoral Fellowship (Parent F32)",
+    "Ruth L. Kirschstein National Research Service Award (NRSA) Individual Senior Fellowship (Parent F33)",
+    "Predoctoral to Postdoctoral Transition Award (Parent F99/K00 - Clinical Trial Not Allowed)",
     "Ruth L. Kirschstein National Research Service Award (NRSA) Institutional Research Training Grant (Parent T32)",
     "Ruth L. Kirschstein National Research Service Award (NRSA) Short-Term Institutional Research Training Grant (Parent T35)",
   ];
@@ -229,11 +233,11 @@ describe("career development and fellowship awards (owner's decision, 2026-12-25
   });
 
   it("moves a stored parent of this kind into matching on the next sync, keeping what a reading found", () => {
-    const title = "Ruth L. Kirschstein National Research Service Award (NRSA) Individual Postdoctoral Fellowship (Parent F32)";
-    const asParent: StoredScope = { announcement_scope: "parent", announcement_scope_basis: "sponsor_designation", announcement_scope_reason: "Named a parent in its title.", announcement_scope_evidence: { designation: "(Parent F32)" }, announcement_scope_text_hash: "h", announcement_scope_at: NOW };
+    const title = "Independent Scientist Award (Parent K02 - Independent Clinical Trial Not Allowed)";
+    const asParent: StoredScope = { announcement_scope: "parent", announcement_scope_basis: "sponsor_designation", announcement_scope_reason: "Named a parent in its title.", announcement_scope_evidence: { designation: "(Parent K02 - Independent Clinical Trial Not Allowed)" }, announcement_scope_text_hash: "h", announcement_scope_at: NOW };
     const next = decideAnnouncementScope({ title }, asParent, "2027-01-01T00:00:00.000Z");
     expect(next.announcement_scope).toBe("eligibility");
-    expect(next.announcement_scope_evidence?.designation).toBe("(Parent F32)");
+    expect(next.announcement_scope_evidence?.designation).toBe("(Parent K02 - Independent Clinical Trial Not Allowed)");
     expect(next.announcement_scope_text_hash).toBe("h");
   });
 
