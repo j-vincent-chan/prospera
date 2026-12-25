@@ -157,6 +157,8 @@ const parent = (n: number, title: string, code: string, due: string | null): Cat
  *     the Forecasted part;
  *   - `parents`: NIH parent announcements, on their standard dates. These
  *     are award types, not subjects, and their titles are the usual ones.
+ *     Career development, fellowship and training awards are not among
+ *     them: those are matched on eligibility.
  */
 export const FIXTURE_EXTRAS = {
   short: { id: extraId(91), title: "Rapid pilots in islet autoimmunity", funder: "NIH", ics: ["NIDDK"], number: null, code: "R03", mechanism: null, bucket: "open", due: "2027-01-11", dueNote: null, ceiling: 100_000, loi: null, early: false, trial: "not_allowed" },
@@ -164,10 +166,10 @@ export const FIXTURE_EXTRAS = {
   parents: [
     parent(93, "NIH Research Project Grant (Parent R01 Clinical Trial Not Allowed)", "R01", "2027-02-05"),
     parent(94, "NIH Research Project Grant (Parent R01 Clinical Trial Required)", "R01", "2027-02-05"),
-    parent(95, "Mentored Clinical Scientist Research Career Development Award (Parent K08 Independent Clinical Trial Not Allowed)", "K08", "2027-02-12"),
+    parent(95, "NIH Research Program Projects (Parent P01 Clinical Trial Optional)", "P01", "2027-02-12"),
     parent(96, "NIH Exploratory/Developmental Research Grant Program (Parent R21 Clinical Trial Not Allowed)", "R21", "2027-02-16"),
     parent(97, "NIH Small Research Grant Program (Parent R03 Clinical Trial Not Allowed)", "R03", "2027-02-16"),
-    parent(98, "Individual Postdoctoral Fellowship (Parent F32)", "F32", "2027-04-08"),
+    parent(98, "NIH Small Business Innovation Research Grant (Parent SBIR [R43/R44] Clinical Trial Optional)", "R43", "2027-04-08"),
     parent(99, "NIH Support for Conferences and Scientific Meetings (Parent R13 Clinical Trial Not Allowed)", "R13", null),
   ],
 } as const satisfies { short: CatalogNotice; forecast: CatalogNotice; parents: readonly CatalogNotice[] };

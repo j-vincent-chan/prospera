@@ -5,7 +5,13 @@ describe("which notices are parent announcements", () => {
   it("goes by the sponsor's designation in the title where a record carries no stored scope", () => {
     expect(isParentAnnouncement("NIH Research Project Grant (Parent R01 Clinical Trial Not Allowed)")).toBe(true);
     expect(isParentAnnouncement("Research Project Grant (Type 2 Parent R01)")).toBe(true);
-    expect(isParentAnnouncement("Mentored award (parent K08 Independent Clinical Trial Required)")).toBe(true);
+    expect(isParentAnnouncement("NIH Research Program Projects (parent P01 Clinical Trial Optional)")).toBe(true);
+  });
+
+  it("does not count a career development, fellowship or training award, which is matched on eligibility", () => {
+    expect(isParentAnnouncement("Mentored award (Parent K08 Independent Clinical Trial Required)")).toBe(false);
+    expect(isParentAnnouncement("Individual Postdoctoral Fellowship (Parent F32)")).toBe(false);
+    expect(isParentAnnouncement("Institutional Research Training Grant (Parent T32)")).toBe(false);
   });
 
   it("is not fooled by the word elsewhere", () => {

@@ -543,7 +543,7 @@ describe("the Dates tab: open, forecasted, and parent announcements", () => {
     const part = host.querySelector<HTMLElement>('[data-part="parents"]')!;
     expect(text(part.querySelector("h2"))).toBe("NIH parent announcements 7");
     expect(text(part)).toContain("Prospera recommends nobody for a parent announcement");
-    expect(Array.from(part.querySelectorAll("li")).map((li) => text(li).slice(0, 22))).toEqual(["Feb 5 · Parent R01NIH ", "Feb 5 · Parent R01NIH ", "Feb 12 · Parent K08Men", "Feb 16 · Parent R21NIH", "Feb 16 · Parent R03NIH", "Apr 8 · Parent F32Indi", "Standard NIH due dates"]);
+    expect(Array.from(part.querySelectorAll("li")).map((li) => text(li).slice(0, 22))).toEqual(["Feb 5 · Parent R01NIH ", "Feb 5 · Parent R01NIH ", "Feb 12 · Parent P01NIH", "Feb 16 · Parent R21NIH", "Feb 16 · Parent R03NIH", "Apr 8 · Parent R43NIH ", "Standard NIH due dates"]);
     expect(part.querySelectorAll("button")).toHaveLength(0);
     expect(part.querySelectorAll("a")).toHaveLength(7);
     // They are not counted in what needs anyone.
@@ -556,7 +556,7 @@ describe("the Dates tab: open, forecasted, and parent announcements", () => {
     expect(Array.from(line.querySelectorAll<HTMLElement>("[data-parent-day]")).map((b) => [b.dataset.parentDay, b.title])).toEqual([["2027-02-05", "Feb 5 · 2 parent announcements"], ["2027-02-12", "Feb 12 · 1 parent announcement"], ["2027-02-16", "Feb 16 · 2 parent announcements"]]);
     expect(host.querySelector('[data-legend="parent"]')).not.toBeNull();
     // Each is a gold square with a label: the award type for one, the number for several, and the day.
-    expect(Array.from(line.querySelectorAll<HTMLElement>("[data-parent-label]")).map(text)).toEqual(["2 parentsFeb 5", "Parent K08Feb 12", "2 parentsFeb 16"]);
+    expect(Array.from(line.querySelectorAll<HTMLElement>("[data-parent-label]")).map(text)).toEqual(["2 parentsFeb 5", "Parent P01Feb 12", "2 parentsFeb 16"]);
     expect(Array.from(line.querySelectorAll<HTMLElement>("[data-parent-day] > span")).every((m) => m.className.includes("bg-orbit-gold"))).toBe(true);
     // The label opens the day's list as the square does.
     await click(line.querySelector<HTMLElement>('[data-parent-label="2027-02-12"]')!);

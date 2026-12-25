@@ -34,6 +34,11 @@ describe("the classic label", () => {
     expect(brief({ rd_announcement_class: "parent_notice" })).toBe("Program announcement (PA/PAR)");
   });
 
+  it("does not call a career development award a parent on a row from before the scope column", () => {
+    expect(brief({ title: "Mentored Clinical Scientist Research Career Development Award (Parent K08 Independent Clinical Trial Required)", opportunity_number: "PA-24-181", rd_announcement_class: "program_announcement" })).toBe("Program announcement (PA/PAR)");
+    expect(brief({ title: "Mentored Clinical Scientist Research Career Development Award (Parent K08 Independent Clinical Trial Required)", opportunity_number: "PA-24-181", rd_announcement_class: "program_announcement", announcement_scope: "eligibility" })).toBe("Eligibility-driven · Program announcement (PA/PAR)");
+  });
+
   it("names the other series as before", () => {
     expect(brief({ opportunity_number: "RFA-DK-27-001", rd_announcement_class: "targeted_rfa", announcement_scope: "scientific" })).toBe("Scientifically targeted · Request for applications (RFA)");
     expect(brief({ opportunity_number: "NOT-OD-27-001", rd_announcement_class: "nos", announcement_scope: null })).toBe("Notice of special interest");

@@ -169,8 +169,8 @@ describe("parent announcements under the line", () => {
   };
 
   it("labels one by its award type and several on a day by their number", () => {
-    const { flags, lanes } = layoutParents([parent(46), parent(46, "R21"), parent(66, "K08"), parent(20, null)], 780);
-    expect(flags.map((f) => [f.day, f.title, f.when, f.count])).toEqual([[20, "1 parent", "day 20", 1], [46, "2 parents", "day 46", 2], [66, "Parent K08", "day 66", 1]]);
+    const { flags, lanes } = layoutParents([parent(46), parent(46, "R21"), parent(66, "P01"), parent(20, null)], 780);
+    expect(flags.map((f) => [f.day, f.title, f.when, f.count])).toEqual([[20, "1 parent", "day 20", 1], [46, "2 parents", "day 46", 2], [66, "Parent P01", "day 66", 1]]);
     // Far enough apart to share the lane nearest the line, each beside its own square.
     expect(flags.map((f) => [f.lane, f.side])).toEqual([[0, "right"], [0, "right"], [0, "right"]]);
     expect(lanes).toBe(1);
@@ -183,10 +183,10 @@ describe("parent announcements under the line", () => {
 
   it("steps the NIH standard dates, which fall close together, down from the line", () => {
     // Feb 5, Feb 12 and Feb 16 from Dec 21.
-    const { flags, lanes } = layoutParents([parent(46), parent(53, "K08"), parent(57, "R21")], 780);
+    const { flags, lanes } = layoutParents([parent(46), parent(53, "P01"), parent(57, "R21")], 780);
     expect(flags.map((f) => f.lane)).toEqual([2, 1, 0]);
     expect(lanes).toBe(3);
-    holds([parent(46), parent(53, "K08"), parent(57, "R21")]);
+    holds([parent(46), parent(53, "P01"), parent(57, "R21")]);
   });
 
   it("never lets two labels touch, a stem cross a label or a label cover a square, at any width", () => {

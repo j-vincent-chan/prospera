@@ -80,8 +80,8 @@ export default async function EligibilityPage({
         Strong matches come before Moderate matches. Within each rating, Confirmed comes first, followed by
         Likely eligible. Other eligibility findings stay out of default recommendations. For Strong and
         Moderate matches, the majority grade applies when all three ratings support outreach. Any Exploratory
-        or Poor rating sends the pair for review. Parent announcements are separate except for timely Parent K
-        awards with confirmed eligibility. Check the deadline before outreach.
+        or Poor rating sends the pair for review. Parent announcements are separate. Career
+        development, fellowship and training awards are matched on eligibility. Check the deadline before outreach.
       </p>
       <nav className="flex flex-wrap gap-4 text-dense font-medium">
         <Link href="/team/fit-review/coverage" className={link}>Fit-v3 coverage</Link>

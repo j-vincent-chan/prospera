@@ -114,6 +114,27 @@ export function sponsorParentDesignation(title: string | null | undefined): stri
   return found ? found[0].replace(/\s+/g, " ").trim() : null;
 }
 
+/**
+ * Career development (K), fellowship (F) and training (T) awards. NIH issues
+ * them as parent announcements, but the award is defined by who may hold it:
+ * a career stage, a degree, a training programme. They are matched on
+ * eligibility and not left out (owner's decision, 2026-12-25).
+ */
+const CAREER_DESIGNATION = /\bParent\s+([KFT])\d{2}\b/i;
+const CAREER_KIND = { K: "career development award", F: "fellowship", T: "training grant" } as const;
+
+/**
+ * What the sponsor's designation makes of a notice: `parent` for a general
+ * award notice, `eligibility` for a career development, fellowship or
+ * training award. Null where the title carries no designation.
+ */
+export function sponsorDesignatedScope(title: string | null | undefined): { designation: string; scope: "parent" | "eligibility"; career: keyof typeof CAREER_KIND | null } | null {
+  const designation = sponsorParentDesignation(title);
+  if (!designation) return null;
+  const career = (CAREER_DESIGNATION.exec(designation)?.[1]?.toUpperCase() ?? null) as keyof typeof CAREER_KIND | null;
+  return { designation, scope: career ? "eligibility" : "parent", career };
+}
+
 /** Whether a notice is read against people as a matter of course. Only a parent announcement is not. */
 export function isRoutinelyMatched(scope: AnnouncementScope | null | undefined): boolean {
   return scope !== "parent";
@@ -127,7 +148,7 @@ export function isRoutinelyMatched(scope: AnnouncementScope | null | undefined):
  */
 export function isParentScope(notice: { title?: string | null; scope?: AnnouncementScope | null }): boolean {
   if (notice.scope !== undefined) return notice.scope === "parent";
-  return sponsorParentDesignation(notice.title) != null;
+  return sponsorDesignatedScope(notice.title)?.scope === "parent";
 }
 
 /** Whether a notice names a subject, a method, a population or a kind of team: what Orbit calls "Targeted". */
@@ -136,6 +157,8 @@ export function isTargetedScope(scope: AnnouncementScope | null | undefined): bo
 }
 
 const designationReason = (designation: string) => `The sponsor names this a parent announcement in its title: “${designation}”. It sets out an award type and no research area of its own.`;
+const careerReason = (designation: string, career: keyof typeof CAREER_KIND) => `The sponsor names this a parent announcement in its title: “${designation}”. It is a ${CAREER_KIND[career]}: the science is open, and who may apply decides who fits. It is matched on eligibility.`;
+const reasonFor = (d: NonNullable<ReturnType<typeof sponsorDesignatedScope>>) => (d.career ? careerReason(d.designation, d.career) : designationReason(d.designation));
 
 const UNDESIGNATED_PARENT_REVIEW = "Reads as a general funding vehicle, and the sponsor has not designated it a parent announcement. It stays in matching until a person decides.";
 
@@ -145,27 +168,30 @@ const UNDESIGNATED_PARENT_REVIEW = "Reads as a general funding vehicle, and the 
  *
  * A text assessment is kept until the text is assessed again; whether it has
  * gone stale is `needsAssessment`'s question, not this one's. A notice is a
- * parent only by the sponsor's designation or a person's decision.
+ * parent only by the sponsor's designation or a person's decision, and a
+ * designated career development, fellowship or training award is matched on
+ * eligibility instead.
  */
 export function decideAnnouncementScope(notice: { title: string | null | undefined }, prior: StoredScope | null, now: string): StoredScope {
   const stored = prior ?? UNASSESSED;
   if (stored.announcement_scope_basis === "reviewer") return stored;
-  const designation = sponsorParentDesignation(notice.title);
-  if (designation) {
-    if (stored.announcement_scope === "parent" && stored.announcement_scope_basis === "sponsor_designation" && (stored.announcement_scope_evidence?.designation ?? null) === designation) return stored;
-    // A reading that agreed keeps its sentence and quotation. The designation is what makes it a parent.
-    if (stored.announcement_scope === "parent" && stored.announcement_scope_basis === "assessment") return { ...stored, announcement_scope_basis: "sponsor_designation", announcement_scope_evidence: { ...stored.announcement_scope_evidence, designation }, announcement_scope_at: now };
+  const designated = sponsorDesignatedScope(notice.title);
+  if (designated) {
+    const { designation, scope } = designated;
+    if (stored.announcement_scope === scope && stored.announcement_scope_basis === "sponsor_designation" && (stored.announcement_scope_evidence?.designation ?? null) === designation) return stored;
+    // A reading that agreed keeps its sentence and quotation. The designation is what decides.
+    if (stored.announcement_scope === scope && stored.announcement_scope_basis === "assessment") return { ...stored, announcement_scope_basis: "sponsor_designation", announcement_scope_evidence: { ...stored.announcement_scope_evidence, designation }, announcement_scope_at: now };
     return {
-      announcement_scope: "parent",
+      announcement_scope: scope,
       announcement_scope_basis: "sponsor_designation",
-      announcement_scope_reason: designationReason(designation),
+      announcement_scope_reason: reasonFor(designated),
       // What an assessment found is kept beside the designation, so a disagreement stays visible.
       announcement_scope_evidence: { ...(stored.announcement_scope_basis === "assessment" ? stored.announcement_scope_evidence : null), designation },
       announcement_scope_text_hash: stored.announcement_scope_text_hash,
       announcement_scope_at: now,
     };
   }
-  // The title no longer carries the designation that made it a parent: it goes back to unassessed, and is matched.
+  // The title no longer carries the designation that decided it: it goes back to unassessed, and is matched.
   if (stored.announcement_scope_basis === "sponsor_designation") return { ...UNASSESSED, announcement_scope_at: now };
   // A reading alone never keeps a notice out of matching.
   if (stored.announcement_scope === "parent") return { ...stored, announcement_scope: "uncertain", announcement_scope_evidence: { ...stored.announcement_scope_evidence, proposed: "parent", review: UNDESIGNATED_PARENT_REVIEW }, announcement_scope_at: now };
@@ -277,20 +303,22 @@ export function verifyScopeAssessment(input: unknown, notice: { id: string; titl
   if (scope === "broad_targeted" && !has(real, BROAD_TARGETS)) return { ok: false, error: "Broad but targeted without a discipline, method, technology, population, stage, structure or programme" };
   if (scope === "eligibility" && !has(real, ELIGIBILITY_TARGETS)) return { ok: false, error: "Eligibility-driven without a career stage, institution or investigator requirement" };
 
-  const designation = sponsorParentDesignation(notice.title);
+  const designated = sponsorDesignatedScope(notice.title);
+  const designation = designated?.designation;
   const evidence: ScopeEvidence = { targets: targets as ScopeTarget[], quote, confidence, reader: opts.reader, read: notice.read, ...(designation ? { designation } : {}) };
   const base = { announcement_scope_text_hash: notice.textHash, announcement_scope_at: opts.now };
 
   // The sponsor's designation stands. What the reading found is recorded, and a disagreement is put to a person.
-  if (designation) {
-    const agrees = scope === "parent";
+  if (designated) {
+    const agrees = scope === designated.scope;
+    const review = designated.scope === "parent" ? "The sponsor designates this a parent announcement, and its text sets requirements of its own. It stays out of routine matching until a person decides." : "The sponsor designates this a career development, fellowship or training award, which is matched on who may apply. A reading of its text proposed another class.";
     return {
       ok: true,
       stored: {
-        announcement_scope: "parent",
+        announcement_scope: designated.scope,
         announcement_scope_basis: "sponsor_designation",
-        announcement_scope_reason: agrees ? reason : `${designationReason(designation)} A reading of its text found requirements of its own: ${reason}`,
-        announcement_scope_evidence: { ...evidence, ...(agrees ? {} : { proposed: scope, review: "The sponsor designates this a parent announcement, and its text sets requirements of its own. It stays out of routine matching until a person decides." }) },
+        announcement_scope_reason: agrees ? reason : `${reasonFor(designated)} A reading of its text found: ${reason}`,
+        announcement_scope_evidence: { ...evidence, ...(agrees ? {} : { proposed: scope, review }) },
         ...base,
       },
     };
