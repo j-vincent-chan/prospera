@@ -8,12 +8,14 @@ describe("which notices are parent announcements", () => {
     expect(isParentAnnouncement("NIH Research Program Projects (parent P01 Clinical Trial Optional)")).toBe(true);
   });
 
-  it("does not count a career development or fellowship award, which is matched on eligibility", () => {
+  it("does not count a career development award, which is matched on eligibility", () => {
     expect(isParentAnnouncement("Mentored award (Parent K08 Independent Clinical Trial Required)")).toBe(false);
-    expect(isParentAnnouncement("Individual Postdoctoral Fellowship (Parent F32)")).toBe(false);
+    expect(isParentAnnouncement("NIH Pathway to Independence Award (Parent K99/R00 Independent Clinical Trial Not Allowed)")).toBe(false);
   });
 
-  it("counts a training grant, which funds places for trainees", () => {
+  it("counts a fellowship or a training grant, which are for trainees", () => {
+    expect(isParentAnnouncement("Individual Postdoctoral Fellowship (Parent F32)")).toBe(true);
+    expect(isParentAnnouncement("Predoctoral to Postdoctoral Transition Award (Parent F99/K00 - Clinical Trial Not Allowed)")).toBe(true);
     expect(isParentAnnouncement("Institutional Research Training Grant (Parent T32)")).toBe(true);
     expect(isParentAnnouncement("Short-Term Institutional Research Training Grant (Parent T35)")).toBe(true);
   });

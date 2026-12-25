@@ -46,7 +46,7 @@ describe("keeping stored scope in step with titles", () => {
     expect(writes[0]!.values).toMatchObject({ announcement_scope: "parent", announcement_scope_basis: "sponsor_designation", announcement_scope_at: NOW });
   });
 
-  it("puts a newly listed career development or fellowship parent into matching, on eligibility, and leaves a training grant a parent", async () => {
+  it("puts a newly listed career development parent into matching, on eligibility, and leaves a training grant a parent", async () => {
     const data: Row[] = [
       { id: "k", title: "Mentored Clinical Scientist Research Career Development Award (Parent K08 Independent Clinical Trial Required)", opportunity_number: "PA-28-181", ...blank },
       { id: "t", title: "Institutional Research Training Grant (Parent T32)", opportunity_number: "PA-28-168", ...blank },
