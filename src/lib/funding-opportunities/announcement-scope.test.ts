@@ -172,7 +172,7 @@ describe("regression: genuine parent announcements stay parents", () => {
   });
 });
 
-describe("career development, fellowship and training awards (owner's decision, 2026-12-25)", () => {
+describe("career development and fellowship awards (owner's decision, 2026-12-25)", () => {
   // Titles as NIH writes them.
   const CAREER = [
     ["Mentored Research Scientist Development Award (Parent K01 - Independent Clinical Trial Required)", "K"],
@@ -181,8 +181,6 @@ describe("career development, fellowship and training awards (owner's decision, 
     ["Institutional Mentored Career Development Award (Parent K12) (Clinical Trials Not Allowed)", "K"],
     ["Predoctoral to Postdoctoral Transition Award (Parent F99/K00 - Clinical Trial Not Allowed)", "F"],
     ["Ruth L. Kirschstein National Research Service Award (NRSA) Individual Predoctoral Fellowship (Parent F31)", "F"],
-    ["Ruth L. Kirschstein National Research Service Award (NRSA) Institutional Research Training Grant (Parent T32)", "T"],
-    ["Ruth L. Kirschstein National Research Service Award (NRSA) Short-Term Institutional Research Training Grant (Parent T35)", "T"],
   ] as const;
   const GENERAL = [
     "NIH Research Project Grant (Parent R01 Clinical Trial Required)",
@@ -193,6 +191,9 @@ describe("career development, fellowship and training awards (owner's decision, 
     "Change of Recipient Organization (Type 7 Parent Clinical Trial Optional)",
     "Administrative Supplements to Existing NIH Grants and Cooperative Agreements (Parent Admin Supp Clinical Trial Optional)",
     "Investigator-Focused Award (Parent R35)",
+    // Training grants fund places for trainees: they stay parents.
+    "Ruth L. Kirschstein National Research Service Award (NRSA) Institutional Research Training Grant (Parent T32)",
+    "Ruth L. Kirschstein National Research Service Award (NRSA) Short-Term Institutional Research Training Grant (Parent T35)",
   ];
 
   for (const [title, career] of CAREER) {
