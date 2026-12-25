@@ -37,6 +37,7 @@ const STATUS_LABEL: Record<SourceStatus, string> = { healthy: "Healthy", degrade
 const JOB_NAME: Record<string, string> = {
   simpler_grants_sync: "Simpler.Grants.gov",
   nih_guide: "NIH Guide",
+  nsf_page_status: "NSF program pages",
   investigator_sources: "Investigator sources",
   opportunity_embeddings: "Notice index",
   outreach_suggestions: "Suggestions",

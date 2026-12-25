@@ -6,6 +6,10 @@
       "schedule": "0 8 * * *"
     },
     {
+      "path": "/api/cron/nsf-page-status",
+      "schedule": "10,56 8 * * *"
+    },
+    {
       "path": "/api/cron/sync-nih-guide",
       "schedule": "30 8 * * *"
     },
