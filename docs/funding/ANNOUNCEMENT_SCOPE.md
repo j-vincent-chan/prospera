@@ -55,12 +55,17 @@ In order of authority:
    it arrives, and a notice whose title loses the designation returns to
    matching.
 
-   One exception, decided 2026-12-25: a designated career development (K),
-   fellowship (F) or training (T) award is stored as `eligibility`, not
-   `parent`. The science is open, but the award is defined by who may hold it,
-   so it is matched and the eligibility rules decide who is shown. The rule
-   reads the designation itself ("Parent K08", "Parent F32", "Parent T32"), so
-   a reissue under a new number is treated the same way.
+   One exception, decided 2026-12-25: a designated career development (K) or
+   fellowship (F) award is stored as `eligibility`, not `parent`. The science
+   is open, but the award is defined by who may hold it, so it is matched and
+   the eligibility rules decide who is shown. The rule reads the designation
+   itself ("Parent K08", "Parent F32"), so a reissue under a new number is
+   treated the same way.
+
+   Training grants ("Parent T32", "Parent T35") stay Parents. They were
+   included in the exception for a few hours on 2026-12-25 and taken out the
+   same day: they fund places for trainees, not an investigator's own
+   research.
 3. **A reading of the announcement** (`assessment`). A reader is given the
    purpose, objectives, priorities, non-responsive criteria, team requirements
    and eligibility text, and answers one question: does this notice set

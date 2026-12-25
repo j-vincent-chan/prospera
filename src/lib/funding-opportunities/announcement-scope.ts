@@ -115,18 +115,23 @@ export function sponsorParentDesignation(title: string | null | undefined): stri
 }
 
 /**
- * Career development (K), fellowship (F) and training (T) awards. NIH issues
- * them as parent announcements, but the award is defined by who may hold it:
- * a career stage, a degree, a training programme. They are matched on
- * eligibility and not left out (owner's decision, 2026-12-25).
+ * Career development (K) and fellowship (F) awards. NIH issues them as
+ * parent announcements, but the award is defined by who may hold it: a
+ * career stage or a degree. They are matched on eligibility and not left out
+ * (owner's decision, 2026-12-25).
+ *
+ * Training grants (T) are not among them. They fund places for trainees, not
+ * an investigator's own research, so they stay parent announcements (owner's
+ * decision the same day, reversing their inclusion).
  */
-const CAREER_DESIGNATION = /\bParent\s+([KFT])\d{2}\b/i;
-const CAREER_KIND = { K: "career development award", F: "fellowship", T: "training grant" } as const;
+const CAREER_DESIGNATION = /\bParent\s+([KF])\d{2}\b/i;
+const CAREER_KIND = { K: "career development award", F: "fellowship" } as const;
 
 /**
  * What the sponsor's designation makes of a notice: `parent` for a general
- * award notice, `eligibility` for a career development, fellowship or
- * training award. Null where the title carries no designation.
+ * award notice (training grants included), `eligibility` for a career
+ * development or fellowship award. Null where the title carries no
+ * designation.
  */
 export function sponsorDesignatedScope(title: string | null | undefined): { designation: string; scope: "parent" | "eligibility"; career: keyof typeof CAREER_KIND | null } | null {
   const designation = sponsorParentDesignation(title);
@@ -169,7 +174,7 @@ const UNDESIGNATED_PARENT_REVIEW = "Reads as a general funding vehicle, and the 
  * A text assessment is kept until the text is assessed again; whether it has
  * gone stale is `needsAssessment`'s question, not this one's. A notice is a
  * parent only by the sponsor's designation or a person's decision, and a
- * designated career development, fellowship or training award is matched on
+ * designated career development or fellowship award is matched on
  * eligibility instead.
  */
 export function decideAnnouncementScope(notice: { title: string | null | undefined }, prior: StoredScope | null, now: string): StoredScope {
@@ -311,7 +316,7 @@ export function verifyScopeAssessment(input: unknown, notice: { id: string; titl
   // The sponsor's designation stands. What the reading found is recorded, and a disagreement is put to a person.
   if (designated) {
     const agrees = scope === designated.scope;
-    const review = designated.scope === "parent" ? "The sponsor designates this a parent announcement, and its text sets requirements of its own. It stays out of routine matching until a person decides." : "The sponsor designates this a career development, fellowship or training award, which is matched on who may apply. A reading of its text proposed another class.";
+    const review = designated.scope === "parent" ? "The sponsor designates this a parent announcement, and its text sets requirements of its own. It stays out of routine matching until a person decides." : "The sponsor designates this a career development or fellowship award, which is matched on who may apply. A reading of its text proposed another class.";
     return {
       ok: true,
       stored: {
