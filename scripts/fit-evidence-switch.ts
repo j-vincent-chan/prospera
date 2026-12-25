@@ -223,6 +223,15 @@ async function go(folder: string, apply: boolean) {
     if (error) throw new Error(error.message);
     writeFileSync(`${folder}/vectors-before.json`, JSON.stringify(data), { mode: 0o600, flag: "wx" });
   }
+  // Notices already on hold before this switch are not ours to release: remember which ones we add.
+  const held = new Set<string>();
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db.from("fit_v3_browser_backlog").select("opportunity_id").is("completed_at", null).order("opportunity_id").range(from, from + 999);
+    if (error) throw new Error(`fit_v3_browser_backlog: ${error.message}`);
+    for (const r of data) held.add(r.opportunity_id as string);
+    if (data.length < 1000) break;
+  }
+  if (!existsSync(`${folder}/held-by-switch.json`)) writeFileSync(`${folder}/held-by-switch.json`, JSON.stringify(Array.from(open).filter((id) => !held.has(id))), { mode: 0o600, flag: "wx" });
   const backlog = Array.from(open).map((opportunity_id) => ({ opportunity_id, registered_at: new Date().toISOString(), completed_at: null }));
   for (let i = 0; i < backlog.length; i += 200) {
     const { error } = await db.from("fit_v3_browser_backlog").upsert(backlog.slice(i, i + 200), { onConflict: "opportunity_id" });
@@ -265,14 +274,23 @@ async function back(folder: string, apply: boolean) {
   const frozen = readJson<Frozen>(`${folder}/grading-copy.json`);
   const had = new Set(before.map((r) => String(r.investigator_id)));
   const made = Object.keys(frozen.people).filter((id) => !had.has(id));
-  console.log({ setting: await setting(db), vectorsToRestore: before.length, vectorsToRemove: made.length, apply });
+  const release = existsSync(`${folder}/held-by-switch.json`) ? readJson<string[]>(`${folder}/held-by-switch.json`) : [];
+  console.log({ setting: await setting(db), vectorsToRestore: before.length, vectorsToRemove: made.length, noticesToRelease: release.length, apply });
+  if (apply && !existsSync(`${folder}/vectors-before.json`)) throw new Error("Nothing to put back: go --apply has not been run on this folder.");
   if (!apply) return;
   for (let i = 0; i < before.length; i += 10) {
     const { error } = await db.from("investigator_embeddings").upsert(before.slice(i, i + 10), { onConflict: "investigator_id" });
     if (error) throw new Error(error.message);
   }
-  if (made.length) await db.from("investigator_embeddings").delete().in("investigator_id", made);
-  await db.from("fit_v3_browser_backlog").update({ completed_at: new Date().toISOString() }).is("completed_at", null);
+  if (made.length) {
+    const { error } = await db.from("investigator_embeddings").delete().in("investigator_id", made);
+    if (error) throw new Error(error.message);
+  }
+  // Only the notices this switch put on hold; earlier holds stay as they were.
+  for (let i = 0; i < release.length; i += 100) {
+    const { error } = await db.from("fit_v3_browser_backlog").update({ completed_at: new Date().toISOString() }).in("opportunity_id", release.slice(i, i + 100)).is("completed_at", null);
+    if (error) throw new Error(error.message);
+  }
   const { error } = await db.from("fit_evidence_source").update({ source: "prospera", changed_at: new Date().toISOString(), note: "Switched back" }).eq("id", true);
   if (error) throw new Error(error.message);
   console.log({ setting: await setting(db), next: "sync --apply" });
