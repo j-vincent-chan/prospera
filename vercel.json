@@ -50,10 +50,6 @@
       "schedule": "15 9 * * *"
     },
     {
-      "path": "/api/cron/fit-results",
-      "schedule": "35 9 * * *"
-    },
-    {
       "path": "/api/cron/fit-v3",
       "schedule": "20 * * * *"
     },
