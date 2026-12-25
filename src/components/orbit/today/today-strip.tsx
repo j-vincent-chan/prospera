@@ -1,12 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { overline } from "@/components/orbit/opportunity/styles";
 import { countOf, shortDate } from "@/lib/orbit/dates";
 import { PARENT_NOTE } from "@/lib/orbit/opportunities/parent";
 import type { ParentDate, StripDate } from "@/lib/orbit/today";
-import { STRIP, type StripFlag, type StripLayout, type StripTick } from "@/lib/orbit/today-strip";
+import { PARENT_STRIP, parentLayouts, STRIP, type ParentFlag, type ParentLayout, type StripFlag, type StripLayout, type StripTick } from "@/lib/orbit/today-strip";
 import { cn } from "@/lib/utils/cn";
 
 /**
@@ -27,18 +27,26 @@ import { cn } from "@/lib/utils/cn";
  * A day with several dates is one flag ("4 dates"). Clicking it lists that
  * day's notices under the line; clicking it again, or Close, puts them away.
  *
- * NIH parent announcements are on the line too, as a small square over it on
- * each day one is due, with no label: there can be a dozen on one standard
- * date, and nobody is recommended for them. A square opens its day's list
- * the same way, and the Dates tab lists them all, which is the way in by
- * keyboard and on a small screen.
+ * NIH parent announcements are on the line too, in gold and under it, so
+ * they read apart from the dates above, which ask something of the office:
+ * a gold square on each day one is due, with a short label ("Parent R01",
+ * or "3 parents" where several share a standard date) and the day.
+ * `layoutParents` places the labels by the same two rules. Nobody is
+ * recommended for a parent announcement. A square or its label opens its
+ * day's list the same way, and the Dates tab lists them all, which is the
+ * way in by keyboard and on a small screen.
  */
 
-/** A lane's height, and the room under the lowest lane for the line and its week labels. */
+/** A lane's height, and the room over the line's own height for the lowest lane's label. */
 const LANE = 40;
-const BASE = 46;
-/** The line's distance from the bottom of the strip. */
+const HEAD = 20;
+/** The line's distance from the bottom of the strip, with no parent announcement under it. */
 const LINE = 26;
+/** A lane of parent labels, and how far under the line the first one's middle is. */
+const PARENT_LANE = 18;
+const PARENT_DROP = 14;
+/** The line's distance from the bottom of the strip: the week labels, then a lane for each row of parent labels. */
+const lineAt = (parentLanes: number): number => (parentLanes ? LINE - 2 + parentLanes * PARENT_LANE : LINE);
 
 /** Which layout shows at which screen width. Written out whole, since Tailwind reads class names as text. */
 const SHOWN: Record<number, string> = {
@@ -58,12 +66,60 @@ function Mark({ kind, tight, className }: { kind: "internal" | "sponsor"; tight?
   );
 }
 
-/** A parent announcement's mark: a small hollow square. */
+/** A parent announcement's mark: a gold square. */
 function ParentMark({ className }: { className?: string }) {
-  return <span aria-hidden="true" className={cn("block size-[7px] flex-none border-[1.5px] border-orbit-violet bg-orbit-ground", className)} />;
+  return <span aria-hidden="true" className={cn("block size-[9px] flex-none bg-orbit-gold", className)} />;
 }
 
-function Flag({ flag, picked, onPick }: { flag: StripFlag; picked: boolean; onPick: (date: string) => void }) {
+/**
+ * One day's parent announcements on the line: the square, and its label
+ * where one fits. A labelled square sits in the first lane under the line,
+ * with its label beside it or on a lane below, at the foot of a stem. A
+ * square with no label sits just over the line, clear of every label.
+ */
+function ParentFlagMark({ flag, line, picked, onPick }: { flag: ParentFlag; line: number; picked: boolean; onPick: (date: string) => void }) {
+  const left = `${flag.x * 100}%`;
+  const hint = `${flag.when} · ${countOf(flag.count, "parent announcement")}`;
+  const square = (
+    <button
+      type="button"
+      tabIndex={-1}
+      data-parent-day={flag.date}
+      aria-pressed={picked}
+      onClick={() => onPick(flag.date)}
+      title={hint}
+      className="absolute grid size-[18px] -translate-x-1/2 cursor-pointer place-items-center"
+      style={{ left, bottom: flag.lane == null ? line - 1 : line - PARENT_DROP - 9 }}
+    >
+      <ParentMark className={cn(picked && "outline outline-1 outline-offset-2 outline-orbit-gold")} />
+    </button>
+  );
+  if (flag.lane == null) return square;
+  // The middle of the label's lane, measured down from the line.
+  const drop = PARENT_DROP + flag.lane * PARENT_LANE;
+  return (
+    <>
+      {flag.lane > 0 ? <span data-parent-stem={flag.date} className="absolute w-px bg-orbit-gold/50" style={{ left, bottom: line - drop - 8, height: drop - PARENT_DROP + 3 }} /> : null}
+      <button
+        type="button"
+        tabIndex={-1}
+        data-parent-label={flag.date}
+        aria-pressed={picked}
+        onClick={() => onPick(flag.date)}
+        title={`${hint}. Click to list them.`}
+        className={cn("absolute flex h-[16px] cursor-pointer items-baseline gap-1.5 whitespace-nowrap leading-[16px] hover:[&>span:first-child]:underline", flag.side === "right" ? "justify-start pl-2.5" : "flex-row-reverse justify-start pr-2.5", picked && "[&>span:first-child]:underline")}
+        style={{ bottom: line - drop - 8, width: PARENT_STRIP.label, left: flag.side === "right" ? left : `calc(${left} - ${PARENT_STRIP.label}px)` }}
+      >
+        <span className="truncate text-[12.5px] font-semibold text-orbit-gold">{flag.title}</span>
+        <span className="flex-none font-orbit-mono text-[10px] uppercase tracking-[0.02em] text-orbit-muted">{flag.when}</span>
+      </button>
+      {square}
+    </>
+  );
+}
+
+function Flag({ flag, line, picked, onPick }: { flag: StripFlag; line: number; picked: boolean; onPick: (date: string) => void }) {
+  const LINE = line;
   const left = `${flag.x * 100}%`;
   const mark = (
     <span className="absolute -translate-x-1/2 translate-y-1/2" style={{ left, bottom: LINE }}>
@@ -101,12 +157,11 @@ function Flag({ flag, picked, onPick }: { flag: StripFlag; picked: boolean; onPi
   );
 }
 
-type ParentDay = { date: string; x: number; count: number };
-
-function Line({ layout, ticks, className, picked, onPick, parentDays }: { layout: StripLayout; ticks: readonly StripTick[]; className: string; picked: string | null; onPick: (date: string) => void; parentDays: readonly ParentDay[] }) {
+function Line({ layout, ticks, className, picked, onPick, parents }: { layout: StripLayout; ticks: readonly StripTick[]; className: string; picked: string | null; onPick: (date: string) => void; parents: ParentLayout }) {
+  const LINE = lineAt(parents.lanes);
   return (
     <div className={className} data-strip>
-      <div className="relative" style={{ height: layout.lanes * LANE + BASE + (layout.lanes ? 8 : 0) }}>
+      <div className="relative" style={{ height: layout.lanes * LANE + LINE + HEAD + (layout.lanes ? 8 : 0) }}>
         {/* The plot stops one label short of the right edge, so the last day's label has room to run right. */}
         <div className="absolute inset-y-0 left-0" style={{ right: STRIP.label }}>
           <span className="absolute inset-x-0 h-px bg-orbit-line" style={{ bottom: LINE }} />
@@ -119,23 +174,11 @@ function Line({ layout, ticks, className, picked, onPick, parentDays }: { layout
             </span>
           ))}
           {layout.flags.map((f) => (
-            <Flag key={f.id} flag={f} picked={f.count > 1 && picked === f.date} onPick={onPick} />
+            <Flag key={f.id} flag={f} line={LINE} picked={f.count > 1 && picked === f.date} onPick={onPick} />
           ))}
-          {/* Parent announcements sit just over the line: clear of the marks on it, of the week labels under it and of the lowest lane of labels. The button is larger than the square it shows. */}
-          {parentDays.map((d) => (
-            <button
-              key={d.date}
-              type="button"
-              tabIndex={-1}
-              data-parent-day={d.date}
-              aria-pressed={picked === d.date}
-              onClick={() => onPick(d.date)}
-              title={`${shortDate(d.date)} · ${countOf(d.count, "parent announcement")}`}
-              className="absolute grid size-[18px] -translate-x-1/2 cursor-pointer place-items-center"
-              style={{ left: `${d.x * 100}%`, bottom: LINE - 1 }}
-            >
-              <ParentMark className={cn(picked === d.date && "bg-orbit-violet")} />
-            </button>
+          {/* Parent announcements sit under the line, between it and the week labels. The square's button is larger than the square it shows. */}
+          {parents.flags.map((f) => (
+            <ParentFlagMark key={f.date} flag={f} line={LINE} picked={picked === f.date} onPick={onPick} />
           ))}
         </div>
       </div>
@@ -143,6 +186,8 @@ function Line({ layout, ticks, className, picked, onPick, parentDays }: { layout
     </div>
   );
 }
+
+const NO_PARENTS: ParentLayout = { flags: [], lanes: 0 };
 
 export function ParentList({ parents }: { parents: readonly ParentDate[] }) {
   return (
@@ -184,14 +229,9 @@ export function TodayStrip({ layouts, ticks, dates, later, parents = [] }: { lay
   const [picked, setPicked] = useState<string | null>(null);
   const onDay = picked ? dates.filter((d) => d.date === picked) : [];
   const parentsOnDay = picked ? parents.filter((p) => p.date === picked) : [];
-  // One square for each day on the line that a parent announcement is due.
-  const parentDays: ParentDay[] = [];
-  for (const p of parents) {
-    if (p.date == null || p.day == null || p.day > STRIP.days) continue;
-    const day = parentDays.find((d) => d.date === p.date);
-    if (day) day.count += 1;
-    else parentDays.push({ date: p.date, x: p.day / STRIP.days, count: 1 });
-  }
+  // One square for each day on the line that a parent announcement is due, placed for each width the line is drawn at.
+  const parentLines = useMemo(() => parentLayouts(parents), [parents]);
+  const parentDays = parentLines[0]?.layout.flags ?? [];
   return (
     <section aria-label="The approach: the next ten weeks" className="flex flex-col gap-2 border-t border-orbit-rule py-4">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
@@ -222,7 +262,7 @@ export function TodayStrip({ layouts, ticks, dates, later, parents = [] }: { lay
       {/* The line is a picture of the list: hidden from a screen reader, which reads the list. */}
       <div aria-hidden="true">
         {layouts.map((l) => (
-          <Line key={l.from} layout={l.layout} ticks={ticks} className={SHOWN[l.from] ?? "hidden"} picked={picked} onPick={(date) => setPicked((p) => (p === date ? null : date))} parentDays={parentDays} />
+          <Line key={l.from} layout={l.layout} ticks={ticks} className={SHOWN[l.from] ?? "hidden"} picked={picked} onPick={(date) => setPicked((p) => (p === date ? null : date))} parents={parentLines.find((p) => p.from === l.from)?.layout ?? NO_PARENTS} />
         ))}
       </div>
 

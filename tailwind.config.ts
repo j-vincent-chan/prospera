@@ -78,6 +78,7 @@ const config: Config = {
           amber: "rgb(var(--orbit-amber) / <alpha-value>)",
           red: "rgb(var(--orbit-red) / <alpha-value>)",
           violet: "rgb(var(--orbit-violet) / <alpha-value>)",
+          gold: "rgb(var(--orbit-gold) / <alpha-value>)",
           // Research themes on the ring only.
           "theme-1": "rgb(var(--orbit-theme-1) / <alpha-value>)",
           "theme-2": "rgb(var(--orbit-theme-2) / <alpha-value>)",

@@ -195,6 +195,12 @@ describe("the Atlas-style person page", () => {
     expect(Array.from(host.querySelectorAll("thead th")).map(text)).toEqual(["Award family", "Years", "Status", "Their role", "Funded organization"]);
     expect(rows(host).map((r) => text(r.querySelectorAll("td")[2]))).toEqual(["Active to Jun 2028", "Ended Aug 2025"]);
     expect(text(host.querySelector("[data-runway]"))).toContain("~18 mo");
+    // The runway as a chart: a bar for the award still running, with its number, the person's part and the day it ends.
+    const chart = host.querySelector<HTMLElement>("[data-runway-chart]")!;
+    expect(text(chart.querySelector("h3"))).toBe("Funding runway");
+    expect(Array.from(chart.querySelectorAll("[data-bar]")).map((b) => [b.getAttribute("data-bar"), text(b)])).toEqual([["later", "Engineered cells for immune toleranceR01XX923005 · Contact PIEnds Jun 30, 2028"]]);
+    expect(text(chart.querySelector("[data-legend]"))).toBe("Today, Dec 21, 2026Next R01 date, Feb 5, 2027");
+    expect(text(chart)).toContain("End dates are the ones NIH RePORTER lists.");
     await click(tab(host, "Trials"));
     expect(rows(host)).toHaveLength(1);
     expect(text(rows(host)[0])).toContain("Recruiting");
