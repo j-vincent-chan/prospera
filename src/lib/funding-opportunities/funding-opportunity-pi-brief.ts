@@ -1,4 +1,4 @@
-import { sponsorParentDesignation } from "./announcement-scope";
+import { sponsorDesignatedScope } from "./announcement-scope";
 import { coercePlainTextFromUnknown } from "@/lib/formatting/coerce-plain-text";
 import {
   classifyMechanismSimilarity,
@@ -207,7 +207,7 @@ function humanSubjectsLabel(fo: FundingOpportunityRow, title: string, descriptio
  * the scope column falls back to the sponsor's designation in the title.
  */
 function announcementLabel(series: string | null | undefined, scope: string | null | undefined, title: string): string {
-  if (scope === undefined ? sponsorParentDesignation(title) != null : scope === "parent") return "Parent announcement";
+  if (scope === undefined ? sponsorDesignatedScope(title)?.scope === "parent" : scope === "parent") return "Parent announcement";
   const kind = scope === "scientific" ? "Scientifically targeted" : scope === "broad_targeted" ? "Broad but targeted" : scope === "eligibility" ? "Eligibility-driven" : null;
   const issued = series === "targeted_rfa" ? "Request for applications (RFA)" : series === "nos" ? "Notice of special interest" : series === "program_announcement" || series === "parent_notice" ? "Program announcement (PA/PAR)" : series === "other" ? "Funding announcement" : "Standard funding notice";
   return kind ? `${kind} · ${issued}` : issued;

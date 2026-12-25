@@ -608,7 +608,7 @@ describe("NIH parent announcements", () => {
   const extras = buildToday(fixtureTodayFacts({ community: null, includeLeads: false, extras: true }));
 
   it("lists each by its next date, the undated last, and counts none of them as needing anyone", () => {
-    expect(extras.parents.map((p) => [p.code, p.when, p.day])).toEqual([["R01", "Feb 5", 46], ["R01", "Feb 5", 46], ["K08", "Feb 12", 53], ["R21", "Feb 16", 57], ["R03", "Feb 16", 57], ["F32", "Apr 8", 108], ["R13", "Standard NIH due dates", null]]);
+    expect(extras.parents.map((p) => [p.code, p.when, p.day])).toEqual([["R01", "Feb 5", 46], ["R01", "Feb 5", 46], ["P01", "Feb 12", 53], ["R21", "Feb 16", 57], ["R03", "Feb 16", 57], ["R43", "Apr 8", 108], ["R13", "Standard NIH due dates", null]]);
     const plain = page();
     expect(plain.parents).toEqual([]);
     expect({ ...extras.counts, dates: 0 }).toEqual({ ...plain.counts, dates: 0 });

@@ -54,6 +54,13 @@ In order of authority:
    this to every notice, so a new Parent announcement is a Parent on the night
    it arrives, and a notice whose title loses the designation returns to
    matching.
+
+   One exception, decided 2026-12-25: a designated career development (K),
+   fellowship (F) or training (T) award is stored as `eligibility`, not
+   `parent`. The science is open, but the award is defined by who may hold it,
+   so it is matched and the eligibility rules decide who is shown. The rule
+   reads the designation itself ("Parent K08", "Parent F32", "Parent T32"), so
+   a reissue under a new number is treated the same way.
 3. **A reading of the announcement** (`assessment`). A reader is given the
    purpose, objectives, priorities, non-responsive criteria, team requirements
    and eligibility text, and answers one question: does this notice set
@@ -145,7 +152,9 @@ longer.
   requirement sections. The cut is stated to the reader.
 * Some notices have only the sponsor's synopsis on file. Their readings say so
   in `announcement_scope_evidence.read`.
-* Sponsor-designated Parents that require a career stage, a small business or a
-  multi-project structure (Parent K, F, T, SBIR, P01) remain Parents. A person
-  can change any of them with `decide`.
+* Sponsor-designated Parents that require a small business, an existing award
+  or a multi-project structure (Parent SBIR, STTR, supplements, P01, PF5, R25)
+  remain Parents. A person can change any of them with `decide`.
+* The classic eligibility form still offers an optional "Parent K exception"
+  field. K awards are no longer Parents, so it has nothing to act on.
 * `decide` is a command. There is no screen for it yet.

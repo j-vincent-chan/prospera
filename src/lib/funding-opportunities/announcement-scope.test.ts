@@ -8,6 +8,7 @@ import {
   isRoutinelyMatched,
   isTargetedScope,
   needsAssessment,
+  sponsorDesignatedScope,
   sponsorParentDesignation,
   UNASSESSED,
   verifyScopeAssessment,
@@ -168,6 +169,90 @@ describe("regression: genuine parent announcements stay parents", () => {
     expect(v.ok && v.stored.announcement_scope_basis).toBe("sponsor_designation");
     expect(v.ok && v.stored.announcement_scope_evidence?.proposed).toBe("broad_targeted");
     expect(v.ok && v.stored.announcement_scope_evidence?.review).toMatch(/until a person decides/);
+  });
+});
+
+describe("career development, fellowship and training awards (owner's decision, 2026-12-25)", () => {
+  // Titles as NIH writes them.
+  const CAREER = [
+    ["Mentored Research Scientist Development Award (Parent K01 - Independent Clinical Trial Required)", "K"],
+    ["Mentored Clinical Scientist Research Career Development Award (Parent K08  Independent Clinical Trial Not Allowed)", "K"],
+    ["NIH Pathway to Independence Award (Parent K99/R00 Independent Clinical Trial Not Allowed)", "K"],
+    ["Institutional Mentored Career Development Award (Parent K12) (Clinical Trials Not Allowed)", "K"],
+    ["Predoctoral to Postdoctoral Transition Award (Parent F99/K00 - Clinical Trial Not Allowed)", "F"],
+    ["Ruth L. Kirschstein National Research Service Award (NRSA) Individual Predoctoral Fellowship (Parent F31)", "F"],
+    ["Ruth L. Kirschstein National Research Service Award (NRSA) Institutional Research Training Grant (Parent T32)", "T"],
+    ["Ruth L. Kirschstein National Research Service Award (NRSA) Short-Term Institutional Research Training Grant (Parent T35)", "T"],
+  ] as const;
+  const GENERAL = [
+    "NIH Research Project Grant (Parent R01 Clinical Trial Required)",
+    "NIH Research Program Projects (Parent P01 Clinical Trial Optional)",
+    "NIH Research Education Program - Research Experiences (Parent R25 - Clinical Trial Not Allowed)",
+    "NIH, CDC and FDA Small Business Innovation Research Grant (Parent SBIR [R43/R44] Clinical Trial Optional)",
+    "NIH Small Business Technology Transfer Grant (Parent STTR [R41/R42] Clinical Trial Optional)",
+    "Change of Recipient Organization (Type 7 Parent Clinical Trial Optional)",
+    "Administrative Supplements to Existing NIH Grants and Cooperative Agreements (Parent Admin Supp Clinical Trial Optional)",
+    "Investigator-Focused Award (Parent R35)",
+  ];
+
+  for (const [title, career] of CAREER) {
+    it(`matches on eligibility: ${title.slice(title.indexOf("(Parent"))}`, () => {
+      expect(sponsorDesignatedScope(title)).toMatchObject({ scope: "eligibility", career });
+      const stored = decideAnnouncementScope({ title }, null, NOW);
+      expect(stored.announcement_scope).toBe("eligibility");
+      expect(stored.announcement_scope_basis).toBe("sponsor_designation");
+      expect(stored.announcement_scope_reason).toMatch(/matched on eligibility/);
+      expect(isRoutinelyMatched(stored.announcement_scope)).toBe(true);
+      expect(isParentScope({ title, scope: stored.announcement_scope })).toBe(false);
+      // A record with no stored scope reads the same way.
+      expect(isParentScope({ title })).toBe(false);
+      // Stable: a second night changes nothing.
+      expect(decideAnnouncementScope({ title }, stored, "2027-01-01T00:00:00.000Z")).toBe(stored);
+    });
+  }
+
+  it("leaves every other designated parent a parent", () => {
+    for (const title of GENERAL) {
+      expect(sponsorDesignatedScope(title)).toMatchObject({ scope: "parent", career: null });
+      expect(decideAnnouncementScope({ title }, null, NOW).announcement_scope).toBe("parent");
+    }
+  });
+
+  it("goes by the designation, not the number: a reissue under a new number is treated the same", () => {
+    const title = "Mentored Patient-Oriented Research Career Development Award (Parent K23 Independent Clinical Trial Required)";
+    // The number plays no part in the decision; only the title is passed.
+    expect(decideAnnouncementScope({ title }, null, NOW).announcement_scope).toBe("eligibility");
+    // An award code elsewhere in a title, without the sponsor's designation, decides nothing.
+    expect(sponsorDesignatedScope("Clinician scientists in immunology (K08 Clinical Trial Not Allowed)")).toBeNull();
+    expect(sponsorDesignatedScope("Training in parent K08 mentorship")).toBeNull();
+  });
+
+  it("moves a stored parent of this kind into matching on the next sync, keeping what a reading found", () => {
+    const title = "Ruth L. Kirschstein National Research Service Award (NRSA) Individual Postdoctoral Fellowship (Parent F32)";
+    const asParent: StoredScope = { announcement_scope: "parent", announcement_scope_basis: "sponsor_designation", announcement_scope_reason: "Named a parent in its title.", announcement_scope_evidence: { designation: "(Parent F32)" }, announcement_scope_text_hash: "h", announcement_scope_at: NOW };
+    const next = decideAnnouncementScope({ title }, asParent, "2027-01-01T00:00:00.000Z");
+    expect(next.announcement_scope).toBe("eligibility");
+    expect(next.announcement_scope_evidence?.designation).toBe("(Parent F32)");
+    expect(next.announcement_scope_text_hash).toBe("h");
+  });
+
+  it("leaves a person's decision alone, in either direction", () => {
+    const title = "Independent Scientist Award (Parent K02 - Independent Clinical Trial Required)";
+    const keptOut: StoredScope = { announcement_scope: "parent", announcement_scope_basis: "reviewer", announcement_scope_reason: "A person decided this one stays a parent.", announcement_scope_evidence: null, announcement_scope_text_hash: null, announcement_scope_at: NOW };
+    expect(decideAnnouncementScope({ title }, keptOut, "2027-01-01T00:00:00.000Z")).toBe(keptOut);
+  });
+
+  it("stores a reading of one as eligibility-driven by designation, and records a reading that proposed otherwise", () => {
+    const notice = { id: "k", title: "Mentored Quantitative Research Development Award (Parent K25 Independent Clinical Trial Not Allowed)", document: "The purpose of this award is to attract to NIH-relevant research those investigators whose quantitative science and engineering research has thus far not been focused primarily on questions of health and disease.", textHash: "k1", read: "full_text" as const };
+    const quote = "investigators whose quantitative science and engineering research has thus far not been focused primarily on questions of health and disease";
+    const agrees = verifyScopeAssessment({ id: "k", scope: "eligibility", targets: ["career_stage", "investigator_characteristics"], reason: "A mentored award for quantitative scientists moving into health research; background decides who fits.", quote, confidence: "high" }, notice, { now: NOW, reader: "test" });
+    expect(agrees.ok && agrees.stored.announcement_scope).toBe("eligibility");
+    expect(agrees.ok && agrees.stored.announcement_scope_basis).toBe("sponsor_designation");
+    expect(agrees.ok && agrees.stored.announcement_scope_evidence?.review).toBeUndefined();
+    const differs = verifyScopeAssessment({ id: "k", scope: "parent", targets: ["none"], reason: "The text leaves the science to the applicant and names no research area of its own.", quote, confidence: "high" }, notice, { now: NOW, reader: "test" });
+    expect(differs.ok && differs.stored.announcement_scope).toBe("eligibility");
+    expect(differs.ok && differs.stored.announcement_scope_evidence?.proposed).toBe("parent");
+    expect(differs.ok && differs.stored.announcement_scope_evidence?.review).toMatch(/matched on who may apply/);
   });
 });
 
