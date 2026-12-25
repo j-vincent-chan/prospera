@@ -338,7 +338,8 @@ export function buildThemes(facts: ThemesFacts): ThemesView {
 export type AwardsFacts = Scope & {
   view: "awards";
   /** Null when the directory could not be read. */
-  people: ReadonlyArray<Person & { lastFundedYear: number | null }> | null;
+  /** `awardsWord`: the words to show where there is no year, when the record comes from Atlas ("Not in Atlas yet"). */
+  people: ReadonlyArray<Person & { lastFundedYear: number | null; awardsWord?: string }> | null;
 };
 
 /** How many years the strip spans. */
@@ -348,13 +349,15 @@ export type AwardRow = {
   id: string;
   name: string;
   href: string;
-  /** "2025", or "None on record". */
+  /** "2025", "None on record", or why there is no record to read. */
   word: string;
   /** Which year of the strip the mark sits in. -1: before the strip. Null: nothing on record. */
   column: number | null;
 };
 
 export type AwardsView = { view: "awards"; caption: string; years: number[]; rows: AwardRow[]; notes: string[]; empty: string | null };
+
+const NO_AWARD = "None on record";
 
 /** Pure. Last funded years. */
 export function buildAwards(facts: AwardsFacts): AwardsView {
@@ -368,9 +371,11 @@ export function buildAwards(facts: AwardsFacts): AwardsView {
   const rows: AwardRow[] = [...facts.people]
     // Longest ago first, since that is where to look. People with nothing on record come last.
     .sort((a, b) => (a.lastFundedYear ?? 99_999) - (b.lastFundedYear ?? 99_999) || a.name.localeCompare(b.name))
-    .map((p) => ({ id: p.id, name: p.name, href: personHref(p.id, slug), word: p.lastFundedYear != null ? String(p.lastFundedYear) : "None on record", column: p.lastFundedYear == null ? null : p.lastFundedYear < years[0]! ? -1 : years.indexOf(p.lastFundedYear) }));
-  const none = rows.filter((r) => r.column == null).length;
-  return { ...base, years, rows, notes: [none ? `${countOf(none, "person has", "people have")} no award on record. That is not the same as no funding: the record comes from NIH RePORTER, so awards from other funders are not in it.` : "The record comes from NIH RePORTER, so awards from other funders are not in it."], empty: null };
+    .map((p) => ({ id: p.id, name: p.name, href: personHref(p.id, slug), word: p.lastFundedYear != null ? String(p.lastFundedYear) : (p.awardsWord ?? NO_AWARD), column: p.lastFundedYear == null ? null : p.lastFundedYear < years[0]! ? -1 : years.indexOf(p.lastFundedYear) }));
+  const none = rows.filter((r) => r.word === NO_AWARD).length;
+  // People whose record was not there to read are counted apart: it says nothing about their awards.
+  const unread = rows.filter((r) => r.column == null).length - none;
+  return { ...base, years, rows, notes: [...(unread ? [`${countOf(unread, "person has", "people have")} no award record to read, so their year is not known.`] : []), none ? `${countOf(none, "person has", "people have")} no award on record. That is not the same as no funding: the record comes from NIH RePORTER, so awards from other funders are not in it.` : "The record comes from NIH RePORTER, so awards from other funders are not in it."], empty: null };
 }
 
 // ---------------------------------------------------------------------------

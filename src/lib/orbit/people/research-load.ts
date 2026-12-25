@@ -21,10 +21,7 @@ import { buildResearch, listResearch, type ListResearch, type ResearchView } fro
 import { OWN_COMMUNITIES } from "@/lib/orbit/served";
 import { createClient } from "@/lib/supabase/server";
 
-/** Whether the Atlas-style People pages show. Off on a live site unless the setting is there. */
-export function peopleAtlasOn(context: Pick<OrbitContext, "fixtures">, env: Record<string, string | undefined> = process.env): boolean {
-  return context.fixtures ? env.ORBIT_PEOPLE_ATLAS !== "0" : env.ORBIT_PEOPLE_ATLAS === "1";
-}
+export { peopleAtlasOn } from "@/lib/orbit/people/atlas-on";
 
 /**
  * One person's research pages.

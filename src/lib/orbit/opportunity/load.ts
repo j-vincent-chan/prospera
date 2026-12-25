@@ -50,6 +50,8 @@ import { loadScopeMembers } from "@/lib/orbit/opportunities/load";
 import { isCheckState, type CampusCheck, type PublishedOverlay } from "@/lib/orbit/opportunity/campus";
 import { detectInstitutionLimit } from "@/lib/orbit/opportunity/limited-detect";
 import { buildOpportunityPage, type Matching, type OpportunityPage, type PageFacts, type PersonFacts, type PersonRecipient, type ThreadLine } from "@/lib/orbit/opportunity/model";
+import { awardYearOf, readAtlasAwardYears } from "@/lib/orbit/people/atlas-source";
+import { peopleAtlasOn } from "@/lib/orbit/people/atlas-on";
 import { scopeCommunity } from "@/lib/orbit/served";
 import { storedTier } from "@/lib/orbit/state";
 import { firstEvidence } from "@/lib/outreach/draft-queries";
@@ -326,9 +328,12 @@ async function loadLive(context: OrbitContext, id: string, communitySlug: string
   const poorIds = poorRows.slice(0, RULED_OUT_LIMIT).map((r) => r.investigator_id);
   const listed = [...Array.from(inRange), ...extras];
 
-  const [people, lastFunded, flags, threads, extraFit, poorDetail] = await Promise.all([
+  // The award record is Atlas's wherever the People pages are, so a person's year is the same on both.
+  const fromAtlas = peopleAtlasOn(context);
+  const [people, lastFunded, atlasYears, flags, threads, extraFit, poorDetail] = await Promise.all([
     loadPeople(db, Array.from(new Set([...listed, ...poorIds, ...consults.map((c) => c.id)]))),
-    loadLastFunded(db, listed),
+    fromAtlas ? Promise.resolve(null) : loadLastFunded(db, listed),
+    fromAtlas && listed.length ? readAtlasAwardYears(db) : Promise.resolve(null),
     loadFlags(db, id, Array.from(inRange)),
     outreach.itemId ? loadThreads(db, context, id) : Promise.resolve(new Map<string, ThreadLine[]>()),
     assessed && extras.length ? loadFitVerdictsForNoticeInvestigators(db, id, extras, { engine }) : Promise.resolve(null),
@@ -349,8 +354,7 @@ async function loadLive(context: OrbitContext, id: string, communitySlug: string
     decision: decisions.byPerson.get(pid) ?? null,
     recipient: outreach.recipients.get(pid) ?? null,
     doNotContact: Boolean(people.byId.get(pid)?.do_not_contact_at),
-    lastFundedYear: lastFunded?.get(pid) ?? null,
-    awardsRead: lastFunded != null,
+    ...(fromAtlas ? { ...awardYearOf(atlasYears, pid), awardsRead: atlasYears != null } : { lastFundedYear: lastFunded?.get(pid) ?? null, awardsRead: lastFunded != null }),
     thread: threads.get(pid) ?? [],
   });
 
