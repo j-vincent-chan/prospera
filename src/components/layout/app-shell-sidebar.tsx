@@ -1,9 +1,9 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { type ComponentType, type SVGProps } from "react";
+import { ProsperaSymbol, ProsperaWordmark } from "@/components/brand/prospera-logo";
 import { switchTeamAction } from "@/app/actions/team-actions";
 import { signOut } from "@/app/actions/auth";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "@/components/ui/menu";
@@ -161,22 +161,9 @@ export function AppShellSidebar({
     // (`w-sidebar`) from `xl` up. Below that it is the 56px icon rail: icon only, labels as tooltips, no wordmark.
     <aside className="sticky top-0 flex h-screen w-14 shrink-0 flex-col overflow-y-auto border-r border-line bg-card px-2 py-5 xl:w-sidebar xl:px-[clamp(8px,0.8vw,12px)]">
       <Link href="/review" className="flex items-center justify-center gap-2.5 px-0 pb-3.5 pt-1 xl:justify-start xl:px-2" title="Prospera — Discover">
-        <Image
-          src="/brand/prospera-app-icon.png"
-          alt=""
-          width={180}
-          height={198}
-          priority
-          className="h-[30px] w-auto shrink-0"
-        />
-        <Image
-          src="/brand/prospera-wordmark.png"
-          alt="Prospera"
-          width={555}
-          height={115}
-          priority
-          className="hidden h-[18px] w-auto xl:block"
-        />
+        {/* The icon rail shows the symbol; from `xl` up the wordmark, whose first letter is the symbol. */}
+        <ProsperaSymbol label="Prospera" className="h-[30px] w-auto shrink-0 xl:hidden" />
+        <ProsperaWordmark cut="mid" className="hidden h-[26px] w-auto xl:block" />
       </Link>
 
       <div className="mb-3.5">

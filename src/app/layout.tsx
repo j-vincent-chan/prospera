@@ -20,13 +20,7 @@ export const metadata: Metadata = {
   title: "Prospera",
   description:
     "Funding opportunities, investigator matching, and research community intelligence at UCSF.",
-  icons: {
-    icon: [
-      { url: "/brand/prospera-favicon-32.png", sizes: "32x32", type: "image/png" },
-      { url: "/brand/prospera-app-icon.png", type: "image/png" },
-    ],
-    apple: [{ url: "/brand/prospera-app-icon.png", type: "image/png" }],
-  },
+  // The tab and home-screen icons are the files beside this one: `icon.png`, `icon1.svg` (a second icon needs a number in its name) and `apple-icon.png`.
 };
 
 export default function RootLayout({

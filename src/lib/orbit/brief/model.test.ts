@@ -134,12 +134,12 @@ describe("the email", () => {
 
   it("renders in the outreach email's design, escaped, with three answers for each opportunity and no script", () => {
     const risky = [card("x", { notice: notice({ id: "x", title: "T cells <script>alert(1)</script> & more" }) })];
-    const html = renderBriefEmail(buildBriefEmail(facts(risky), risky, { pageUrl: "https://app.example.org/i/TOKEN", cadence: "four_weeks", waitingElsewhere: 0 }), { icon: "cid:a", wordmark: "cid:b", ocr: "cid:c" });
+    const html = renderBriefEmail(buildBriefEmail(facts(risky), risky, { pageUrl: "https://app.example.org/i/TOKEN", cadence: "four_weeks", waitingElsewhere: 0 }), { wordmark: "cid:b", ocr: "cid:c" });
     expect(html).not.toContain("<script>");
     expect(html).toContain("T cells &lt;script&gt;alert(1)&lt;/script&gt; &amp; more");
     expect(html.match(/href="https:\/\/app\.example\.org\/i\/TOKEN\?o=x&amp;a=/g)).toHaveLength(3);
     expect(html).toContain("UCSF Office of Collaborative Research");
-    const full = renderBriefEmail(email, { icon: "cid:a", wordmark: "cid:b", ocr: "cid:c" });
+    const full = renderBriefEmail(email, { wordmark: "cid:b", ocr: "cid:c" });
     for (const word of ["Interested", "Not now", "Not for me", "Open your page"]) expect(full).toContain(word);
     // No image or address is loaded from anywhere but the message itself and the person's page.
     expect(Array.from(full.matchAll(/(?:src|href)="([^"]+)"/g)).map((m) => m[1]!).filter((u) => !u.startsWith("cid:") && !u.startsWith("https://app.example.org/i/TOKEN"))).toEqual([]);
