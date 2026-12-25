@@ -88,7 +88,7 @@ export function fmtShortDate(iso: string): string {
 }
 
 function brandLockup(iconSrc: string): string {
-  return `<img src="${iconSrc}" width="24" height="26" alt="" style="display:inline-block;vertical-align:middle;border:0;height:26px;width:auto;margin-right:8px"><span class="em-ink" style="display:inline-block;vertical-align:middle;font-family:${EMAIL.font};font-size:18px;font-weight:600;color:${EMAIL.navy};letter-spacing:-0.01em">Prospera</span>`;
+  return `<img src="${iconSrc}" width="26" height="26" alt="" style="display:inline-block;vertical-align:middle;border:0;height:26px;width:26px;margin-right:8px"><span class="em-ink" style="display:inline-block;vertical-align:middle;font-family:${EMAIL.font};font-size:18px;font-weight:600;color:${EMAIL.navy};letter-spacing:-0.01em">Prospera</span>`;
 }
 
 /** Sender / requester row: initials avatar, name, muted meta line. */

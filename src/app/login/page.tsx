@@ -1,8 +1,8 @@
 "use client";
 
-import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { ProsperaWordmark } from "@/components/brand/prospera-logo";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -107,8 +107,7 @@ export default function LoginPage() {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-8 bg-canvas px-4 py-10">
       <div className="flex flex-col items-center gap-3">
-        <Image src="/brand/prospera-app-icon.png" alt="" width={180} height={198} priority className="h-14 w-auto" />
-        <Image src="/brand/prospera-wordmark.png" alt="Prospera" width={555} height={115} priority className="h-[26px] w-auto" />
+        <ProsperaWordmark className="h-12 w-auto" />
         <p className="m-0 text-dense text-ink-muted">Funding opportunities for UCSF research development</p>
       </div>
 

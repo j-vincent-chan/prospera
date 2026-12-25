@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { OrbitMark } from "@/components/orbit/orbit-shell";
+import { OrbitLogo } from "@/components/orbit/orbit-shell";
 import { ORBIT_INTERFACE, OrbitSurfaceProvider } from "@/components/orbit/orbit-surface";
 import { OrbitToastProvider } from "@/components/orbit/orbit-toast";
 import { cn } from "@/lib/utils/cn";
@@ -24,9 +24,9 @@ export default function OrbitPublicLayout({ children }: { children: ReactNode })
       <OrbitSurfaceProvider fontVariables={orbitFontVariables}>
         <OrbitToastProvider>
           <header className="border-b border-orbit-rule px-orbit-pad">
-            <div className="mx-auto flex min-h-[clamp(58px,5.4vw,76px)] max-w-[1380px] items-center gap-2 font-orbit-serif text-[clamp(24px,2.2vw,30px)] font-[540] leading-none tracking-[-0.045em] text-orbit-ink">
-              <OrbitMark />
-              <span>Prospera</span>
+            <div className="mx-auto flex min-h-[clamp(58px,5.4vw,76px)] max-w-[1380px] items-center">
+              <OrbitLogo />
+              <span className="sr-only">Prospera</span>
             </div>
           </header>
           <main id="orbit-main" className="mx-auto w-full max-w-[1380px] flex-1 px-orbit-pad pb-16 pt-[clamp(20px,3vw,36px)]">

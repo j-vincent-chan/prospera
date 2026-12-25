@@ -85,6 +85,19 @@ describe("Orbit's frame", () => {
     expect(html).toContain('href="/orbit?community=immunox"');
   });
 
+  it("opens with the logo: the wordmark, the symbol alone on a very narrow screen, and the name once for a screen reader", () => {
+    const html = text(shell());
+    const home = html.match(/<a[^>]*href="\/orbit"[^>]*>(.*?)<\/a>/)![1];
+    expect(home.match(/<svg/g)).toHaveLength(2);
+    expect(home.match(/aria-hidden="true"/g)).toHaveLength(2);
+    expect(home).toContain("max-[379px]:hidden");
+    expect(home).toContain("min-[380px]:hidden");
+    // The ring's first arc, in Orbit's first theme color, starting at the stem.
+    expect(home).toContain('stroke="#61edc5"');
+    expect(home.match(/Prospera/g)).toHaveLength(1);
+    expect(home).toContain('<span class="sr-only">Prospera</span>');
+  });
+
   it("leads back to classic Prospera, and says what this is", () => {
     const html = text(shell());
     expect(html).toContain(">Back to classic Prospera<");

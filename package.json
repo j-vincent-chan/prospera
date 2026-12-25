@@ -11,6 +11,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "seed": "tsx scripts/seed.ts",
+    "brand:assets": "tsx scripts/brand-assets.ts",
     "refresh-investigator-caches": "tsx scripts/refresh-all-investigator-caches.ts",
     "annotate-portfolio-documents": "tsx scripts/annotate-portfolio-documents.ts",
     "backfill-nih-guide": "tsx scripts/backfill-nih-guide.ts",

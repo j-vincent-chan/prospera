@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
+import { ProsperaSymbol, ProsperaWordmark } from "@/components/brand/prospera-logo";
 import { OrbitMoreMenu, type OrbitMoreLink } from "@/components/orbit/orbit-more-menu";
 import { OrbitCommunityPicker, OrbitTabBar, OrbitTopNav } from "@/components/orbit/orbit-nav";
 import { OrbitSearchButton } from "@/components/orbit/orbit-search-button";
@@ -11,19 +12,18 @@ import { FIXTURES_BANNER } from "@/lib/orbit/fixtures/mode";
 import { CLASSIC_HOME, ORBIT_ROOT, SERVED_HREF } from "@/lib/orbit/paths";
 import { cn } from "@/lib/utils/cn";
 
-/** Prospera's mark, drawn for the dark ground. */
-export function OrbitMark() {
+/**
+ * Prospera's logo on Orbit's dark ground: the wordmark, whose first letter is
+ * the symbol, and below 380px the symbol alone so the community picker keeps
+ * its full name. The wordmark's two descenders pull its box down, so it is
+ * shifted to put the middle of the letters, not of the box, on the header's line.
+ */
+export function OrbitLogo() {
   return (
-    <svg viewBox="0 0 52 52" fill="none" width="36" height="36" aria-hidden className="shrink-0">
-      <g strokeLinecap="round">
-        <path d="M45.8 33.6A21.6 21.6 0 1 1 31 5" stroke="#e6eeff" strokeWidth="3.3" />
-        <path d="M17.1 38.9A15.6 15.6 0 0 1 31 11.4" stroke="#86adff" strokeWidth="2.5" />
-        <path d="M25.5 46.2C24.2 35 27.3 26.5 34.5 20.7" stroke="#62e3bb" strokeWidth="2.6" />
-      </g>
-      <path d="M25.9 31.8C25.2 22 32.7 14.4 45.5 14.9C43.9 26 36.9 32.5 25.9 31.8Z" fill="#62e3bb" />
-      <path d="M25.6 38.5C16.7 36.8 13.6 31.8 14 24.2C22.8 26.2 25.3 31.7 25.6 38.5Z" fill="#86adff" />
-      <circle cx="38.3" cy="8.3" r="3.5" fill="#ffbd73" />
-    </svg>
+    <>
+      <ProsperaWordmark tone="night" label={null} className="h-[clamp(30px,2.7vw,36px)] w-auto shrink-0 translate-y-[14%] max-[379px]:hidden" />
+      <ProsperaSymbol tone="night" className="h-9 w-auto shrink-0 translate-y-[10%] min-[380px]:hidden" />
+    </>
   );
 }
 
@@ -93,10 +93,9 @@ export function OrbitShell({ context, fontVariables, children }: { context: Orbi
 
           <header className="border-b border-orbit-rule px-orbit-pad">
             <div className="mx-auto flex min-h-[clamp(58px,5.4vw,76px)] max-w-[1380px] items-center gap-x-1.5 min-[901px]:gap-x-[clamp(16px,2.2vw,34px)]">
-              <Link href={ORBIT_ROOT} className="inline-flex min-h-[44px] shrink-0 items-center gap-2 font-orbit-serif text-[clamp(24px,2.2vw,30px)] font-[540] leading-none tracking-[-0.045em] text-orbit-ink hover:text-orbit-ink">
-                <OrbitMark />
-                {/* Below 380px the mark stands alone, so the community picker keeps its full name. */}
-                <span className="max-[379px]:sr-only">Prospera</span>
+              <Link href={ORBIT_ROOT} className="inline-flex min-h-[44px] shrink-0 items-center">
+                <OrbitLogo />
+                <span className="sr-only">Prospera</span>
               </Link>
               {/* The nav and the picker read the address. Outside a request (a static shell) they wait; a live page renders them at once. */}
               <Suspense fallback={null}>

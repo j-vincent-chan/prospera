@@ -44,7 +44,7 @@ export type OutreachEmailCard = {
   url: string | null;
 };
 
-export type OutreachEmailAssets = { icon: string; wordmark: string; ocr: string };
+export type OutreachEmailAssets = { wordmark: string; ocr: string };
 
 export type OutreachEmailInput = {
   subject: string;
@@ -82,11 +82,11 @@ export function footerNote(senderName: string, community: string | null): string
   return `You are receiving this because ${senderName} is ${role}. Reply and say so if you would like fewer of these.`;
 }
 
-/** Content ids for the three inline images (Resend `attachments[].content_id`). */
-export const OUTREACH_CID = { icon: "prospera-icon", wordmark: "prospera-wordmark", ocr: "ocr-mark" } as const;
-export const CID_ASSETS: OutreachEmailAssets = { icon: `cid:${OUTREACH_CID.icon}`, wordmark: `cid:${OUTREACH_CID.wordmark}`, ocr: `cid:${OUTREACH_CID.ocr}` };
+/** Content ids for the two inline images (Resend `attachments[].content_id`). */
+export const OUTREACH_CID = { wordmark: "prospera-wordmark", ocr: "ocr-mark" } as const;
+export const CID_ASSETS: OutreachEmailAssets = { wordmark: `cid:${OUTREACH_CID.wordmark}`, ocr: `cid:${OUTREACH_CID.ocr}` };
 /** What the Draft page's preview iframe loads: the same files, served from /public. */
-export const PREVIEW_ASSETS: OutreachEmailAssets = { icon: "/brand/prospera-app-icon.png", wordmark: "/brand/prospera-wordmark.png", ocr: "/brand/ocr-mark.png" };
+export const PREVIEW_ASSETS: OutreachEmailAssets = { wordmark: "/brand/prospera-wordmark.png", ocr: "/brand/ocr-mark.png" };
 
 /** Design palette. The greys are the app's own (WCAG-checked against white and the card tint). */
 const C = {
@@ -142,12 +142,7 @@ function header(assets: OutreachEmailAssets): string {
               <tr>
                 <td align="left" valign="middle" style="${eyebrow(C.muted, "1px", false)}padding-bottom:16px;border-bottom:1px solid ${C.hairline};">${escapeHtml(ORG_NAME)}</td>
                 <td align="right" valign="middle" style="padding-bottom:16px;border-bottom:1px solid ${C.hairline};">
-                  <table ${T} align="right">
-                    <tr>
-                      <td valign="middle" style="padding-right:6px;"><img src="${escapeHtml(assets.icon)}" width="16" height="18" alt="" style="display:block;width:16px;height:18px;border:0;" /></td>
-                      <td valign="middle"><img src="${escapeHtml(assets.wordmark)}" width="58" height="12" alt="Prospera" style="display:block;width:58px;height:12px;border:0;" /></td>
-                    </tr>
-                  </table>
+                  <img src="${escapeHtml(assets.wordmark)}" width="106" height="18" alt="Prospera" style="display:inline-block;width:106px;height:18px;border:0;" />
                 </td>
               </tr>
             </table>
