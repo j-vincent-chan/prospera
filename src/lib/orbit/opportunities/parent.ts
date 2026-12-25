@@ -13,14 +13,20 @@
  * recommended: the rule that keeps parents out of recommendations is the
  * assessments' own and is left as it is.
  *
- * The test is the title, by the rule the stored results use
- * (`fit_v3_results.is_parent`): "(Parent", or "(Type 2 Parent".
+ * The test is the notice's stored scope (`announcement_scope`), the same
+ * answer the stored results use (`fit_v3_results.is_parent`). A record with
+ * no stored scope at all (a fixture, a hand-built record) is read by the
+ * sponsor's designation in its title: "(Parent", or "(Type 2 Parent". See
+ * `announcement-scope.ts` for how the stored answer is reached.
  */
-export const PARENT_TITLE = /\((?:Type\s+\d+\s+)?Parent\b/i;
+import { isParentScope, type AnnouncementScope } from "@/lib/funding-opportunities/announcement-scope";
 
-export function isParentAnnouncement(title: string | null | undefined): boolean {
-  return PARENT_TITLE.test(title ?? "");
+export function isParentAnnouncement(title: string | null | undefined, scope?: AnnouncementScope | null): boolean {
+  return isParentScope({ title, scope });
 }
+
+/** Named among a notice's kinds wherever they are listed, so a notice with nobody recommended reads as a parent and not as a poor match. */
+export const PARENT_KIND = "Parent announcement";
 
 /** Said wherever parent announcements are listed. */
 export const PARENT_NOTE = "Open to any investigator whose work suits the award type. Prospera recommends nobody for a parent announcement, so there is nobody to write to from here.";

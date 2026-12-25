@@ -22,7 +22,8 @@ const ACTIVITY_WHITELIST = new Set([
 
 const TRIAL_MODES = new Set(["unknown", "required", "allowed", "not_allowed"]);
 
-const ANN = new Set(["unknown", "parent_notice", "targeted_rfa", "nos", "other"]);
+/** `parent_notice` is kept as a filter value: it now selects by stored scope, not by number series. */
+const ANN = new Set(["unknown", "parent_notice", "program_announcement", "targeted_rfa", "nos", "other"]);
 
 const PATH = new Set([
   "unknown",
@@ -153,6 +154,7 @@ export function isMissingRdColumnsPostgrestError(message: string): boolean {
     message.includes("clinical_trial_mode") ||
     message.includes("nih_ic_tokens") ||
     message.includes("rd_announcement_class") ||
+    message.includes("announcement_scope") ||
     message.includes("rd_research_pathway") ||
     message.includes("rd_investigator_tags") ||
     message.includes("rd_mechanism_type") ||
@@ -190,7 +192,14 @@ export function applyRdFiltersToFundingQuery(q: any, f: RdListFilterState): any 
   if (f.activityFamilies.length) out = out.overlaps("activity_families", f.activityFamilies);
   if (f.nihIc.length) out = out.overlaps("nih_ic_tokens", f.nihIc);
   if (f.clinicalTrialMode != null) out = out.eq("clinical_trial_mode", f.clinicalTrialMode);
-  if (f.announcement.length) out = out.in("rd_announcement_class", f.announcement);
+  if (f.announcement.length) {
+    // "Parent" is the notice's stored scope. The other values are the number series it was issued under.
+    const series = f.announcement.filter((v) => v !== "parent_notice");
+    const parent = f.announcement.includes("parent_notice");
+    if (parent && series.length) out = out.or(`announcement_scope.eq.parent,rd_announcement_class.in.(${series.join(",")})`);
+    else if (parent) out = out.eq("announcement_scope", "parent");
+    else out = out.in("rd_announcement_class", series);
+  }
   if (f.pathway.length) out = out.in("rd_research_pathway", f.pathway);
   if (f.investigatorTags.length) out = out.overlaps("rd_investigator_tags", f.investigatorTags);
   if (f.mechanismTypes.length) out = out.in("rd_mechanism_type", f.mechanismTypes);

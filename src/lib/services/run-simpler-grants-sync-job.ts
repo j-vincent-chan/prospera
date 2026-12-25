@@ -6,6 +6,7 @@ import {
   syncSimplerGrantsToSupabase,
   type SimplerSyncResult,
 } from "@/lib/services/simpler-grants-sync";
+import { reconcileAnnouncementScopes, type ScopeReconcileResult } from "@/lib/services/announcement-scope-sync";
 import { finishSyncJobLog, startSyncJobLog } from "@/lib/services/sync-job-log";
 
 const SYNC_PAGE_SIZE = 100;
@@ -13,7 +14,7 @@ const SYNC_PAGE_SIZE = 100;
 const LOGGED_ERRORS = 40;
 
 export type SimplerGrantsSyncJobResult =
-  | ({ ok: true } & SimplerSyncResult & { maxNofosPerRun: number; summary: string })
+  | ({ ok: true } & SimplerSyncResult & { maxNofosPerRun: number; summary: string; announcementScope: Pick<ScopeReconcileResult, "migrated" | "checked" | "written"> & { changed: number } })
   | { ok: false; error: string };
 
 function clampSyncMaxNofos(requested?: number): number {
@@ -83,7 +84,11 @@ export async function runSimplerGrantsSyncJob(
       runBudgetMs: opts.runBudgetMs,
       statusCheckBudgetMs: opts.statusCheckBudgetMs,
     });
-    const summary = syncSummary(result);
+    // Newly listed notices get their scope here, so a parent announcement is one from its first night.
+    const scope = await reconcileAnnouncementScopes(supabase, { apply: true });
+    for (const e of scope.errors) result.errors.push(`announcement scope: ${e}`);
+    const announcementScope = { migrated: scope.migrated, checked: scope.checked, changed: scope.changes.length, written: scope.written };
+    const summary = [syncSummary(result), scope.changes.length ? `${n(scope.changes.length)} announcement scope${scope.changes.length === 1 ? "" : "s"} set` : null].filter(Boolean).join(" · ");
     if (logId) {
       const { changes: _changes, errors, ...counters } = result;
       void _changes;
@@ -93,6 +98,7 @@ export async function runSimplerGrantsSyncJob(
       const message = [summary, result.reconciliation.reason].filter(Boolean).join("\n");
       await finishSyncJobLog(supabase, logId, ok, message, {
         ...counters,
+        announcementScope,
         errors: errors.slice(0, LOGGED_ERRORS),
         errorCount: errors.length,
         source: opts.source ?? "cron",
@@ -100,7 +106,7 @@ export async function runSimplerGrantsSyncJob(
         maxNofosPerRun: cap,
       });
     }
-    return { ok: true, ...result, maxNofosPerRun: cap, summary };
+    return { ok: true, ...result, maxNofosPerRun: cap, summary, announcementScope };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     if (logId) await finishSyncJobLog(supabase, logId, false, msg);

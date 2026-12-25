@@ -21,6 +21,7 @@
     "orbit:limited-report": "tsx scripts/orbit-limited-report.ts",
     "catalog:reconcile": "tsx scripts/catalog-reconcile.ts",
     "catalog:nsf-status": "tsx scripts/nsf-page-status.ts",
+    "scope": "tsx scripts/announcement-scope.ts",
     "atlas:sync": "tsx scripts/atlas-share-sync.ts",
     "atlas:link": "tsx scripts/atlas-link-people.ts",
     "orbit:people-check": "tsx scripts/orbit-people-atlas-check.ts",

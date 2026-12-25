@@ -643,7 +643,7 @@ export function buildToday(facts: TodayFacts): TodayPage {
   const parents: ParentDate[] = [];
   const seenParents = new Set<string>();
   for (const n of facts.parents ?? []) {
-    if (seenParents.has(n.id) || n.bucket === "closed" || !isParentAnnouncement(n.title)) continue;
+    if (seenParents.has(n.id) || n.bucket === "closed" || !isParentAnnouncement(n.title, n.scope)) continue;
     seenParents.add(n.id);
     const date = n.due && n.due >= today ? n.due : null;
     parents.push({ id: n.id, title: n.title, code: n.code, date, day: date ? calendarDaysBetween(today, date) : null, when: date ? shortDate(date, today) : (n.dueNote ?? "No date listed"), forecast: n.bucket === "forecasted", href: opportunityHref(n.id, slug) });
