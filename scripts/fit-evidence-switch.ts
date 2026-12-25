@@ -2,7 +2,7 @@
  * Moving pair-fit grading from Prospera's own records to Atlas's, without a
  * day of empty screens and without a paid first review.
  *
- *   npm run fit:evidence-switch -- prepare "<folder>"
+ *   npm run fit:evidence-switch -- prepare "<folder>" ["<earlier folder>"]
  *
  * `prepare` freezes what will be graded: for every investigator Atlas holds,
  * the record lines, the award lines and the search text, all read from
@@ -14,7 +14,7 @@
  * `fit_evidence_source` is not read and not changed: this script's own
  * client is pinned to "atlas".
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { config } from "dotenv";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -31,7 +31,15 @@ config({ path: resolve(process.cwd(), ".env.local") });
 
 const prosperaClient = (url: string, key: string) => createClient(url, key, { auth: { persistSession: false } });
 
-async function prepare(folder: string) {
+/**
+ * `from`: an earlier folder of this kind. People whose search text has not
+ * changed keep the search vector they were shortlisted with, the as-of date
+ * stays the one the saved eligibility answers were given, and the saved
+ * answers are carried over. An answer is filed under the exact text it was
+ * given, so it is used again only where nothing about the pair changed.
+ */
+async function prepare(folder: string, from?: string) {
+  const earlier = from ? readJson<Frozen>(`${from}/grading-copy.json`) : null;
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) throw new Error("NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are needed (.env.local).");
@@ -78,8 +86,11 @@ async function prepare(folder: string) {
 
   // 3. Search vectors from that text. The one model call: OpenAI embeddings.
   const ids = held.map((p) => p.id).filter((id) => people[id]!.searchText);
-  const vectors = await embedTexts(ids.map((id) => people[id]!.searchText));
-  ids.forEach((id, i) => (people[id]!.vector = asStoredVector(vectors[i]!)));
+  const kept = (id: string) => (earlier?.people[id]?.searchHash === people[id]!.searchHash ? earlier.people[id]!.vector : null);
+  const toEmbed = ids.filter((id) => !kept(id));
+  const vectors = toEmbed.length ? await embedTexts(toEmbed.map((id) => people[id]!.searchText)) : [];
+  toEmbed.forEach((id, i) => (people[id]!.vector = asStoredVector(vectors[i]!)));
+  for (const id of ids) people[id]!.vector = kept(id) ?? people[id]!.vector;
   for (const p of source.profiles) p.vector = people[p.id]?.vector ?? [];
 
   // 4. The shortlist that follows, to report it.
@@ -88,7 +99,8 @@ async function prepare(folder: string) {
   for (const pair of pairs) perPerson.set(pair.investigator_id, (perPerson.get(pair.investigator_id) ?? 0) + 1);
   const counts = Array.from(perPerson.values()).sort((a, b) => b - a);
 
-  const date = isoToday();
+  const date = earlier?.date ?? isoToday();
+  if (from) cpSync(`${from}/answers`, `${folder}/answers`, { recursive: true });
   const write = (name: string, value: unknown) => writeFileSync(`${folder}/${name}`, JSON.stringify(value), { mode: 0o600, flag: "wx" });
   write("inventory.json", source);
   write("awards.json", { date, grants });
@@ -101,7 +113,9 @@ async function prepare(folder: string) {
     investigators: source.profiles.length,
     withAtlasRecords: held.length,
     withSearchVector: ids.length,
-    searchTextChars: ids.reduce((a, id) => a + people[id]!.searchText.length, 0),
+    newSearchVectors: toEmbed.length,
+    peopleUnchangedSinceEarlier: earlier ? held.filter((p) => same(earlier.people[p.id]?.records, p.records) && same(earlier.people[p.id]?.awards, people[p.id]!.awards)).length : undefined,
+    searchTextChars: toEmbed.reduce((a, id) => a + people[id]!.searchText.length, 0),
     pairs: pairs.length,
     peopleShortlisted: counts.length,
     mostNotices: counts[0],
@@ -342,9 +356,9 @@ async function status() {
 async function main() {
   const args = process.argv.slice(2);
   const apply = args.includes("--apply");
-  const [mode, folderArg] = args.filter((a) => !a.startsWith("--"));
+  const [mode, folderArg, fromArg] = args.filter((a) => !a.startsWith("--"));
   const folder = folderArg ? resolve(folderArg) : "";
-  if (mode === "prepare" && folder) return prepare(folder);
+  if (mode === "prepare" && folder) return prepare(folder, fromArg ? resolve(fromArg) : undefined);
   if (mode === "load" && folder) return load(folder, apply);
   if (mode === "check" && folder) return check(folder, args.includes("--write"));
   if (mode === "go" && folder) return go(folder, apply);
