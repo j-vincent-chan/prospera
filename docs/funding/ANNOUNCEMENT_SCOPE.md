@@ -155,6 +155,4 @@ longer.
 * Sponsor-designated Parents that require a small business, an existing award
   or a multi-project structure (Parent SBIR, STTR, supplements, P01, PF5, R25)
   remain Parents. A person can change any of them with `decide`.
-* The classic eligibility form still offers an optional "Parent K exception"
-  field. K awards are no longer Parents, so it has nothing to act on.
 * `decide` is a command. There is no screen for it yet.

@@ -19,10 +19,7 @@ export function EligibilityEvidence({ value: v }: { value: DirectEvidence }) {
         {v.route && <span className="font-medium text-ink-muted">{routes[v.route]}</span>}
       </div>
       {v.parent && v.route !== "Pass" && (
-        <p>
-          Parent announcements stay off the default list unless a timely Parent K award has confirmed
-          eligibility.
-        </p>
+        <p>Parent announcements stay off the default list.</p>
       )}
       {v.review && (
         <div className="border-l-2 border-teal pl-3">

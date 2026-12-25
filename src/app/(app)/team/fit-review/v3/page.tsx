@@ -93,7 +93,6 @@ export default async function FitV3Page({
               opportunity={searchParams.opportunity!}
               token={assessment.token}
               version={assessment.version}
-              career={/\(Parent\s+K\d\d\b/i.test(pair.evidence.title)}
             />
           )}
         </>

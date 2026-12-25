@@ -12,7 +12,6 @@ const decision = z.object({
   version: z.coerce.number().int().nonnegative(),
   status: z.enum(statuses),
   reason: z.string().trim().min(12).max(1200),
-  career_timing: z.string().trim().max(600).default(""),
   confirm: z.literal("on"),
 });
 export async function decideEligibility(_previous: string, form: FormData) {
@@ -20,10 +19,10 @@ export async function decideEligibility(_previous: string, form: FormData) {
   if (!input.success) return "Choose a status, give the source for your decision and confirm the change.";
   const guard = await requireStrategist();
   if (!guard.ok) return guard.error;
-  const { investigator, opportunity, token, version, status, reason, career_timing } = input.data;
+  const { investigator, opportunity, token, version, status, reason } = input.data;
   const { data, error } = await guard.session
     .from("fit_v3_jobs")
-    .select("eligibility_reviews,investigators!inner(email),funding_opportunities!inner(title)")
+    .select("eligibility_reviews,investigators!inner(email)")
     .eq("investigator_id", investigator)
     .eq("opportunity_id", opportunity)
     .eq("token", token)
@@ -33,20 +32,13 @@ export async function decideEligibility(_previous: string, form: FormData) {
   const row = data as unknown as {
     eligibility_reviews: unknown[];
     investigators: { email: string | null };
-    funding_opportunities: { title: string };
   };
   const refusal = refusesOwnProfile(guard.actor, row.investigators);
   if (refusal) return refusal;
-  if (
-    career_timing &&
-    (status !== "Confirmed" ||
-      career_timing.length < 12 ||
-      !/\(Parent\s+K\d\d\b/i.test(row.funding_opportunities.title))
-  )
-    return "A career exception requires confirmed Parent K eligibility and evidence of current timing.";
   const stale = "The assessment changed. Reload the page before deciding.";
   if (row.eligibility_reviews.length !== version) return stale;
-  const entry = { at: new Date().toISOString(), by: guard.actor.userId, status, reason, career_timing };
+  // `career_timing` was the Parent K exception. K awards are no longer parent announcements, so a decision carries none; the key stays so every entry has one shape.
+  const entry = { at: new Date().toISOString(), by: guard.actor.userId, status, reason, career_timing: "" };
   const result = await guard.admin
     .from("fit_v3_jobs")
     .update({ eligibility_reviews: [...row.eligibility_reviews, entry] })

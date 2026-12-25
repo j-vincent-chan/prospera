@@ -16,13 +16,11 @@ export function EligibilityDecision({
   opportunity,
   token,
   version,
-  career,
 }: {
   investigator: string;
   opportunity: string;
   token: string;
   version: number;
-  career: boolean;
 }) {
   const [message, action] = useFormState(decideEligibility, "");
   const field = "mt-1 block w-full rounded-md border border-line bg-card p-2";
@@ -54,13 +52,6 @@ export function EligibilityDecision({
             placeholder="Cite a source or describe the verification. Omit sensitive personal information."
           />
         </label>
-        {career && (
-          <label className="block">
-            Optional Parent K exception · document the career stage and why outreach is timely now. Requires
-            confirmed eligibility.
-            <textarea className={field} name="career_timing" maxLength={600} />
-          </label>
-        )}
         <label className="block">
           <input name="confirm" type="checkbox" required /> Apply this decision to the current assessment for
           all teams. Earlier decisions will remain on record.
