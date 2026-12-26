@@ -4,6 +4,9 @@
  * up. Every person and notice here is invented.
  */
 import { describe, expect, it } from "vitest";
+import type { MapScope } from "@/lib/orbit/connections/model";
+import { buildPack } from "@/lib/orbit/connections/pack";
+import { fixtureNetInput } from "@/lib/orbit/fixtures/connections";
 import { FIXTURE_PEOPLE, FIXTURE_TODAY } from "@/lib/orbit/fixtures/data";
 import { fixtureLandscapeFacts } from "@/lib/orbit/fixtures/landscape";
 import { fixturePublications } from "@/lib/orbit/fixtures/people";
@@ -11,9 +14,11 @@ import {
   AWARD_YEARS,
   buildAwards,
   buildCommunity,
+  buildConnections,
   buildGaps,
   buildLandscape,
   buildThemes,
+  CONNECTIONS_EMPTY,
   landscapeHref,
   landscapeViewOf,
   LANDSCAPE_VIEWS,
@@ -24,6 +29,7 @@ import {
   yearTicks,
   type AwardsFacts,
   type CommunityFacts,
+  type ConnectionsFacts,
   type GapsFacts,
   type ThemesFacts,
 } from "@/lib/orbit/landscape/model";
@@ -44,16 +50,20 @@ const themes = (over: Partial<ThemesFacts> = {}): ThemesFacts => ({ ...(fixtureL
 const awards = (over: Partial<AwardsFacts> = {}): AwardsFacts => ({ ...(fixtureLandscapeFacts({ community: null, view: "awards", watched: null }) as AwardsFacts), ...over });
 const WATCHED: NonNullable<GapsFacts["watched"]> = { total: 3, nobody: [{ id: "n-1", title: "Beta cell stress and resilience", date: "Sponsor date Apr 26" }], unassessed: 1, unknown: 0 };
 const gaps = (over: Partial<GapsFacts> = {}): GapsFacts => ({ ...(fixtureLandscapeFacts({ community: null, view: "gaps", watched: WATCHED }) as GapsFacts), ...over });
+const PACK = buildPack(fixtureNetInput(), { generation: 7, resultsDate: "2026-12-18" });
+const MAP: MapScope = { communities: [], chosen: null, ownOnly: false, hrefs: PACK.people.map(() => null) };
+const connections = (over: Partial<ConnectionsFacts> = {}): ConnectionsFacts => ({ today: TODAY, community: null, view: "connections", state: "ready", pack: PACK, map: MAP, ...over });
 
 describe("the address", () => {
-  it("names one of four views, and falls back to the community", () => {
-    expect(LANDSCAPE_VIEWS).toEqual(["community", "themes", "awards", "gaps"]);
+  it("names one of five views, and falls back to the community", () => {
+    expect(LANDSCAPE_VIEWS).toEqual(["community", "themes", "awards", "gaps", "connections"]);
     for (const view of LANDSCAPE_VIEWS) expect(landscapeViewOf(view)).toBe(view);
     for (const other of [undefined, null, "", "rings", ["gaps"]]) expect(landscapeViewOf(other)).toBe("community");
     expect(landscapeHref("community", null)).toBe("/orbit/landscape");
     expect(landscapeHref("gaps", null)).toBe("/orbit/landscape?view=gaps");
     expect(landscapeHref("themes", "immunox")).toBe("/orbit/landscape?view=themes&community=immunox");
     expect(landscapeHref("community", "immunox")).toBe("/orbit/landscape?community=immunox");
+    expect(landscapeHref("connections", "immunox")).toBe("/orbit/landscape?view=connections&community=immunox");
   });
 
   it("offers every view as a tab, and marks the one that is open", () => {
@@ -65,9 +75,33 @@ describe("the address", () => {
       ["Themes in sight", false, "/orbit/landscape?view=themes&community=immunox"],
       ["Award years", true, "/orbit/landscape?view=awards&community=immunox"],
       ["Gaps", false, "/orbit/landscape?view=gaps&community=immunox"],
+      ["Connections", false, "/orbit/landscape?view=connections&community=immunox"],
     ]);
     expect(buildLandscape(awards()).overline).toBe("Landscape · All communities");
-    for (const facts of [community(), themes(), awards(), gaps()]) expect(buildLandscape(facts).body.view).toBe(facts.view);
+    for (const facts of [community(), themes(), awards(), gaps(), connections()]) expect(buildLandscape(facts).body.view).toBe(facts.view);
+  });
+});
+
+describe("the map of everyone", () => {
+  it("hands the screen what the map is drawn from, under a headline of its own", () => {
+    const page = buildLandscape(connections({ community: { label: "ImmunoX", slug: "immunox" } }));
+    expect(page.overline).toBe("Landscape · ImmunoX");
+    expect(page.headline).toBe("Who works with whom.");
+    expect(page.tabs.find((t) => t.current)).toMatchObject({ view: "connections", word: "Connections" });
+    // The same objects, untouched: the rules that read them are Atlas's, and run in the browser.
+    expect(page.body).toEqual({ view: "connections", pack: PACK, map: MAP, empty: null });
+  });
+
+  it("says in one sentence why there is no map, where there is none", () => {
+    const empty = (over: Partial<ConnectionsFacts>) => buildConnections(connections(over));
+    expect(empty({ state: "off", pack: null, map: null })).toEqual({ view: "connections", pack: null, map: null, empty: CONNECTIONS_EMPTY.off });
+    expect(empty({ state: "unavailable", pack: null, map: null }).empty).toBe(CONNECTIONS_EMPTY.unavailable);
+    // Read, and holding nobody: there is nothing to draw, which is not the same as not being able to read it.
+    expect(empty({ pack: { ...PACK, people: [] } }).empty).toBe(CONNECTIONS_EMPTY.nobody);
+    // "Ready" with nothing to draw from is treated as not read.
+    expect(empty({ pack: null }).empty).toBe(CONNECTIONS_EMPTY.unavailable);
+    expect(CONNECTIONS_EMPTY.unavailable).toContain("could not be read");
+    expect(CONNECTIONS_EMPTY.off).toContain("not switched on");
   });
 });
 

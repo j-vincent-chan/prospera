@@ -10,11 +10,18 @@
  * counts. It writes nothing, never connects to Atlas, makes no model calls,
  * and prints no names: one numbered line a person, and totals.
  *
+ * It then works out the Connections maps from the same copy, as the pages
+ * do, and prints their size: how many people, connections and groups.
+ *
  * What to look for: every person "ready", the page's paper count equal to
- * the list's, and no person without themes who has papers.
+ * the list's, no person without themes who has papers, and everyone with a
+ * page standing on the map.
  */
 import { config } from "dotenv";
 import { createClient } from "@supabase/supabase-js";
+import { readAtlasNetworkRows } from "../src/lib/atlas-share/people";
+import { netInputFromAtlas } from "../src/lib/orbit/connections/from-atlas";
+import { buildPack } from "../src/lib/orbit/connections/pack";
 import { readAtlasList, readAtlasRecord } from "../src/lib/orbit/people/atlas-source";
 import { buildResearch } from "../src/lib/orbit/people/research";
 
@@ -49,14 +56,13 @@ async function main() {
 
   const some = args.includes("--all") ? ids : ids.slice(0, 20);
   console.log(`\nPages: building ${some.length} of ${ids.length}.`);
-  console.log("  #  state        papers list  themes  ungrouped  awards  trials  map  with  suggested  ms");
-  const links = { mayOpen: () => true, hrefOf: (id: string) => `/orbit/people/${id}?tab=connections` };
+  console.log("  #  state        papers list  themes  ungrouped  awards  trials  ms");
   const problems: string[] = [];
   let n = 0;
   for (const id of some) {
     n++;
     const started = Date.now();
-    const answer = await readAtlasRecord(db, id, links);
+    const answer = await readAtlasRecord(db, id);
     const ms = Date.now() - started;
     if (answer.state !== "ready") {
       console.log(`${String(n).padStart(3)}  ${answer.state}`);
@@ -64,15 +70,38 @@ async function main() {
       continue;
     }
     const { record } = answer;
-    const view = buildResearch({ id, name: answer.name ?? "Name not on file", today, record });
+    buildResearch({ id, name: answer.name ?? "Name not on file", today, record });
     const papers = record.papers.length;
     const listed = list.get(id)!.papers;
     const ungrouped = record.papers.filter((p) => p.k < 0).length;
     const cell = (v: number | string | null, w: number) => String(v ?? "not loaded").padStart(w);
-    console.log(`${String(n).padStart(3)}  ready       ${cell(papers, 7)}${cell(listed, 5)}${cell(record.themes.length, 8)}${cell(ungrouped, 11)}${cell(record.grants?.length ?? null, 8)}${cell(record.trials?.length ?? null, 8)}${cell(record.net ? record.net.net.people.length : "none", 5)}${cell(view.connections.core.length, 6)}${cell(view.connections.fresh.length, 11)}${cell(ms, 5)}`);
+    console.log(`${String(n).padStart(3)}  ready       ${cell(papers, 7)}${cell(listed, 5)}${cell(record.themes.length, 8)}${cell(ungrouped, 11)}${cell(record.grants?.length ?? null, 8)}${cell(record.trials?.length ?? null, 8)}${cell(ms, 5)}`);
     if (papers !== listed) problems.push(`#${n}: the page counts ${papers} papers and the list ${listed}`);
     if (papers && !record.themes.length) problems.push(`#${n}: papers and no themes`);
-    if (!record.net) problems.push(`#${n}: not on the map`);
+  }
+
+  // The Connections maps: one pack of facts for everyone, worked out from the same copy the pages read.
+  const started = Date.now();
+  const rows = await readAtlasNetworkRows(db);
+  if (!rows) {
+    console.log("\nConnections maps: the copy could not be read.");
+    problems.push("the Connections maps could not be worked out");
+  } else {
+    const read = Date.now() - started;
+    const pack = buildPack(netInputFromAtlas({ ...rows, resultsDate: rows.asOf.resultsDate }), { generation: rows.asOf.generation, resultsDate: rows.asOf.resultsDate });
+    const kinds = [0, 0, 0];
+    for (const tie of pack.ties) kinds[tie[2]]! += 1;
+    const joined = new Set<number>();
+    for (const tie of pack.ties) joined.add(tie[0]).add(tie[1]);
+    const onMap = new Set(pack.people.map((p) => p[2]).filter(Boolean));
+    const missing = ids.filter((id) => !onMap.has(id)).length;
+    console.log(`\nConnections maps: ${pack.people.length} people, ${joined.size} of them with a connection.`);
+    console.log(`  connections: ${pack.ties.length} (papers together ${kinds[0]} · an NIH project and no joint paper ${kinds[1]} · a trial and no joint paper ${kinds[2]})`);
+    console.log(`  shared subjects and no joint paper: ${pack.shared.length} pairs`);
+    console.log(`  collaboration groups: ${pack.groups.G.length} (sizes ${pack.groups.G.map((g) => g[0].length).join(", ")}) · in no group: ${pack.groups.loose.filter(Boolean).length}`);
+    console.log(`  lines drawn for each person before more are asked for: ${pack.k0}`);
+    console.log(`  read ${read} ms · worked out ${Date.now() - started - read} ms · sent to the browser as ${Math.round(JSON.stringify(pack).length / 1024)} KB before compression`);
+    if (missing) problems.push(`${missing} of ${ids.length} people with a page are not on the map`);
   }
   console.log(problems.length ? `\n${problems.length} to look at:\n  ${problems.join("\n  ")}` : "\nNothing to look at: every page built, and every count agrees with the list.");
 }

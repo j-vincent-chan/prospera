@@ -1,10 +1,10 @@
 /**
- * The geometry of the fingerprint and the co-author map, ported from Atlas.
- * Everyone here is invented.
+ * The geometry of the fingerprint, ported from Atlas. Everyone here is
+ * invented. The Connections maps' arithmetic is tested beside it, in
+ * `src/lib/orbit/connections/`.
  */
 import { describe, expect, it } from "vitest";
 import { AXIS, fingerprintLabels, fingerprintReadout, GAP, geo, glyph, hexOf, PLAIN_GLYPH, probe, rgbFromHex, ringOf, themeRgb, TW, type FingerprintPerson } from "@/lib/orbit/atlas/geometry";
-import { layoutNet, NET_DEFAULT_READOUT, netModel, netReadout, surnameOf, type Net } from "@/lib/orbit/atlas/network";
 
 const paper = (k: number, year: number | null, led = false, decision: "accept" | "uncertain" | "reject" = "accept") => ({ pmid: `p-${k}-${year}-${led}`, title: "An invented paper", journal: null, year, k, led, decision });
 const PERSON: FingerprintPerson = {
@@ -88,70 +88,5 @@ describe("the fingerprint's geometry", () => {
     expect(hexOf(rgbFromHex(null))).toBe("#A9B4CC");
     expect(hexOf(themeRgb(0))).not.toBe(hexOf(themeRgb(1)));
     expect(hexOf(themeRgb(7))).not.toBe(hexOf(themeRgb(0)));
-  });
-});
-
-describe("the co-author map", () => {
-  const net: Net = {
-    people: [
-      { id: "a", name: "Maya Chen", accepted: 80 },
-      { id: "b", name: "Eli Navarro", accepted: 40 },
-      { id: "c", name: "Sana Ellis", accepted: 30 },
-      { id: "d", name: "Omar Bell", accepted: 90 },
-      { id: "e", name: "Bell, Theo", accepted: 10 },
-    ],
-    pos: [[0, 0], [0.5, 0.2], [-0.4, 0.5], [0.1, -0.7], [-0.8, -0.3]],
-    pairs: [
-      { i: 0, j: 1, co: 6, shared: ["Islet repair"] },
-      { i: 0, j: 2, co: 0, shared: ["Tissue immunity", "T cell memory"] },
-      { i: 1, j: 2, co: 3, shared: [] },
-      { i: 0, j: 3, co: 2, shared: [] },
-      { i: 2, j: 3, co: 4, shared: [] },
-      { i: 3, j: 4, co: 0, shared: [] },
-    ],
-  };
-  const model = netModel(net, 0);
-
-  it("sorts everyone by what they share with the chosen person", () => {
-    expect(model.core).toEqual([{ j: 1, co: 6 }, { j: 3, co: 2 }]);
-    expect(model.fresh).toEqual([{ j: 2, shared: ["Tissue immunity", "T cell memory"] }]);
-    expect(model.tone).toEqual([3, 1, 2, 1, 0]);
-  });
-
-  it("draws a thread for papers together, a dotted line for shared subjects alone, and nothing for a pair with neither", () => {
-    expect(model.lines.filter((l) => !l.miss)).toHaveLength(4);
-    expect(model.lines.filter((l) => l.miss)).toEqual([{ a: 0, b: 2, co: 0, miss: true, hot: true }]);
-    expect(model.lines.some((l) => (l.a === 3 && l.b === 4) || (l.a === 4 && l.b === 3))).toBe(false);
-  });
-
-  it("finds who has published with both of two people who have not published together", () => {
-    // Eli (3 with Sana, 6 with Maya) is a stronger bridge than Omar (4 and 2).
-    expect(model.via(0, 2)).toEqual([1, 3]);
-    expect(model.via(0, 4)).toEqual([]);
-  });
-
-  it("says in words what the point under the pointer is", () => {
-    expect(netReadout(net, model, null)).toBe(NET_DEFAULT_READOUT);
-    expect(netReadout(net, model, 1)).toBe("Eli Navarro · 6 papers with Chen");
-    expect(netReadout(net, model, 2)).toBe("Sana Ellis · no paper with Chen · shares Tissue immunity, T cell memory");
-    expect(netReadout(net, model, 4)).toBe("Bell, Theo · no paper with Chen");
-    expect(netReadout(net, model, 0)).toBe("Maya Chen · papers with 2 of the other 4");
-  });
-
-  it("reads a surname from either way of writing a name", () => {
-    expect(surnameOf("Maya Chen")).toBe("Chen");
-    expect(surnameOf("Bell, Theo")).toBe("Bell");
-  });
-
-  it("lays people out the same way every time, inside the map, when the source gives no positions", () => {
-    const one = layoutNet(5, net.pairs);
-    expect(one).toEqual(layoutNet(5, net.pairs));
-    expect(one).toHaveLength(5);
-    for (const [x, y] of one) {
-      expect(Math.abs(x)).toBeLessThanOrEqual(0.93);
-      expect(Math.abs(y)).toBeLessThanOrEqual(0.93);
-    }
-    expect(new Set(one.map(([x, y]) => `${x.toFixed(3)},${y.toFixed(3)}`)).size).toBe(5);
-    expect(layoutNet(0, [])).toEqual([]);
   });
 });

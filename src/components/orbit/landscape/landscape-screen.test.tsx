@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  *
- * Landscape in Orbit: what the server's render says for each of its four
+ * Landscape in Orbit: what the server's render says for each of its five
  * views with no canvas at all, and that each picture has a table or a list
  * holding the same facts. Every person and notice here is invented.
  */
@@ -10,20 +10,56 @@ import { createRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
+/** What the map of everyone asks the server: the papers behind a pair, when one is opened. */
+const asks = vi.hoisted(() => ({ pairs: [] as Array<{ first: string; second: string }>, pushed: [] as string[] }));
+vi.mock("@/app/actions/orbit-connections-actions", async () => {
+  const { pairEvidence } = await import("@/lib/orbit/connections/pair");
+  const { fixturePairRows } = await import("@/lib/orbit/fixtures/connections");
+  return {
+    loadPersonConnectionsAction: async () => ({ ok: true, data: null }),
+    loadPairEvidenceAction: async (input: { first: string; second: string }) => {
+      asks.pairs.push(input);
+      const rows = fixturePairRows(input.first, input.second);
+      return rows ? { ok: true, evidence: pairEvidence(rows, input.first, input.second) } : { ok: false, error: "No such pair." };
+    },
+  };
+});
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: (href: string) => void asks.pushed.push(href) }) }));
+
 import type { ReactElement } from "react";
+import { MAP_LOADING } from "@/components/orbit/connections/lazy";
 import { GAP_STEP, LandscapeScreen, THEME_STEP } from "@/components/orbit/landscape/landscape-screen";
 import { OrbitSurfaceProvider } from "@/components/orbit/orbit-surface";
 import { OrbitToastProvider } from "@/components/orbit/orbit-toast";
 import { drawRing } from "@/components/orbit/people/ring-canvas";
-import { FIXTURE_PEOPLE } from "@/lib/orbit/fixtures/data";
+import type { MapScope } from "@/lib/orbit/connections/model";
+import { buildPack } from "@/lib/orbit/connections/pack";
+import { fixtureNetCommunities, fixtureNetInput } from "@/lib/orbit/fixtures/connections";
+import { FIXTURE_COMMUNITIES, FIXTURE_PEOPLE, FIXTURE_TODAY } from "@/lib/orbit/fixtures/data";
 import { fixtureLandscapeFacts } from "@/lib/orbit/fixtures/landscape";
 import { fixturePublications } from "@/lib/orbit/fixtures/people";
-import { buildLandscape, type AwardsView, type CommunityFacts, type CommunityView, type GapsFacts, type GapsView, type LandscapeFacts, type LandscapePage, type LandscapeView, type ThemesFacts, type ThemesView } from "@/lib/orbit/landscape/model";
+import { buildLandscape, CONNECTIONS_EMPTY, type AwardsView, type CommunityFacts, type CommunityView, type ConnectionsFacts, type GapsFacts, type GapsView, type LandscapeFacts, type LandscapePage, type LandscapeView, type ThemesFacts, type ThemesView } from "@/lib/orbit/landscape/model";
 import { buildRing, compactRing, expandRing } from "@/lib/orbit/ring";
 
 const WATCHED: NonNullable<GapsFacts["watched"]> = { total: 3, nobody: [{ id: "n-1", title: "Beta cell stress and resilience", date: "Sponsor date Apr 26" }], unassessed: 1, unknown: 0 };
-const facts = <F extends LandscapeFacts>(view: LandscapeView, over: Partial<F> = {}, community: string | null = null): F => ({ ...(fixtureLandscapeFacts({ community, view, watched: WATCHED }) as F), ...over });
-const pageOf = <F extends LandscapeFacts>(view: LandscapeView, over: Partial<F> = {}, community: string | null = null): LandscapePage => buildLandscape(facts<F>(view, over, community));
+/** The four views drawn from Prospera's own tables. The map of everyone has its own facts, below. */
+type OwnView = Exclude<LandscapeView, "connections">;
+const facts = <F extends LandscapeFacts>(view: OwnView, over: Partial<F> = {}, community: string | null = null): F => ({ ...(fixtureLandscapeFacts({ community, view, watched: WATCHED }) as F), ...over });
+const pageOf = <F extends LandscapeFacts>(view: OwnView, over: Partial<F> = {}, community: string | null = null): LandscapePage => buildLandscape(facts<F>(view, over, community));
+
+/** The invented network, as the server hands it to the page: who belongs to which community, and whose page can be opened. */
+const PACK = buildPack(fixtureNetInput(), { generation: null, resultsDate: "2026-12-18" });
+const WHERE = fixtureNetCommunities();
+const mapScope = (chosen: string | null = null): MapScope => ({
+  communities: FIXTURE_COMMUNITIES.map((c) => ({ id: c.slug, name: c.label, members: PACK.people.map((p) => (WHERE.get(p[0]) ?? []).includes(c.slug)) })),
+  chosen,
+  ownOnly: false,
+  hrefs: PACK.people.map((p) => (p[2] ? `/orbit/people/${p[2]}?tab=connections` : null)),
+});
+const mapPage = (over: Partial<ConnectionsFacts> = {}, chosen: string | null = null): LandscapePage => {
+  const community = FIXTURE_COMMUNITIES.find((c) => c.slug === chosen);
+  return buildLandscape({ today: FIXTURE_TODAY, community: community ? { label: community.label, slug: community.slug } : null, view: "connections", state: "ready", pack: PACK, map: mapScope(chosen), ...over });
+};
 
 const wrap = (child: ReactElement) => (
   <OrbitSurfaceProvider fontVariables="font-a">
@@ -42,6 +78,7 @@ async function mount(child: ReactElement) {
     await act(async () => root.unmount());
     host.remove();
     vi.unstubAllGlobals();
+    Object.assign(asks, { pairs: [], pushed: [] });
   });
   await act(async () => root.render(wrap(child)));
   return { host };
@@ -51,12 +88,12 @@ const named = (root: ParentNode, name: string | RegExp) => Array.from(root.query
 const click = (el: HTMLElement | undefined) => act(async () => void el!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 })));
 
 describe("the frame", () => {
-  it("offers the four views as real links, and marks the one that is open", () => {
+  it("offers the five views as real links, and marks the one that is open", () => {
     const markup = html(<LandscapeScreen page={pageOf("awards", {}, "immunox")} />);
     const said = words(markup);
     expect(said).toContain("Where the gaps are.");
     expect(said).toContain("Landscape · ImmunoX");
-    for (const [word, href] of [["The community", "/orbit/landscape?community=immunox"], ["Themes in sight", "/orbit/landscape?view=themes&amp;community=immunox"], ["Gaps", "/orbit/landscape?view=gaps&amp;community=immunox"]] as const) {
+    for (const [word, href] of [["The community", "/orbit/landscape?community=immunox"], ["Themes in sight", "/orbit/landscape?view=themes&amp;community=immunox"], ["Gaps", "/orbit/landscape?view=gaps&amp;community=immunox"], ["Connections", "/orbit/landscape?view=connections&amp;community=immunox"]] as const) {
       expect(markup).toContain(`href="${href}"`);
       expect(said).toContain(word);
     }
@@ -253,5 +290,116 @@ describe("gaps", () => {
     const said = words(html(<LandscapeScreen page={pageOf<GapsFacts>("gaps", { written: null, watched: null })} />));
     expect(said).toContain("The messages on record could not be read, so nobody is listed.");
     expect(said).toContain("The watched opportunities could not be read.");
+  });
+});
+
+describe("the map of everyone", () => {
+  /** The map's code is a piece of its own that the browser fetches: wait for it, and for what it draws. */
+  const settle = async () => {
+    await act(async () => void (await vi.dynamicImportSettled()));
+    await act(async () => undefined);
+  };
+  const noCanvas = () => vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+  /** What is switched on in the controls above the map (the lists beside it have switches of their own). */
+  const pressed = (host: ParentNode) => Array.from(host.querySelectorAll<HTMLElement>('[data-connections] [aria-pressed="true"]')).filter((el) => !el.closest("[data-connections-lists]")).map(text);
+
+  it("has its own headline, and on the server says only that a map is coming", () => {
+    const markup = html(<LandscapeScreen page={mapPage()} />);
+    const said = words(markup);
+    expect(said).toContain("Who works with whom.");
+    expect(said).not.toContain("Where the gaps are.");
+    expect(said).toContain(MAP_LOADING);
+    // Nobody's name is in the page before the browser draws the map, and nothing is drawn on the server.
+    expect(markup).not.toContain("<canvas");
+    expect(markup).toMatch(/aria-current="page"[^>]*>Connections</);
+    expect((markup.match(/aria-current="page"/g) ?? []).length).toBe(1);
+  });
+
+  it("says in words what the picture shows: the groups, the communities and the lines drawn", async () => {
+    noCanvas();
+    const { host } = await mount(<LandscapeScreen page={mapPage()} />);
+    expect(text(host.querySelector('[data-map="loading"]'))).toBe(MAP_LOADING);
+    await settle();
+    const map = host.querySelector<HTMLElement>('[data-connections="web"]')!;
+    expect(map).not.toBeNull();
+    expect(text(map.querySelector('[data-say="network-also"]'))).toBe("All communities · 36 investigators in Atlas");
+    expect(pressed(host)).toEqual(["All36", "Worked together"]);
+    const lists = map.querySelector<HTMLElement>("[data-connections-lists]")!;
+    expect(Array.from(lists.querySelectorAll("h2")).map(text)).toEqual(expect.arrayContaining(["5 collaboration groups", "Across communities"]));
+    expect(text(lists)).toContain("36 investigators · 57 connected pairs");
+    // The picture's place says what it is, and the page stands without it.
+    expect(map.querySelector('[data-connections-map="web"]')!.getAttribute("aria-label")).toMatch(/\S/);
+    expect(map.querySelector("canvas")).toBeNull();
+    expect(text(map.querySelector('[data-say="readout"]'))).toBe("Each cluster is a group of people who publish together. Select a group or a person to look closer.");
+    // Atlas's own rule for the words it writes: no ranking, no scoring, no advice on who should work with whom.
+    // (Its one sentence saying that the map gives no such advice is the exception, as in Atlas's own test.)
+    const disclaimer = "or should work together: that judgement belongs elsewhere";
+    expect(text(map)).toContain(disclaimer);
+    const ownWords = text(map).replace(disclaimer, "");
+    expect(ownWords).not.toMatch(/\b(top|best|strongest|rank|score|should (meet|collaborate|work)|introduc)/i);
+    expect(ownWords).not.toMatch(/\d\s?%|probab/i);
+  });
+
+  it("opens a group, a person and a pair from the lists, and reads a pair's papers once", async () => {
+    noCanvas();
+    const { host } = await mount(<LandscapeScreen page={mapPage()} />);
+    await settle();
+    const lists = host.querySelector<HTMLElement>("[data-connections-lists]")!;
+    await click(named(lists, /^Autoimmunity · T cell memory/));
+    expect(text(lists.querySelector("h2"))).toBe("Autoimmunity · T cell memory");
+    await click(named(lists, /^Maya Chen/));
+    expect(text(lists.querySelector("h2"))).toBe("Maya Chen");
+    expect(asks.pairs).toEqual([]);
+    await click(named(lists, /^Inés Duarte/));
+    await settle();
+    expect(text(lists.querySelector("h2"))).toBe("Maya Chen and Inés Duarte");
+    expect(asks.pairs).toHaveLength(1);
+    expect(lists.querySelectorAll('a[href^="https://pubmed.ncbi.nlm.nih.gov/"]')).toHaveLength(9);
+    // Each of the two has a page here, so each one's own map is a link, never a dead end.
+    const own = Array.from(lists.querySelectorAll<HTMLAnchorElement>('a[href^="/orbit/people/"]'));
+    expect(own.map(text)).toEqual(["Open Chen's connections", "Open Duarte's connections"]);
+    expect(own.every((a) => a.getAttribute("href")!.endsWith("?tab=connections"))).toBe(true);
+    // The way back, and back again: the same pair is not asked for twice.
+    await click(named(lists, "Back to the map"));
+    expect(asks.pairs).toHaveLength(1);
+  });
+
+  it("starts from the community chosen in the page header", async () => {
+    noCanvas();
+    const { host } = await mount(<LandscapeScreen page={mapPage({}, "immunox")} />);
+    await settle();
+    expect(pressed(host)).toEqual(["ImmunoX21", "Worked together"]);
+    expect(text(host.querySelector('[data-say="network-also"]'))).toMatch(/^21 investigators in Atlas belong to ImmunoX\./);
+    expect(words(html(<LandscapeScreen page={mapPage({}, "immunox")} />))).toContain("Landscape · ImmunoX");
+  });
+
+  it("finds people and pairs by name", async () => {
+    noCanvas();
+    const { host } = await mount(<LandscapeScreen page={mapPage()} />);
+    await settle();
+    const box = host.querySelector<HTMLInputElement>('[data-connections-lists] input[type="search"]')!;
+    expect(text(host.querySelector(`label[for="${box.id}"]`))).toBe("Find an investigator or a pair");
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(box, "chen");
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const lists = host.querySelector<HTMLElement>("[data-connections-lists]")!;
+    expect(text(lists)).toContain("15 matching pairs · 2 matching investigators");
+    expect(named(lists, "Maya Chen")).toBeDefined();
+    expect(named(lists, "Mira Chen")).toBeDefined();
+  });
+
+  it("says why there is no map, and draws nothing", async () => {
+    for (const [over, sentence] of [
+      [{ state: "off", pack: null, map: null }, CONNECTIONS_EMPTY.off],
+      [{ state: "unavailable", pack: null, map: null }, CONNECTIONS_EMPTY.unavailable],
+      [{ pack: { ...PACK, people: [] } }, CONNECTIONS_EMPTY.nobody],
+    ] as const) {
+      const { host } = await mount(<LandscapeScreen page={mapPage(over as Partial<ConnectionsFacts>)} />);
+      await settle();
+      expect(text(host.querySelector('[data-empty="connections"]'))).toBe(sentence);
+      expect(host.querySelector("[data-connections]")).toBeNull();
+      expect(host.querySelector('[data-map="loading"]')).toBeNull();
+    }
   });
 });

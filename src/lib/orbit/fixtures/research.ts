@@ -4,13 +4,12 @@
  * journal or school belongs in this file. The repository is public.
  *
  * Five of the six people stand as Atlas would describe them (themes with
- * colours, methods, education, connections). The sixth, Theo Shah, stands as
+ * colours, methods, education). The sixth, Theo Shah, stands as
  * a person who is not in Atlas, so the screens for that case can be looked
  * at too. The papers are the same invented rows the old ring reads
  * (`fixturePublications`), so both pictures tell one story.
  */
 import { ATLAS_PALETTE, themeRgb, type Rgb } from "@/lib/orbit/atlas/geometry";
-import { layoutNet, type NetPair, type NetPerson } from "@/lib/orbit/atlas/network";
 import { FIXTURE_PEOPLE, type FixturePersonKey } from "@/lib/orbit/fixtures/data";
 import { FIXTURE_RECORDS } from "@/lib/orbit/fixtures/opportunity";
 import { FIXTURE_WORK, fixturePublications } from "@/lib/orbit/fixtures/people";
@@ -126,56 +125,15 @@ function papersOf(key: FixturePersonKey): { themes: ResearchTheme[]; papers: Res
   return { themes, papers };
 }
 
-/** People Atlas holds who are not in this office's directory. They appear on the map and nowhere else. */
-const OUTSIDE: ReadonlyArray<readonly [name: string, accepted: number]> = [
-  ["Ada Lindqvist", 64],
-  ["Jonah Reyes", 41],
-  ["Priya Anand", 118],
-  ["Tomas Okoro", 27],
-  ["Lena Brandt", 73],
-  ["Wei Zhao", 52],
-];
 const IN_ATLAS: readonly FixturePersonKey[] = ["maya", "eli", "sana", "omar", "ines"];
-
-/** [i, j, papers together, shared subjects]. 0 to 4 are the five people above, 5 to 10 the six outside the directory. */
-const PAIRS: ReadonlyArray<readonly [number, number, number, readonly string[]]> = [
-  [0, 1, 6, ["Immune tolerance", "Islet biology"]],
-  [0, 2, 4, ["Tissue immunity"]],
-  [0, 4, 9, ["Type 1 diabetes", "Regulatory T cells"]],
-  [0, 3, 0, ["Type 1 diabetes"]],
-  [0, 5, 3, ["Regulatory T cells"]],
-  [0, 7, 0, ["Immune checkpoints", "Single-cell sequencing"]],
-  [1, 2, 0, ["Immune tolerance"]],
-  [1, 6, 5, ["Beta cell stress"]],
-  [1, 4, 2, []],
-  [2, 8, 7, ["Spatial biology", "T cell memory"]],
-  [2, 9, 0, ["Tissue maps"]],
-  [3, 4, 3, ["Clinical trials"]],
-  [3, 10, 11, ["Risk prediction", "Longitudinal cohorts"]],
-  [3, 7, 2, []],
-  [4, 5, 5, ["Cell therapy"]],
-  [4, 9, 0, ["Early-phase trials"]],
-  [5, 7, 4, []],
-  [6, 8, 2, []],
-  [8, 9, 3, []],
-  [7, 10, 1, []],
-];
-
-function netOf(key: FixturePersonKey, hrefOf: (id: string) => string | null): ResearchRecord["net"] {
-  const me = IN_ATLAS.indexOf(key);
-  if (me < 0) return null;
-  const inside = IN_ATLAS.map((k) => FIXTURE_PEOPLE.find((p) => p.key === k)!);
-  const people: NetPerson[] = [...inside.map((p) => ({ id: p.id, name: p.name, accepted: fixturePublications(p.key).filter((r) => r.verified).length })), ...OUTSIDE.map(([name, accepted], i) => ({ id: `fixture-outside-${i}`, name, accepted }))];
-  const pairs: NetPair[] = PAIRS.map(([i, j, co, shared]) => ({ i, j, co, shared: [...shared] }));
-  return { net: { people, pos: layoutNet(people.length, pairs), pairs }, me, hrefs: people.map((p, i) => (i < inside.length && i !== me ? hrefOf(p.id) : null)) };
-}
 
 /**
  * One invented person's research record, or null for an id the invented
- * directory does not hold and for the one person who is not in Atlas. `hrefOf` gives the address of another person's
- * page, for the map.
+ * directory does not hold and for the one person who is not in Atlas. The
+ * invented Connections maps are apart (`fixtures/connections.ts`): the same
+ * five people stand on them.
  */
-export function fixtureResearch(id: string, hrefOf: (id: string) => string | null = () => null): ResearchRecord | null {
+export function fixtureResearch(id: string): ResearchRecord | null {
   const who = FIXTURE_PEOPLE.find((p) => p.id === id);
   if (!who) return null;
   const n = FIXTURE_PEOPLE.indexOf(who) + 1;
@@ -193,6 +151,5 @@ export function fixtureResearch(id: string, hrefOf: (id: string) => string | nul
     papers,
     grants,
     trials,
-    net: netOf(who.key, hrefOf),
   };
 }

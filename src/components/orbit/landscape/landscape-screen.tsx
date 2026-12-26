@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { LazyEveryoneMap } from "@/components/orbit/connections/lazy";
 import { fold, foldSummary, labelled, overline, quiet, td, th } from "@/components/orbit/opportunity/styles";
 import { drawRing } from "@/components/orbit/people/ring-canvas";
 import { countOf } from "@/lib/orbit/dates";
-import type { AwardsView, CommunityView, GapsView, LandscapePage, Placed, ThemesView } from "@/lib/orbit/landscape/model";
+import type { AwardsView, CommunityView, ConnectionsView, GapsView, LandscapePage, Placed, ThemesView } from "@/lib/orbit/landscape/model";
 import { expandRing, type SmallRing } from "@/lib/orbit/ring";
 import { cn } from "@/lib/utils/cn";
 
@@ -303,7 +304,22 @@ function GapsBody({ body }: { body: GapsView }) {
 }
 
 /**
- * Landscape (spec section 9): a community seen whole. Four views, each an
+ * The map of everyone, as Atlas draws it. Its lists say everything the
+ * picture does. Where it cannot be drawn, one sentence says why.
+ */
+function ConnectionsBody({ body }: { body: ConnectionsView }) {
+  if (body.pack === null)
+    return (
+      <p data-empty="connections" className={lead}>
+        {body.empty}
+      </p>
+    );
+  // Another community chosen in the header, or a newer copy of Atlas, starts the map afresh.
+  return <LazyEveryoneMap fresh={`${body.pack.generation ?? ""}|${body.map.chosen ?? ""}`} pack={body.pack} scope={body.map} />;
+}
+
+/**
+ * Landscape (spec section 9): a community seen whole. Five views, each an
  * address of its own, and each with a table or list that holds the same
  * facts as its picture. Nothing here writes.
  */
@@ -324,7 +340,7 @@ export function LandscapeScreen({ page }: { page: LandscapePage }) {
         ))}
       </nav>
 
-      {body.view === "community" ? <CommunityBody body={body} /> : body.view === "themes" ? <ThemesBody body={body} /> : body.view === "awards" ? <AwardsBody body={body} /> : <GapsBody body={body} />}
+      {body.view === "community" ? <CommunityBody body={body} /> : body.view === "themes" ? <ThemesBody body={body} /> : body.view === "awards" ? <AwardsBody body={body} /> : body.view === "connections" ? <ConnectionsBody body={body} /> : <GapsBody body={body} />}
     </div>
   );
 }

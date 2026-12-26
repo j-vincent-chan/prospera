@@ -21,6 +21,9 @@ const world = vi.hoisted(() => ({
   members: new Map<string, Set<string>>(),
   watching: null as unknown,
   oppAsks: [] as Array<[request: unknown, slug: unknown]>,
+  /** What the Connections maps' own loader answers for a live team, and what it was asked. */
+  map: null as unknown,
+  mapAsks: [] as unknown[],
 }));
 
 /** A stand-in Supabase client. It filters on the columns its rows hold, and can only read. `by` says whose client it is. */
@@ -61,6 +64,7 @@ function fakeDb(by: string) {
   };
 }
 
+vi.mock("server-only", () => ({}));
 vi.mock("react", async (orig) => ({ ...(await orig<Record<string, unknown>>()), cache: <T,>(fn: T) => fn }));
 vi.mock("next/cache", () => ({ unstable_cache: <T,>(fn: T, keys: unknown, options: unknown) => (world.cached.push({ keys, options }), fn) }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: () => fakeDb("request") }));
@@ -95,10 +99,23 @@ vi.mock("@/lib/orbit/opportunities/load", async (orig) => {
   };
 });
 
+vi.mock("@/lib/orbit/connections/load", async (orig) => {
+  const real = await orig<typeof import("@/lib/orbit/connections/load")>();
+  return {
+    ...real,
+    // The invented world answers for itself. A live team's answer is stood in for: the loader has tests of its own.
+    loadConnections: async (context: { fixtures: boolean }, slug: string | null) => {
+      if (context.fixtures) return real.loadConnections(context as never, slug);
+      world.mapAsks.push(slug);
+      return world.map;
+    },
+  };
+});
+
 import type { OrbitContext } from "@/lib/orbit/context";
 import { FIXTURE_COMMUNITIES, FIXTURE_NOTICES, FIXTURE_PEOPLE, FIXTURE_TEAM, FIXTURE_TODAY, FIXTURE_VIEWER } from "@/lib/orbit/fixtures/data";
 import { loadLandscape, loadLandscapeFacts, loadSentTo, watchedGaps, writtenTo } from "@/lib/orbit/landscape/load";
-import { MAX_RINGS, type AwardsView, type CommunityFacts, type CommunityView, type GapsFacts, type GapsView, type ThemesFacts, type ThemesView } from "@/lib/orbit/landscape/model";
+import { CONNECTIONS_EMPTY, MAX_RINGS, type AwardsView, type CommunityFacts, type CommunityView, type ConnectionsView, type GapsFacts, type GapsView, type ThemesFacts, type ThemesView } from "@/lib/orbit/landscape/model";
 import { loadRings, RING_BATCH } from "@/lib/orbit/landscape/rings";
 import { RANGE_NOTE } from "@/lib/orbit/opportunities/model";
 import { SMALL_RING_DASHES } from "@/lib/orbit/ring";
@@ -135,12 +152,14 @@ beforeEach(() => {
   world.members = new Map();
   world.watching = { result: { rows: [] } };
   world.oppAsks = [];
+  world.map = { state: "unavailable" };
+  world.mapAsks = [];
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
 });
 
 describe("fixtures mode", () => {
   it("answers every view without a database", async () => {
-    for (const view of ["community", "themes", "awards", "gaps"] as const) {
+    for (const view of ["community", "themes", "awards", "gaps", "connections"] as const) {
       const page = await loadLandscape(fixtures, null, view);
       expect(page.body.view).toBe(view);
       expect(page.tabs.find((t) => t.current)!.view).toBe(view);
@@ -166,6 +185,46 @@ describe("fixtures mode", () => {
     const inImmunox = FIXTURE_PEOPLE.filter((p) => p.communities.includes(IMMUNOX.slug)).map((p) => p.name);
     expect(community.table.map((r) => r.name).sort()).toEqual([...inImmunox].sort());
     expect(inImmunox.length).toBeLessThan(FIXTURE_PEOPLE.length);
+  });
+});
+
+describe("the map of everyone", () => {
+  it("draws the invented network in fixtures mode, and starts from the community chosen in the header", async () => {
+    const all = await loadLandscape(fixtures, null, "connections");
+    const body = all.body as ConnectionsView;
+    expect(all.overline).toBe("Landscape · All communities");
+    expect(all.headline).toBe("Who works with whom.");
+    expect(body.empty).toBeNull();
+    expect(body.pack!.people.length).toBeGreaterThan(30);
+    expect(body.map!.communities.map((c) => c.id)).toEqual(FIXTURE_COMMUNITIES.map((c) => c.slug));
+    expect(body.map!.chosen).toBeNull();
+    const one = await loadLandscape(fixtures, IMMUNOX.slug, "connections");
+    expect(one.overline).toBe(`Landscape · ${IMMUNOX.label}`);
+    expect((one.body as ConnectionsView).map!.chosen).toBe(IMMUNOX.slug);
+    expect(world.reads).toEqual([]);
+  });
+
+  it("asks the maps' own loader for a live team, and reads nothing else", async () => {
+    const pack = ((await loadLandscape(fixtures, null, "connections")).body as ConnectionsView).pack!;
+    const scope = { communities: [], chosen: IMMUNOX.slug, ownOnly: false, hrefs: pack.people.map(() => null) };
+    world.map = { state: "ready", data: { pack, scope } };
+    const page = await loadLandscape(live, IMMUNOX.slug, "connections");
+    expect(world.mapAsks).toEqual([IMMUNOX.slug]);
+    expect(page.overline).toBe(`Landscape · ${IMMUNOX.label}`);
+    expect(page.body).toEqual({ view: "connections", pack, map: scope, empty: null });
+    // No ring, no directory, no match and no notice is read for this view.
+    expect(world.reads).toEqual([]);
+    expect(world.oppAsks).toEqual([]);
+  });
+
+  it("says why there is no map where the Atlas pages are off, or the copy could not be read", async () => {
+    world.map = { state: "off" };
+    expect(((await loadLandscape(live, null, "connections")).body as ConnectionsView).empty).toBe(CONNECTIONS_EMPTY.off);
+    world.map = { state: "unavailable" };
+    const page = await loadLandscape(live, null, "connections");
+    expect(page.body).toEqual({ view: "connections", pack: null, map: null, empty: CONNECTIONS_EMPTY.unavailable });
+    // The other views are still offered.
+    expect(page.tabs.map((t) => t.view)).toEqual(["community", "themes", "awards", "gaps", "connections"]);
   });
 });
 

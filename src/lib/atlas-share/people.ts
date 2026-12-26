@@ -22,7 +22,6 @@ import type {
   AtlasEducation,
   AtlasGrant,
   AtlasGrantYear,
-  AtlasMapPosition,
   AtlasPaper,
   AtlasPaperTheme,
   AtlasProfile,
@@ -129,9 +128,6 @@ export type AtlasListCommunity = { community: string; name: string | null; membe
 export type AtlasListPerson = { summary: AtlasPersonSummary; communities: AtlasListCommunity[]; themes: AtlasTheme[] };
 
 export type AtlasPeopleList = { asOf: AtlasAsOf; people: AtlasListPerson[] };
-
-/** Everyone, where they sit on the map, and every pair: what the Connections drawings need. */
-export type AtlasNetwork = { asOf: AtlasAsOf; people: AtlasPersonSummary[]; positions: AtlasMapPosition[]; connections: AtlasConnection[] };
 
 // ---------------------------------------------------------------------------
 // Atlas's own rules, pure
@@ -382,15 +378,108 @@ export async function readAtlasPeopleList(db: SupabaseClient): Promise<AtlasPeop
   return { asOf, people: summaries.map((summary) => ({ summary, communities: communitiesOf.get(summary.person_id) ?? [], themes: themesOf.get(summary.person_id) ?? [] })) };
 }
 
-/** Everyone, their place on the map and every pair, for the Connections drawings. Null when the copy has never been filled. */
-export async function readAtlasNetwork(db: SupabaseClient): Promise<AtlasNetwork | null> {
+// ---------------------------------------------------------------------------
+// The Connections maps (owner's request, 2026-12-25)
+// ---------------------------------------------------------------------------
+
+/**
+ * Everything the Connections maps are worked out from: who Atlas holds, the
+ * papers two of them share, their NIH awards and trials, what they publish
+ * on, and what Atlas's own page worked out for each pair. Narrow columns
+ * only, and of the papers only the ones another loaded person is also on.
+ */
+export type AtlasNetworkRows = {
+  asOf: AtlasAsOf;
+  people: AtlasPersonSummary[];
+  sharedPapers: Array<Pick<AtlasSharedPaper, "person_id" | "pmid" | "other_person_id" | "through_group">>;
+  papers: Array<Pick<AtlasPaper, "person_id" | "pmid" | "title" | "year" | "author_count" | "author_role" | "is_correction_notice" | "retracted">>;
+  grants: Array<Pick<AtlasGrant, "person_id" | "award_key" | "title" | "core_projects" | "years" | "last_funded_year" | "roles">>;
+  grantYears: Array<Pick<AtlasGrantYear, "person_id" | "award_key" | "fiscal_year">>;
+  trials: Array<Pick<AtlasTrial, "person_id" | "nct" | "title" | "start_date">>;
+  subjects: Array<Pick<AtlasSubject, "person_id" | "is_primary" | "subject">>;
+  themes: Array<Pick<AtlasTheme, "person_id" | "is_primary" | "methods">>;
+  connections: Array<Pick<AtlasConnection, "person_id_a" | "person_id_b" | "papers_together" | "similarity" | "suggested" | "suggested_subjects">>;
+};
+
+/** How many PMIDs one request names. A PubMed id is eight digits, so this keeps an address well under two thousand characters. */
+export const PMID_CHUNK = 150;
+
+/** Pure. A list cut into pieces of at most `size`. */
+export function chunksOf<T>(list: readonly T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+  return out;
+}
+
+/**
+ * The rows the Connections maps are built from; null when the copy has
+ * never been filled. About thirty requests, each small: it is meant to be
+ * called once for each copy of Atlas and kept (`lib/orbit/connections/load.ts`),
+ * not on every page.
+ */
+export async function readAtlasNetworkRows(db: SupabaseClient): Promise<AtlasNetworkRows | null> {
   const asOf = await readAtlasAsOf(db);
   if (!asOf) return null;
-  const [people, positions, connections] = await Promise.all([
+  const rows = <T>(table: string, columns: string, order: string[], primary = false) =>
+    all<T>(table, (from, to) => {
+      let q = db.from(table).select(columns);
+      if (primary) q = q.eq("is_primary", true);
+      for (const column of order) q = q.order(column, { ascending: true });
+      return q.range(from, to);
+    });
+  const [people, sharedPapers, grants, grantYears, trials, subjects, themes, connections] = await Promise.all([
     readSummaries(db),
-    all<AtlasMapPosition>("atlas_map_positions", (from, to) => db.from("atlas_map_positions").select("*").order("person_id", { ascending: true }).range(from, to)),
-    all<AtlasConnection>("atlas_connections", (from, to) => db.from("atlas_connections").select("*").order("person_id_a", { ascending: true }).order("person_id_b", { ascending: true }).range(from, to)),
+    rows<AtlasNetworkRows["sharedPapers"][number]>("atlas_shared_papers", "person_id, pmid, other_person_id, through_group", ["person_id", "pmid", "other_person_id"]),
+    rows<AtlasNetworkRows["grants"][number]>("atlas_grants", "person_id, award_key, title, core_projects, years, last_funded_year, roles", ["person_id", "award_key"]),
+    rows<AtlasNetworkRows["grantYears"][number]>("atlas_grant_years", "person_id, award_key, fiscal_year", ["person_id", "award_key", "fiscal_year", "project_number", "appl_id"]),
+    rows<AtlasNetworkRows["trials"][number]>("atlas_trials", "person_id, nct, title, start_date", ["person_id", "nct"]),
+    rows<AtlasNetworkRows["subjects"][number]>("atlas_subjects", "person_id, is_primary, subject", ["person_id", "community", "subject"], true),
+    rows<AtlasNetworkRows["themes"][number]>("atlas_themes", "person_id, is_primary, methods", ["person_id", "community", "theme_index"], true),
+    rows<AtlasNetworkRows["connections"][number]>("atlas_connections", "person_id_a, person_id_b, papers_together, similarity, suggested, suggested_subjects", ["person_id_a", "person_id_b"]),
   ]);
   if (!people) return null;
-  return { asOf, people, positions: positions ?? [], connections: connections ?? [] };
+  // Of some fifteen thousand accepted papers, only the ones two loaded people share are needed: they are asked for by PubMed id.
+  const pmids = Array.from(new Set((sharedPapers ?? []).filter((s) => !s.through_group).map((s) => s.pmid))).sort();
+  const papers: AtlasNetworkRows["papers"] = [];
+  const pieces = chunksOf(pmids, PMID_CHUNK);
+  for (let i = 0; i < pieces.length; i += 6) {
+    const got = await Promise.all(
+      pieces.slice(i, i + 6).map((piece) =>
+        all<AtlasNetworkRows["papers"][number]>("atlas_papers", (from, to) =>
+          db.from("atlas_papers").select("person_id, pmid, title, year, author_count, author_role, is_correction_notice, retracted").in("pmid", piece).order("person_id", { ascending: true }).order("pmid", { ascending: true }).range(from, to),
+        ),
+      ),
+    );
+    for (const part of got) papers.push(...(part ?? []));
+  }
+  return { asOf, people, sharedPapers: sharedPapers ?? [], papers, grants: grants ?? [], grantYears: grantYears ?? [], trials: trials ?? [], subjects: subjects ?? [], themes: themes ?? [], connections: connections ?? [] };
+}
+
+/** What the copy holds about one pair, for the evidence shown when the pair is opened. */
+export type AtlasPairRows = {
+  /** Atlas's row for the pair, as stored: its `a` and `b` may be either of the two. Null where Atlas has none. */
+  connection: AtlasConnection | null;
+  /** The first person's rows that name the second: the papers both are on. */
+  shared: Array<Pick<AtlasSharedPaper, "pmid" | "through_group">>;
+  /** Both people's rows for those papers, and for the papers Atlas gives as examples of the subjects they share. */
+  papers: AtlasPaper[];
+};
+
+/** One pair, by the two people's Atlas ids. Four small reads. */
+export async function readAtlasPair(db: SupabaseClient, a: string, b: string): Promise<AtlasPairRows> {
+  const one = (first: string, second: string) => db.from("atlas_connections").select("*").eq("person_id_a", first).eq("person_id_b", second).maybeSingle();
+  const [ab, ba, shared] = await Promise.all([
+    one(a, b),
+    one(b, a),
+    all<AtlasPairRows["shared"][number]>("atlas_shared_papers", (from, to) => db.from("atlas_shared_papers").select("pmid, through_group").eq("person_id", a).eq("other_person_id", b).order("pmid", { ascending: true }).range(from, to)),
+  ]);
+  for (const res of [ab, ba]) if (res.error && !MISSING.test(res.error.message)) throw new AtlasPeopleError(`reading atlas_connections: ${res.error.message}`);
+  const connection = ((ab.data ?? ba.data) as AtlasConnection | null) ?? null;
+  const pmids = Array.from(new Set([...(shared ?? []).map((s) => s.pmid), ...(connection ? [...connection.a_example_pmids, ...connection.b_example_pmids, ...connection.suggested_a_pmids, ...connection.suggested_b_pmids] : [])])).sort();
+  const papers: AtlasPaper[] = [];
+  for (const piece of chunksOf(pmids, PMID_CHUNK)) {
+    const got = await all<AtlasPaper>("atlas_papers", (from, to) => db.from("atlas_papers").select("*").in("person_id", [a, b]).in("pmid", piece).order("person_id", { ascending: true }).order("pmid", { ascending: true }).range(from, to));
+    papers.push(...(got ?? []));
+  }
+  return { connection, shared: shared ?? [], papers };
 }

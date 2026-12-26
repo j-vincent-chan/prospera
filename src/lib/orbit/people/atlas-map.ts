@@ -10,10 +10,8 @@
  *
  * Nothing here measures fit.
  */
-import type { AtlasConnection, AtlasMapPosition } from "@/lib/atlas-share/contract";
-import { isLed, shownPapers, type AtlasAsOf, type AtlasListPerson, type AtlasPersonCopy, type AtlasPersonSummary } from "@/lib/atlas-share/people";
+import { isLed, shownPapers, type AtlasAsOf, type AtlasListPerson, type AtlasPersonCopy } from "@/lib/atlas-share/people";
 import { glyph, hexOf, rgbFromHex, themeRgb, type FingerprintPerson } from "@/lib/orbit/atlas/geometry";
-import type { NetPair, NetPerson } from "@/lib/orbit/atlas/network";
 import { fundingRunway, lastFundedOf, roleWord, type GrantRow, type ListResearch, type ResearchPaper, type ResearchRecord, type ResearchTheme, type TrialRow } from "@/lib/orbit/people/research";
 
 /** What Atlas seeds a person's drawing with: the digits of its own id for them ("IX-902" is 902). */
@@ -29,53 +27,14 @@ function firstSet<T extends { community: string; is_primary: boolean }>(rows: re
   return community == null ? [] : rows.filter((r) => r.community === community);
 }
 
-/** Everything the map needs of the people around one person. `mayOpen` says whose page the viewer can go to. */
-export type MapInput = {
-  people: readonly AtlasPersonSummary[];
-  positions: readonly AtlasMapPosition[];
-  connections: readonly AtlasConnection[];
-  mayOpen: (investigatorId: string) => boolean;
-  hrefOf: (investigatorId: string) => string | null;
-};
-
-/**
- * The map around one person: everyone Atlas places, the threads between
- * people who share accepted papers, and this person's own dotted lines to
- * people Atlas suggests (shared subjects, no paper together). Null when
- * Atlas has not placed this person.
- */
-export function netFromAtlas(personId: string, map: MapInput): ResearchRecord["net"] {
-  const at = new Map(map.positions.map((p) => [p.person_id, [p.x, p.y] as const]));
-  if (!at.has(personId)) return null;
-  // The order is Atlas's own (`sortPeople`): the bend of a line and the side a name sits on follow a person's place in it.
-  const placed = map.people.filter((p) => at.has(p.person_id));
-  const index = new Map(placed.map((p, i) => [p.person_id, i]));
-  const me = index.get(personId);
-  if (me == null) return null;
-  const people: NetPerson[] = placed.map((p) => ({ id: p.investigator_id ?? p.person_id, name: text(p.name) ?? "Name not on file", accepted: p.accepted_papers }));
-  const pairs: NetPair[] = [];
-  for (const c of map.connections) {
-    const a = index.get(c.person_id_a);
-    const b = index.get(c.person_id_b);
-    if (a == null || b == null || a === b) continue;
-    const co = c.papers_together ?? 0;
-    const mine = a === me || b === me;
-    // Only this person's suggested pairs are drawn, so the rest are not carried to the browser.
-    const shared = co > 0 ? c.shared_subjects : mine && c.suggested ? c.suggested_subjects.map((s) => s.subject) : [];
-    if (!co && !shared.length) continue;
-    pairs.push({ i: Math.min(a, b), j: Math.max(a, b), co, shared });
-  }
-  return {
-    net: { people, pos: placed.map((p) => at.get(p.person_id)!), pairs },
-    me,
-    hrefs: placed.map((p, i) => (i !== me && p.investigator_id && map.mayOpen(p.investigator_id) ? map.hrefOf(p.investigator_id) : null)),
-  };
-}
-
 const reporterHref = (applId: number | string | null | undefined): string | null => (applId != null && /^\d+$/.test(String(applId)) ? `https://reporter.nih.gov/project-details/${applId}` : null);
 
-/** One person's research record, from everything the copy holds about them. */
-export function recordFromAtlas(person: AtlasPersonCopy, asOf: AtlasAsOf, map: MapInput | null): ResearchRecord {
+/**
+ * One person's research record, from everything the copy holds about them.
+ * Their connections are not part of it: the Connections maps are worked out
+ * for everyone at once, and read apart (`lib/orbit/connections`).
+ */
+export function recordFromAtlas(person: AtlasPersonCopy, asOf: AtlasAsOf): ResearchRecord {
   const { summary, profile } = person;
   const community = (person.themes.find((t) => t.is_primary) ?? person.themes[0])?.community ?? null;
   const set = [...firstSet(person.themes, community)].sort((a, b) => a.theme_index - b.theme_index);
@@ -124,7 +83,6 @@ export function recordFromAtlas(person: AtlasPersonCopy, asOf: AtlasAsOf, map: M
     papers,
     grants,
     trials,
-    net: map ? netFromAtlas(summary.person_id, map) : null,
   };
 }
 

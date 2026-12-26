@@ -1,5 +1,7 @@
 /**
- * THE ONE PLACE where the People pages read Atlas.
+ * THE ONE PLACE where the People pages read Atlas. (The Connections maps,
+ * on a person's page and under Landscape, have one place of their own:
+ * `lib/orbit/connections/load.ts`. It reads the same copy.)
  *
  * Atlas is the only source of a person's research record (owner,
  * 2026-12-24: "Prospera should not have its own data. It should always sync
@@ -16,7 +18,7 @@
  * `atlas-map.ts` shapes the rows; this file only fetches them.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { readAtlasNetwork, readAtlasPeopleList, readAtlasPerson } from "@/lib/atlas-share/people";
+import { readAtlasPeopleList, readAtlasPerson } from "@/lib/atlas-share/people";
 import { listFromAtlas, recordFromAtlas } from "@/lib/orbit/people/atlas-map";
 import type { ListResearch, ResearchRecord } from "@/lib/orbit/people/research";
 import { fetchAllRows } from "@/lib/supabase/fetch-all-rows";
@@ -30,23 +32,22 @@ export type AtlasAnswer =
   | { state: "not_in_atlas" }
   | { state: "ready"; name: string | null; record: ResearchRecord };
 
-export type AtlasLinks = { mayOpen: (investigatorId: string) => boolean; hrefOf: (investigatorId: string) => string | null };
-
-/** One person's research record from Atlas, by Prospera's id for them. */
-export async function readAtlasRecord(db: SupabaseClient, investigatorId: string, links: AtlasLinks): Promise<AtlasAnswer> {
+/**
+ * One person's research record from Atlas, by Prospera's id for them.
+ *
+ * Their connections are not read here. Until 2026-12-25 every visit to a
+ * person's page read every pair Atlas holds to draw the map on one tab. The
+ * Connections maps now have their own reader, which works everyone's
+ * connections out once for each copy of Atlas and keeps the answer
+ * (`lib/orbit/connections/load.ts`); it reads the same copy, and nothing
+ * else.
+ */
+export async function readAtlasRecord(db: SupabaseClient, investigatorId: string): Promise<AtlasAnswer> {
   try {
-    // The map is decoration beside lists that say the same in words: a page without it is still whole.
-    const [person, network] = await Promise.all([
-      readAtlasPerson(db, investigatorId),
-      readAtlasNetwork(db).catch((e: unknown) => {
-        warn("atlas map", e);
-        return null;
-      }),
-    ]);
+    const person = await readAtlasPerson(db, investigatorId);
     if (person.state === "not_copied") return { state: "unavailable" };
     if (person.state === "not_in_atlas") return { state: "not_in_atlas" };
-    const map = network ? { people: network.people, positions: network.positions, connections: network.connections, ...links } : null;
-    return { state: "ready", name: person.person.summary.name, record: recordFromAtlas(person.person, person.asOf, map) };
+    return { state: "ready", name: person.person.summary.name, record: recordFromAtlas(person.person, person.asOf) };
   } catch (e) {
     warn("atlas person", e);
     return { state: "unavailable" };

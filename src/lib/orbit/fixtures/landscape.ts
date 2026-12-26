@@ -21,8 +21,8 @@ import { OPEN_STATES } from "@/lib/orbit/state";
 /** The office has been in touch with a person once their place on a notice is past the shortlist. */
 const IN_TOUCH: ReadonlySet<string> = new Set(["contacted", "replied_interested", "replied_maybe", "replied_not_now", "declined", "bounced"]);
 
-/** The records Landscape is built from, in the invented world. */
-export function fixtureLandscapeFacts(opts: { community: string | null; view: LandscapeView; watched: GapsFacts["watched"] }): LandscapeFacts {
+/** The records Landscape is built from, in the invented world. The map of everyone has its own invented network (`fixtures/connections.ts`), read by its own loader. */
+export function fixtureLandscapeFacts(opts: { community: string | null; view: Exclude<LandscapeView, "connections">; watched: GapsFacts["watched"] }): LandscapeFacts {
   const community = FIXTURE_COMMUNITIES.find((c) => c.slug === opts.community) ?? null;
   const scope = { today: FIXTURE_TODAY, community: community ? { label: community.label, slug: community.slug } : null };
   const inScope = FIXTURE_PEOPLE.filter((p) => !community || p.communities.includes(community.slug));

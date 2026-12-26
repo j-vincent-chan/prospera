@@ -12,7 +12,6 @@
  * Nothing here measures fit.
  */
 import { geo, glyph, hexOf, type AtlasPaper, type AtlasTheme, type FingerprintPerson, type Rgb } from "@/lib/orbit/atlas/geometry";
-import { netModel, surnameOf, type Net } from "@/lib/orbit/atlas/network";
 import { addDays, calendarDaysBetween, isWorkingDay } from "@/lib/orbit/dates";
 
 export type ResearchTheme = AtlasTheme & {
@@ -83,8 +82,6 @@ export type ResearchRecord = {
   /** Null: not loaded yet, which is not the same as none. */
   grants: GrantRow[] | null;
   trials: TrialRow[] | null;
-  /** The map around this person. Null where the source holds no connections. */
-  net: { net: Net; me: number; hrefs: ReadonlyArray<string | null> } | null;
 };
 
 const ACTIVE_TRIAL = new Set(["RECRUITING", "NOT_YET_RECRUITING", "ENROLLING_BY_INVITATION", "ACTIVE_NOT_RECRUITING"]);
@@ -273,8 +270,6 @@ export type ThemeRow = {
   strip: number[];
 };
 
-export type ConnectionRow = { index: number; name: string; href: string | null; line: string };
-
 export type ResearchView = {
   /** "Research record from Atlas, results of Dec 20, 2026." */
   sourceLine: string;
@@ -304,13 +299,6 @@ export type ResearchView = {
     who: { all: number; led: number; other: number };
     alt: string;
   };
-  connections: {
-    sentence: string;
-    core: ConnectionRow[];
-    fresh: ConnectionRow[];
-    net: { net: Net; me: number; hrefs: ReadonlyArray<string | null> } | null;
-    caption: string;
-  };
   papers: { rows: Array<{ pmid: string; year: number | null; title: string; journal: string | null; theme: string; themeK: number; role: string; led: boolean; note: string | null }>; line: string };
   grants: { rows: GrantRow[] | null; line: string; /** Null: the awards are not loaded yet. */ runway: RunwayChart | null };
   trials: { rows: TrialRow[] | null; line: string };
@@ -318,12 +306,14 @@ export type ResearchView = {
 
 export type ResearchFacts = { id: string; name: string; today: string; record: ResearchRecord };
 
+/** "Chen" from "Maya Chen", and "Bell" from "Bell, Theo". */
+export const surnameOf = (name: string): string => (name.split(",")[0] ?? name).trim().split(/\s+/).pop() ?? name;
+
 const dayWords = (iso: string): string => `${MONTHS[Number(iso.slice(5, 7)) - 1] ?? ""} ${Number(iso.slice(8, 10))}, ${iso.slice(0, 4)}`;
 
 /** Pure. A person's research pages from their record. */
 export function buildResearch(facts: ResearchFacts): ResearchView {
   const { record, name } = facts;
-  const last = surnameOf(name);
   const counted = record.papers.filter((p) => !p.uncounted);
   const fingerprint: FingerprintPerson = { id: facts.id, seed: record.seed, themes: record.themes, papers: counted };
   const G = geo(fingerprint);
@@ -385,22 +375,6 @@ export function buildResearch(facts: ResearchFacts): ResearchView {
       : `The work falls into ${(NUM[namedRows.length] ?? String(namedRows.length)).toLowerCase()} ${namedRows.length === 1 ? "theme" : "themes"}${namedRows.length ? `: ${listOf(namedRows.map((r) => lower(r.name)))}` : ""}.${rows.some((r) => r.other) ? " Papers outside them are grouped as other topics." : ""}`;
   const drawnLed = G.live.filter((p) => p.led).length;
 
-  // ---- Connections
-  let core: ConnectionRow[] = [];
-  let fresh: ConnectionRow[] = [];
-  let connSentence = `Atlas holds no connections for ${last} yet.`;
-  if (record.net) {
-    const { net, me, hrefs } = record.net;
-    const model = netModel(net, me);
-    core = model.core.map(({ j, co }) => {
-      const shared = model.pair(me, j)?.shared ?? [];
-      return { index: j, name: net.people[j]!.name, href: hrefs[j] ?? null, line: `${count(co, "paper", "papers")} together${shared.length ? ` · both publish on ${listOf(shared.slice(0, 2).map(lower))}` : ""}` };
-    });
-    fresh = model.fresh.map(({ j, shared }) => ({ index: j, name: net.people[j]!.name, href: hrefs[j] ?? null, line: `Both publish on ${listOf(shared.slice(0, 3).map(lower))}` }));
-    const others = net.people.length - 1;
-    connSentence = `${last} has ${paperWord} papers with ${core.length} of the other ${count(others, "investigator", "investigators")} in Atlas.${fresh.length ? ` ${fresh.length} more share subjects with ${last} and have no joint paper.` : ""}`;
-  }
-
   // ---- Papers, grants, trials
   const paperRows = [...record.papers]
     .sort((a, b) => (b.year ?? 0) - (a.year ?? 0) || b.pmid.localeCompare(a.pmid))
@@ -436,7 +410,6 @@ export function buildResearch(facts: ResearchFacts): ResearchView {
       who: { all: G.live.length, led: drawnLed, other: G.live.length - drawnLed },
       alt: `Fingerprint of ${name}. Each theme is a slice of the circle and each ring a year, oldest at the centre. The themes list gives the same information in text.`,
     },
-    connections: { sentence: connSentence, core, fresh, net: record.net, caption: `The ring is ${last}. People who publish on similar subjects sit closer. Point size follows ${paperWord} papers.` },
     papers: { rows: paperRows, line: `${count(accepted.length, `${paperWord} paper`, `${paperWord} papers`)}${firstYear != null ? `, ${firstYear === lastYear ? firstYear : `${firstYear} to ${lastYear}`}` : ""}. ${ledAll.toLocaleString("en-US")} led as first or last author.` },
     grants: {
       rows: grants,
