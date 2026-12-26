@@ -20,14 +20,14 @@
  * Every row says why it is here, and that line is written by the same rule
  * that placed the row.
  */
-import { calendarDaysBetween, countOf, shortDate, type HolidayCalendar } from "@/lib/orbit/dates";
+import { calendarDaysBetween, countOf, shortDate, workingDayCounter, type HolidayCalendar } from "@/lib/orbit/dates";
 import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
 import { isParentAnnouncement } from "@/lib/orbit/opportunities/parent";
 import { campusBlock, LSP, type CampusCheck, type CampusResult, type PublishedOverlay } from "@/lib/orbit/opportunity/campus";
 import type { LimitFinding } from "@/lib/orbit/opportunity/limited-detect";
 import { campusPayload, noticeFacts, timingOf, type CampusPayload, type Timing } from "@/lib/orbit/opportunity/model";
 import { EVIDENCE_PARAM, opportunityHref } from "@/lib/orbit/paths";
-import { RUNUP_DAYS } from "@/lib/orbit/runup";
+import { RUNUP_DAYS, slackLine } from "@/lib/orbit/runup";
 import { OPEN_STATES, type OrbitState, type StoredTier } from "@/lib/orbit/state";
 import { orbitTier, type OrbitTier } from "@/lib/orbit/tiers";
 import { settledLines, type SettledLine, type SettledRecord } from "@/lib/orbit/today-settled";
@@ -179,9 +179,38 @@ export type StripDate = {
   /** "Jan 5 · Internal deadline". */
   sub: string;
   href: string;
-  /** A sponsor date inside `ASK_FLOOR_DAYS` with people in range and nobody asked. It raises no row: it is drawn apart on the strip, and its notice is one click away. */
+  /** A sponsor date inside `ASK_FLOOR_DAYS` with nobody asked. It raises no row: it is drawn apart on the strip, and its notice is one click away. */
   tight?: boolean;
+  /** How far anyone on the notice has got. The strip draws a date by this, so a date nobody has been asked about never looks like one in hand. */
+  stage: StripStage;
+  /** Where that stands, in a few words: "3 in range · nobody asked", "Sana Ellis is interested". */
+  standing: string;
+  /** The standing waits on the office: an answer nobody has replied to, a message with no answer past the reply window, or an address that failed. */
+  waiting?: boolean;
+  /**
+   * The last day a new ask can start, in days from today: `ASK_FLOOR_DAYS`
+   * before a sponsor's date, so it is negative once that day has passed. Null
+   * for an internal deadline, which the rule exempts, and for the sponsor's
+   * date of a notice whose internal deadline is still ahead, since the office
+   * works to that one.
+   */
+  askBy: number | null;
+  /** Working days left before the date. */
+  working: number;
+  /** "4 working days short of the usual 30", for a sponsor's date the usual run-up no longer fits. Left out where it fits. */
+  short?: string;
+  /** The start of the notice's facts line: sponsor and mechanism, then the amount where one is on file. */
+  facts: string[];
+  /** The closest fit among the people in range or on the notice; null where none of them has an assessment on file. */
+  tier: OrbitTier | null;
 };
+
+/**
+ * How far anyone on a notice has got, the furthest first: an application in
+ * development, an answer, a message sent, or nobody written to yet. These are
+ * the Pipeline's own stages, read from the same records.
+ */
+export type StripStage = "none" | "asked" | "answered" | "developing";
 
 /** One NIH parent announcement: listed for its date, never for a person. */
 export type ParentDate = {
@@ -438,8 +467,6 @@ export function buildToday(facts: TodayFacts): TodayPage {
 
   // 2 · Dates: ask the campus program, or decide whom to ask.
   const dated = new Set<string>();
-  /** Notices whose sponsor date is inside the floor with nobody asked. */
-  const tight = new Set<string>();
   for (const [id, pairs] of Array.from(pairsOf)) {
     const v = viewOf(id);
     const n = v.entry?.notice;
@@ -486,9 +513,8 @@ export function buildToday(facts: TodayFacts): TodayPage {
     // Whether to raise it is a matter of calendar days: from ten weeks out, and for a sponsor's date not inside the last thirty days.
     const internal = v.timing.internal;
     const daysLeft = calendarDaysBetween(today, v.timing.control!);
-    const window = askWindow(daysLeft, internal);
-    if (window === "tight") tight.add(id);
-    if (window !== "ask") continue;
+    // A sponsor's date inside the floor raises no row. The strip draws it apart (`tight`, below).
+    if (askWindow(daysLeft, internal) !== "ask") continue;
     const short = v.timing.slack < 0;
     // A notice that has just joined the queue is read under New first. It moves here once its date presses.
     if (!short && facts.since && v.entry?.fresh && pairs.some((p) => p.state === "new")) continue;
@@ -626,16 +652,72 @@ export function buildToday(facts: TodayFacts): TodayPage {
   }
   motion.sort((a, b) => b.waited - a.waited || a.who.localeCompare(b.who) || a.id.localeCompare(b.id));
 
-  // The approach: every date for a notice with someone on it or in range.
+  // The approach: every date for a notice with someone on it or in range, with where outreach on that notice stands.
+  const firstOf = (ids: readonly string[], names: ReadonlyMap<string, string>, one: string, many: string): string => (ids.length === 1 ? `${names.get(ids[0]!) ?? "One person"} ${one}` : `${numberWord(ids.length)} people ${many}`);
+  const standingOf = (id: string): Pick<StripDate, "stage" | "standing" | "waiting" | "tier"> => {
+    const board = matchesOf.get(id) ?? [];
+    const range = (pairsOf.get(id) ?? []).filter((p) => OPEN_STATES.has(p.state));
+    const names = new Map<string, string>([...range.map((p) => [p.investigatorId, p.name] as const), ...board.map((m) => [m.investigatorId, m.name] as const)]);
+    const who = (onBoard: readonly BoardState[], inRange: readonly OrbitState[]): string[] => Array.from(new Set([...board.filter((m) => onBoard.includes(m.state)).map((m) => m.investigatorId), ...range.filter((p) => inRange.includes(p.state)).map((p) => p.investigatorId)]));
+    const tiers = [...range.map((p) => p.tier as StoredTier), ...board.flatMap((m) => (m.tier ? [m.tier] : []))];
+    const best = (["strong", "moderate", "exploratory", "poor"] as const).find((t) => tiers.includes(t));
+    const tier = best ? orbitTier(best) : null;
+
+    const developing = who(["pursuing", "submitted"], ["developing", "submitted"]);
+    if (developing.length) return { stage: "developing", standing: firstOf(developing, names, "is developing it", "are developing it"), tier };
+
+    // An answer of any kind: the keenest is the one said.
+    const interested = who(["replied_interested"], ["interested"]);
+    const question = who(["replied_maybe"], ["question"]);
+    const notNow = who(["replied_not_now"], ["not_now"]);
+    if (interested.length || question.length || notNow.length) {
+      const standing = interested.length ? firstOf(interested, names, "is interested", "are interested") : question.length ? firstOf(question, names, "has a question", "have questions") : firstOf(notNow, names, "said not now", "said not now");
+      // The board files an answer under "Needs you today" until it is replied to or settled.
+      const waiting = board.some((m) => m.group === "now" && (m.state === "replied_interested" || m.state === "replied_maybe" || m.state === "replied_not_now"));
+      return { stage: "answered", standing, tier, ...(waiting ? { waiting: true } : {}) };
+    }
+
+    if (asked(id)) {
+      const quiet = board.filter((m) => m.state === "sent_no_reply");
+      const sent = board.filter((m) => m.state === "sent_waiting");
+      const bounced = board.filter((m) => m.state === "bounced");
+      const since = (m: TodayMatch): string => {
+        const days = daysSince(m.contactedAt);
+        return days == null ? "" : days === 0 ? " · asked today" : ` · asked ${countOf(days, "day")} ago`;
+      };
+      if (quiet.length) return { stage: "asked", standing: quiet.length === 1 ? `No answer yet from ${quiet[0]!.name}${since(quiet[0]!)}` : `No answer yet from ${numberWord(quiet.length).toLowerCase()} people`, waiting: true, tier };
+      if (sent.length) return { stage: "asked", standing: sent.length === 1 ? `Waiting on ${sent[0]!.name}${since(sent[0]!)}` : `Waiting on ${numberWord(sent.length).toLowerCase()} people`, tier };
+      if (bounced.length) return { stage: "asked", standing: bounced.length === 1 ? `The message to ${bounced[0]!.name} did not arrive` : `${numberWord(bounced.length)} messages did not arrive`, waiting: true, tier };
+      // Asked, by a record the board does not list: the people in range say who.
+      const written = who([], ["asked", "address_failed"]);
+      return { stage: "asked", standing: written.length ? firstOf(written, names, "has been asked", "have been asked") : "Someone has been asked", tier };
+    }
+
+    return { stage: "none", standing: `${names.size} in range · nobody asked`, tier };
+  };
+
   const dates: StripDate[] = [];
+  const workingTo = workingDayCounter(today, facts.calendar);
   const noticed = new Set<string>([...Array.from(pairsOf).filter(([, ps]) => ps.some((p) => OPEN_STATES.has(p.state))).map(([id]) => id), ...facts.matches.map((m) => m.opportunityId)]);
   for (const id of Array.from(noticed)) {
     const v = viewOf(id);
     const n = v.entry?.notice;
     if (!n || n.bucket === "closed") continue;
     const internal = v.campus?.block?.step === "known" ? v.campus.block.internalDue : null;
-    if (internal && internal >= today) dates.push({ id: `internal:${id}`, day: calendarDaysBetween(today, internal), date: internal, kind: "internal", title: n.title, sub: `${shortDate(internal, today)} · Internal deadline`, href: v.href });
-    if (n.due && n.due >= today) dates.push({ id: `sponsor:${id}`, day: calendarDaysBetween(today, n.due), date: n.due, kind: "sponsor", title: n.title, sub: `${shortDate(n.due, today)} · ${tight.has(id) ? "Nobody asked" : n.loi != null && n.loi === n.due ? "Letter" : "Application"}`, href: v.href, ...(tight.has(id) ? { tight: true } : {}) });
+    const standing = standingOf(id);
+    // Sponsor and mechanism, and the amount: the facts line without its date, which the strip says itself.
+    const shared = { title: n.title, href: v.href, facts: v.facts.slice(0, -1), ...standing };
+    /** The office works to an internal deadline that is still ahead, so the sponsor's date sets no day of its own to ask by. */
+    const led = Boolean(internal && internal >= today);
+    if (internal && led) dates.push({ ...shared, id: `internal:${id}`, day: calendarDaysBetween(today, internal), date: internal, kind: "internal", sub: `${shortDate(internal, today)} · Internal deadline`, askBy: null, working: workingTo(internal) });
+    if (n.due && n.due >= today) {
+      const day = calendarDaysBetween(today, n.due);
+      const working = workingTo(n.due);
+      const askBy = led ? null : day - ASK_FLOOR_DAYS;
+      const tight = standing.stage === "none" && askBy != null && askBy < 0;
+      const size = v.timing?.size ?? "small";
+      dates.push({ ...shared, id: `sponsor:${id}`, day, date: n.due, kind: "sponsor", sub: `${shortDate(n.due, today)} · ${tight ? "Nobody asked" : n.loi != null && n.loi === n.due ? "Letter" : "Application"}`, ...(tight ? { tight: true } : {}), askBy, working, ...(working < RUNUP_DAYS[size] ? { short: slackLine(working, size) } : {}) });
+    }
   }
   dates.sort((a, b) => a.day - b.day || (a.kind === b.kind ? 0 : a.kind === "internal" ? -1 : 1) || a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
 
