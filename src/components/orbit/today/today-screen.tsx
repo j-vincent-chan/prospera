@@ -556,6 +556,27 @@ export function TodayScreen({ page, strip, community, showSettled = false, open 
         </button>
       </div>
 
+      {/* Parent announcements belong with the dates, and ask nothing of anyone: they are listed, not counted. They come before the rows, as they do wherever the approach lists a day (owner's request, 2026-12-25). */}
+      {filter === "dates" && page.parents.length ? (
+        <section aria-labelledby="today-parents" data-part="parents" className={cn("flex flex-col", page.parents.length > PAGE ? "pb-2" : "pb-6")}>
+          <h2 id="today-parents" className="flex flex-wrap items-baseline gap-x-3 border-t border-orbit-rule pb-1 pt-5">
+            <span className={cn(overline, "text-orbit-ink")}>NIH parent announcements</span>{" "}
+            <span className="font-orbit-mono text-[11.5px] text-orbit-muted">{page.parents.length}</span>
+          </h2>
+          <p className="max-w-[760px] pb-2 text-[13px] text-orbit-muted">{PARENT_NOTE}</p>
+          <div className="border-y border-orbit-rule">
+            <ParentList parents={allParents ? page.parents : page.parents.slice(0, PAGE)} />
+          </div>
+          {page.parents.length > PAGE ? (
+            <p className="py-4">
+              <button type="button" className={cn(button, "max-[900px]:w-full")} aria-expanded={allParents} onClick={() => setAllParents((v) => !v)}>
+                {allParents ? "Show the next ten only" : `Show all ${page.parents.length}`}
+              </button>
+            </p>
+          ) : null}
+        </section>
+      ) : null}
+
       {filter === "settled" ? (
         <section aria-label="Settled" data-part="settled" className="flex flex-col border-t border-orbit-rule">
           <p className="max-w-[820px] py-3 text-[13px] text-orbit-muted">
@@ -624,27 +645,6 @@ export function TodayScreen({ page, strip, community, showSettled = false, open 
             <span className="pl-2 font-orbit-mono text-[11.5px] text-orbit-muted">{more} left</span>
           </button>
         </p>
-      ) : null}
-
-      {/* Parent announcements belong with the dates, and ask nothing of anyone: they are listed, not counted. */}
-      {filter === "dates" && page.parents.length ? (
-        <section aria-labelledby="today-parents" data-part="parents" className="flex flex-col pt-6">
-          <h2 id="today-parents" className="flex flex-wrap items-baseline gap-x-3 pb-1">
-            <span className={cn(overline, "text-orbit-ink")}>NIH parent announcements</span>{" "}
-            <span className="font-orbit-mono text-[11.5px] text-orbit-muted">{page.parents.length}</span>
-          </h2>
-          <p className="max-w-[760px] pb-2 text-[13px] text-orbit-muted">{PARENT_NOTE}</p>
-          <div className="border-y border-orbit-rule">
-            <ParentList parents={allParents ? page.parents : page.parents.slice(0, PAGE)} />
-          </div>
-          {page.parents.length > PAGE ? (
-            <p className="py-4">
-              <button type="button" className={cn(button, "max-[900px]:w-full")} aria-expanded={allParents} onClick={() => setAllParents((v) => !v)}>
-                {allParents ? "Show the next ten only" : `Show all ${page.parents.length}`}
-              </button>
-            </p>
-          ) : null}
-        </section>
       ) : null}
 
       <section aria-labelledby="today-motion" className="flex flex-col pt-12">

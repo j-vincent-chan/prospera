@@ -552,6 +552,17 @@ describe("the Dates tab: open, forecasted, and parent announcements", () => {
     expect(headline(host)).toBe("Nine things need you today.");
   });
 
+  it("lists the parent announcements before the rows under Dates, as the approach does for a day", async () => {
+    const { host } = await mount(extras, false, "dates");
+    const parts = Array.from(host.querySelectorAll<HTMLElement>("[data-part]")).map((part) => part.dataset.part);
+    expect(parts.filter((part) => part === "parents" || part === "open" || part === "forecast")).toEqual(["parents", "open", "forecast"]);
+    // And before the line that says nothing is under Dates, on a day with no row there.
+    const quiet = await mount({ ...extras, rows: extras.rows.filter((r) => r.group !== "dates") }, false, "dates");
+    const part = quiet.host.querySelector<HTMLElement>('[data-part="parents"]')!;
+    const none = Array.from(quiet.host.querySelectorAll("p")).find((el) => text(el) === "Nothing under Dates right now.")!;
+    expect(part.compareDocumentPosition(none) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("marks each day a parent announcement is due in a lane under the line, and opens that day's list from the mark", async () => {
     const { host } = await mount(extras, false, "you");
     const line = host.querySelector<HTMLElement>("[data-strip]")!;
