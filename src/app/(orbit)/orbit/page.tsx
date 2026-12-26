@@ -1,16 +1,17 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { TodayScreen } from "@/components/orbit/today/today-screen";
 import { getOrbitContext } from "@/lib/orbit/context";
 import { chosenCommunity, COMMUNITY_PARAM } from "@/lib/orbit/paths";
 import { loadToday } from "@/lib/orbit/today-load";
-import { laterLine, stripLayouts, stripTicks } from "@/lib/orbit/today-strip";
+import { STRIP_VIEW_COOKIE, stripViewOf } from "@/lib/orbit/today-strip";
 import type { OrbitPageProps } from "./section-page";
 
 export const metadata: Metadata = { title: "Today" };
 
-/** Fixtures mode only: `?dates=25` draws the strip with that many invented dates, to look at it with none, one or many. */
+/** Fixtures mode only: `?dates=25` draws the strip with that many invented dates, to look at it with none, one or many (`?dates=160` for a day that holds dozens). */
 function stripDatesOf(value: string | string[] | undefined): number | null {
-  if (typeof value !== "string" || !/^\d{1,2}$/.test(value)) return null;
+  if (typeof value !== "string" || !/^\d{1,3}$/.test(value)) return null;
   return Number(value);
 }
 
@@ -27,7 +28,7 @@ export default async function OrbitTodayPage({ searchParams }: OrbitPageProps) {
   const context = await getOrbitContext();
   const community = chosenCommunity(context.communities, searchParams?.[COMMUNITY_PARAM]);
   const page = await loadToday(context, community?.slug ?? null, { stripDates: context.fixtures ? stripDatesOf(searchParams?.dates) : null, searched: context.fixtures && searchParams?.searched === "1" });
-  const layouts = stripLayouts(page.dates, context.today);
-  const strip = { layouts, ticks: stripTicks(context.today), later: laterLine(layouts[0]!.layout.later, context.today) };
+  // The approach opens on the picture this browser last chose: the line, until someone chooses the rings.
+  const strip = { today: context.today, view: stripViewOf(cookies().get(STRIP_VIEW_COOKIE)?.value) };
   return <TodayScreen page={page} strip={strip} community={community?.slug ?? null} showSettled={context.fixtures && searchParams?.settled === "1"} />;
 }

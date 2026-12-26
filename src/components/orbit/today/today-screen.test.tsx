@@ -47,7 +47,6 @@ import { TodayScreen } from "@/components/orbit/today/today-screen";
 import { FIXTURE_NOTICES, FIXTURE_PEOPLE, FIXTURE_TODAY } from "@/lib/orbit/fixtures/data";
 import { fixtureStripDates, fixtureTodayFacts } from "@/lib/orbit/fixtures/today";
 import { buildToday, type TodayFacts, type TodayPage } from "@/lib/orbit/today";
-import { laterLine, stripLayouts, stripTicks } from "@/lib/orbit/today-strip";
 import { TODAY_GROUPS, type TodayGroup } from "@/lib/orbit/today-words";
 
 const id = (key: string) => FIXTURE_NOTICES.find((n) => n.key === key)!.id;
@@ -56,16 +55,13 @@ const facts = (over: Partial<TodayFacts> = {}): TodayFacts => ({ ...fixtureToday
 const pageOf = (over: Partial<TodayFacts> = {}): TodayPage => buildToday(facts(over));
 const without = (page: TodayPage, ...ids: string[]): TodayPage => ({ ...page, rows: page.rows.filter((r) => !ids.includes(r.id)) });
 
-const screen = (page: TodayPage, showSettled = false, open?: TodayGroup) => {
-  const layouts = stripLayouts(page.dates, FIXTURE_TODAY);
-  return (
-    <OrbitSurfaceProvider fontVariables="font-a">
-      <OrbitToastProvider>
-        <TodayScreen page={page} strip={{ layouts, ticks: stripTicks(FIXTURE_TODAY), later: laterLine(layouts[0]!.layout.later, FIXTURE_TODAY) }} community={null} showSettled={showSettled} open={open} />
-      </OrbitToastProvider>
-    </OrbitSurfaceProvider>
-  );
-};
+const screen = (page: TodayPage, showSettled = false, open?: TodayGroup) => (
+  <OrbitSurfaceProvider fontVariables="font-a">
+    <OrbitToastProvider>
+      <TodayScreen page={page} strip={{ today: FIXTURE_TODAY }} community={null} showSettled={showSettled} open={open} />
+    </OrbitToastProvider>
+  </OrbitSurfaceProvider>
+);
 /** The page as the server renders it. The screen shows one group at a time, so with no group named this is every group's render, in order. */
 const html = (page: TodayPage, open?: TodayGroup): string => (open ? renderToString(screen(page, false, open)).replace(/<!-- -->/g, "") : TODAY_GROUPS.map((g) => html(page, g)).join(""));
 const words = (markup: string) => markup.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/\s+/g, " ");
@@ -163,43 +159,49 @@ describe("the page as the server renders it", () => {
   it("draws the approach as a picture hidden from a screen reader, with every date in a list", () => {
     const markup = html(pageOf());
     expect(markup).toContain("The approach · Next ten weeks");
-    expect(markup).toMatch(/<div aria-hidden="true"><div class="hidden min-\[901px\]:max-\[1099px\]:block" data-strip="true">/);
-    expect(words(markup)).toContain("4 more by Apr 14");
+    // The page opens on the line, drawn once for each range of screen widths.
+    expect(markup).toMatch(/<div aria-hidden="true"><div data-strip="line" class="hidden min-\[901px\]:max-\[1099px\]:block">/);
+    // The dates past the ten weeks are counted by stretch, and not as one line that names only the last of them.
+    expect(words(markup)).toContain("After Mar 1 4 dates Mar 2–31 3 April 1");
     expect(words(markup)).toContain("All 9 dates, in a list");
-    expect(words(markup)).toContain("Dec 29 · Internal deadline Islet repair after autoimmune injury in 8 days");
-    // The picture's links are skipped by the keyboard: the list is the way in.
-    for (const link of markup.match(/<a [^>]*data-label[^>]*>/g) ?? []) expect(link).toContain('tabindex="-1"');
+    expect(words(markup)).toContain("Dec 29 · Internal deadline Islet repair after autoimmune injury 3 in range · nobody asked in 8 days");
+    // The picture's controls are skipped by the keyboard: the list is the way in.
+    const controls = markup.match(/<button [^>]*data-(column|label|parent-day|parent-label|later|stretch-words)=[^>]*>/g) ?? [];
+    expect(controls.length).toBeGreaterThan(10);
+    for (const control of controls) expect(control).toContain('tabindex="-1"');
   });
 
-  it("lists a day's notices under the line when its flag is clicked, and puts them away again", async () => {
-    // Two dates on one day make one flag, "2 dates".
+  it("lists a day's notices under the line when the day is clicked, and puts them away again", async () => {
+    // Two dates on one day stand as one stack of two.
     const base = fixtureStripDates(2, FIXTURE_TODAY);
-    const dates = [base[0]!, { ...base[1]!, day: base[0]!.day, date: base[0]!.date, title: "A second notice that day" }];
+    const dates = [base[0]!, { ...base[1]!, day: base[0]!.day, date: base[0]!.date, kind: "sponsor" as const, title: "A second notice that day" }];
     const { host } = await mount({ ...pageOf(), dates });
-    const flag = host.querySelector<HTMLButtonElement>("button[data-label]")!;
-    expect(text(flag)).toContain("2 dates");
+    const day = host.querySelector<HTMLButtonElement>(`[data-strip] button[data-column="${base[0]!.date}"]`)!;
+    expect(text(day)).toBe("2");
     expect(host.querySelector("[data-day]")).toBeNull();
-    await click(flag);
+    await click(day);
     const list = host.querySelector<HTMLElement>("[data-day]")!;
     expect(list.dataset.day).toBe(base[0]!.date);
-    expect(text(list)).toContain("2 dates");
-    expect(Array.from(list.querySelectorAll("ol > li a")).map(text)).toEqual([base[0]!.title, "A second notice that day"]);
-    expect(flag.getAttribute("aria-pressed")).toBe("true");
+    expect(Array.from(list.querySelectorAll('[data-part="dates"] > li a')).map(text)).toEqual([base[0]!.title, "A second notice that day"]);
+    expect(day.getAttribute("aria-pressed")).toBe("true");
     await click(named(list, "Close"));
     expect(host.querySelector("[data-day]")).toBeNull();
-    // Clicking the flag twice does the same.
-    await click(flag);
-    await click(flag);
+    // Clicking the day twice does the same.
+    await click(day);
+    await click(day);
     expect(host.querySelector("[data-day]")).toBeNull();
   });
 
-  it("says so when there are no dates, and when there are many", () => {
+  it("says so when there are no dates, and stacks every date on its day when there are many", () => {
     const none = words(html({ ...pageOf(), dates: [] }));
     expect(none).toContain("No dates on file for a notice with someone in range.");
     expect(none).not.toContain("in a list");
-    const many = words(html({ ...pageOf(), dates: fixtureStripDates(25, FIXTURE_TODAY) }));
-    expect(many).toContain("All 25 dates, in a list");
-    expect(many).toMatch(/\d+ more days are marked without a label\. The list has every date\./);
+    const dates = fixtureStripDates(25, FIXTURE_TODAY);
+    const markup = html({ ...pageOf(), dates }, "you");
+    expect(words(markup)).toContain("All 25 dates, in a list");
+    // No date is left without a mark: each of the three layouts has one for every date on the line.
+    const onLine = dates.filter((d) => d.day <= 70).length;
+    expect((markup.match(/data-(brick|diamond)=/g) ?? []).length).toBe(onLine * 3);
     expect(words(html({ ...pageOf(), dates: fixtureStripDates(1, FIXTURE_TODAY) }))).toContain("The one date, in a list");
   });
 
@@ -550,39 +552,62 @@ describe("the Dates tab: open, forecasted, and parent announcements", () => {
     expect(headline(host)).toBe("Nine things need you today.");
   });
 
-  it("marks each day a parent announcement is due under the line, and opens that day's list from the mark", async () => {
+  it("marks each day a parent announcement is due in a lane under the line, and opens that day's list from the mark", async () => {
     const { host } = await mount(extras, false, "you");
     const line = host.querySelector<HTMLElement>("[data-strip]")!;
-    expect(Array.from(line.querySelectorAll<HTMLElement>("[data-parent-day]")).map((b) => [b.dataset.parentDay, b.title])).toEqual([["2027-02-05", "Feb 5 · 2 parent announcements"], ["2027-02-12", "Feb 12 · 1 parent announcement"], ["2027-02-16", "Feb 16 · 2 parent announcements"]]);
+    expect(Array.from(line.querySelectorAll<HTMLElement>("[data-parent-day]")).map((b) => b.dataset.parentDay)).toEqual(["2027-02-05", "2027-02-12", "2027-02-16"]);
     expect(host.querySelector('[data-legend="parent"]')).not.toBeNull();
-    // Each is a gold square with a label: the award type for one, the number for several, and the day.
-    expect(Array.from(line.querySelectorAll<HTMLElement>("[data-parent-label]")).map(text)).toEqual(["2 parentsFeb 5", "Parent P01Feb 12", "2 parentsFeb 16"]);
+    // Each is a gold square with a label: the award types due that day, the day, and how many.
+    expect(Array.from(line.querySelectorAll<HTMLElement>("[data-parent-label]")).map(text)).toEqual(["R01Feb 5 · 2 parents", "P01Feb 12 · 1 parent", "R21 · R03Feb 16 · 2 parents"]);
     expect(Array.from(line.querySelectorAll<HTMLElement>("[data-parent-day] > span")).every((m) => m.className.includes("bg-orbit-gold"))).toBe(true);
     // The label opens the day's list as the square does.
     await click(line.querySelector<HTMLElement>('[data-parent-label="2027-02-12"]')!);
-    expect(text(host.querySelector<HTMLElement>('[data-day="2027-02-12"]'))).toContain("1 parent announcement");
+    expect(text(host.querySelector<HTMLElement>('[data-day="2027-02-12"]'))).toContain("1 NIH parent announcement");
     await click(line.querySelector<HTMLElement>('[data-parent-day="2027-02-05"]')!);
     const day = host.querySelector<HTMLElement>('[data-day="2027-02-05"]')!;
-    expect(text(day)).toContain("2 parent announcements");
+    expect(text(day)).toContain("2 NIH parent announcements");
     expect(day.querySelectorAll("[data-parents] li")).toHaveLength(2);
+    // Nobody is recommended for one, so the list offers nothing to send.
+    expect(text(day)).toContain("Prospera recommends nobody for a parent announcement");
+    expect(Array.from(day.querySelectorAll("button")).map(text)).toEqual(["Close"]);
     await click(named(day, "Close"));
     expect(host.querySelector("[data-day]")).toBeNull();
   });
 
-  it("lists a parent announcement with a date that falls on the same day, both under the one mark's list", async () => {
+  it("lists a day's parent announcements before the dates that fall on it", async () => {
     // The tolerance R01 is due Feb 16, the day two parent announcements are.
     const { host } = await mount(extras, false, "you");
     await click(host.querySelector<HTMLElement>('[data-strip] [data-parent-day="2027-02-16"]')!);
     const day = host.querySelector<HTMLElement>('[data-day="2027-02-16"]')!;
-    expect(text(day)).toContain("1 date · 2 parent announcements");
-    expect(text(day)).toContain("Immune tolerance in type 1 diabetes");
+    const said = text(day);
+    expect(said).toContain("2 NIH parent announcements");
+    expect(said).toContain("Matched notices 1");
+    expect(said).toContain("Immune tolerance in type 1 diabetes");
+    expect(said.indexOf("2 NIH parent announcements")).toBeLessThan(said.indexOf("Matched notices 1"));
+    const parts = Array.from(day.querySelectorAll<HTMLElement>("[data-part]")).map((p) => p.dataset.part);
+    expect(parts).toEqual(["parents", "dates"]);
+  });
+
+  it("raises a card for a parent date, with the announcements due that day listed first", async () => {
+    const { host } = await mount(extras, false, "you");
+    const hover = (el: HTMLElement) => act(async () => void el.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })));
+    expect(host.querySelector("[data-card]")).toBeNull();
+    await hover(host.querySelector<HTMLElement>('[data-strip] [data-parent-day="2027-02-16"]')!);
+    const card = host.querySelector<HTMLElement>('[data-card="2027-02-16"]')!;
+    const said = text(card);
+    expect(said).toContain("Tue, Feb 16");
+    expect(said).toContain("NIH Exploratory/Developmental Research Grant Program (Parent R21 Clinical Trial Not Allowed)");
+    expect(said).toContain("NIH Small Research Grant Program (Parent R03 Clinical Trial Not Allowed)");
+    expect(said.indexOf("2 NIH parent announcements")).toBeLessThan(said.indexOf("1 matched notice"));
+    expect(said).toContain("Immune tolerance in type 1 diabetes");
   });
 
   it("draws a sponsor date that is too near apart, and says what the mark means", () => {
     const markup = html(extras, "you");
     expect(markup).toContain('data-legend="tight"');
-    expect(words(markup)).toContain("Inside 30 days, nobody asked");
+    expect(words(markup)).toContain("Inside 30 days, nobody asked 1");
     expect(words(markup)).toContain("Jan 11 · Nobody asked");
+    expect(markup).toContain('data-brick="tight"');
     // Without such a date the legend does not mention it.
     expect(html(pageOf(), "you")).not.toContain('data-legend="tight"');
   });

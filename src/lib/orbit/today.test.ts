@@ -519,6 +519,101 @@ describe("the dates for the approach", () => {
   });
 });
 
+describe("where outreach stands on each date of the approach", () => {
+  const p = page();
+  const dateOf = (dates: typeof p.dates, key: string, kind: "sponsor" | "internal" = "sponsor") => dates.find((d) => d.id === `${kind}:${id(key)}`)!;
+  /** The invented day with one notice's people and board rows replaced. */
+  const withPeople = (key: string, pairs: TodayPair[], matches: TodayMatch[] = []) => page({ since: null, pairs: [...base().pairs.filter((x) => x.opportunityId !== id(key)), ...pairs], matches: [...base().matches.filter((m) => m.opportunityId !== id(key)), ...matches] });
+
+  it("says how far anyone on the notice has got, in the invented day's own story", () => {
+    expect(p.dates.map((d) => [d.sub, d.stage, d.standing, d.waiting ?? false])).toEqual([
+      ["Dec 29 · Internal deadline", "none", "3 in range · nobody asked", false],
+      ["Jan 19 · Letter", "none", "3 in range · nobody asked", false],
+      ["Jan 27 · Application", "asked", "No answer yet from Omar Bell · asked 11 days ago", true],
+      ["Feb 9 · Application", "answered", "Sana Ellis is interested", true],
+      ["Feb 16 · Application", "asked", "Waiting on Maya Chen · asked 4 days ago", false],
+      ["Mar 12 · Application", "none", "1 in range · nobody asked", false],
+      ["Mar 19 · Application", "asked", "Waiting on Omar Bell · asked 3 days ago", false],
+      ["Mar 30 · Letter", "answered", "Theo Shah has a question", true],
+      ["Apr 14 · Application", "none", "1 in range · nobody asked", false],
+    ]);
+  });
+
+  it("takes the furthest anyone has got: developing before an answer, an answer before a message sent", () => {
+    const developing = withPeople("tolerance", [pair("tolerance", "maya", { state: "developing" }), pair("tolerance", "eli", { state: "interested" }), pair("tolerance", "sana")]);
+    expect(dateOf(developing.dates, "tolerance")).toMatchObject({ stage: "developing", standing: "Maya Chen is developing it" });
+    const several = withPeople("tolerance", [pair("tolerance", "maya", { state: "submitted" }), pair("tolerance", "eli", { state: "developing" })]);
+    expect(dateOf(several.dates, "tolerance").standing).toBe("Two people are developing it");
+    const answered = withPeople("tolerance", [pair("tolerance", "maya", { state: "asked" }), pair("tolerance", "eli", { state: "question" }), pair("tolerance", "sana")]);
+    expect(dateOf(answered.dates, "tolerance")).toMatchObject({ stage: "answered", standing: "Eli Navarro has a question" });
+    const asked = withPeople("tolerance", [pair("tolerance", "maya", { state: "asked" }), pair("tolerance", "sana")]);
+    expect(dateOf(asked.dates, "tolerance")).toMatchObject({ stage: "asked", standing: "Maya Chen has been asked" });
+    const none = withPeople("tolerance", [pair("tolerance", "maya"), pair("tolerance", "sana", { state: "shortlisted" })]);
+    expect(dateOf(none.dates, "tolerance")).toMatchObject({ stage: "none", standing: "2 in range · nobody asked" });
+  });
+
+  it("says the keenest answer, and that it waits on the office until it is replied to", () => {
+    const keen = withPeople("tolerance", [pair("tolerance", "maya", { state: "not_now" }), pair("tolerance", "eli", { state: "interested" })], [match("tolerance", "eli", { state: "replied_interested", group: "now" })]);
+    expect(dateOf(keen.dates, "tolerance")).toMatchObject({ stage: "answered", standing: "Eli Navarro is interested", waiting: true });
+    const notNow = withPeople("tolerance", [pair("tolerance", "maya", { state: "not_now" })]);
+    expect(dateOf(notNow.dates, "tolerance")).toMatchObject({ standing: "Maya Chen said not now" });
+    expect(dateOf(notNow.dates, "tolerance").waiting).toBeUndefined();
+  });
+
+  it("says a silence past the reply window and a failed address, which wait on the office too", () => {
+    const quiet = withPeople("tolerance", [pair("tolerance", "maya", { state: "asked" })], [match("tolerance", "maya", { state: "sent_no_reply", group: "now", contactedAt: "2026-12-09T17:00:00Z" })]);
+    expect(dateOf(quiet.dates, "tolerance")).toMatchObject({ stage: "asked", standing: "No answer yet from Maya Chen · asked 12 days ago", waiting: true });
+    const bounced = withPeople("tolerance", [pair("tolerance", "maya", { state: "address_failed" })], [match("tolerance", "maya", { state: "bounced", group: "now", contactedAt: "2026-12-20T17:00:00Z" })]);
+    expect(dateOf(bounced.dates, "tolerance")).toMatchObject({ stage: "asked", standing: "The message to Maya Chen did not arrive", waiting: true });
+  });
+
+  it("counts someone on the board and in range once", () => {
+    const both = withPeople("tolerance", [pair("tolerance", "maya", { state: "shortlisted" }), pair("tolerance", "sana")], [match("tolerance", "maya", { state: "ready", group: "now" })]);
+    expect(dateOf(both.dates, "tolerance").standing).toBe("2 in range · nobody asked");
+  });
+
+  it("gives a sponsor's date its last day to ask, thirty days before, and none where the office works to an internal deadline", () => {
+    expect(dateOf(p.dates, "tolerance")).toMatchObject({ day: 57, askBy: 27 });
+    expect(dateOf(p.dates, "cohort")).toMatchObject({ day: 37, askBy: 7 });
+    // The repair notice has an internal deadline that is still ahead, so neither of its dates has a day of its own to ask by.
+    expect(dateOf(p.dates, "repair", "internal")).toMatchObject({ day: 8, askBy: null });
+    expect(dateOf(p.dates, "repair")).toMatchObject({ day: 29, askBy: null });
+    expect(dateOf(p.dates, "repair").tight).toBeUndefined();
+  });
+
+  it("draws apart every sponsor's date inside thirty days with nobody asked, and no date with someone asked", () => {
+    const due = "2027-01-12";
+    const tolerance = base().notices.get(id("tolerance"))!;
+    const near = withNotice("tolerance", { notice: { ...tolerance.notice, due } });
+    const unasked = page({ matches: [], since: null, notices: near, pairs: [pair("tolerance", "maya")] });
+    expect(dateOf(unasked.dates, "tolerance")).toMatchObject({ askBy: -8, tight: true, stage: "none" });
+    // Someone shortlisted and not yet written to has not been asked.
+    const shortlisted = page({ since: null, notices: near, pairs: [], matches: [match("tolerance", "maya", { state: "ready", group: "now" })] });
+    expect(dateOf(shortlisted.dates, "tolerance")).toMatchObject({ tight: true, standing: "1 in range · nobody asked" });
+    const asked = page({ since: null, notices: near, pairs: [pair("tolerance", "maya", { state: "asked" })], matches: [] });
+    expect(dateOf(asked.dates, "tolerance").tight).toBeUndefined();
+  });
+
+  it("counts the working days left, and says where the usual run-up no longer fits", () => {
+    // The cohort R01 is 37 days off: 22 working days against the usual 30.
+    expect(dateOf(p.dates, "cohort")).toMatchObject({ working: 22, short: "8 working days short of the usual 30" });
+    // The tolerance R01 has 35 working days, which fits.
+    expect(dateOf(p.dates, "tolerance")).toMatchObject({ working: 35 });
+    expect(dateOf(p.dates, "tolerance").short).toBeUndefined();
+    expect(dateOf(p.dates, "repair", "internal")).toMatchObject({ working: 4 });
+    expect(dateOf(p.dates, "repair", "internal").short).toBeUndefined();
+  });
+
+  it("carries the start of the notice's facts line and the closest fit among its people", () => {
+    expect(dateOf(p.dates, "tolerance")).toMatchObject({ facts: ["NIH · NIDDK · R01", "Up to $500,000"], tier: "close_fit" });
+    expect(dateOf(p.dates, "repair")).toMatchObject({ facts: ["Alder Research Foundation · Discovery award", "Up to $250,000"], tier: "worth_checking" });
+    const lead = withPeople("tolerance", [pair("tolerance", "maya", { tier: "exploratory" })]);
+    expect(dateOf(lead.dates, "tolerance").tier).toBe("possible_lead");
+    // No date is repeated in the facts, since the strip says the date itself.
+    expect(p.dates.every((d) => d.facts.every((f) => !/working|Sponsor date|Internal deadline/.test(f)))).toBe(true);
+  });
+});
+
 describe("an empty day", () => {
   const p = page({ matches: [], pairs: [] });
 

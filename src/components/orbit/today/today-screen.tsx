@@ -22,14 +22,15 @@ import { useOrbitToast } from "@/components/orbit/orbit-toast";
 import { PersonAvatar } from "@/components/orbit/person-avatar";
 import { TierMark } from "@/components/orbit/tier-mark";
 import { PARENT_NOTE } from "@/lib/orbit/opportunities/parent";
-import { ParentList, TodayStrip } from "@/components/orbit/today/today-strip";
+import { TodayStrip } from "@/components/orbit/today/today-strip";
+import { ParentList } from "@/components/orbit/today/today-strip-parts";
 import { WriteComposer, type WriteRequest } from "@/components/orbit/write/composer";
 import { countOf } from "@/lib/orbit/dates";
 import { EVIDENCE_PARAM } from "@/lib/orbit/paths";
 import type { TodayAction, TodayPage, TodayRow, TodaySub } from "@/lib/orbit/today";
 import { countRows, keepRows } from "@/lib/orbit/today-settle";
 import { SETTLED_DAYS, type SettledUndo } from "@/lib/orbit/today-settled";
-import type { StripLayout, StripTick } from "@/lib/orbit/today-strip";
+import type { StripView } from "@/lib/orbit/today-strip";
 import { GROUP_WORD, headlineOf, leadOf, TODAY_GROUPS, totalOf, type TodayGroup } from "@/lib/orbit/today-words";
 import type { OrbitTier } from "@/lib/orbit/tiers";
 import { cn } from "@/lib/utils/cn";
@@ -54,7 +55,8 @@ import { cn } from "@/lib/utils/cn";
  * moved on since, and then the line stays and its Undo goes.
  */
 
-export type TodayStripData = { layouts: ReadonlyArray<{ from: number; layout: StripLayout }>; ticks: readonly StripTick[]; later: string | null };
+/** What the approach is drawn from besides the page's own dates: the day the page was built for, and the picture this browser last chose. */
+export type TodayStripData = { today: string; view?: StripView };
 
 type Props = {
   page: TodayPage;
@@ -515,7 +517,7 @@ export function TodayScreen({ page, strip, community, showSettled = false, open 
         ))}
       </header>
 
-      <TodayStrip layouts={strip.layouts} ticks={strip.ticks} dates={page.dates} later={strip.later} parents={page.parents} />
+      <TodayStrip dates={page.dates} parents={page.parents} today={strip.today} view={strip.view} />
 
       <div role="group" aria-label="Show" className="flex flex-wrap gap-2 border-t border-orbit-rule py-3">
         {TODAY_GROUPS.map((g) => {

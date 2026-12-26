@@ -35,7 +35,7 @@ import { getSessionWorkspace } from "@/lib/auth/session";
 import { loadNoticeFit } from "@/lib/funding-opportunities/notice-fit";
 import { getMatchBoard } from "@/lib/home/cached";
 import type { OrbitContext } from "@/lib/orbit/context";
-import { fixtureStripDates, fixtureTodayFacts } from "@/lib/orbit/fixtures/today";
+import { fixtureStripDates, fixtureStripParents, fixtureTodayFacts, STRIP_PARENT_ID } from "@/lib/orbit/fixtures/today";
 import { getCatalogIndex } from "@/lib/orbit/opportunities/cached-catalog";
 import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
 import { isParentAnnouncement } from "@/lib/orbit/opportunities/parent";
@@ -339,12 +339,18 @@ export async function loadTodayFacts(context: OrbitContext, communitySlug: strin
   return loadLive(context, communitySlug);
 }
 
+/** From this many invented dates the strip is looked at with its parent announcements crowded too. */
+export const STRIP_CROWD = 100;
+
 /**
  * Today's page. `stripDates` is for looking at the strip with none, one or
  * many dates on it, and is honored in fixtures mode only.
  */
 export async function loadToday(context: OrbitContext, communitySlug: string | null, opts: { stripDates?: number | null; /** Fixtures mode only: adds one invented answer that was found by searching. */ searched?: boolean } = {}): Promise<TodayPage> {
-  const page = buildToday(await loadTodayFacts(context, communitySlug, { searched: opts.searched }));
-  if (context.fixtures && opts.stripDates != null) return { ...page, dates: fixtureStripDates(opts.stripDates, context.today) };
-  return page;
+  const facts = await loadTodayFacts(context, communitySlug, { searched: opts.searched });
+  if (!context.fixtures || opts.stripDates == null) return buildToday(facts);
+  const crowded = opts.stripDates >= STRIP_CROWD;
+  const page = buildToday(crowded ? { ...facts, parents: fixtureStripParents(context.today) } : facts);
+  // The parent announcements added for the look have no page of their own, so they lead to the list.
+  return { ...page, dates: fixtureStripDates(opts.stripDates, context.today), parents: page.parents.map((p) => (p.id.startsWith(STRIP_PARENT_ID) ? { ...p, href: "/orbit/opportunities" } : p)) };
 }
