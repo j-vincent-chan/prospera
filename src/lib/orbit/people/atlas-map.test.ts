@@ -8,12 +8,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 const reads = vi.hoisted(() => ({ person: vi.fn(), list: vi.fn(), network: vi.fn() }));
-vi.mock("@/lib/atlas-share/people", async (original) => ({ ...(await original<typeof import("@/lib/atlas-share/people")>()), readAtlasPerson: reads.person, readAtlasPeopleList: reads.list, readAtlasNetwork: reads.network }));
+vi.mock("@/lib/atlas-share/people", async (original) => ({ ...(await original<typeof import("@/lib/atlas-share/people")>()), readAtlasPerson: reads.person, readAtlasPeopleList: reads.list, readAtlasNetworkRows: reads.network }));
 
 import { ANA, BO, CY, rawShare } from "@/lib/atlas-share/__fixtures__/share";
 import { parseViewRows, type AtlasViewName } from "@/lib/atlas-share/contract";
-import { sortGrants, sortPapers, sortPeople, sortTrials, type AtlasAsOf, type AtlasListPerson, type AtlasNetwork, type AtlasPersonCopy, type AtlasPersonSummary } from "@/lib/atlas-share/people";
-import { atlasSeed, listFromAtlas, netFromAtlas, recordFromAtlas, type MapInput } from "@/lib/orbit/people/atlas-map";
+import { sortGrants, sortPapers, sortTrials, type AtlasAsOf, type AtlasListPerson, type AtlasPersonCopy, type AtlasPersonSummary } from "@/lib/atlas-share/people";
+import { atlasSeed, listFromAtlas, recordFromAtlas } from "@/lib/orbit/people/atlas-map";
 import { readAtlasList, readAtlasRecord } from "@/lib/orbit/people/atlas-source";
 import { buildResearch } from "@/lib/orbit/people/research";
 
@@ -81,13 +81,8 @@ function copyOf(id: string): AtlasPersonCopy {
   };
 }
 
-const everyone = sortPeople([ANA, BO, CY].map(summaryOf));
-const network: AtlasNetwork = { asOf: AS_OF, people: everyone, positions: rows("map_positions"), connections: rows("connections") };
-const links = { mayOpen: () => true, hrefOf: (id: string) => `/orbit/people/${id}?tab=connections` };
-const map: MapInput = { people: network.people, positions: network.positions, connections: network.connections, ...links };
-
 describe("one person's record from Atlas", () => {
-  const record = recordFromAtlas(copyOf(ANA), AS_OF, map);
+  const record = recordFromAtlas(copyOf(ANA), AS_OF);
 
   it("draws the picture Atlas draws: its seed, its themes in its order, and its colours", () => {
     expect(atlasSeed("DC-901")).toBe(901);
@@ -106,7 +101,7 @@ describe("one person's record from Atlas", () => {
     expect(record.papers.find((p) => p.pmid === "1002")).toMatchObject({ k: 0, led: true, role: "First author", tags: ["Insulin"] });
     // Accepted after Atlas grouped her papers: on the record, in no theme yet.
     expect(record.papers.find((p) => p.pmid === "1003")).toMatchObject({ k: -1, tags: [] });
-    const bo = recordFromAtlas(copyOf(BO), AS_OF, null);
+    const bo = recordFromAtlas(copyOf(BO), AS_OF);
     expect(bo.papers.map((p) => [p.pmid, p.role, p.led])).toEqual([["1001", "Co-author", false], ["2001", "Group member", false]]);
   });
 
@@ -122,14 +117,13 @@ describe("one person's record from Atlas", () => {
 
   it("keeps not loaded apart from none", () => {
     // Atlas has not fetched his awards or trials: a trial row in the copy does not make them loaded.
-    const bo = recordFromAtlas(copyOf(BO), AS_OF, null);
+    const bo = recordFromAtlas(copyOf(BO), AS_OF);
     expect(bo.grants).toBeNull();
     expect(bo.trials).toBeNull();
-    const cy = recordFromAtlas(copyOf(CY), AS_OF, null);
+    const cy = recordFromAtlas(copyOf(CY), AS_OF);
     expect(cy.grants).toEqual([]);
     expect(cy.trials).toBeNull();
     expect(cy.themes).toEqual([]);
-    expect(cy.net).toBeNull();
   });
 
   it("builds a whole page from it", () => {
@@ -137,35 +131,11 @@ describe("one person's record from Atlas", () => {
     expect(view.sourceLine).toBe("Research record from Atlas, results of Dec 21, 2026. Atlas confirms the identity and accepts each paper.");
     expect(view.summary.glance[0]).toMatchObject({ label: "Accepted papers", value: "3" });
     expect(view.summary.runway).toMatchObject({ value: "~6 mo", outreach: true });
-    expect(view.connections.core.map((c) => [c.name, c.href])).toEqual([["Bo Chen", "/orbit/people/inv-bo?tab=connections"]]);
-    expect(view.connections.fresh.map((c) => c.name)).toEqual(["Cy Okafor"]);
-  });
-});
-
-describe("the map around a person", () => {
-  it("places everyone where Atlas does, in Atlas's order, with a thread for papers together and a dotted line for a suggested pair", () => {
-    const net = netFromAtlas(ANA, map)!;
-    expect(net.net.people.map((p) => p.name)).toEqual(["Bo Chen", "Cy Okafor", "Ana Ruiz"]);
-    expect(net.me).toBe(2);
-    expect(net.net.pos[2]).toEqual([-0.42, 0.1]);
-    expect(net.net.pairs).toEqual([
-      { i: 0, j: 2, co: 1, shared: ["Islets"] },
-      { i: 1, j: 2, co: 0, shared: ["Islets"] },
-    ]);
-    expect(net.hrefs).toEqual(["/orbit/people/inv-bo?tab=connections", "/orbit/people/inv-cy?tab=connections", null]);
   });
 
-  it("carries only this person's suggested pairs, and links only the pages the viewer may open", () => {
-    const net = netFromAtlas(BO, { ...map, mayOpen: (id) => id !== "inv-ana" })!;
-    // The suggested pair is between the other two: it is not his to draw.
-    expect(net.net.pairs).toEqual([{ i: 0, j: 2, co: 1, shared: ["Islets"] }]);
-    expect(net.hrefs).toEqual([null, "/orbit/people/inv-cy?tab=connections", null]);
-    expect(net.net.people.map((p) => p.name)).toContain("Ana Ruiz");
-  });
-
-  it("is not drawn for a person Atlas has not placed", () => {
-    expect(netFromAtlas(ANA, { ...map, positions: map.positions.filter((p) => p.person_id !== ANA) })).toBeNull();
-    expect(netFromAtlas("nobody", map)).toBeNull();
+  it("holds nothing about the map: the Connections maps are worked out for everyone at once, and read apart", () => {
+    expect(record).not.toHaveProperty("net");
+    expect(buildResearch({ id: "inv-ana", name: "Ana Ruiz", today: TODAY, record })).not.toHaveProperty("connections");
   });
 });
 
@@ -208,31 +178,30 @@ describe("the one place that reads Atlas", () => {
 
   it("answers with the record for a person Atlas holds", async () => {
     reads.person.mockResolvedValue({ state: "ready", asOf: AS_OF, person: copyOf(ANA) });
-    reads.network.mockResolvedValue(network);
-    const answer = await readAtlasRecord(db, "inv-ana", links);
+    const answer = await readAtlasRecord(db, "inv-ana");
     expect(answer.state).toBe("ready");
     if (answer.state !== "ready") return;
     expect(answer.name).toBe("Ana Ruiz");
     expect(answer.record.papers).toHaveLength(3);
-    expect(answer.record.net!.me).toBe(2);
     expect(reads.person).toHaveBeenCalledWith(db, "inv-ana");
   });
 
-  it("keeps a person Atlas does not hold apart from a copy that could not be read", async () => {
-    reads.network.mockResolvedValue(network);
-    reads.person.mockResolvedValue({ state: "not_in_atlas", asOf: AS_OF });
-    expect(await readAtlasRecord(db, "inv-x", links)).toEqual({ state: "not_in_atlas" });
-    reads.person.mockResolvedValue({ state: "not_copied" });
-    expect(await readAtlasRecord(db, "inv-x", links)).toEqual({ state: "unavailable" });
-    reads.person.mockRejectedValue(new Error("canceling statement due to statement timeout"));
-    expect(await readAtlasRecord(db, "inv-x", links)).toEqual({ state: "unavailable" });
+  it("reads the person's own rows and nothing about everyone else", async () => {
+    // Until 2026-12-25 a visit to one page read every pair Atlas holds, for the map on one tab.
+    reads.person.mockResolvedValue({ state: "ready", asOf: AS_OF, person: copyOf(ANA) });
+    await readAtlasRecord(db, "inv-ana");
+    expect(reads.person).toHaveBeenCalledTimes(1);
+    expect(reads.network).not.toHaveBeenCalled();
+    expect(reads.list).not.toHaveBeenCalled();
   });
 
-  it("still shows the person when only the map could not be read", async () => {
-    reads.person.mockResolvedValue({ state: "ready", asOf: AS_OF, person: copyOf(ANA) });
-    reads.network.mockRejectedValue(new Error("timeout"));
-    const answer = await readAtlasRecord(db, "inv-ana", links);
-    expect(answer).toMatchObject({ state: "ready", record: { net: null } });
+  it("keeps a person Atlas does not hold apart from a copy that could not be read", async () => {
+    reads.person.mockResolvedValue({ state: "not_in_atlas", asOf: AS_OF });
+    expect(await readAtlasRecord(db, "inv-x")).toEqual({ state: "not_in_atlas" });
+    reads.person.mockResolvedValue({ state: "not_copied" });
+    expect(await readAtlasRecord(db, "inv-x")).toEqual({ state: "unavailable" });
+    reads.person.mockRejectedValue(new Error("canceling statement due to statement timeout"));
+    expect(await readAtlasRecord(db, "inv-x")).toEqual({ state: "unavailable" });
   });
 
   it("gives the list by Prospera's id, and nothing when the copy could not be read", async () => {

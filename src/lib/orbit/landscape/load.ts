@@ -16,6 +16,8 @@
  *     own answer for its Watching view (`loadOpportunities`), which also
  *     says whether a notice was assessed at all;
  *   - the rings: `loadRings`, cached for a day.
+ *   - the map of everyone: `loadConnections`, which keeps what it works
+ *     out from Prospera's copy of Atlas for a day.
  *
  * One read is new. "Nobody has written to them" needs every person this
  * team has sent a message to, and the Outreach board reads that only for the
@@ -29,6 +31,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { getDirectory } from "@/lib/investigators/cached-directory";
 import { loadDirectory } from "@/lib/investigators/directory";
 import type { OrbitContext } from "@/lib/orbit/context";
+import { loadConnections } from "@/lib/orbit/connections/load";
 import { fixtureLandscapeFacts } from "@/lib/orbit/fixtures/landscape";
 import { buildLandscape, MAX_RINGS, type GapsFacts, type LandscapeFacts, type LandscapePage, type LandscapeView } from "@/lib/orbit/landscape/model";
 import { loadRings } from "@/lib/orbit/landscape/rings";
@@ -93,7 +96,7 @@ export function watchedGaps(rows: ReadonlyArray<Pick<OppRow, "id" | "title" | "d
   };
 }
 
-async function loadLive(context: OrbitContext, communitySlug: string | null, view: LandscapeView): Promise<LandscapeFacts> {
+async function loadLive(context: OrbitContext, communitySlug: string | null, view: Exclude<LandscapeView, "connections">): Promise<LandscapeFacts> {
   const db = createClient();
   const community = scopeCommunity(context, communitySlug);
   const scope = { today: context.today, community: community ? { label: community.label, slug: community.slug } : null };
@@ -143,6 +146,12 @@ async function loadLive(context: OrbitContext, communitySlug: string | null, vie
 
 /** The records Landscape is built from, for one view. The caller has already passed the gate (`getOrbitContext`). */
 export async function loadLandscapeFacts(context: OrbitContext, communitySlug: string | null, view: LandscapeView): Promise<LandscapeFacts> {
+  // The map of everyone reads Prospera's copy of Atlas through its own loader, in fixtures mode and on a live site alike.
+  if (view === "connections") {
+    const community = scopeCommunity(context, communitySlug);
+    const answer = await loadConnections(context, communitySlug);
+    return { today: context.today, community: community ? { label: community.label, slug: community.slug } : null, view, state: answer.state, pack: answer.state === "ready" ? answer.data.pack : null, map: answer.state === "ready" ? answer.data.scope : null };
+  }
   if (!context.fixtures) return loadLive(context, communitySlug, view);
   // The watched notices come from the Opportunities screen's own answer, in fixtures mode as in a live team.
   const watching = view === "gaps" ? await loadOpportunities(context, { ...DEFAULT_REQUEST, view: "watching", sort: "date", shown: MAX_SHOWN }, communitySlug) : null;

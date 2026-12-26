@@ -12,7 +12,7 @@ vi.mock("@/lib/supabase/server", () => ({ createClient: () => ({}) }));
 
 import { FIXTURE_PEOPLE, FIXTURE_TODAY } from "@/lib/orbit/fixtures/data";
 import { fixtureResearch } from "@/lib/orbit/fixtures/research";
-import { buildResearch, fundingRunway, grantRoleWord, grantStatusWord, lastFundedOf, listResearch, nextR01Date, orderPeople, PERSON_TABS, personTabOf, runwayChart, runwayRank, withResearch, type GrantRow, type ResearchView } from "@/lib/orbit/people/research";
+import { buildResearch, fundingRunway, grantRoleWord, grantStatusWord, lastFundedOf, listResearch, nextR01Date, orderPeople, PERSON_TABS, personTabOf, runwayChart, runwayRank, surnameOf, withResearch, type GrantRow, type ResearchView } from "@/lib/orbit/people/research";
 import { loadPeopleResearch, loadResearch, peopleAtlasOn } from "@/lib/orbit/people/research-load";
 
 const id = (key: string) => FIXTURE_PEOPLE.find((p) => p.key === key)!.id;
@@ -187,13 +187,11 @@ describe("a person's research pages", () => {
     expect(r.who.led + r.who.other).toBe(86);
   });
 
-  it("lists who they have published with, and who shares subjects with no joint paper", () => {
-    const c = maya.connections;
-    expect(c.sentence).toBe("Chen has accepted papers with 4 of the other 10 investigators in Atlas. 2 more share subjects with Chen and have no joint paper.");
-    expect(c.core.map((x) => x.name)).toEqual(["Inés Duarte", "Eli Navarro", "Sana Ellis", "Ada Lindqvist"]);
-    expect(c.core[0]!.line).toBe("9 papers together · both publish on type 1 diabetes and regulatory T cells");
-    expect(c.fresh.map((x) => x.name).sort()).toEqual(["Omar Bell", "Priya Anand"]);
-    expect(c.net!.net.people[c.net!.me]!.name).toBe("Maya Chen");
+  it("leaves the person's connections to the Connections maps, and still has a tab for them", () => {
+    // The maps are worked out for everyone at once (`lib/orbit/connections`), so a person's record holds none of it.
+    expect(maya).not.toHaveProperty("connections");
+    expect(PERSON_TABS.map(([tab]) => tab)).toContain("connections");
+    expect(maya.fingerprint.themes.length).toBeGreaterThan(0);
   });
 
   it("lists papers newest first, and the awards and trials with a line that counts them", () => {
@@ -231,7 +229,7 @@ describe("a person who is not in Atlas", () => {
 
   it("has no research record: Prospera keeps none of its own", async () => {
     expect(fixtureResearch(theo.id)).toBeNull();
-    expect(await loadResearch({ fixtures: true, today: FIXTURE_TODAY } as never, theo.id, theo.name, null)).toEqual({ state: "not_in_atlas" });
+    expect(await loadResearch({ fixtures: true, today: FIXTURE_TODAY } as never, theo.id, theo.name)).toEqual({ state: "not_in_atlas" });
   });
 
   it("is missing from the list's research, so the list can say so", async () => {
@@ -243,6 +241,11 @@ describe("a person who is not in Atlas", () => {
 });
 
 describe("the People list", () => {
+  it("reads a surname from either way of writing a name", () => {
+    expect(surnameOf("Maya Chen")).toBe("Chen");
+    expect(surnameOf("Bell, Theo")).toBe("Bell");
+  });
+
   it("shows each person's ring, themes, counts and runway", () => {
     const r = listResearch(id("maya"), fixtureResearch(id("maya"))!, ["ImmunoX", "Diabetes Center"], FIXTURE_TODAY);
     expect(r).toMatchObject({ title: "Associate Professor", department: "Immunology", communities: ["ImmunoX", "Diabetes Center"], papers: 86, years: "2010–2026", grants: 1, trials: 1 });
@@ -294,17 +297,12 @@ describe("the switch and the loader", () => {
     expect(peopleAtlasOn({ fixtures: true }, { ORBIT_PEOPLE_ATLAS: "0" })).toBe(false);
   });
 
-  it("loads a person's pages in fixtures mode with links to the others' Connections tab", async () => {
+  it("loads a person's pages in fixtures mode, and says so for someone the invented Atlas does not hold", async () => {
     const context = { fixtures: true, today: FIXTURE_TODAY } as never;
-    const ready = async (community: string | null) => {
-      const answer = await loadResearch(context, id("maya"), "Maya Chen", community);
-      if (answer.state !== "ready") throw new Error("no record");
-      return answer.view;
-    };
-    const v = await ready("immunox");
-    expect(v.connections.core[0]!.href).toBe(`/orbit/people/${id("ines")}?community=immunox&tab=connections`);
-    expect(v.connections.core.find((c) => c.name === "Ada Lindqvist")!.href).toBeNull();
-    expect((await ready(null)).connections.core[0]!.href).toBe(`/orbit/people/${id("ines")}?tab=connections`);
-    expect(await loadResearch(context, "00000000-0000-4000-8000-00000000ffff", "Nobody", null)).toEqual({ state: "not_in_atlas" });
+    const answer = await loadResearch(context, id("maya"), "Maya Chen");
+    expect(answer.state).toBe("ready");
+    if (answer.state !== "ready") return;
+    expect(answer.view.summary.glance[0]).toMatchObject({ label: "Accepted papers" });
+    expect(await loadResearch(context, "00000000-0000-4000-8000-00000000ffff", "Nobody")).toEqual({ state: "not_in_atlas" });
   });
 });

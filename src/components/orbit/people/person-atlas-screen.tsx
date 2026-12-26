@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { loadPersonConnectionsAction } from "@/app/actions/orbit-connections-actions";
+import { LazyPersonMap } from "@/components/orbit/connections/lazy";
 import { button, field, labelled, overline, quiet, td, th } from "@/components/orbit/opportunity/styles";
 import { AtlasCanvas } from "@/components/orbit/people/atlas-canvas";
 import type { EngineInput } from "@/components/orbit/people/atlas-engine";
@@ -10,10 +12,10 @@ import { PersonPhotoControl } from "@/components/orbit/people/person-photo";
 import { PersonScreen } from "@/components/orbit/people/person-screen";
 import { RunwayChartView } from "@/components/orbit/people/runway-chart";
 import { fingerprintLabels, fingerprintReadout, geo, glyph, hexOf, PLAIN_GLYPH } from "@/lib/orbit/atlas/geometry";
-import { NET_DEFAULT_READOUT, netModel, netReadout } from "@/lib/orbit/atlas/network";
+import type { PersonConnections } from "@/lib/orbit/connections/load";
 import { ORBIT_ROOT, withCommunity } from "@/lib/orbit/paths";
 import type { PersonPage } from "@/lib/orbit/people/model";
-import { grantRoleWord, grantStatusWord, PERSON_TABS, RUNWAY_CAVEAT, type ConnectionRow, type PersonTab, type ResearchView, type Runway } from "@/lib/orbit/people/research";
+import { grantRoleWord, grantStatusWord, PERSON_TABS, RUNWAY_CAVEAT, type PersonTab, type ResearchView, type Runway } from "@/lib/orbit/people/research";
 import { cn } from "@/lib/utils/cn";
 
 const h2 = "font-orbit-serif text-[21px] font-[500] leading-[1.3] tracking-[-0.012em] text-orbit-ink";
@@ -294,91 +296,35 @@ function Research({ research }: { research: ResearchView }) {
   );
 }
 
-function ConnectionList({ title, rows, dashed, focus, setFocus }: { title: string; rows: ConnectionRow[]; dashed?: boolean; focus: number | null; setFocus: (i: number | null) => void }) {
-  const [all, setAll] = useState(false);
-  if (!rows.length) return null;
-  const shown = all ? rows : rows.slice(0, 5);
-  return (
-    <section className="flex flex-col gap-2">
-      <h2 className={h2}>{title}</h2>
-      <ul className="flex flex-col gap-2">
-        {shown.map((c) => (
-          <li
-            key={c.index}
-            onPointerEnter={() => setFocus(c.index)}
-            onPointerLeave={() => setFocus(null)}
-            onFocus={() => setFocus(c.index)}
-            onBlur={() => setFocus(null)}
-            className={cn("flex min-h-[56px] flex-col justify-center border px-3.5 py-2", dashed ? "border-dashed" : "", focus === c.index ? "border-white/60 bg-orbit-raised" : "border-orbit-line")}
-          >
-            {c.href ? (
-              <Link href={c.href} className="text-[16px] font-semibold text-orbit-ink underline decoration-orbit-blue/70 underline-offset-4 hover:text-orbit-ink">
-                {c.name}
-              </Link>
-            ) : (
-              <span tabIndex={0} className="text-[16px] font-semibold text-orbit-ink">
-                {c.name} <span className="text-[13px] font-normal text-orbit-muted">· not in this directory</span>
-              </span>
-            )}
-            <span className="text-[14px] text-orbit-text">{c.line}</span>
-          </li>
-        ))}
-      </ul>
-      {rows.length > 5 ? (
-        <p>
-          <button type="button" className={quiet} onClick={() => setAll((v) => !v)}>
-            {all ? "Show fewer" : `Show all ${rows.length}`}
-          </button>
-        </p>
-      ) : null}
-    </section>
-  );
-}
+/** What the Connections tab says while the person's connections are on their way from the server. */
+export const MAP_READING = "Reading connections from Atlas…";
+/** What it says where they could not be read. */
+export const MAP_UNREAD = "Prospera’s copy of Atlas could not be read just now, so the map is not drawn. Try again shortly.";
+/** Atlas holds the person and has put nobody on its map under their name. */
+export const mapUnplaced = (firstName: string): string => `Atlas has not put ${firstName} on its map yet, so there are no connections to show.`;
 
-function Connections({ research }: { research: ResearchView }) {
-  const c = research.connections;
-  const [listFocus, setListFocus] = useState<number | null>(null);
-  const [pinned, setPinned] = useState<number | null>(null);
-  const [hover, setHover] = useState<number | null>(null);
-  const net = c.net;
-  const model = useMemo(() => (net ? netModel(net.net, net.me) : null), [net]);
-  const focus = listFocus ?? pinned;
-  const input = useMemo<EngineInput | null>(() => (net && model ? { mode: "net", person: research.fingerprint, net: net.net, model, focus } : null), [net, model, research.fingerprint, focus]);
-
-  if (!net || !model || !input)
+/**
+ * The person's own Connections map, as Atlas draws it: the person at the
+ * centre, their closest connections around them, and the evidence for a
+ * pair on request (`components/orbit/connections`).
+ *
+ * `map` is what both maps are drawn from. It is undefined until it has been
+ * asked for, and null where it could not be read.
+ */
+function Connections({ research, map, firstName }: { research: ResearchView; map: PersonConnections | null | undefined; firstName: string }) {
+  if (map === undefined)
     return (
-      <div className="flex max-w-[760px] flex-col gap-3">
-        <h2 className={h2}>Connections</h2>
-        <p className={body}>{c.sentence}</p>
-        <p className={small}>The map of co-authors is drawn by Atlas, from accepted papers two people share.</p>
-      </div>
+      <p role="status" data-map="reading" className={body}>
+        {MAP_READING}
+      </p>
     );
-
-  return (
-    <div className="grid gap-x-12 gap-y-8 min-[901px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <div className="flex flex-col gap-6">
-        <p className={body}>{c.sentence}</p>
-        <ConnectionList title="Has published with" rows={c.core} focus={focus} setFocus={setListFocus} />
-        <ConnectionList title="Shared subjects, no joint paper" rows={c.fresh} dashed focus={focus} setFocus={setListFocus} />
-        {!c.core.length && !c.fresh.length ? <p className="text-[14px] text-orbit-muted">Nobody else in Atlas shares a paper or a subject yet.</p> : null}
-      </div>
-      <div className="flex flex-col items-center gap-3">
-        <p aria-live="polite" className="min-h-[3em] text-center text-[14px] text-orbit-ink">
-          {hover != null ? netReadout(net.net, model, hover) : pinned != null ? netReadout(net.net, model, pinned) : NET_DEFAULT_READOUT}
-        </p>
-        <AtlasCanvas
-          input={input}
-          label={`Map of ${research.connections.core.length} co-authors and ${research.connections.fresh.length} people who share subjects. The two lists give the same information in text.`}
-          className="aspect-square w-full max-w-[560px] cursor-crosshair"
-          onHover={(at) => setHover(at?.kind === "person" ? at.index : null)}
-          onPick={(at) => {
-            if (at.kind === "person") setPinned((p) => (p === at.index ? null : at.index));
-          }}
-        />
-        <p className={cn(small, "max-w-[52ch] text-center")}>{c.caption}</p>
-      </div>
-    </div>
-  );
+  if (map === null || map.ego === null)
+    return (
+      <p data-map={map === null ? "unread" : "unplaced"} className={cn(body, "max-w-[76ch]")}>
+        {map === null ? MAP_UNREAD : mapUnplaced(firstName)}
+      </p>
+    );
+  return <LazyPersonMap pack={map.pack} scope={map.scope} ego={map.ego} fingerprint={research.fingerprint} />;
 }
 
 function Papers({ research }: { research: ResearchView }) {
@@ -594,11 +540,18 @@ export function PersonAtlasScreen(props: {
   missing?: "not_in_atlas" | "unavailable";
   tab: PersonTab;
   community: string | null;
+  /**
+   * What the person's Connections map is drawn from, where the page was
+   * opened on that tab: the server has read it already. Left out otherwise,
+   * and the screen asks for it when the tab is first opened. Null: it could
+   * not be read.
+   */
+  connections?: PersonConnections | null;
   /** Shown under Recommendations, after the history: the person's own link. */
   children?: ReactNode;
 }) {
-  const { research, ...rest } = props;
-  return research ? <WithRecord {...rest} research={research} /> : <NoRecord {...rest} />;
+  const { research, connections, ...rest } = props;
+  return research ? <WithRecord {...rest} research={research} connections={connections} /> : <NoRecord {...rest} />;
 }
 
 const NO_RECORD = {
@@ -645,8 +598,26 @@ function NoRecord({ page, missing = "not_in_atlas", community, children }: { pag
   );
 }
 
-function WithRecord({ page, research, tab: first, community, children }: { page: PersonPage; research: ResearchView; tab: PersonTab; community: string | null; children?: ReactNode }) {
+function WithRecord({ page, research, tab: first, community, connections, children }: { page: PersonPage; research: ResearchView; tab: PersonTab; community: string | null; connections?: PersonConnections | null; children?: ReactNode }) {
   const [tab, setTab] = useState<PersonTab>(first);
+  // The person's map is read once, when its tab is first opened: by the server where the page opens on it, and from here otherwise.
+  // What was asked for is kept with the community it was asked under, since the links on the map carry the community.
+  const [asked, setAsked] = useState<{ community: string | null; data: PersonConnections | null } | null>(null);
+  const map = connections !== undefined ? connections : asked && asked.community === community ? asked.data : undefined;
+  useEffect(() => {
+    if (tab !== "connections" || map !== undefined) return;
+    let live = true;
+    const keep = (data: PersonConnections | null) => {
+      if (live) setAsked({ community, data });
+    };
+    loadPersonConnectionsAction({ investigatorId: page.id, community }).then(
+      (r) => keep(r.ok ? r.data : null),
+      () => keep(null),
+    );
+    return () => {
+      live = false;
+    };
+  }, [tab, map, page.id, community]);
   const ring = useMemo(() => glyph(research.fingerprint), [research.fingerprint]);
   // The header names the communities. The counts that follow them on the older page are in "At a glance" here, in Atlas's words.
   const communities = page.meta.filter((m) => !/^\d|^No /.test(m));
@@ -702,7 +673,7 @@ function WithRecord({ page, research, tab: first, community, children }: { page:
       <div role="tabpanel" id="person-panel" aria-labelledby={`person-tab-${tab}`} data-tab={tab} className="pt-[clamp(20px,3vw,36px)]">
         {tab === "summary" ? <Summary research={research} go={go} /> : null}
         {tab === "research" ? <Research research={research} /> : null}
-        {tab === "connections" ? <Connections research={research} /> : null}
+        {tab === "connections" ? <Connections research={research} map={map} firstName={page.firstName} /> : null}
         {tab === "papers" ? <Papers research={research} /> : null}
         {tab === "grants" ? <Grants research={research} /> : null}
         {tab === "trials" ? <Trials research={research} /> : null}

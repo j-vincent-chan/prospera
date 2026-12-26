@@ -5,10 +5,10 @@ import { createAtlasEngine, type Engine, type EngineEvents, type EngineInput } f
 import { cn } from "@/lib/utils/cn";
 
 /**
- * The box a particle drawing lives in: a person's fingerprint, or the
- * co-author map around them (`atlas-engine.ts`). The drawing is decoration
- * for the lists beside it, which say the same in words: `label` is what a
- * screen reader hears in its place.
+ * The box a person's fingerprint is drawn in (`atlas-engine.ts`). The
+ * drawing is decoration for the lists beside it, which say the same in
+ * words: `label` is what a screen reader hears in its place. The
+ * Connections maps have their own box, `connections/map-canvas.tsx`.
  *
  * `input` must keep its identity between renders (`useMemo`), or the
  * picture is laid out again each time.

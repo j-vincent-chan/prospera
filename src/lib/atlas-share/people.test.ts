@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
 import { ANA, BO, CY, rawShare } from "@/lib/atlas-share/__fixtures__/share";
 import { ATLAS_VIEW_NAMES, parseVersionRow, parseViewRows, type AtlasConnection, type AtlasViewName } from "@/lib/atlas-share/contract";
-import { correctionsByPaper, isLed, pairFor, readAtlasNetwork, readAtlasPeopleList, readAtlasPerson, shownPapers, sortGrantYears, sortGrants, sortPapers, sortPeople, sortTrials } from "@/lib/atlas-share/people";
+import { chunksOf, correctionsByPaper, isLed, pairFor, PMID_CHUNK, readAtlasNetworkRows, readAtlasPair, readAtlasPeopleList, readAtlasPerson, shownPapers, sortGrantYears, sortGrants, sortPapers, sortPeople, sortTrials } from "@/lib/atlas-share/people";
 
 type Row = Record<string, unknown>;
 
@@ -42,6 +42,10 @@ function copyOf(links: Array<{ person_id: string; investigator_id: string }> = [
 /** A read-only stand-in for the Data API: filters, orders and pages rows, records which tables were read, and has no way to write. */
 function fakeDb(tables: Record<string, Row[]>, opts: { missing?: string[]; fail?: string } = {}) {
   const reads: string[] = [];
+  /** Every "one of these" filter: the table, the column, and how many values were named. */
+  const named: Array<[table: string, column: string, values: number]> = [];
+  /** The columns each read asked for. */
+  const columns: Array<[table: string, columns: string]> = [];
   const db = {
     from(table: string) {
       reads.push(table);
@@ -62,8 +66,9 @@ function fakeDb(tables: Record<string, Row[]>, opts: { missing?: string[]; fail?
         return { data: window ? sorted.slice(window[0], window[1] + 1) : sorted, error: null };
       };
       const builder = {
-        select: () => builder,
+        select: (what = "*") => (columns.push([table, what]), builder),
         eq: (column: string, value: unknown) => ((rows = rows.filter((r) => r[column] === value)), builder),
+        in: (column: string, values: readonly unknown[]) => (named.push([table, column, values.length]), (rows = rows.filter((r) => values.includes(r[column]))), builder),
         order: (column: string) => (orders.push(column), builder),
         range: (from: number, to: number) => ((window = [from, to]), builder),
         maybeSingle: async () => {
@@ -75,7 +80,7 @@ function fakeDb(tables: Record<string, Row[]>, opts: { missing?: string[]; fail?
       return builder;
     },
   };
-  return { db: db as unknown as SupabaseClient, reads };
+  return { db: db as unknown as SupabaseClient, reads, named, columns };
 }
 
 describe("Atlas's own rules", () => {
@@ -171,7 +176,7 @@ describe("reading one person from the copy", () => {
   });
 });
 
-describe("reading the list and the map", () => {
+describe("reading the list", () => {
   it("lists everyone in Atlas's order with communities and themes, and reads no papers", async () => {
     const { db, reads } = fakeDb(copyOf());
     const list = await readAtlasPeopleList(db);
@@ -187,19 +192,121 @@ describe("reading the list and the map", () => {
     expect(reads).not.toContain("atlas_paper_themes");
   });
 
-  it("returns everyone, the map positions and every pair for the Connections drawings", async () => {
-    const { db } = fakeDb(copyOf());
-    const net = await readAtlasNetwork(db);
-    expect(net!.people).toHaveLength(3);
-    expect(net!.positions.map((p) => p.person_id).sort()).toEqual([ANA, BO, CY].sort());
-    expect(net!.connections).toHaveLength(2);
-  });
-
-  it("returns null for both before the first sync", async () => {
+  it("returns null for the list before the first sync", async () => {
     const empty = copyOf();
     empty.atlas_version = [];
     expect(await readAtlasPeopleList(fakeDb(empty).db)).toBeNull();
-    expect(await readAtlasNetwork(fakeDb(empty).db)).toBeNull();
+  });
+});
+
+describe("reading what the Connections maps are worked out from", () => {
+  it("returns everyone, every pair, and what joins people: shared papers, awards, trials, subjects and methods", async () => {
+    const { db, reads } = fakeDb(copyOf());
+    const rows = await readAtlasNetworkRows(db);
+    expect(rows!.asOf).toMatchObject({ generation: 93 });
+    expect(rows!.people.map((p) => p.name)).toEqual(["Bo Chen", "Cy Okafor", "Ana Ruiz"]);
+    expect(rows!.sharedPapers.map((s) => [s.person_id, s.pmid, s.other_person_id, s.through_group])).toEqual([[ANA, "1001", BO, false], [BO, "1001", ANA, false]]);
+    expect(rows!.connections.map((c) => [c.person_id_a, c.person_id_b, c.papers_together, c.suggested])).toEqual([[ANA, BO, 1, false], [ANA, CY, 0, true]]);
+    expect(rows!.grants.map((g) => [g.person_id, g.award_key, g.roles])).toEqual([[ANA, "R01DK900001", ["Contact PI"]]]);
+    expect(rows!.grantYears.map((y) => y.fiscal_year)).toEqual([2025, 2026]);
+    expect(rows!.trials.map((t) => [t.person_id, t.nct])).toEqual([[BO, "NCT09000001"]]);
+    // Nothing outside the copy, and not where Atlas's own page places people: Prospera places them itself, by Atlas's rules.
+    expect(reads.every((t) => t.startsWith("atlas_"))).toBe(true);
+    expect(reads).not.toContain("atlas_map_positions");
+  });
+
+  it("reads only the papers two people share, both people's rows for each, asked for by PubMed id", async () => {
+    const { db, named } = fakeDb(copyOf());
+    const rows = await readAtlasNetworkRows(db);
+    // Ana has four rows in the copy and Bo two. Only the one paper they share is read.
+    expect(rows!.papers.map((p) => [p.person_id, p.pmid]).sort()).toEqual([[ANA, "1001"], [BO, "1001"]].sort());
+    expect(named).toEqual([["atlas_papers", "pmid", 1]]);
+  });
+
+  it("takes only the subjects and methods Atlas shows first for a person", async () => {
+    const { db } = fakeDb(copyOf());
+    const rows = await readAtlasNetworkRows(db);
+    expect(rows!.subjects.every((s) => s.is_primary)).toBe(true);
+    expect(rows!.themes.every((t) => t.is_primary)).toBe(true);
+    // Ana's second set, kept for her other community, is not read.
+    expect(rows!.themes.filter((t) => t.person_id === ANA)).toHaveLength(2);
+  });
+
+  it("asks for narrow columns, never a whole row of a pair or a paper", async () => {
+    const { db, columns } = fakeDb(copyOf());
+    await readAtlasNetworkRows(db);
+    const asked = (table: string) => columns.filter(([t]) => t === table).map(([, c]) => c);
+    expect(asked("atlas_connections")).toEqual(["person_id_a, person_id_b, papers_together, similarity, suggested, suggested_subjects"]);
+    expect(asked("atlas_papers")).toEqual(["person_id, pmid, title, year, author_count, author_role, is_correction_notice, retracted"]);
+    for (const [table, what] of columns) if (table !== "atlas_people_summary" && table !== "atlas_version" && table !== "atlas_sync_state") expect(what).not.toBe("*");
+  });
+
+  it("leaves out a paper two people share only through a study group", async () => {
+    const copy = copyOf();
+    copy.atlas_shared_papers = [...copy.atlas_shared_papers!, { person_id: ANA, pmid: "1002", other_person_id: BO, through_group: true }, { person_id: BO, pmid: "1002", other_person_id: ANA, through_group: true }];
+    const { db, named } = fakeDb(copy);
+    const rows = await readAtlasNetworkRows(db);
+    expect(rows!.sharedPapers).toHaveLength(4);
+    expect(rows!.papers.map((p) => p.pmid)).toEqual(["1001", "1001"]);
+    expect(named).toEqual([["atlas_papers", "pmid", 1]]);
+  });
+
+  it("names a few hundred papers a request at most, however many are shared", async () => {
+    expect(chunksOf([1, 2, 3, 4, 5], 2)).toEqual([[1, 2], [3, 4], [5]]);
+    expect(chunksOf([], 3)).toEqual([]);
+    const copy = copyOf();
+    const many = Array.from({ length: PMID_CHUNK * 2 + 7 }, (_, i) => String(5000 + i));
+    copy.atlas_shared_papers = many.flatMap((pmid) => [{ person_id: ANA, pmid, other_person_id: BO, through_group: false }, { person_id: BO, pmid, other_person_id: ANA, through_group: false }]);
+    copy.atlas_papers = many.flatMap((pmid) => [ANA, BO].map((person_id) => ({ person_id, pmid, title: null, year: 2020, author_count: 3, author_role: "middle", is_correction_notice: false, retracted: false })));
+    const { db, named } = fakeDb(copy);
+    const rows = await readAtlasNetworkRows(db);
+    expect(rows!.papers).toHaveLength(many.length * 2);
+    expect(named.map(([, , n]) => n)).toEqual([PMID_CHUNK, PMID_CHUNK, 7]);
+  });
+
+  it("returns null before the first sync, and says which table failed", async () => {
+    const empty = copyOf();
+    empty.atlas_version = [];
+    expect(await readAtlasNetworkRows(fakeDb(empty).db)).toBeNull();
+    expect(await readAtlasNetworkRows(fakeDb(copyOf(), { missing: ["atlas_people_summary"] }).db)).toBeNull();
+    await expect(readAtlasNetworkRows(fakeDb(copyOf(), { fail: "atlas_connections" }).db)).rejects.toThrow(/reading atlas_connections: canceling statement/);
+  });
+});
+
+describe("reading one pair from the copy", () => {
+  it("returns Atlas's row for the two, the papers both are on, and both people's rows for them and for the example papers", async () => {
+    const { db, reads, named } = fakeDb(copyOf());
+    const pair = await readAtlasPair(db, ANA, BO);
+    expect(pair.connection).toMatchObject({ person_id_a: ANA, person_id_b: BO, papers_together: 1, shared_subjects: ["Islets"] });
+    expect(pair.shared).toEqual([{ person_id: ANA, case_id: "DC-901", pmid: "1001", other_person_id: BO, other_case_id: "IX-902", through_group: false }]);
+    // 1001 is theirs together; 1002 and 2001 are the examples Atlas gives of each one's work on the shared subject.
+    expect(pair.papers.map((p) => [p.person_id, p.pmid]).sort()).toEqual([[ANA, "1001"], [ANA, "1002"], [BO, "1001"], [BO, "2001"]].sort());
+    expect(named).toEqual([["atlas_papers", "person_id", 2], ["atlas_papers", "pmid", 3]]);
+    expect(reads.every((t) => t.startsWith("atlas_"))).toBe(true);
+  });
+
+  it("finds the pair whichever of the two is named first", async () => {
+    const pair = await readAtlasPair(fakeDb(copyOf()).db, BO, ANA);
+    expect(pair.connection).toMatchObject({ person_id_a: ANA, person_id_b: BO });
+    expect(pair.shared.map((s) => s.pmid)).toEqual(["1001"]);
+  });
+
+  it("reads the example papers of a pair Atlas lists under shared subjects", async () => {
+    const pair = await readAtlasPair(fakeDb(copyOf()).db, ANA, CY);
+    expect(pair.connection).toMatchObject({ suggested: true, suggested_a_pmids: ["1001"] });
+    expect(pair.shared).toEqual([]);
+    expect(pair.papers.map((p) => [p.person_id, p.pmid])).toEqual([[ANA, "1001"]]);
+  });
+
+  it("answers with nothing for two people Atlas has no row for, and reads no papers", async () => {
+    const { db, reads } = fakeDb(copyOf());
+    expect(await readAtlasPair(db, BO, CY)).toEqual({ connection: null, shared: [], papers: [] });
+    expect(reads).not.toContain("atlas_papers");
+  });
+
+  it("says which table failed", async () => {
+    await expect(readAtlasPair(fakeDb(copyOf(), { fail: "atlas_connections" }).db, ANA, BO)).rejects.toThrow(/reading atlas_connections: canceling statement/);
+    await expect(readAtlasPair(fakeDb(copyOf(), { fail: "atlas_papers" }).db, ANA, BO)).rejects.toThrow(/reading atlas_papers: canceling statement/);
   });
 });
 

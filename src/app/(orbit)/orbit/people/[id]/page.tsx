@@ -4,6 +4,7 @@ import { z } from "zod";
 import { PersonAtlasScreen } from "@/components/orbit/people/person-atlas-screen";
 import { PersonLinkSection } from "@/components/orbit/people/person-link";
 import { PersonScreen } from "@/components/orbit/people/person-screen";
+import { loadPersonConnections } from "@/lib/orbit/connections/load";
 import { getOrbitContext } from "@/lib/orbit/context";
 import { classicOnce } from "@/lib/orbit/cut-over";
 import { loadPersonLink } from "@/lib/orbit/investigator/strategist";
@@ -19,6 +20,11 @@ export const metadata: Metadata = { title: "Person" };
 function papersOf(value: string | string[] | undefined): number | null {
   if (typeof value !== "string" || !/^\d{1,3}$/.test(value)) return null;
   return Number(value);
+}
+
+/** Fixtures mode only: `?as=<an Atlas id>` puts someone from the file named by `ORBIT_FIXTURES_NET_FILE` at the centre of the Connections map, to look at a map at full size. */
+function standInOf(value: string | string[] | undefined): string | null {
+  return typeof value === "string" && /^[\w.:-]{1,120}$/.test(value) ? value : null;
 }
 
 /**
@@ -42,9 +48,15 @@ export default async function OrbitPersonPage({ params, searchParams }: OrbitPag
   const link = await loadPersonLink(context, params.id, community?.slug ?? null);
   // The Atlas-style page (owner's request, 2026-12-24) shows only where its switch is on. A person Atlas does not hold gets the same page with no research record.
   if (peopleAtlasOn(context)) {
-    const research = await loadResearch(context, params.id, page.name, community?.slug ?? null);
+    const tab = personTabOf(searchParams?.tab);
+    const standIn = context.fixtures ? standInOf(searchParams?.as) : null;
+    // The Connections map is read only where the page opens on its tab. Opened later, the screen asks for it then.
+    const [research, connections] = await Promise.all([
+      loadResearch(context, params.id, page.name),
+      tab === "connections" || standIn ? loadPersonConnections(context, params.id, community?.slug ?? null, standIn) : undefined,
+    ]);
     return (
-      <PersonAtlasScreen key={params.id} page={page} research={research.state === "ready" ? research.view : null} missing={research.state === "ready" ? undefined : research.state} tab={personTabOf(searchParams?.tab)} community={community?.slug ?? null}>
+      <PersonAtlasScreen key={params.id} page={page} research={research.state === "ready" ? research.view : null} missing={research.state === "ready" ? undefined : research.state} tab={tab} community={community?.slug ?? null} connections={connections}>
         <PersonLinkSection investigatorId={params.id} firstName={page.firstName} link={link} />
       </PersonAtlasScreen>
     );

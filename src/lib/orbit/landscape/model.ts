@@ -1,5 +1,5 @@
 /**
- * Landscape (spec section 9): a community seen whole, in four views. Pure:
+ * Landscape (spec section 9): a community seen whole, in five views. Pure:
  * records in, a view out. No Supabase, no clock.
  *
  *   - The community: each person's ring, placed by the first year a verified
@@ -8,9 +8,11 @@
  *     sponsor date falls in;
  *   - Award years: the last year in each person's award record;
  *   - Gaps: people nobody has written to, and watched opportunities with
- *     nobody in range.
+ *     nobody in range;
+ *   - Connections: the map of everyone Atlas holds, by who publishes with
+ *     whom. Its rules are Atlas's own (`lib/orbit/connections`).
  *
- * Every picture has a table with the same facts.
+ * Every picture has a table or a list with the same facts.
  *
  * Three things the prototype shows are not in the live data, and are said
  * here as they are and not made up:
@@ -27,6 +29,8 @@
  */
 import { oppAddress } from "@/lib/orbit/opportunities/address";
 import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
+import type { MapScope } from "@/lib/orbit/connections/model";
+import type { Pack } from "@/lib/orbit/connections/pack";
 import { DEFAULT_REQUEST } from "@/lib/orbit/opportunities/request";
 import { countOf } from "@/lib/orbit/dates";
 import { ORBIT_ROOT, opportunityHref, personHref, withCommunity } from "@/lib/orbit/paths";
@@ -36,10 +40,10 @@ import { namedThemes, RING_MIN_PAPERS, SMALL_RING_DASHES, THEME_SOURCE, type Sma
 // Views
 // ---------------------------------------------------------------------------
 
-export const LANDSCAPE_VIEWS = ["community", "themes", "awards", "gaps"] as const;
+export const LANDSCAPE_VIEWS = ["community", "themes", "awards", "gaps", "connections"] as const;
 export type LandscapeView = (typeof LANDSCAPE_VIEWS)[number];
 
-export const VIEW_WORD: Record<LandscapeView, string> = { community: "The community", themes: "Themes in sight", awards: "Award years", gaps: "Gaps" };
+export const VIEW_WORD: Record<LandscapeView, string> = { community: "The community", themes: "Themes in sight", awards: "Award years", gaps: "Gaps", connections: "Connections" };
 
 /** Pure. The view a request asks for. Anything unknown is the community. */
 export function landscapeViewOf(param: string | string[] | null | undefined): LandscapeView {
@@ -441,25 +445,63 @@ export function buildGaps(facts: GapsFacts): GapsView {
 }
 
 // ---------------------------------------------------------------------------
+// Connections
+// ---------------------------------------------------------------------------
+
+/**
+ * The map of everyone Atlas holds (owner's request, 2026-12-25): who
+ * publishes with whom, as Atlas draws it. The facts are a pack worked out
+ * from Prospera's copy of Atlas, and what this viewer may see and open
+ * (`lib/orbit/connections`). `state` says why there is no map, where there
+ * is none.
+ */
+export type ConnectionsFacts = Scope & {
+  view: "connections";
+  state: "ready" | "off" | "unavailable";
+  pack: Pack | null;
+  map: MapScope | null;
+};
+
+export type ConnectionsView = { view: "connections"; pack: Pack; map: MapScope; empty: null } | { view: "connections"; pack: null; map: null; empty: string };
+
+/** The page's headline over the map of everyone. The other views share Landscape's own. */
+export const CONNECTIONS_HEADLINE = "Who works with whom.";
+
+export const CONNECTIONS_EMPTY = {
+  off: "The Connections map is drawn from Atlas, and the Atlas pages are not switched on for this site.",
+  unavailable: "Prospera’s copy of Atlas could not be read just now, so there is no map to draw. The other views do not depend on it.",
+  nobody: "Atlas holds nobody yet, so there is no map to draw.",
+} as const;
+
+/** Pure. The map, or the sentence that stands in its place. */
+export function buildConnections(facts: ConnectionsFacts): ConnectionsView {
+  const none = (empty: string): ConnectionsView => ({ view: "connections", pack: null, map: null, empty });
+  if (facts.state === "off") return none(CONNECTIONS_EMPTY.off);
+  if (facts.state === "unavailable" || !facts.pack || !facts.map) return none(CONNECTIONS_EMPTY.unavailable);
+  if (!facts.pack.people.length) return none(CONNECTIONS_EMPTY.nobody);
+  return { view: "connections", pack: facts.pack, map: facts.map, empty: null };
+}
+
+// ---------------------------------------------------------------------------
 // The page
 // ---------------------------------------------------------------------------
 
-export type LandscapeFacts = CommunityFacts | ThemesFacts | AwardsFacts | GapsFacts;
+export type LandscapeFacts = CommunityFacts | ThemesFacts | AwardsFacts | GapsFacts | ConnectionsFacts;
 
 export type LandscapePage = {
   overline: string;
   headline: string;
   tabs: Array<{ view: LandscapeView; word: string; href: string; current: boolean }>;
-  body: CommunityView | ThemesView | AwardsView | GapsView;
+  body: CommunityView | ThemesView | AwardsView | GapsView | ConnectionsView;
 };
 
 /** Pure. Landscape, for the view the facts were read for. */
 export function buildLandscape(facts: LandscapeFacts): LandscapePage {
   const slug = facts.community?.slug ?? null;
-  const body = facts.view === "community" ? buildCommunity(facts) : facts.view === "themes" ? buildThemes(facts) : facts.view === "awards" ? buildAwards(facts) : buildGaps(facts);
+  const body = facts.view === "community" ? buildCommunity(facts) : facts.view === "themes" ? buildThemes(facts) : facts.view === "awards" ? buildAwards(facts) : facts.view === "connections" ? buildConnections(facts) : buildGaps(facts);
   return {
     overline: `Landscape · ${facts.community?.label ?? "All communities"}`,
-    headline: "Where the gaps are.",
+    headline: facts.view === "connections" ? CONNECTIONS_HEADLINE : "Where the gaps are.",
     tabs: LANDSCAPE_VIEWS.map((view) => ({ view, word: VIEW_WORD[view], href: landscapeHref(view, slug), current: view === facts.view })),
     body,
   };

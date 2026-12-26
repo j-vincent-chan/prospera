@@ -14,13 +14,47 @@ const stand = vi.hoisted(() => () => async () => ({ ok: true }));
 vi.mock("@/app/actions/orbit-people-actions", () => ({ addPersonNoteAction: stand(), removePersonNoteAction: stand(), restorePersonNoteAction: stand(), logPersonCallAction: stand() }));
 vi.mock("@/app/actions/orbit-photo-actions", () => ({ uploadPersonPhotoAction: stand(), removePersonPhotoAction: stand() }));
 vi.mock("@/app/actions/orbit-write-actions", () => ({ openComposerAction: stand(), sendMessageAction: stand(), sendFollowUpAction: stand(), recordAnswerAction: stand() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined }) }));
+/** What the browser asks the server about the Connections map, and what it is told. */
+const asks = vi.hoisted(() => ({
+  maps: [] as Array<{ investigatorId: string; community: string | null }>,
+  pairs: [] as Array<{ first: string; second: string }>,
+  pushed: [] as string[],
+  /** The map the server answers with: null where the copy of Atlas could not be read. */
+  answer: null as unknown,
+  /** The request itself fails. */
+  broken: false,
+  /** Held until the test lets the answer through. */
+  gate: null as Promise<void> | null,
+}));
+vi.mock("@/app/actions/orbit-connections-actions", async () => {
+  const { pairEvidence } = await import("@/lib/orbit/connections/pair");
+  const { fixturePairRows } = await import("@/lib/orbit/fixtures/connections");
+  return {
+    loadPersonConnectionsAction: async (input: { investigatorId: string; community: string | null }) => {
+      asks.maps.push(input);
+      if (asks.gate) await asks.gate;
+      if (asks.broken) throw new Error("the request did not get through");
+      return { ok: true, data: asks.answer };
+    },
+    loadPairEvidenceAction: async (input: { first: string; second: string }) => {
+      asks.pairs.push(input);
+      const rows = fixturePairRows(input.first, input.second);
+      return rows ? { ok: true, evidence: pairEvidence(rows, input.first, input.second) } : { ok: false, error: "No such pair." };
+    },
+  };
+});
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: (href: string) => void asks.pushed.push(href) }) }));
 
 import type { ReactElement } from "react";
 import { OrbitSurfaceProvider } from "@/components/orbit/orbit-surface";
 import { OrbitToastProvider } from "@/components/orbit/orbit-toast";
 import { PeopleAtlasScreen } from "@/components/orbit/people/people-atlas-screen";
-import { PersonAtlasScreen } from "@/components/orbit/people/person-atlas-screen";
+import { MAP_LOADING } from "@/components/orbit/connections/lazy";
+import { MAP_READING, MAP_UNREAD, mapUnplaced, PersonAtlasScreen } from "@/components/orbit/people/person-atlas-screen";
+import type { PersonConnections } from "@/lib/orbit/connections/load";
+import type { MapScope } from "@/lib/orbit/connections/model";
+import { buildPack } from "@/lib/orbit/connections/pack";
+import { fixtureAtlasId, fixtureNetInput } from "@/lib/orbit/fixtures/connections";
 import { FIXTURE_COMMUNITIES, FIXTURE_PEOPLE, FIXTURE_TODAY } from "@/lib/orbit/fixtures/data";
 import { fixturePeopleFacts, fixturePersonFacts } from "@/lib/orbit/fixtures/people";
 import { fixtureResearch } from "@/lib/orbit/fixtures/research";
@@ -38,13 +72,19 @@ function list(atlasRead = true) {
   }));
   return <PeopleAtlasScreen page={page} rows={withResearch(page.rows, research)} atlasRead={atlasRead} />;
 }
-function one(key: string, tab: PersonTab = "summary", missing: "not_in_atlas" | "unavailable" = "not_in_atlas") {
+/** The invented network, as the server hands it to a person's page: everyone with a page here can be opened. */
+const PACK = buildPack(fixtureNetInput(), { generation: null, resultsDate: "2026-12-18" });
+const SCOPE: MapScope = { communities: [], chosen: null, ownOnly: false, hrefs: PACK.people.map((p) => (p[2] ? `/orbit/people/${p[2]}?tab=connections` : null)) };
+const mapOf = (key: string): PersonConnections => ({ pack: PACK, scope: SCOPE, ego: fixtureAtlasId(person(key).id) });
+
+/** `connections` left out: the page opened on another tab, and the map has not been read. */
+function one(key: string, tab: PersonTab = "summary", missing: "not_in_atlas" | "unavailable" = "not_in_atlas", ...connections: [] | [PersonConnections | null]) {
   const who = person(key);
   const page = buildPerson({ ...fixturePersonFacts(who.id, { community: null, calendar: "ucsf", papers: null })!, photo: null });
-  const record = fixtureResearch(who.id, (other) => `/orbit/people/${other}?tab=connections`);
+  const record = fixtureResearch(who.id);
   const research = record ? buildResearch({ id: who.id, name: who.name, today: FIXTURE_TODAY, record }) : null;
   return (
-    <PersonAtlasScreen page={page} research={research} missing={research ? undefined : missing} tab={tab} community={null}>
+    <PersonAtlasScreen page={page} research={research} missing={research ? undefined : missing} tab={tab} community={null} {...(connections.length ? { connections: connections[0] } : {})}>
       <p data-testid="own-link">Their own link</p>
     </PersonAtlasScreen>
   );
@@ -63,6 +103,7 @@ async function mount(child: ReactElement) {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     window.history.replaceState(null, "", "/");
+    Object.assign(asks, { maps: [], pairs: [], pushed: [], answer: null, broken: false, gate: null });
   });
   await act(async () =>
     root.render(
@@ -83,6 +124,13 @@ const set = (el: HTMLInputElement | HTMLSelectElement, value: string) =>
 const rows = (host: ParentNode) => Array.from(host.querySelectorAll<HTMLElement>("tbody tr"));
 const tab = (host: ParentNode, word: string) => Array.from(host.querySelectorAll<HTMLElement>('[role="tab"]')).find((t) => text(t) === word)!;
 const headings = (host: ParentNode) => Array.from(host.querySelectorAll('[role="tabpanel"] h2, [role="tabpanel"] dt')).map(text);
+/** The map's code is a piece of its own that the browser fetches: wait for it, and for what it draws. */
+const settle = async () => {
+  await act(async () => void (await vi.dynamicImportSettled()));
+  await act(async () => undefined);
+};
+const panel = (host: ParentNode) => host.querySelector<HTMLElement>('[role="tabpanel"]')!;
+const row = (host: ParentNode, name: string) => Array.from(panel(host).querySelectorAll<HTMLElement>("button")).find((b) => text(b).startsWith(name));
 
 describe("the Atlas-style People list", () => {
   it("shows each person with their ring, title, department, communities, themes, counts and runway, and keeps what the office needs", async () => {
@@ -168,14 +216,84 @@ describe("the Atlas-style person page", () => {
     expect(pressed()).toEqual(["All papers86"]);
   });
 
-  it("shows connections as two lists beside the map", async () => {
-    const host = await mount(one("maya", "connections"));
-    expect(headings(host)).toEqual(["Has published with", "Shared subjects, no joint paper"]);
-    expect(host.querySelector('[data-atlas-canvas="net"]')).not.toBeNull();
-    const first = host.querySelector('[role="tabpanel"] li')!;
-    expect(text(first)).toBe("Inés Duarte9 papers together · both publish on type 1 diabetes and regulatory T cells");
-    expect(first.querySelector("a")!.getAttribute("href")).toBe(`/orbit/people/${person("ines").id}?tab=connections`);
-    expect(text(host.querySelector('[role="tabpanel"]'))).toContain("Ada Lindqvist · not in this directory");
+  it("draws the person's own Connections map from what the server read, and asks nothing more", async () => {
+    const host = await mount(one("maya", "connections", undefined, mapOf("maya")));
+    // Until the browser has the code that draws it, one line says what is coming.
+    expect(text(panel(host).querySelector('[data-map="loading"]'))).toBe(MAP_LOADING);
+    await settle();
+    const map = panel(host).querySelector('[data-connections="ego"]')!;
+    expect(map).not.toBeNull();
+    expect(asks.maps).toEqual([]);
+    // The words say what the picture does, with or without a canvas.
+    expect(text(map)).toContain("Chen has accepted papers with 11 of the other 35 investigators in Atlas.");
+    expect(headings(host)).toEqual(["Closest collaborators"]);
+    expect(text(row(host, "Inés Duarte"))).toBe("Inés Duarte9 papers together, 2014–2026 · 2 since 2024 · both lead authors on 5 · 1 NIH project together");
+    expect(map.querySelector('[data-connections-map="ego"]')!.getAttribute("aria-label")).toMatch(/Maya Chen|Chen/);
+    // No canvas to draw on here: the map's place is there, and nothing is drawn in it.
+    expect(map.querySelector("canvas")).toBeNull();
+    // The older two lists are gone.
+    expect(text(panel(host))).not.toContain("Has published with");
+    expect(host.querySelector('[data-atlas-canvas="net"]')).toBeNull();
+  });
+
+  it("opens a pair from the list, asks for its papers once, and offers the other person's own map", async () => {
+    const host = await mount(one("maya", "connections", undefined, mapOf("maya")));
+    await settle();
+    await click(row(host, "Inés Duarte"));
+    await settle();
+    const [maya, ines] = [fixtureAtlasId(person("maya").id)!, fixtureAtlasId(person("ines").id)!];
+    expect(asks.pairs).toEqual([{ first: maya, second: ines }]);
+    expect(text(panel(host).querySelector("h2"))).toBe("Maya Chen and Inés Duarte");
+    expect(text(panel(host))).toContain("Papers together, newest first");
+    // Every paper is a link to PubMed, and none is drawn from anywhere but the pair's own rows.
+    const papers = Array.from(panel(host).querySelectorAll<HTMLAnchorElement>('a[href^="https://pubmed.ncbi.nlm.nih.gov/"]'));
+    expect(papers).toHaveLength(9);
+    expect(text(panel(host))).toContain("Show 4 more papers");
+    expect(text(panel(host))).toContain("NIH projects together");
+    // The way back is where the keyboard lands.
+    expect(text(document.activeElement)).toBe("All connections");
+    await click(row(host, "All connections"));
+    await click(row(host, "Inés Duarte"));
+    await settle();
+    expect(asks.pairs).toHaveLength(1);
+  });
+
+  it("reads the map when its tab is first opened, once, and says so while it waits", async () => {
+    let open: () => void = () => undefined;
+    asks.gate = new Promise<void>((done) => (open = done));
+    asks.answer = mapOf("maya");
+    const host = await mount(one("maya"));
+    expect(asks.maps).toEqual([]);
+    await click(tab(host, "Connections"));
+    expect(asks.maps).toEqual([{ investigatorId: person("maya").id, community: null }]);
+    expect(text(panel(host).querySelector('[data-map="reading"]'))).toBe(MAP_READING);
+    await act(async () => open());
+    await settle();
+    expect(panel(host).querySelector('[data-connections="ego"]')).not.toBeNull();
+    // Leaving the tab and coming back asks nothing again.
+    await click(tab(host, "Papers"));
+    await click(tab(host, "Connections"));
+    await settle();
+    expect(panel(host).querySelector('[data-connections="ego"]')).not.toBeNull();
+    expect(asks.maps).toHaveLength(1);
+  });
+
+  it("says so where the copy of Atlas could not be read, and where the request did not get through", async () => {
+    const unread = await mount(one("maya", "connections", undefined, null));
+    expect(text(panel(unread).querySelector('[data-map="unread"]'))).toBe(MAP_UNREAD);
+    expect(asks.maps).toEqual([]);
+
+    asks.broken = true;
+    const broken = await mount(one("sana"));
+    await click(tab(broken, "Connections"));
+    await settle();
+    expect(text(panel(broken).querySelector('[data-map="unread"]'))).toBe(MAP_UNREAD);
+  });
+
+  it("says so where Atlas holds the person and has not put them on its map", async () => {
+    const host = await mount(one("maya", "connections", undefined, { pack: PACK, scope: SCOPE, ego: null }));
+    expect(text(panel(host).querySelector('[data-map="unplaced"]'))).toBe(mapUnplaced("Maya"));
+    expect(panel(host).querySelector("[data-connections]")).toBeNull();
   });
 
   it("lists papers, and narrows them by theme, role and words", async () => {
