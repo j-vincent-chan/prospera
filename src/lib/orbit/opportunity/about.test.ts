@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aboutOf, aboutStatus } from "@/lib/orbit/opportunity/about";
+import { aboutOf, aboutStatus, applicantWords } from "@/lib/orbit/opportunity/about";
 import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
 
 const TODAY = "2026-12-21";
@@ -57,5 +57,16 @@ describe("the notice's facts, in groups", () => {
     expect(a.summary).toBeNull();
     const long = `${"A sentence about the science. ".repeat(20)}`.trim();
     expect(aboutOf(notice(), long, "A sentence about the science.", {}, TODAY).summary).toBe(long);
+  });
+});
+
+describe("who may apply, in words", () => {
+  it("turns the feed's codes into words, universities first", () => {
+    expect(applicantWords("county_governments, public_and_state_institutions_of_higher_education, other, small_businesses")).toBe("Public and state universities, county governments, small businesses, others the notice names");
+  });
+  it("says a code it does not know plainly, and leaves the sponsor's own words alone", () => {
+    expect(applicantWords("tribal_colleges, state_governments")).toBe("State governments, tribal colleges");
+    expect(applicantWords("Institutions of higher education, nonprofits")).toBe("Institutions of higher education, nonprofits");
+    expect(applicantWords("  ")).toBeNull();
   });
 });
