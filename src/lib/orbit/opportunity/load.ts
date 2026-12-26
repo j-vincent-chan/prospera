@@ -41,7 +41,8 @@ import { resolveFundingOpportunityDescription } from "@/lib/funding-opportunitie
 import { lookupMechanismTaxonomy } from "@/lib/funding-opportunities/mechanism-taxonomy";
 import { loadNoticeFit, type NoticeFit } from "@/lib/funding-opportunities/notice-fit";
 import { resolveNoticeLinks } from "@/lib/funding-opportunities/notice-links";
-import { internalRoutingDate } from "@/lib/funding-opportunities/receipt-cycles";
+import { readNotice } from "@/lib/orbit/opportunity/notice-reading";
+import { internalRoutingDate, parseCycles } from "@/lib/funding-opportunities/receipt-cycles";
 import { getMatchBoard } from "@/lib/home/cached";
 import { overlayForOpportunity } from "@/lib/institution/curated";
 import type { OrbitContext } from "@/lib/orbit/context";
@@ -411,6 +412,8 @@ async function loadLive(context: OrbitContext, id: string, communitySlug: string
     notice,
     summary: resolveFundingOpportunityDescription({ description: row.description, raw_payload_json: row.raw_payload_json }) || null,
     about: aboutFactsOf(row),
+    reading: readNotice(row.guide_sections),
+    cycles: parseCycles(row.receipt_cycles),
     standing: row.standard_dates_apply === true,
     teamAward: codesOf(notice.code).some((c) => ["multi_project", "center"].includes(lookupMechanismTaxonomy(c)?.scale ?? "")),
     // What the notice asks for decides, where it has been classified. Before that, a request for applications is targeted by definition.

@@ -18,6 +18,8 @@ import type { CampusCheck, PublishedOverlay } from "@/lib/orbit/opportunity/camp
 import { detectInstitutionLimit } from "@/lib/orbit/opportunity/limited-detect";
 import type { CitedInput, PageFacts, PersonFacts, ThreadLine } from "@/lib/orbit/opportunity/model";
 import { internalRoutingDate } from "@/lib/funding-opportunities/receipt-cycles";
+import { readNotice } from "@/lib/orbit/opportunity/notice-reading";
+import type { ReceiptCycle } from "@/lib/funding-opportunities/receipt-cycles";
 import type { MatchDecision } from "@/lib/review/decisions";
 
 type Records = { papers: ReadonlyArray<readonly [title: string, meta: string]>; award: readonly [title: string, years: string]; lastFunded: number; trial?: readonly [title: string, role: string] };
@@ -175,6 +177,7 @@ const CONSIDERED: Partial<Record<FixtureNoticeKey, string>> = {
 /** The notice's further stored fields, for "About this opportunity". */
 const ABOUT: Partial<Record<FixtureNoticeKey, AboutFacts>> = {
   tolerance: { postedDate: "2026-10-06", openDate: "2026-11-16", earliestStart: "2027-12-01", expirationDate: "2029-01-08", applicantTypes: "Public and private institutions of higher education, nonprofits, hospitals", awardFloor: null, expectedAwards: 6, clinicalTrialNote: "Mechanistic studies only" },
+  cohort: { postedDate: "2026-09-14", expirationDate: "2028-05-08", applicantTypes: "public_and_state_institutions_of_higher_education, private_institutions_of_higher_education, nonprofits_non_higher_education_with_501c3, small_businesses, other" },
   early: { postedDate: "2026-11-02", applicantTypes: "Institutions of higher education, nonprofits", expectedAwards: 10 },
 };
 
@@ -210,7 +213,36 @@ const SECTIONS: Partial<Record<FixtureNoticeKey, unknown>> = {
     { part: 1, section: "overview", heading: "Purpose", text: "The fund supports pilot projects that map cell neighborhoods in damaged tissue." },
     { part: 2, section: "III", heading: "Who may apply", text: "Academic research groups may apply.\nEach institution may submit one concept note." },
   ],
-  tolerance: [{ part: 2, section: "III", heading: "Eligibility Information", text: "Applicant organizations may submit more than one application, provided that each application is scientifically distinct." }],
+  tolerance: [
+    { part: 2, section: "I", heading: "Tolerance inside the islet", text: "Studies should explain how immune cells are held back inside the islet, and what lets that control fail." },
+    { part: 2, section: "I", heading: "Tools that read single cells", text: "Applications may adapt a single-cell method to small tissue samples when the method answers the question above." },
+    { part: 2, section: "I", heading: "Applications Not Responsive to This Notice", text: "The following types of applications are not responsive to this notice and will not be reviewed:\n- Studies that propose a clinical trial\n- Studies of type 2 diabetes with no autoimmune question\n- Descriptive surveys with no test of mechanism" },
+    { part: 2, section: "II", heading: "Award Budget", text: "Budgets are limited to $500,000 in direct costs per year." },
+    { part: 2, section: "II", heading: "Award Project Period", text: "The maximum project period is 5 years." },
+    { part: 2, section: "III.1", heading: "Eligible Individuals (Program Director/Principal Investigator)", text: "Any individual(s) with the skills, knowledge, and resources necessary to carry out the proposed research is invited to work with their organization to develop an application." },
+    { part: 2, section: "III.3", heading: "Number of Applications", text: "Applicant organizations may submit more than one application, provided that each application is scientifically distinct." },
+  ],
+  cohort: [
+    { part: 2, section: "II", heading: "Award Budget", text: "Budgets are limited to $400,000 in direct costs per year." },
+    { part: 2, section: "II", heading: "Award Project Period", text: "The maximum project period is 4 years." },
+    { part: 2, section: "III.1", heading: "Eligible Individuals (Program Director/Principal Investigator)", text: "Any individual(s) with the skills, knowledge, and resources necessary to carry out the proposed research is invited to work with their organization to develop an application. Foreign components are not allowed." },
+  ],
+};
+
+/** The rounds the invented NIH notices are received in. */
+const CYCLES: Partial<Record<FixtureNoticeKey, ReceiptCycle[]>> = {
+  tolerance: [
+    { due: "2027-02-16", kind: "new", review: "July 2027", council: "October 2027", start: "December 2027" },
+    { due: "2027-03-16", kind: "renewal", review: "July 2027", council: "October 2027", start: "December 2027" },
+    { due: "2027-06-16", kind: "new", review: "November 2027", council: "January 2028", start: "April 2028" },
+  ],
+  cohort: [
+    { due: "2027-01-27", kind: "new", review: "June 2027", council: "September 2027", start: "November 2027" },
+    { due: "2027-02-26", kind: "renewal", review: "June 2027", council: "September 2027", start: "November 2027" },
+    { due: "2027-05-27", kind: "new", review: "October 2027", council: "January 2028", start: "March 2028" },
+    { due: "2027-06-28", kind: "renewal", review: "October 2027", council: "January 2028", start: "March 2028" },
+    { due: "2027-09-27", kind: "new", review: "February 2028", council: "May 2028", start: "July 2028" },
+  ],
 };
 
 const SUMMARY: Partial<Record<FixtureNoticeKey, string>> = {
@@ -341,6 +373,8 @@ export function fixturePageFacts(id: string, opts: { community: string | null; i
     notice,
     summary: (key && SUMMARY[key]) || null,
     about: (key && ABOUT[key]) || null,
+    reading: readNotice(key ? SECTIONS[key] : null),
+    cycles: (key && CYCLES[key]) || [],
     standing: false,
     teamAward: /^(P|U)\d/.test(notice.code ?? "") && /center/i.test(notice.title),
     targeted: Boolean(key) && notice.funder === "NIH",

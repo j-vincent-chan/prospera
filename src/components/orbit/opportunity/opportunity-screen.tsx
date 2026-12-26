@@ -7,18 +7,26 @@ import { watchOpportunityAction } from "@/app/actions/orbit-opportunity-actions"
 import { recordAnswerAction } from "@/app/actions/orbit-write-actions";
 import { ANSWER_WORD, type AnswerKind } from "@/components/orbit/opportunity/answers";
 import { CampusBlock } from "@/components/orbit/opportunity/campus-block";
+import { CallPanel, ChecksSection, DatesSection, DetailsSection, FactStrip, FitPanel, panel, ProsperaMark, SharePanel, VoiceKey, WantsSection } from "@/components/orbit/opportunity/decision-view";
 import { EvidencePanel } from "@/components/orbit/opportunity/evidence-panel";
 import { button, dayWord, fold, foldSummary, labelled, overline, primary, quiet, STATUS_LOOK, td, th } from "@/components/orbit/opportunity/styles";
+import { useOrbitToast } from "@/components/orbit/orbit-toast";
 import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
 import { TierMark } from "@/components/orbit/tier-mark";
 import { WriteComposer } from "@/components/orbit/write/composer";
 import type { OpportunityPage, PersonRow, SetAsideReason } from "@/lib/orbit/opportunity/model";
-import { EVIDENCE_PARAM, personHref } from "@/lib/orbit/paths";
+import { EVIDENCE_PARAM, opportunityHref, personHref } from "@/lib/orbit/paths";
 import { cn } from "@/lib/utils/cn";
 
 /**
- * One opportunity (spec §4): the notice's facts, a block for its kind, then
- * the people.
+ * One opportunity (spec §4), laid out as a decision: what it is and whether
+ * it is worth pursuing, who it fits, what the funder wants, its dates, the
+ * people in range, and the stored facts folded at the end. A block for its
+ * kind sits under the facts. The parts are in `decision-view.tsx`.
+ *
+ * Nobody is chosen when the page opens. The ring and the six checks describe
+ * what to look for until a person is picked, so the page does not steer
+ * anyone toward one name.
  *
  * The server builds the whole page (`buildOpportunityPage`), and this screen
  * draws it. After a write it asks the server for the page again, so what is
@@ -53,10 +61,15 @@ const chevron = (
 export function OpportunityScreen({ page, listHref, initialEvidence, community = null }: Props) {
   const [evidenceId, setEvidenceId] = useState<string | null>(initialEvidence);
   const [writing, setWriting] = useState<string[] | null>(null);
+  const [chosenId, setChosenId] = useState<string | null>(null);
+  const [sharing, setSharing] = useState(false);
+  const toast = useOrbitToast();
   const [ticked, setTicked] = useState<string[]>([]);
   const { pending, write } = useOrbitWrite();
   const everyone = [...page.people.rows, ...page.put];
   const open = everyone.find((r) => r.id === evidenceId) ?? null;
+  // Falls away by itself when the person leaves the list: set aside, or outside the community now shown.
+  const chosen = page.people.rows.find((r) => r.id === chosenId) ?? null;
   // A tick holds only while the person can still be written to for the first time: after a send it falls away with the refreshed page.
   const selectable = page.people.rows.filter((r) => r.select);
   const selected = selectable.filter((r) => ticked.includes(r.id));
@@ -89,52 +102,42 @@ export function OpportunityScreen({ page, listHref, initialEvidence, community =
   const recordAnswer = (row: PersonRow, answer: AnswerKind, note: string) => write(() => recordAnswerAction({ ...pair(row), answer, note: note.trim() || null }), () => ({ message: `Recorded for ${row.name}: ${ANSWER_WORD[answer].toLowerCase()}.` }));
   const watch = () => write(() => watchOpportunityAction({ opportunityId: page.id, watching: !page.watched }), () => ({ message: page.watched ? "Stopped watching this opportunity." : "Watching this opportunity." }));
 
+  /** A person's one main action, the same wherever it is offered. */
+  const nextAction = (row: PersonRow) =>
+    row.next?.kind === "shortlist" ? (
+      <button type="button" className={primary} disabled={pending} onClick={() => shortlist(row)}>
+        Shortlist<span className="sr-only"> {row.name}</span>
+      </button>
+    ) : row.next?.kind === "write" ? (
+      <button type="button" className={row.next.primary ? primary : button} onClick={() => compose([row.id])}>
+        {row.next.label}
+        <span className="sr-only"> {row.next.mode === "nudge" ? "" : "to "}{row.name}</span>
+      </button>
+    ) : row.next?.kind === "link" ? (
+      <Link href={row.next.href} className={primary}>
+        {row.next.label}
+        <span className="sr-only"> for {row.name}</span>
+      </Link>
+    ) : null;
+
   const { people } = page;
+  const closed = page.about.status.tone === "closed";
   const columns = 4 + (people.showFit ? 1 : 0) + (people.showStands ? 1 : 0) + (selectable.length ? 1 : 0);
 
   return (
     <div className="flex flex-col">
       <header className="flex flex-col gap-3.5 pb-5 pt-[clamp(18px,2.4vw,34px)]">
-        <p>
+        <div className="flex flex-wrap items-center justify-between gap-x-6">
           <Link href={listHref} className="inline-flex min-h-[44px] items-center gap-1.5 text-[14px] font-[580] text-orbit-muted hover:text-orbit-ink">
             <span aria-hidden="true">←</span> Opportunities
           </Link>
-        </p>
-        <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
-          <p className={cn(overline, "flex min-w-0 flex-[1_1_320px] flex-wrap items-center gap-x-3 gap-y-1.5 pt-2 text-orbit-blue")}>
-            <span data-status={page.about.status.tone} className={cn("inline-flex items-center rounded-full border px-2.5 py-[3px]", STATUS_LOOK[page.about.status.tone])}>
-              {page.about.status.word}
-            </span>
-            <span className="min-w-0">{page.eyebrow}</span>
-          </p>
-          <button type="button" className={button} aria-pressed={page.watched} disabled={pending} onClick={watch}>
-            {page.watched ? "Watching" : "Watch"}
-          </button>
-        </div>
-        <h1 className="max-w-[1100px] text-balance font-orbit-serif text-orbit-h1 font-[450] text-orbit-ink">{page.title}</h1>
-        {/* A notice nobody can apply to now says so in a sentence, above everything else about it. */}
-        {page.about.status.note ? (
-          <p role="note" className={cn("max-w-[900px] border-l-2 pl-4 text-[15px] text-orbit-ink", page.about.status.tone === "closed" ? "border-orbit-amber" : page.about.status.tone === "forecast" ? "border-orbit-violet" : "border-orbit-line")}>
-            <b className="font-semibold">{page.about.status.word}.</b> {page.about.status.note}
-          </p>
-        ) : null}
-        {page.lead ? <p className="max-w-[900px] text-orbit-lead text-orbit-text">{page.lead}</p> : null}
-        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[15px] text-orbit-text max-[900px]:flex-col max-[900px]:items-start">
-          {page.facts.map((f, i) => (
-            // The mark follows each fact, so a line that wraps never starts with one. On a phone each fact has its own line and needs none.
-            <span key={f} className="inline-flex items-center gap-3">
-              <span className={page.short && /working$/.test(f) ? "font-semibold text-orbit-amber" : undefined}>{f}</span>
-              {i < page.facts.length - 1 ? (
-                <span aria-hidden="true" className="text-orbit-muted max-[900px]:hidden">
-                  ·
-                </span>
-              ) : null}
-            </span>
-          ))}
-        </p>
-        {page.rule ? <p className="max-w-[900px] text-[14px] text-orbit-muted">{page.rule}</p> : null}
-        {page.links.notice || page.links.classic ? (
-          <p className="flex flex-wrap items-center gap-x-5">
+          <div className="flex flex-wrap items-center gap-x-4">
+            <button type="button" className={quiet} aria-pressed={page.watched} disabled={pending} onClick={watch}>
+              {page.watched ? "Watching" : "Watch"}
+            </button>
+            <button type="button" className={quiet} aria-expanded={sharing} onClick={() => setSharing((x) => !x)}>
+              Share
+            </button>
             {page.links.notice ? (
               <a href={page.links.notice} target="_blank" rel="noreferrer" className={quiet}>
                 Funder’s page<span aria-hidden="true"> ↗</span>
@@ -146,69 +149,70 @@ export function OpportunityScreen({ page, listHref, initialEvidence, community =
                 Open in classic Prospera
               </Link>
             ) : null}
-          </p>
+          </div>
+        </div>
+        {sharing ? (
+          <SharePanel
+            title={page.title}
+            note={page.brief.share}
+            onClose={() => setSharing(false)}
+            onCopied={(ok) => {
+              toast(ok ? { message: "Note and link copied." } : { message: "The browser would not copy it. The note is selected, so you can copy it yourself.", tone: "error" });
+              if (ok) setSharing(false);
+            }}
+          />
         ) : null}
+        <div className={cn("grid items-stretch gap-x-12 gap-y-7", closed ? null : "min-[1100px]:grid-cols-[minmax(0,1fr)_minmax(400px,34%)]")}>
+          <div className="flex flex-col gap-[18px]">
+            <p className={cn(overline, "flex flex-wrap items-center gap-x-3 gap-y-1.5 text-orbit-blue")}>
+              <span data-status={page.about.status.tone} className={cn("inline-flex items-center rounded-full border px-2.5 py-[3px]", STATUS_LOOK[page.about.status.tone])}>
+                {page.about.status.word}
+              </span>
+              <span>{page.eyebrow}</span>
+            </p>
+            <h1 className="text-balance font-orbit-serif text-[clamp(32px,3.45vw,50px)] font-[450] leading-[1.08] tracking-[-0.034em] text-orbit-ink">{page.title}</h1>
+            {/* A notice nobody can apply to now says so in a sentence, above everything else about it. */}
+            {page.about.status.note ? (
+              <p role="note" className={cn("max-w-[900px] border-l-2 pl-4 text-[15px] text-orbit-ink", page.about.status.tone === "closed" ? "border-orbit-amber" : page.about.status.tone === "forecast" ? "border-orbit-violet" : "border-orbit-line")}>
+                <b className="font-semibold">{page.about.status.word}.</b> {page.about.status.note}
+              </p>
+            ) : null}
+            {page.lead ? <p className="max-w-[760px] text-orbit-lead text-orbit-text">{page.lead}</p> : null}
+            <VoiceKey />
+            {page.brief.call ? (
+              <div className="mt-auto">
+                <CallPanel call={page.brief.call} />
+              </div>
+            ) : null}
+          </div>
+          {closed ? null : <FitPanel page={page} chosen={chosen} onChoose={setChosenId} action={chosen ? nextAction(chosen) : null} onEvidence={setEvidenceId} />}
+        </div>
+        <FactStrip strip={page.brief.strip} />
       </header>
 
       {page.kindNotes.map((note) => (
-        <p key={note} className="max-w-[900px] border-t border-orbit-rule py-4 text-orbit-text">
+        <p key={note} className="max-w-[900px] border-b border-orbit-rule py-4 text-orbit-text">
           {note}
         </p>
       ))}
 
       <CampusBlock opportunityId={page.id} campus={page.campus} />
 
-      <section aria-labelledby="orbit-about-heading" className="flex flex-col border-t border-orbit-rule pb-6 pt-[22px]">
-        <h2 id="orbit-about-heading" className="font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">
-          About this opportunity
-        </h2>
-        <div className="mt-4 grid gap-x-8 gap-y-6 min-[601px]:grid-cols-2 min-[1100px]:grid-cols-4">
-          {page.about.groups.map((g) => (
-            <div key={g.heading} className="flex min-w-0 flex-col gap-2">
-              <h3 className={cn(overline, "text-orbit-muted")}>{g.heading}</h3>
-              <dl className="flex flex-col gap-2 text-[14px]">
-                {g.items.map((item) =>
-                  item.label ? (
-                    <div key={item.label} className="flex flex-col">
-                      <dt className="text-[13px] text-orbit-muted">{item.label}</dt>
-                      <dd className="text-orbit-ink [overflow-wrap:anywhere]">{item.value}</dd>
-                    </div>
-                  ) : (
-                    // A line with no label is a note on the value above it.
-                    <dd key={item.value} className="-mt-1 text-[13px] text-orbit-muted">
-                      {item.value}
-                    </dd>
-                  ),
-                )}
-              </dl>
-            </div>
-          ))}
-        </div>
-        {page.about.summary ? (
-          <details className="group mt-4">
-            <summary className="inline-flex min-h-[44px] cursor-pointer list-none items-center gap-2 text-[14px] font-[580] text-orbit-blue marker:hidden [&::-webkit-details-marker]:hidden">
-              {chevron}
-              The notice’s full summary
-            </summary>
-            <p className="max-w-[900px] whitespace-pre-line pb-2 text-[15px] leading-[1.6] text-orbit-text">{page.about.summary}</p>
-          </details>
-        ) : null}
-        {page.links.notice ? (
-          <p className="pt-1 text-[13px] text-orbit-muted">
-            These are the facts on file. The{" "}
-            <a href={page.links.notice} target="_blank" rel="noreferrer" className="text-orbit-blue hover:underline hover:underline-offset-4">
-              funder’s page
-              <span className="sr-only"> (opens in a new tab)</span>
-            </a>{" "}
-            has the full text and is the final word.
-          </p>
-        ) : null}
-      </section>
+      <WantsSection brief={page.brief} noticeUrl={page.links.notice} />
+      {closed ? null : <ChecksSection page={page} chosen={chosen} onChoose={setChosenId} onEvidence={setEvidenceId} />}
+      <DatesSection brief={page.brief} />
 
-      <section aria-labelledby="orbit-people-heading" className="flex flex-col border-t border-orbit-rule pt-[22px]">
-        <h2 id="orbit-people-heading" className="font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">
-          {people.heading}
-        </h2>
+      <section aria-labelledby="orbit-people-heading" className="flex flex-col pt-12">
+        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+          <h2 id="orbit-people-heading" className="scroll-mt-4 font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">
+            {people.heading}
+          </h2>
+          {community && !closed ? (
+            <Link href={opportunityHref(page.id)} className={button}>
+              Find people in all communities
+            </Link>
+          ) : null}
+        </div>
         {people.note ? <p className="mt-1.5 max-w-[860px] text-[14px] text-orbit-text">{people.note}</p> : null}
         {people.same ? (
           <p className="mt-1.5 text-[14px] text-orbit-text">
@@ -251,7 +255,12 @@ export function OpportunityScreen({ page, listHref, initialEvidence, community =
         ) : null}
 
         {people.rows.length ? (
-          <table role="table" className="mt-4 w-full border-separate border-spacing-0 max-[900px]:block">
+          <div className={cn(panel, "mt-3")}>
+          <p className="flex items-center gap-2 pb-3 text-[13.5px] text-orbit-muted">
+            <ProsperaMark />
+            Fit and why are Prospera’s reading of each person’s record.
+          </p>
+          <table role="table" className="w-full border-separate border-spacing-0 max-[900px]:block">
             <thead role="rowgroup" className="max-[900px]:hidden">
               <tr role="row">
                 {selectable.length ? (
@@ -278,7 +287,7 @@ export function OpportunityScreen({ page, listHref, initialEvidence, community =
                     Where it stands
                   </th>
                 ) : null}
-                <th role="columnheader" scope="col" className={cn(th, "w-[190px]")}>
+                <th role="columnheader" scope="col" className={cn(th, "w-[272px]")}>
                   Next
                 </th>
               </tr>
@@ -321,25 +330,14 @@ export function OpportunityScreen({ page, listHref, initialEvidence, community =
                     </td>
                   ) : null}
                   <td role="cell" className={cn(td, "max-[900px]:pt-2")}>
-                    <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                      {row.next?.kind === "shortlist" ? (
-                        <button type="button" className={primary} disabled={pending} onClick={() => shortlist(row)}>
-                          Shortlist<span className="sr-only"> {row.name}</span>
-                        </button>
-                      ) : row.next?.kind === "write" ? (
-                        <button type="button" className={row.next.primary ? primary : button} onClick={() => compose([row.id])}>
-                          {row.next.label}
-                          <span className="sr-only"> {row.next.mode === "nudge" ? "" : "to "}{row.name}</span>
-                        </button>
-                      ) : row.next?.kind === "link" ? (
-                        <Link href={row.next.href} className={primary}>
-                          {row.next.label}
-                          <span className="sr-only"> for {row.name}</span>
-                        </Link>
-                      ) : null}
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                      {nextAction(row)}
                       <button type="button" className={quiet} onClick={() => setEvidenceId(row.id)}>
                         Evidence<span className="sr-only"> for {row.name}</span>
                       </button>
+                      <a href="#orbit-checks-heading" className={quiet} onClick={() => setChosenId(row.id)}>
+                        Checks<span className="sr-only"> for {row.name}</span>
+                      </a>
                     </span>
                   </td>
                 </tr>
@@ -353,6 +351,7 @@ export function OpportunityScreen({ page, listHref, initialEvidence, community =
               </tr>
             </tfoot>
           </table>
+          </div>
         ) : null}
       </section>
 
@@ -417,6 +416,8 @@ export function OpportunityScreen({ page, listHref, initialEvidence, community =
           </details>
         ) : null}
       </div>
+
+      <DetailsSection page={page} />
 
       <EvidencePanel row={open} title={page.title} noticeUrl={page.links.notice} reasons={page.reasons} pending={pending} onClose={() => setEvidenceId(null)} onShortlist={shortlist} onSnooze={snooze} onSetAside={setAside} onBack={back} onWrite={(row) => compose([row.id])} onRecordAnswer={recordAnswer} />
       <WriteComposer request={writing ? { opportunityId: page.id, people: writing } : null} onClose={() => setWriting(null)} />

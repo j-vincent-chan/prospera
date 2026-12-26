@@ -90,7 +90,7 @@ describe("the page as the server renders it", () => {
     const text = words(markup);
     expect(text).toContain("About this opportunity");
     expect(text).toContain("Sponsor NIH Institute NIDDK Award type R01");
-    expect(text).toContain("Amount Up to $500,000 The notice does not say whether this is for a year or for the whole award. Expected awards 6");
+    expect(text).toContain("Amount Up to $500,000 Note The notice does not say whether this is for a year or for the whole award. Expected awards 6");
     expect(text).toContain("Eligible applicants Public and private institutions of higher education, nonprofits, hospitals Clinical trials Not allowed. Mechanistic studies only");
     expect(text).toContain("Posted Oct 6 Opened Nov 16 Next due Feb 16 · in 57 days");
     // An open notice needs no sentence about its status.
@@ -112,9 +112,9 @@ describe("the page as the server renders it", () => {
     expect(text).toContain("NIH · NIDDK · R01 · Targeted");
     expect(text).toContain("Immune tolerance in type 1 diabetes");
     expect(text).toContain("Up to $500,000");
-    expect(text).toContain("Sponsor date Feb 16 · 57 days · 35 working");
-    expect(text).toContain("OSR routing Feb 8");
-    expect(text).toContain("Clinical trials are not allowed.");
+    expect(text).toContain("Next due date Feb 16 57 days away, 35 of them working. Then Jun 16.");
+    expect(text).toContain("Feb 8 Send it to OSR for the campus review.");
+    expect(text).toContain("Clinical trials are not allowed");
     expect(text).not.toMatch(/internal/i);
   });
   it("lists the people in range with a tier as a shape and a word, a reason and a last funded year", () => {
@@ -176,6 +176,58 @@ describe("the page as the server renders it", () => {
     const linked = html("tolerance", { links: { notice: "https://example.org/notice", classic: `/opportunities/${id("tolerance")}` } });
     expect(linked).toContain('href="https://example.org/notice"');
     expect(linked).toContain(`href="/opportunities/${id("tolerance")}"`);
+  });
+});
+
+describe("choosing who to check", () => {
+  const checks = (host: HTMLElement) => host.querySelector<HTMLElement>('[aria-labelledby="orbit-checks-heading"]')!;
+  it("opens with nobody chosen, so the page names no one above the list of people", async () => {
+    const markup = html("repair");
+    const text = words(markup);
+    expect(text).toContain("Who fits?");
+    expect(text).toContain("Six checks for any investigator");
+    const host = await mount(screen(pageFor("repair")));
+    expect(host.querySelectorAll('[aria-pressed="true"]').length).toBe(0);
+    expect(named(host.querySelector('[aria-labelledby="orbit-fit-heading"]')!, /^Shortlist/)).toBeUndefined();
+  });
+  it("lists people by surname, whatever their fit", async () => {
+    const host = await mount(screen(pageFor("tolerance")));
+    const names = Array.from(host.querySelectorAll<HTMLOptionElement>('select[aria-label="Choose a person"] option')).slice(1).map((o) => o.textContent!);
+    expect(names).toEqual([...names].sort((a, b) => a.split(" ").at(-1)!.localeCompare(b.split(" ").at(-1)!)));
+  });
+  it("fills the checks in for the person chosen, offers their one next step, and clears", async () => {
+    const host = await mount(screen(pageFor("repair")));
+    const fit = host.querySelector<HTMLElement>('[aria-labelledby="orbit-fit-heading"]')!;
+    await click(named(fit, person("eli").name));
+    expect(checks(host).textContent).toContain(`Six checks for ${person("eli").name}`);
+    expect(checks(host).querySelector('[data-check="research"]')!.getAttribute("data-status")).toBe("confirm");
+    await click(named(fit, `Shortlist ${person("eli").name}`));
+    expect(world.calls).toEqual([["shortlist", { opportunityId: id("repair"), investigatorId: person("eli").id, label: "moderate" }]]);
+    await click(named(fit, /^Clear/));
+    expect(checks(host).textContent).toContain("Six checks for any investigator");
+  });
+  it("shows no ring and no checks for a closed notice", () => {
+    const base = fixturePageFacts(id("tolerance"), { community: null, includeLeads: false })!;
+    const markup = html("tolerance", { notice: { ...base.notice, bucket: "closed", due: null, dueNote: "Closed Sep 3" }, matching: "closed", people: [], ruledOut: [] });
+    expect(markup).not.toContain("orbit-fit-heading");
+    expect(markup).not.toContain("orbit-checks-heading");
+  });
+});
+
+describe("sharing", () => {
+  it("opens a note the person can edit, and copies it with the page's plain address", async () => {
+    const written: string[] = [];
+    vi.stubGlobal("navigator", { clipboard: { writeText: async (t: string) => void written.push(t) } });
+    window.history.replaceState(null, "", `/orbit/opportunities/${id("tolerance")}?evidence=x`);
+    const host = await mount(screen(pageFor("tolerance")));
+    await click(named(host, "Share"));
+    const box = host.querySelector<HTMLTextAreaElement>('[aria-label="Share this opportunity"] textarea')!;
+    expect(box.value).toBe("Immune tolerance in type 1 diabetes, NIH R01. Up to $500,000, up to 5 years. Next due date Feb 16.");
+    await setValue(box, "Have a look.");
+    await click(named(host, "Copy note and link"));
+    expect(written).toEqual([`Have a look.\n${window.location.origin}/orbit/opportunities/${id("tolerance")}`]);
+    expect(toasts().join(" ")).toContain("Note and link copied.");
+    expect(world.calls).toEqual([]);
   });
 });
 

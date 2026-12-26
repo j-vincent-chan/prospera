@@ -28,6 +28,9 @@ import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
 import { calendarDaysBetween, countOf, shortDate, workingDaysBetween, type HolidayCalendar } from "@/lib/orbit/dates";
 import { aboutOf, type About, type AboutFacts } from "@/lib/orbit/opportunity/about";
 import { askDraft, campusBlock, LSP, type AskDraft, type CampusCheck, type CampusResult, type PublishedOverlay } from "@/lib/orbit/opportunity/campus";
+import { buildBrief, type Brief } from "@/lib/orbit/opportunity/brief";
+import type { NoticeReading } from "@/lib/orbit/opportunity/notice-reading";
+import type { ReceiptCycle } from "@/lib/funding-opportunities/receipt-cycles";
 import type { LimitFinding } from "@/lib/orbit/opportunity/limited-detect";
 import { RUNUP_DAYS, runupSizeOf, type RunupSize } from "@/lib/orbit/runup";
 import { matchState, STATE_WORD, type OrbitState, type RecipientRecord, type StoredTier } from "@/lib/orbit/state";
@@ -107,6 +110,10 @@ export type PageFacts = {
   summary: string | null;
   /** The notice's further stored fields, for "About this opportunity". Absent on a record that holds none. */
   about?: AboutFacts | null;
+  /** What the notice's stored text says about money, length and what it turns away. Absent where no sectioned text is on file. */
+  reading?: NoticeReading | null;
+  /** Every receipt date on file, with its review round. */
+  cycles?: readonly ReceiptCycle[];
   /** Stored facts that name the notice's kind. */
   standing: boolean;
   teamAward: boolean;
@@ -200,6 +207,11 @@ export type PersonRow = {
   /** The verdict label a decision records. */
   label: string | null;
   why: string;
+  /** The assessment's main gap, for the research check. */
+  gap: string | null;
+  eligibility: { text: string; settled: boolean } | null;
+  /** What the team's own records say about asking them. */
+  contact: { blocked: boolean; flagged: boolean; talking: boolean };
   /** "2027", or "None on record". */
   lastFunded: string;
   state: OrbitState | null;
@@ -247,6 +259,8 @@ export type OpportunityPage = {
   ruledOut: { rows: Array<{ id: string; name: string; reason: string; considered: string | null }>; more: boolean; note: string };
   /** Whether it is open, and the notice's stored facts in groups. */
   about: About;
+  /** The decision view: the call, the facts, the six checks and the dates. */
+  brief: Brief;
   reasons: SetAsideReason[];
   canDecide: boolean;
 };
@@ -555,6 +569,9 @@ function rowOf(p: PersonFacts, facts: PageFacts, timing: Timing): { row: PersonR
     tierNote: p.tier != null && !p.cannotAssess && p.eligibility && !p.eligibility.settled ? "Eligibility not settled" : null,
     label: p.label,
     why: p.tier == null ? "Not assessed against this notice." : p.cannotAssess ? "The notice text on file is incomplete." : p.why?.trim() ? sentence(p.why) : "No reason on file.",
+    gap: p.account?.gap?.trim() || p.gap?.trim() || null,
+    eligibility: p.eligibility,
+    contact: { blocked: p.doNotContact, flagged: Boolean(p.flag), talking: Boolean(live && live.status !== "selected") },
     lastFunded: p.lastFundedYear != null ? String(p.lastFundedYear) : p.awardsWord ? p.awardsWord : p.awardsRead ? "None on record" : "Could not be read",
     state,
     stateWord: state ? STATE_WORD[state] : "No place yet",
@@ -669,6 +686,7 @@ export function buildOpportunityPage(facts: PageFacts): OpportunityPage {
     put,
     ruledOut: { rows: ruledOut, more: facts.ruledOutMore, note: RULED_OUT_NOTE },
     about: aboutOf(n, facts.summary, lead, facts.about, today),
+    brief: buildBrief({ today, calendar: facts.calendar, notice: n, about: facts.about ?? null, reading: facts.reading ?? null, cycles: facts.cycles ?? [], timing, routing: facts.routing, block, cap, matching: facts.matching, lead, rows, institution: "UCSF" }),
     reasons: [...SET_ASIDE_REASONS],
     canDecide: facts.canDecide,
   };

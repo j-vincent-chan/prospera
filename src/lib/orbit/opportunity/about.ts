@@ -43,6 +43,40 @@ export type About = {
   groups: AboutGroup[];
 };
 
+/** The sponsor feed's applicant codes, in words. */
+const APPLICANT_WORDS: Record<string, string> = {
+  state_governments: "state governments",
+  county_governments: "county governments",
+  city_or_township_governments: "city or township governments",
+  special_district_governments: "special district governments",
+  independent_school_districts: "school districts",
+  public_and_state_institutions_of_higher_education: "public and state universities",
+  private_institutions_of_higher_education: "private universities",
+  federally_recognized_native_american_tribal_governments: "federally recognized Tribal governments",
+  other_native_american_tribal_organizations: "other Tribal organizations",
+  public_and_indian_housing_authorities: "public and Indian housing authorities",
+  nonprofits_non_higher_education_with_501c3: "nonprofits with 501(c)(3) status",
+  nonprofits_non_higher_education_without_501c3: "nonprofits without 501(c)(3) status",
+  individuals: "individuals",
+  for_profit_organizations_other_than_small_businesses: "larger businesses",
+  small_businesses: "small businesses",
+  unrestricted: "anyone",
+  other: "others the notice names",
+};
+const APPLICANT_ORDER = Object.keys(APPLICANT_WORDS).sort((a, b) => Number(/universit/.test(APPLICANT_WORDS[b]!)) - Number(/universit/.test(APPLICANT_WORDS[a]!)));
+
+/** Pure. Who may apply, in words: universities first, since that is what a campus office looks for. Text the sponsor wrote as words is left as it is. */
+export function applicantWords(stored: string | null | undefined): string | null {
+  const text = stored?.trim();
+  if (!text) return null;
+  const parts = text.split(/,\s*/);
+  if (!parts.some((p) => p in APPLICANT_WORDS || p.includes("_"))) return text;
+  const at = (p: string) => (p in APPLICANT_WORDS ? APPLICANT_ORDER.indexOf(p) : APPLICANT_ORDER.length - 1.5);
+  const said = Array.from(new Set(parts)).sort((a, b) => at(a) - at(b)).map((p) => APPLICANT_WORDS[p] ?? p.replace(/_/g, " "));
+  const joined = said.join(", ");
+  return joined.charAt(0).toUpperCase() + joined.slice(1);
+}
+
 const money = (n: number): string => `$${Math.round(n).toLocaleString("en-US")}`;
 const day = (iso: string | null | undefined, today: string): string | null => (iso && /^\d{4}-\d{2}-\d{2}/.test(iso) ? shortDate(iso.slice(0, 10), today) : null);
 
@@ -93,7 +127,7 @@ export function aboutOf(n: CatalogNotice, summary: string | null, lead: string |
 
   const trial = n.trial === "required" ? "Required" : n.trial === "not_allowed" ? "Not allowed" : n.trial === "allowed" ? "Allowed, not required" : null;
   add("Who can apply", [
-    ["Eligible applicants", facts.applicantTypes?.trim() || "Not listed"],
+    ["Eligible applicants", applicantWords(facts.applicantTypes) ?? "Not listed"],
     ["Career stage", n.early ? "For early-stage or new investigators" : null],
     ["Clinical trials", [trial, facts.clinicalTrialNote?.trim()].filter(Boolean).join(". ") || null],
   ]);
