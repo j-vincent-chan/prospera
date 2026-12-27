@@ -1,15 +1,23 @@
-import Link from "next/link";
-import { ProsperaWordmark } from "@/components/brand/prospera-logo";
-import { signOut } from "@/app/actions/auth";
-import { ToastProvider } from "@/components/ui/toast";
+import type { ReactNode } from "react";
+import { EntryFrame, EntryIdentity, EntryMain } from "@/components/entry/entry-frame";
+import { OrbitSurfaceProvider } from "@/components/orbit/orbit-surface";
+import { OrbitToastProvider } from "@/components/orbit/orbit-toast";
 import { createClient } from "@/lib/supabase/server";
 import { getProfile } from "@/lib/team/queries";
+import { orbitFontVariables } from "../(orbit)/orbit/fonts";
+import "../(orbit)/orbit/orbit.css";
 
 /**
- * Chrome for onboarding and invitation landings: brand bar with the signed-in
- * identity, no sidebar (Onboarding v2). Auth required; team membership not.
+ * The frame for onboarding: the dark one the sign-in and invitation pages
+ * use, with who is signed in beside the logo. Onboarding has several steps
+ * of different heights, so its column starts under the header instead of
+ * being centred, and it raises toasts, so Orbit's toast is mounted here (it
+ * needs to be told Orbit's fonts, because it draws outside this frame).
+ *
+ * Auth required (the page sends a signed-out visitor to sign in); team
+ * membership not.
  */
-export default async function BareLayout({ children }: { children: React.ReactNode }) {
+export default async function BareLayout({ children }: { children: ReactNode }) {
   const supabase = createClient();
   const {
     data: { user },
@@ -17,34 +25,12 @@ export default async function BareLayout({ children }: { children: React.ReactNo
   const profile = user ? await getProfile(supabase, user.id) : null;
 
   return (
-    <ToastProvider>
-      <div className="flex min-h-screen flex-col bg-canvas">
-        <header className="flex flex-wrap items-center justify-between border-b border-line bg-card px-8 py-5">
-          <Link href="/review" className="flex items-center gap-2.5" title="Prospera">
-            <ProsperaWordmark className="h-[30px] w-auto" />
-          </Link>
-          <div className="flex items-center gap-3.5 text-dense text-ink-muted">
-            {user ? (
-              <>
-                <span>
-                  Signed in as <span className="font-medium text-ink">{profile?.fullName ?? profile?.email ?? user.email}</span>
-                  {profile?.fullName && (profile.email ?? user.email) ? ` · ${profile.email ?? user.email}` : ""}
-                </span>
-                <form action={signOut}>
-                  <button type="submit" className="text-dense font-medium text-teal hover:text-navy">
-                    Sign out
-                  </button>
-                </form>
-              </>
-            ) : (
-              <Link href="/login" className="text-dense font-medium text-teal hover:text-navy">
-                Sign in
-              </Link>
-            )}
-          </div>
-        </header>
-        <main className="flex flex-1 flex-col items-center px-6 pb-16 pt-12">{children}</main>
-      </div>
-    </ToastProvider>
+    <EntryFrame logoHref="/review" aside={<EntryIdentity person={user ? { name: profile?.fullName ?? null, email: profile?.email ?? user.email ?? null } : null} />}>
+      <OrbitSurfaceProvider fontVariables={orbitFontVariables}>
+        <OrbitToastProvider>
+          <EntryMain top>{children}</EntryMain>
+        </OrbitToastProvider>
+      </OrbitSurfaceProvider>
+    </EntryFrame>
   );
 }
