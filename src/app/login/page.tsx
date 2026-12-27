@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
+import { field, label, primary, secondary } from "@/components/entry/styles";
 import { createClient } from "@/lib/supabase/client";
 import { LoginMark } from "./login-mark";
 
@@ -11,12 +12,6 @@ function safeNext(): string {
   const next = new URLSearchParams(window.location.search).get("next");
   return next && next.startsWith("/") && !next.startsWith("//") ? next : "/review";
 }
-
-/** Orbit's control styles (`components/orbit/opportunity/styles.ts`), at the size a sign-in form wants. */
-const field = "min-h-[46px] w-full rounded-[7px] border border-orbit-line bg-orbit-ground px-3 py-2 text-[16px] leading-[1.45] text-orbit-ink placeholder:text-orbit-muted/70";
-const label = "text-[13px] font-semibold text-orbit-text";
-const primary = "inline-flex min-h-[48px] w-full items-center justify-center gap-2.5 rounded-[7px] bg-orbit-act px-[17px] py-2 text-center text-[15px] font-semibold leading-[1.3] text-orbit-act-ink hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45";
-const secondary = "inline-flex min-h-[46px] w-full items-center justify-center rounded-[7px] border border-orbit-line px-[17px] py-2 text-center text-[15px] font-semibold leading-[1.3] text-orbit-ink hover:bg-orbit-raised disabled:cursor-not-allowed disabled:opacity-45";
 
 export default function LoginPage() {
   const emailId = useId();

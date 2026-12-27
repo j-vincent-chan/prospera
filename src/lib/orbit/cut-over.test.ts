@@ -219,7 +219,7 @@ describe("which classic pages take part", () => {
   });
 
   it("is no page outside the signed-in classic screens", () => {
-    const elsewhere = ["src/app/(public)", "src/app/(bare)", "src/app/(orbit-public)", "src/app/(orbit)", "src/app/api", "src/app/auth", "src/app/login"].flatMap((d) => files(join(process.cwd(), d))).filter((f) => /\.(ts|tsx)$/.test(f) && readFileSync(f, "utf8").includes("leadToOrbit"));
+    const elsewhere = ["src/app/(public)", "src/app/(bare)", "src/app/(entry)", "src/app/(orbit-public)", "src/app/(orbit)", "src/app/api", "src/app/auth", "src/app/login"].flatMap((d) => files(join(process.cwd(), d))).filter((f) => /\.(ts|tsx)$/.test(f) && readFileSync(f, "utf8").includes("leadToOrbit"));
     expect(elsewhere).toEqual([]);
   });
 
