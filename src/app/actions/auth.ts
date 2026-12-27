@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { safeNextPath } from "@/lib/auth/safe-next-path";
 import { createClient } from "@/lib/supabase/server";
 
 export async function signOut() {
@@ -11,8 +12,7 @@ export async function signOut() {
 
 /** Sign out, then land on `next` (used by the wrong-account invitation page). */
 export async function signOutTo(formData: FormData) {
-  const raw = formData.get("next");
-  const next = typeof raw === "string" && raw.startsWith("/") && !raw.startsWith("//") ? raw : "/login";
+  const next = safeNextPath(formData.get("next"), "/login");
   const supabase = createClient();
   await supabase.auth.signOut();
   redirect(next);

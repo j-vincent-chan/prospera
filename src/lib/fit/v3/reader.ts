@@ -151,9 +151,11 @@ export function verifyReading(answer: StoredAnswer, citations: Record<string, st
   const rank = grades.indexOf(answer.grade);
   // A change may stand without a grade, because the assessment often names none ("would lower the grade"). A grade may not stand without its change.
   if ((r.stronger_grade !== null && !r.stronger_if) || (r.weaker_grade !== null && !r.weaker_if)) throw Error("A grade needs its change.");
-  if (r.stronger_grade && grades.indexOf(r.stronger_grade) >= rank) throw Error("The stronger grade is not stronger.");
+  // An assessment can say what would make the match more secure at the grade it already has, and the reading then gives that grade as the stronger one. It is no step up, so the change stands and the grade is dropped: the screen shows the change with no grade beside it.
+  const stronger_grade = r.stronger_grade === answer.grade ? null : r.stronger_grade;
+  if (stronger_grade && grades.indexOf(stronger_grade) >= rank) throw Error("The stronger grade is not stronger.");
   if (r.weaker_grade && grades.indexOf(r.weaker_grade) <= rank) throw Error("The weaker grade is not weaker.");
-  return r;
+  return { ...r, stronger_grade };
 }
 
 /** Pure. Puts the investigator's name where the model wrote a placeholder. */

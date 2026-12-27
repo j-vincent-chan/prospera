@@ -5,6 +5,7 @@ import { ACCESS_PENDING_PATH, FORBIDDEN_MESSAGE, mustHaveAccess, posts, refusal,
 import { inviteOnlyMode } from "@/lib/beta/mode";
 import { CLASSIC_COOKIE, CLASSIC_COOKIE_MAX_AGE, CLASSIC_PARAM, SEARCH_HEADER, classicChoice } from "@/lib/orbit/cut-over";
 import { skipsSessionForFixtures } from "@/lib/orbit/fixtures/mode";
+import { safeNextPath } from "@/lib/auth/safe-next-path";
 
 export async function updateSession(request: NextRequest) {
   // The (app) layout reads x-pathname to gate users who have no team yet;
@@ -102,8 +103,7 @@ export async function updateSession(request: NextRequest) {
 
   if (user && path === "/login") {
     const url = request.nextUrl.clone();
-    const next = request.nextUrl.searchParams.get("next");
-    url.pathname = next && next.startsWith("/") && !next.startsWith("//") ? next : "/review";
+    url.pathname = safeNextPath(request.nextUrl.searchParams.get("next"));
     url.search = "";
     return NextResponse.redirect(url);
   }
