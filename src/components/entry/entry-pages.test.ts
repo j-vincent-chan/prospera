@@ -11,6 +11,7 @@ const PAGES: Record<string, string> = {
   "src/app/(entry)/invite/[token]/page.tsx": "src/app/(entry)/layout.tsx",
   "src/app/(entry)/join/[slug]/[token]/page.tsx": "src/app/(entry)/layout.tsx",
   "src/app/auth/continue/page.tsx": "src/app/auth/continue/layout.tsx",
+  "src/app/(bare)/onboarding/page.tsx": "src/app/(bare)/layout.tsx",
 };
 
 describe("the pages on the way in", () => {
@@ -25,12 +26,21 @@ describe("the pages on the way in", () => {
   });
 
   it("use none of the light screens' controls", () => {
-    const sources = [...Object.keys(PAGES), "src/components/onboarding/set-password-client.tsx", "src/components/onboarding/invite-sign-in-client.tsx", "src/components/entry/entry-frame.tsx"];
+    const sources = [...Object.keys(PAGES), "src/components/onboarding/set-password-client.tsx", "src/components/onboarding/invite-sign-in-client.tsx", "src/components/onboarding/onboarding-client.tsx", "src/components/entry/entry-frame.tsx"];
     for (const path of sources) expect(read(path), path).not.toContain("@/components/ui/");
   });
 
   it("are not also left behind in the light frames, where the same address would be defined twice", () => {
     for (const path of ["src/app/(bare)/set-password", "src/app/(bare)/invite", "src/app/(bare)/join", "src/app/(public)/auth"]) expect(existsSync(join(process.cwd(), path)), path).toBe(false);
+  });
+
+  it("mount Orbit's toast where a page raises one, with the fonts it needs outside the frame", () => {
+    const layout = read("src/app/(bare)/layout.tsx");
+    expect(layout).toContain("<OrbitSurfaceProvider fontVariables={orbitFontVariables}>");
+    expect(layout.indexOf("<OrbitSurfaceProvider")).toBeLessThan(layout.indexOf("<OrbitToastProvider>"));
+    const onboarding = read("src/components/onboarding/onboarding-client.tsx");
+    expect(onboarding).toContain("useOrbitToast()");
+    expect(onboarding).not.toContain("useToast()");
   });
 
   it("give a button that is sometimes a link its own hover color", () => {

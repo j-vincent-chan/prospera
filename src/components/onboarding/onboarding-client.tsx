@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { saveSelfDeclaredAction } from "@/app/actions/investigator-actions";
 import {
   acceptInvitationAction,
@@ -13,15 +13,10 @@ import {
   requestToJoinAction,
   sendInvitationsAction,
 } from "@/app/actions/team-actions";
+import { EntryHeading } from "@/components/entry/entry-frame";
+import { area, chip, field, label, note, overline, panel, primaryRow, quiet, secondaryRow, strong, textLink, tick, tile } from "@/components/entry/styles";
 import { SelfDeclaredFields } from "@/components/investigators/self-declared-fields";
-import { Button } from "@/components/ui/button";
-import { Field } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { Pill } from "@/components/ui/pill";
-import { RadioCard } from "@/components/ui/radio-card";
-import { Select } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
-import { useToast } from "@/components/ui/toast";
+import { useOrbitToast } from "@/components/orbit/orbit-toast";
 import { selfDeclaredFormToInput, type SelfDeclaredFormValue } from "@/lib/fit/self-declared";
 import { ORCID_PROBLEM, parseOrcid } from "@/lib/investigators/orcid";
 import { inviteLinkUrl } from "@/lib/team/urls";
@@ -37,21 +32,46 @@ type LandedTeam = { id: string; name: string; slug: string; role: TeamRole; invi
 /** The viewer's own directory record (matched by email) for the "How do you do research?" step; null hides the step. */
 export type SelfInvestigator = { id: string; fullName: string; orcid: string; research: SelfDeclaredFormValue };
 
-const TILE_TONES = [
-  "bg-navy text-white",
-  "bg-teal-tint text-teal",
-  "bg-navy-tint text-navy",
-  "bg-success-tint text-success",
-];
+/**
+ * Drawn in the dark entry frame (`components/entry`), in Orbit's colors and
+ * controls, like the sign-in and invitation pages before it. What each step
+ * does is the same as when the page was light.
+ */
 
-function TeamTile({ name, index, size = 32 }: { name: string; index: number; size?: number }) {
+/** A block divided into rows: a head, then one row per team. */
+const listPanel = cn(panel, "overflow-hidden");
+const rowPad = "px-[clamp(16px,2.4vw,24px)]";
+/** A team's row: its initials, its name and a line about it, then what can be done. On a phone the last drops under the first two. */
+const teamRow = cn(rowPad, "grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 border-t border-orbit-rule py-4 max-sm:grid-cols-[auto_minmax(0,1fr)]");
+const teamRowEnd = "max-sm:col-span-2";
+const rowTitle = "text-[16px] font-semibold leading-snug text-orbit-ink";
+const rowNote = "mt-0.5 text-[13.5px] leading-normal text-orbit-muted";
+/** A block that is one sentence and one button. */
+const offer = cn(panel, rowPad, "flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-5");
+/** The last line of a step: what is skipped or explained on the left, the way on at the right. */
+const foot = "flex flex-wrap items-center justify-between gap-x-6 gap-y-3";
+
+function TeamTile({ name: teamName }: { name: string }) {
   return (
-    <span
-      style={{ width: size, height: size }}
-      className={cn("flex shrink-0 items-center justify-center rounded-tile text-micro font-semibold", TILE_TONES[index % TILE_TONES.length])}
-    >
-      {teamInitials(name)}
+    <span aria-hidden className={tile}>
+      {teamInitials(teamName)}
     </span>
+  );
+}
+
+/** A choice with a title and a line under it, in a box that lights when it is the one chosen. */
+function Choice({ checked, onChange, title, suffix, description }: { checked: boolean; onChange: () => void; title: ReactNode; suffix?: string; description: string }) {
+  return (
+    <label className={cn("flex cursor-pointer items-start gap-3 rounded-[9px] border px-3.5 py-3", checked ? "border-orbit-blue bg-orbit-blue/10" : "border-orbit-line")}>
+      <input type="radio" name="disc" checked={checked} onChange={onChange} className={cn(tick, "mt-0.5")} />
+      <span>
+        <span className="block text-[15px] font-semibold text-orbit-ink">
+          {title}
+          {suffix ? <span className="font-normal text-orbit-muted"> {suffix}</span> : null}
+        </span>
+        <span className="block text-[13.5px] leading-normal text-orbit-muted">{description}</span>
+      </span>
+    </label>
   );
 }
 
@@ -77,7 +97,7 @@ export function OnboardingClient({
   selfInvestigator: SelfInvestigator | null;
 }) {
   const router = useRouter();
-  const toast = useToast();
+  const toast = useOrbitToast();
   const [pending, startTransition] = useSubmitTransition();
   const [step, setStep] = useState<OnboardingStep>(initialStep);
   const [created, setCreated] = useState<LandedTeam | null>(landedTeam && landedTeam.role === "owner" ? landedTeam : null);
@@ -128,85 +148,76 @@ export function OnboardingClient({
   const hasPending = pendingRequests.length > 0 || invitations.length > 0;
 
   return (
-    <div className="flex w-full max-w-[640px] flex-col gap-5">
+    <div className="flex w-full max-w-[640px] flex-col gap-6">
       {step === "chooser" ? (
         <>
-          <div>
-            <h1 className="m-0 text-[26px] font-semibold leading-tight tracking-[-0.015em] text-ink">Welcome, {viewer.firstName}</h1>
-            <p className="mb-0 mt-2 text-body leading-relaxed text-ink-body">
-              Prospera work lives in team workspaces. Join the team you work with, or start a new one. Someone who invited you? Open the link in their email and you&apos;ll land straight in the workspace.
-            </p>
-          </div>
+          <EntryHeading
+            title={<>Welcome, {viewer.firstName}</>}
+            lead="Prospera work lives in team workspaces. Join the team you work with, or start a new one. Someone who invited you? Open the link in their email and you&apos;ll land straight in the workspace."
+          />
 
-          <section className="rounded-card border border-line bg-card">
-            <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-3.5">
-              <h2 className="m-0 text-section font-semibold uppercase text-ink">Teams at {viewer.domain} you can request to join</h2>
-              <span className="text-meta text-ink-muted">Only teams that chose to be discoverable</span>
+          <section className={listPanel}>
+            <div className={cn(rowPad, "flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-4")}>
+              <h2 className={cn(overline, "text-orbit-text")}>Teams at {viewer.domain} you can request to join</h2>
+              <span className="text-[13px] text-orbit-muted">Only teams that chose to be discoverable</span>
             </div>
-            <div className="border-b border-line-row px-5 py-3">
-              <Input
-                aria-label="Search teams"
-                placeholder="Search teams by name or department…"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
+            <div className={cn(rowPad, "border-t border-orbit-rule py-4")}>
+              <input type="search" aria-label="Search teams" placeholder="Search teams by name or department…" value={query} onChange={(e) => setQuery(e.target.value)} className={field} />
             </div>
             {filtered.length === 0 ? (
-              <div className="px-5 py-6 text-center text-dense text-ink-muted">
-                {discoverable.length === 0 ? "No discoverable teams yet." : "No teams match that search."}
-              </div>
+              <div className={cn(rowPad, "border-t border-orbit-rule py-7 text-center text-[14.5px] text-orbit-muted")}>{discoverable.length === 0 ? "No discoverable teams yet." : "No teams match that search."}</div>
             ) : null}
-            {filtered.map((t, i) => {
+            {filtered.map((t) => {
               const requested = requestedTeamIds.has(t.id);
               return (
-                <div key={t.id} className="grid grid-cols-[32px_minmax(0,1fr)_auto] items-center gap-3.5 border-t border-line-row px-5 py-3.5">
-                  <TeamTile name={t.name} index={i} />
-                  <div className="min-w-0">
-                    <p className="m-0 text-body font-medium text-ink">{t.name}</p>
-                    <p className="mb-0 mt-0.5 text-meta text-ink-muted">
+                <div key={t.id} className={teamRow}>
+                  <TeamTile name={t.name} />
+                  <div>
+                    <p className={rowTitle}>{t.name}</p>
+                    <p className={rowNote}>
                       {t.memberCount} member{t.memberCount === 1 ? "" : "s"}
                       {t.ownerName ? ` · owner ${t.ownerName}` : ""}
                       {t.description ? ` · ${t.description}` : ""}
                     </p>
                   </div>
                   {requested ? (
-                    <span className="inline-flex items-center gap-2 whitespace-nowrap text-meta text-ink-muted">
+                    <span className={cn(teamRowEnd, "inline-flex items-center gap-3 whitespace-nowrap text-[13.5px] text-orbit-muted")}>
                       Requested · waiting
-                      <button type="button" onClick={() => cancel(t.id, t.name)} disabled={pending} className="text-meta font-medium text-teal hover:text-navy">
+                      <button type="button" onClick={() => cancel(t.id, t.name)} disabled={pending} className={cn(textLink, "inline-flex min-h-[44px] items-center disabled:cursor-not-allowed disabled:opacity-45")}>
                         Cancel
                       </button>
                     </span>
                   ) : (
-                    <Button variant="primary" size={32} onClick={() => request(t)} disabled={pending}>
+                    <button type="button" onClick={() => request(t)} disabled={pending} className={cn(primaryRow, teamRowEnd)}>
                       Request to join
-                    </Button>
+                    </button>
                   )}
                 </div>
               );
             })}
-            <div className="border-t border-line-row px-5 py-3 text-meta leading-normal text-ink-muted">
-              Don&apos;t see your team? It may be invite-only. Ask a team owner to invite you by email, or create a new team below.
-            </div>
+            <p className={cn(rowPad, "border-t border-orbit-rule py-4 text-[13.5px] leading-normal text-orbit-muted")}>Don&apos;t see your team? It may be invite-only. Ask a team owner to invite you by email, or create a new team below.</p>
           </section>
 
-          <section className="flex items-center justify-between gap-4 rounded-card border border-line bg-card px-5 py-4">
-            <div>
-              <p className="m-0 text-body font-medium text-ink">Start a new team</p>
-              <p className="mb-0 mt-0.5 text-dense leading-normal text-ink-muted">
-                You become the owner, invite colleagues, and set up monitored communities and investigators.
-              </p>
+          <section className={offer}>
+            <div className="flex-1 basis-[260px]">
+              <p className={rowTitle}>Start a new team</p>
+              <p className={rowNote}>You become the owner, invite colleagues, and set up monitored communities and investigators.</p>
             </div>
-            <Button variant="secondary" onClick={() => setStep("create")}>Create a team</Button>
+            <button type="button" onClick={() => setStep("create")} className={secondaryRow}>
+              Create a team
+            </button>
           </section>
 
           {hasPending ? (
             <div className="flex justify-end">
-              <Button variant="primary" onClick={() => setStep("waiting")}>Continue</Button>
+              <button type="button" onClick={() => setStep("waiting")} className={primaryRow}>
+                Continue
+              </button>
             </div>
           ) : hasTeam ? (
             <div className="flex justify-end">
-              <Link href="/review">
-                <Button variant="secondary">Back to Discover</Button>
+              <Link href="/review" className={secondaryRow}>
+                Back to Discover
               </Link>
             </div>
           ) : null}
@@ -286,6 +297,8 @@ function CreateStep({
   onBack: () => void;
   onCreated: (team: LandedTeam) => void;
 }) {
+  const nameId = useId();
+  const descriptionId = useId();
   const [pending, startTransition] = useSubmitTransition();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -318,68 +331,81 @@ function CreateStep({
 
   return (
     <>
-      <button type="button" onClick={onBack} className="self-start text-dense text-ink-muted hover:text-ink">← Back</button>
-      <div>
-        <p className="mb-1.5 mt-0 text-label font-semibold uppercase text-ink-muted">Step 1 of {total} · Team details</p>
-        <h1 className="m-0 text-[26px] font-semibold leading-tight tracking-[-0.015em] text-ink">Create a team</h1>
-      </div>
-      <section className="flex flex-col gap-4 rounded-card border border-line bg-card p-5">
-        <Field label="Team name" error={error ?? undefined} help={<>Workspace address: <span className="font-mono text-ink">prospera.ucsf.edu/t/{slug}</span></>}>
-          {({ id, invalid }) => (
-            <Input id={id} invalid={invalid} value={name} onChange={(e) => setName(e.target.value)} placeholder="Pediatrics Research Development" className="h-[38px]" />
-          )}
-        </Field>
+      <button type="button" onClick={onBack} className={cn(quiet, "-mb-3 self-start")}>
+        ← Back
+      </button>
+      <EntryHeading eyebrow={`Step 1 of ${total} · Team details`} title="Create a team" />
+      <section className={cn(panel, "flex flex-col gap-5 p-[clamp(18px,2.4vw,28px)]")}>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={nameId} className={label}>
+            Team name
+          </label>
+          <input
+            id={nameId}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Pediatrics Research Development"
+            aria-invalid={error ? true : undefined}
+            aria-describedby={`${nameId}-note`}
+            className={cn(field, error && "border-orbit-red")}
+          />
+          <p id={`${nameId}-note`} role={error ? "alert" : undefined} className={cn(note, error && "text-orbit-red")}>
+            {error ?? (
+              <>
+                Workspace address: <span className="font-orbit-mono text-orbit-text [overflow-wrap:anywhere]">prospera.ucsf.edu/t/{slug}</span>
+              </>
+            )}
+          </p>
+        </div>
         {similar.length > 0 ? (
-          <div className="flex items-center justify-between gap-3 rounded-tile border border-warning-border bg-warning-tint px-3 py-2.5 text-dense leading-normal text-warning-dark">
-            <span>
-              A similar team already exists at {domain}: <span className="font-medium">{similar[0].name}</span> ({similar[0].memberCount} member{similar[0].memberCount === 1 ? "" : "s"}). Duplicate teams split the same work.
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-[9px] border border-orbit-amber/40 bg-orbit-amber/10 px-4 py-3 text-[14.5px] leading-normal text-orbit-text">
+            <span className="flex-1 basis-[240px]">
+              A similar team already exists at {domain}: <span className={strong}>{similar[0].name}</span> ({similar[0].memberCount} member{similar[0].memberCount === 1 ? "" : "s"}). Duplicate teams split the same work.
             </span>
             {similar[0].discoverable ? (
-              <button type="button" onClick={onBack} className="h-7 shrink-0 whitespace-nowrap rounded-control border border-warning-border bg-card px-2.5 text-dense font-medium text-warning-dark">
+              <button type="button" onClick={onBack} className={secondaryRow}>
                 Request to join instead
               </button>
             ) : null}
           </div>
         ) : null}
-        <Field label="Description" hint="(shown to people who find the team)">
-          {({ id }) => (
-            <Textarea id={id} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Research development for the Department of Pediatrics: funding scans, PI matching and outreach." />
-          )}
-        </Field>
-        <div>
-          <p className="mb-2 mt-0 text-dense font-medium text-ink">Who can find this team</p>
-          <div className="flex flex-col gap-2">
-            <RadioCard
-              name="disc"
-              checked={discoverability === "invite_only"}
-              onChange={() => setDiscoverability("invite_only")}
-              title="Invite only"
-              suffix="· recommended"
-              description="Hidden from search. People join through your invitations."
-            />
-            <RadioCard
-              name="disc"
-              checked={discoverability === "domain"}
-              onChange={() => setDiscoverability("domain")}
-              title={`Anyone at ${domain} can find and request to join`}
-              description={`You approve every request. Nobody outside ${domain} can see the team.`}
-            />
-          </div>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={descriptionId} className={label}>
+            Description <span className="font-normal text-orbit-muted">(shown to people who find the team)</span>
+          </label>
+          <textarea
+            id={descriptionId}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Research development for the Department of Pediatrics: funding scans, PI matching and outreach."
+            className={area}
+          />
         </div>
+        <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
+          <legend className={cn(label, "mb-2")}>Who can find this team</legend>
+          <Choice checked={discoverability === "invite_only"} onChange={() => setDiscoverability("invite_only")} title="Invite only" suffix="· recommended" description="Hidden from search. People join through your invitations." />
+          <Choice
+            checked={discoverability === "domain"}
+            onChange={() => setDiscoverability("domain")}
+            title={`Anyone at ${domain} can find and request to join`}
+            description={`You approve every request. Nobody outside ${domain} can see the team.`}
+          />
+        </fieldset>
       </section>
-      <div className="flex items-center justify-between gap-4">
-        <span className="text-meta text-ink-muted">Next: invite members, then import communities and investigators. Both can be skipped.</span>
-        <Button variant="primary" onClick={submit} disabled={pending || name.trim().length < 3}>
+      <div className={foot}>
+        <span className={cn(note, "flex-1 basis-[260px]")}>Next: invite members, then import communities and investigators. Both can be skipped.</span>
+        <button type="button" onClick={submit} disabled={pending || name.trim().length < 3} className={primaryRow}>
           {pending ? "Creating…" : "Create team"}
-        </Button>
+        </button>
       </div>
     </>
   );
 }
 
 function InviteStep({ team, total, onBack, onDone }: { team: LandedTeam; total: number; onBack: () => void; onDone: () => void }) {
-  const toast = useToast();
+  const toast = useOrbitToast();
   const [pending, startTransition] = useSubmitTransition();
+  const emailsId = useId();
   const [emailsText, setEmailsText] = useState("");
   const [role, setRole] = useState<"member" | "admin">("member");
   const emails = useMemo(() => Array.from(new Set(emailsText.split(/[\s,;]+/).map((e) => e.trim().toLowerCase()).filter(Boolean))), [emailsText]);
@@ -397,44 +423,46 @@ function InviteStep({ team, total, onBack, onDone }: { team: LandedTeam; total: 
 
   return (
     <>
-      <div>
-        <p className="mb-1.5 mt-0 text-label font-semibold uppercase text-ink-muted">Step 2 of {total} · Invite members</p>
-        <h1 className="m-0 text-[26px] font-semibold leading-tight tracking-[-0.015em] text-ink">{team.name} is ready</h1>
-        <p className="mb-0 mt-2 text-body leading-relaxed text-ink-body">
-          You&apos;re the owner. Invited people sign in with UCSF MyAccess and land directly in the workspace; no approval step.
-        </p>
-      </div>
-      <section className="flex flex-col gap-3.5 rounded-card border border-line bg-card p-5">
-        <Field label="Email addresses" help="Paste a list; commas, spaces or new lines all work. Invitations expire after 30 days.">
-          {({ id }) => <Textarea id={id} value={emailsText} onChange={(e) => setEmailsText(e.target.value)} className="min-h-[72px]" placeholder="jordan.kim@ucsf.edu, alex.romero@ucsf.edu" />}
-        </Field>
-        <div className="flex items-center gap-3">
-          <label htmlFor="invite-role" className="text-dense font-medium text-ink">Invite as</label>
-          <Select id="invite-role" size={32} value={role} onChange={(e) => setRole(e.target.value as "member" | "admin")}>
+      <EntryHeading eyebrow={`Step 2 of ${total} · Invite members`} title={<>{team.name} is ready</>} lead="You&apos;re the owner. Invited people sign in with UCSF MyAccess and land directly in the workspace; no approval step." />
+      <section className={cn(panel, "flex flex-col gap-5 p-[clamp(18px,2.4vw,28px)]")}>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={emailsId} className={label}>
+            Email addresses
+          </label>
+          <textarea id={emailsId} aria-describedby={`${emailsId}-note`} value={emailsText} onChange={(e) => setEmailsText(e.target.value)} className={area} placeholder="jordan.kim@ucsf.edu, alex.romero@ucsf.edu" />
+          <p id={`${emailsId}-note`} className={note}>
+            Paste a list; commas, spaces or new lines all work. Invitations expire after 30 days.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <label htmlFor="invite-role" className={label}>
+            Invite as
+          </label>
+          <select id="invite-role" value={role} onChange={(e) => setRole(e.target.value as "member" | "admin")} className={cn(field, "max-w-full cursor-pointer font-medium sm:w-auto")}>
             <option value="member">Member — triage, edit, send outreach</option>
             <option value="admin">Admin — also manage members and settings</option>
-          </Select>
+          </select>
         </div>
         {link ? (
-          <div className="rounded-tile border border-line bg-canvas px-3 py-2.5 text-dense leading-normal text-ink-body">
-            Or share an invite link: <span className="font-mono text-meta text-ink">{link}</span> · people at ucsf.edu who open it become a pending request you approve · expires in 7 days ·{" "}
-            <button
-              type="button"
-              className="font-medium text-teal hover:text-navy"
-              onClick={() => navigator.clipboard.writeText(link).then(() => toast({ message: "Invite link copied" }))}
-            >
+          <div className="rounded-[9px] border border-orbit-rule bg-orbit-ground px-4 py-3 text-[14px] leading-[1.55] text-orbit-text">
+            Or share an invite link: <span className="font-orbit-mono text-[13px] text-orbit-ink [overflow-wrap:anywhere]">{link}</span> · people at ucsf.edu who open it become a pending request you approve · expires in 7 days ·{" "}
+            <button type="button" className={textLink} onClick={() => navigator.clipboard.writeText(link).then(() => toast({ message: "Invite link copied" }))}>
               Copy
             </button>
           </div>
         ) : null}
       </section>
-      <div className="flex items-center justify-between">
-        <button type="button" onClick={onDone} className="text-dense font-medium text-ink-muted hover:text-ink">Skip for now</button>
-        <div className="flex gap-2">
-          <Button variant="secondary" onClick={onBack}>Back</Button>
-          <Button variant="primary" onClick={send} disabled={pending || emails.length === 0}>
+      <div className={foot}>
+        <button type="button" onClick={onDone} className={quiet}>
+          Skip for now
+        </button>
+        <div className="flex flex-wrap gap-2.5">
+          <button type="button" onClick={onBack} className={secondaryRow}>
+            Back
+          </button>
+          <button type="button" onClick={send} disabled={pending || emails.length === 0} className={primaryRow}>
             {pending ? "Sending…" : `Send ${emails.length || ""} invitation${emails.length === 1 ? "" : "s"}`.replace("  ", " ")}
-          </Button>
+          </button>
         </div>
       </div>
     </>
@@ -455,7 +483,7 @@ function WaitingStep({
   onAccepted: (team: LandedTeam) => void;
 }) {
   const router = useRouter();
-  const toast = useToast();
+  const toast = useOrbitToast();
   const [pending, startTransition] = useSubmitTransition();
   const [hidden, setHidden] = useState<Set<string>>(new Set());
 
@@ -490,67 +518,73 @@ function WaitingStep({
 
   return (
     <>
-      <div>
-        <h1 className="m-0 text-[26px] font-semibold leading-tight tracking-[-0.015em] text-ink">Waiting for approval</h1>
-        <p className="mb-0 mt-2 text-body leading-relaxed text-ink-body">
-          A team owner has to approve your request before you can see the team&apos;s shared work. You&apos;ll get an email when they do. Meanwhile, the funding catalog is open to you.
-        </p>
-      </div>
-      <section className="rounded-card border border-line bg-card">
-        <div className="border-b border-line px-5 py-3.5">
-          <h2 className="m-0 text-section font-semibold uppercase text-ink">Your requests and invitations</h2>
+      <EntryHeading
+        title="Waiting for approval"
+        lead="A team owner has to approve your request before you can see the team&apos;s shared work. You&apos;ll get an email when they do. Meanwhile, the funding catalog is open to you."
+      />
+      <section className={listPanel}>
+        <div className={cn(rowPad, "py-4")}>
+          <h2 className={cn(overline, "text-orbit-text")}>Your requests and invitations</h2>
         </div>
-        {rows.map((row, i) =>
+        {rows.map((row) =>
           row.kind === "request" ? (
-            <div key={row.r.id} className="grid grid-cols-[32px_minmax(0,1fr)_auto] items-center gap-3.5 border-t border-line-row px-5 py-3.5">
-              <TeamTile name={row.r.teamName} index={i} />
-              <div className="min-w-0">
-                <p className="m-0 flex items-center gap-2 text-body font-medium text-ink">
-                  {row.r.teamName} <Pill variant="status-needs-review">Request pending</Pill>
+            <div key={row.r.id} className={teamRow}>
+              <TeamTile name={row.r.teamName} />
+              <div>
+                <p className={cn(rowTitle, "flex flex-wrap items-center gap-x-2.5 gap-y-1")}>
+                  {row.r.teamName} <span className={cn(chip, "border-orbit-amber/60 text-orbit-amber")}>Request pending</span>
                 </p>
-                <p className="mb-0 mt-0.5 text-meta text-ink-muted">Requested {fmtShort(row.r.requestedAt)} · waiting for a team owner</p>
+                <p className={rowNote}>Requested {fmtShort(row.r.requestedAt)} · waiting for a team owner</p>
               </div>
-              <Button variant="secondary" size={32} onClick={() => cancel(row.r)} disabled={pending}>Cancel request</Button>
+              <button type="button" onClick={() => cancel(row.r)} disabled={pending} className={cn(secondaryRow, teamRowEnd)}>
+                Cancel request
+              </button>
             </div>
           ) : (
-            <div key={row.i.id} className="grid grid-cols-[32px_minmax(0,1fr)_auto] items-center gap-3.5 border-t border-line-row px-5 py-3.5">
-              <TeamTile name={row.i.teamName} index={i} />
-              <div className="min-w-0">
-                <p className="m-0 flex items-center gap-2 text-body font-medium text-ink">
-                  {row.i.teamName} <Pill variant="tag-selected">Invitation</Pill>
+            <div key={row.i.id} className={teamRow}>
+              <TeamTile name={row.i.teamName} />
+              <div>
+                <p className={cn(rowTitle, "flex flex-wrap items-center gap-x-2.5 gap-y-1")}>
+                  {row.i.teamName} <span className={cn(chip, "border-orbit-blue/60 text-orbit-blue")}>Invitation</span>
                 </p>
-                <p className="mb-0 mt-0.5 text-meta text-ink-muted">
+                <p className={rowNote}>
                   Invited by {row.i.invitedByName ?? "a team owner"} · {fmtShort(row.i.createdAt)} · as {ROLE_LABEL[row.i.role]} · expires {fmtShort(row.i.expiresAt)}
                 </p>
               </div>
-              <div className="flex gap-1.5">
-                <Button variant="primary" size={32} onClick={() => accept(row.i)} disabled={pending}>Accept</Button>
-                <Button variant="secondary" size={32} onClick={() => decline(row.i)} disabled={pending}>Decline</Button>
+              <div className={cn(teamRowEnd, "flex gap-2.5")}>
+                <button type="button" onClick={() => accept(row.i)} disabled={pending} className={cn(primaryRow, "max-sm:flex-1")}>
+                  Accept
+                </button>
+                <button type="button" onClick={() => decline(row.i)} disabled={pending} className={cn(secondaryRow, "max-sm:flex-1")}>
+                  Decline
+                </button>
               </div>
             </div>
           ),
         )}
         {rows.length === 0 ? (
-          <div className="p-5 text-center text-dense text-ink-muted">
+          <div className={cn(rowPad, "border-t border-orbit-rule py-7 text-center text-[14.5px] text-orbit-muted")}>
             Nothing pending.{" "}
-            <button type="button" onClick={onChooser} className="font-medium text-teal hover:text-navy">Find or create a team</button>
+            <button type="button" onClick={onChooser} className={textLink}>
+              Find or create a team
+            </button>
           </div>
         ) : null}
       </section>
-      <section className="flex items-center justify-between gap-4 rounded-card border border-line bg-card px-5 py-4">
-        <div>
-          <p className="m-0 text-body font-medium text-ink">Browse the funding catalog</p>
-          <p className="mb-0 mt-0.5 text-dense leading-normal text-ink-muted">
-            {catalogCount.toLocaleString()} notices from Simpler.Grants.gov, read-only. Saving, tagging and outreach unlock when you join a team.
-          </p>
+      <section className={offer}>
+        <div className="flex-1 basis-[260px]">
+          <p className={rowTitle}>Browse the funding catalog</p>
+          <p className={rowNote}>{catalogCount.toLocaleString()} notices from Simpler.Grants.gov, read-only. Saving, tagging and outreach unlock when you join a team.</p>
         </div>
-        <Link href="/opportunities">
-          <Button variant="secondary">Open catalog</Button>
+        <Link href="/opportunities" className={secondaryRow}>
+          Open catalog
         </Link>
       </section>
-      <div className="flex items-center justify-between text-dense text-ink-muted">
+      <div className={cn(foot, "text-[13.5px] text-orbit-muted")}>
         <span>Requests expire after 30 days. One open request per team.</span>
-        <button type="button" onClick={onChooser} className="font-medium text-teal hover:text-navy">Request another team or create one</button>
+        <button type="button" onClick={onChooser} className={cn(textLink, "inline-flex min-h-[44px] items-center")}>
+          Request another team or create one
+        </button>
       </div>
     </>
   );
@@ -571,30 +605,32 @@ function LandedStep({ team, viaInvite, total }: { team: LandedTeam; viaInvite: b
 
   return (
     <>
-      <div>
-        <p className="mb-1.5 mt-0 text-label font-semibold uppercase text-ink-muted">{viaInvite ? "Invitation accepted" : `Step ${total} of ${total} · Set up the workspace`}</p>
-        <h1 className="m-0 text-[26px] font-semibold leading-tight tracking-[-0.015em] text-ink">You&apos;re in {team.name}</h1>
-        <p className="mb-0 mt-2 text-body leading-relaxed text-ink-body">
-          {viaInvite
+      <EntryHeading
+        eyebrow={viaInvite ? "Invitation accepted" : `Step ${total} of ${total} · Set up the workspace`}
+        title={<>You&apos;re in {team.name}</>}
+        lead={
+          viaInvite
             ? `You joined as ${ROLE_LABEL[team.role] === "Owner" ? "an Owner" : ROLE_LABEL[team.role] === "Admin" ? "an Admin" : "a Member"}. Three things worth knowing before you start.`
-            : "The workspace is empty until you add what the team monitors. Each step is optional and can be done later from Settings."}
-        </p>
-      </div>
-      <section className="rounded-card border border-line bg-card">
+            : "The workspace is empty until you add what the team monitors. Each step is optional and can be done later from Settings."
+        }
+      />
+      <section className={listPanel}>
         {orientation.map((o) => (
-          <Link key={o.n} href={o.href} className="grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-3.5 border-t border-line-row px-5 py-3.5 text-ink first:border-t-0 hover:bg-canvas">
-            <span className="flex h-7 w-7 items-center justify-center rounded-control bg-teal-tint text-meta font-semibold text-teal">{o.n}</span>
-            <div className="min-w-0">
-              <p className="m-0 text-body font-medium text-ink">{o.title}</p>
-              <p className="mb-0 mt-0.5 text-meta leading-normal text-ink-muted">{o.detail}</p>
+          <Link key={o.n} href={o.href} className={cn(teamRow, "text-orbit-ink first:border-t-0 hover:bg-orbit-raised hover:text-orbit-ink")}>
+            <span aria-hidden className="flex h-9 w-9 items-center justify-center rounded-full border border-orbit-line font-orbit-mono text-[13px] font-medium text-orbit-blue">
+              {o.n}
+            </span>
+            <div>
+              <p className={rowTitle}>{o.title}</p>
+              <p className={rowNote}>{o.detail}</p>
             </div>
-            <span className="whitespace-nowrap text-dense font-medium text-teal">{o.cta} →</span>
+            <span className={cn(teamRowEnd, "whitespace-nowrap text-[14.5px] font-[580] text-orbit-blue max-sm:pl-[52px]")}>{o.cta} →</span>
           </Link>
         ))}
       </section>
       <div className="flex justify-end">
-        <Link href="/review">
-          <Button variant="primary">Open Discover</Button>
+        <Link href="/review" className={primaryRow}>
+          Open Discover
         </Link>
       </div>
     </>
@@ -608,9 +644,10 @@ function LandedStep({ team, viaInvite, total }: { team: LandedTeam; viaInvite: b
  * invitation, where the other steps carry no numbers either.
  */
 function ResearchStep({ investigator, numbered, total, onDone }: { investigator: SelfInvestigator; numbered: boolean; total: number; onDone: () => void }) {
-  const toast = useToast();
+  const toast = useOrbitToast();
   const [pending, startTransition] = useSubmitTransition();
   const [research, setResearch] = useState<SelfDeclaredFormValue>(investigator.research);
+  const orcidId = useId();
   const [orcid, setOrcid] = useState(investigator.orcid);
   const [error, setError] = useState<string | null>(null);
   const orcidCheck = orcid.trim() ? parseOrcid(orcid) : null;
@@ -627,27 +664,47 @@ function ResearchStep({ investigator, numbered, total, onDone }: { investigator:
 
   return (
     <>
-      <div>
-        <p className="mb-1.5 mt-0 text-label font-semibold uppercase text-ink-muted">{numbered ? `Step 3 of ${total} · How do you do research?` : "Your research profile"}</p>
-        <h1 className="m-0 text-[26px] font-semibold leading-tight tracking-[-0.015em] text-ink">How do you do research?</h1>
-        <p className="mb-0 mt-2 text-body leading-relaxed text-ink-body">
-          Two minutes that resolve most of what a public record leaves ambiguous: which kinds of work are yours, what materials you use, and where you&apos;re heading. Suggestions for {investigator.fullName} start from this.
-        </p>
-      </div>
-      <section className="flex flex-col gap-4 rounded-card border border-line bg-card p-5">
-        <SelfDeclaredFields value={research} onChange={setResearch} />
-        <Field label="ORCID iD" error={orcidError} help="0000-0000-0000-0000 or the orcid.org link. It anchors your publications across affiliations — pre-UCSF papers included.">
-          {({ id, invalid }) => (
-            <Input id={id} invalid={invalid} value={orcid} onChange={(e) => setOrcid(e.target.value)} placeholder="0000-0000-0000-0000" className="max-w-[280px] font-mono" />
-          )}
-        </Field>
-        {error ? <p className="m-0 text-meta text-danger" role="alert">{error}</p> : null}
+      <EntryHeading
+        eyebrow={numbered ? `Step 3 of ${total} · How do you do research?` : "Your research profile"}
+        title="How do you do research?"
+        lead={
+          <>
+            Two minutes that resolve most of what a public record leaves ambiguous: which kinds of work are yours, what materials you use, and where you&apos;re heading. Suggestions for {investigator.fullName} start from this.
+          </>
+        }
+      />
+      <section className={cn(panel, "flex flex-col gap-6 p-[clamp(18px,2.4vw,28px)]")}>
+        <SelfDeclaredFields tone="night" value={research} onChange={setResearch} />
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={orcidId} className={label}>
+            ORCID iD
+          </label>
+          <input
+            id={orcidId}
+            value={orcid}
+            onChange={(e) => setOrcid(e.target.value)}
+            placeholder="0000-0000-0000-0000"
+            aria-invalid={orcidError ? true : undefined}
+            aria-describedby={`${orcidId}-note`}
+            className={cn(field, "max-w-[280px] font-orbit-mono", orcidError && "border-orbit-red")}
+          />
+          <p id={`${orcidId}-note`} className={cn(note, orcidError && "text-orbit-red")}>
+            {orcidError ?? "0000-0000-0000-0000 or the orcid.org link. It anchors your publications across affiliations — pre-UCSF papers included."}
+          </p>
+        </div>
+        {error ? (
+          <p className="text-[14px] leading-normal text-orbit-red" role="alert">
+            {error}
+          </p>
+        ) : null}
       </section>
-      <div className="flex items-center justify-between">
-        <button type="button" onClick={onDone} className="text-dense font-medium text-ink-muted hover:text-ink">Skip for now</button>
-        <Button variant="primary" onClick={save} disabled={pending || Boolean(orcidError)}>
+      <div className={foot}>
+        <button type="button" onClick={onDone} className={quiet}>
+          Skip for now
+        </button>
+        <button type="button" onClick={save} disabled={pending || Boolean(orcidError)} className={primaryRow}>
           {pending ? "Saving…" : "Save and continue"}
-        </Button>
+        </button>
       </div>
     </>
   );
@@ -657,15 +714,13 @@ function ResearchStep({ investigator, numbered, total, onDone }: { investigator:
 function NotInDirectoryStep() {
   return (
     <>
-      <div>
-        <h1 className="m-0 text-[26px] font-semibold leading-tight tracking-[-0.015em] text-ink">How do you do research?</h1>
-        <p className="mb-0 mt-2 text-body leading-relaxed text-ink-body">
-          This step is for people who are also in the investigator directory, and no directory record carries your email. A strategist can add you from Investigators → Import; the same questions are then on your profile page.
-        </p>
-      </div>
+      <EntryHeading
+        title="How do you do research?"
+        lead="This step is for people who are also in the investigator directory, and no directory record carries your email. A strategist can add you from Investigators → Import; the same questions are then on your profile page."
+      />
       <div className="flex justify-end">
-        <Link href="/review">
-          <Button variant="primary">Open Discover</Button>
+        <Link href="/review" className={primaryRow}>
+          Open Discover
         </Link>
       </div>
     </>

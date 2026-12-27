@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { signOutTo } from "@/app/actions/auth";
 import { acceptInvitationAction } from "@/app/actions/team-actions";
 import { EntryPage } from "@/components/entry/entry-frame";
-import { panelPad, primary, prose, secondary, strong, textLink } from "@/components/entry/styles";
+import { chip, panelPad, primary, prose, secondary, strong, textLink, tile } from "@/components/entry/styles";
 import { InviteSignInClient } from "@/components/onboarding/invite-sign-in-client";
 import { createServiceRoleClient } from "@/lib/supabase/admin-service";
 import { createClient } from "@/lib/supabase/server";
@@ -164,7 +164,7 @@ export default async function InvitePage({ params }: { params: { token: string }
       }
     >
       <div className={cn(panelPad, "grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4")}>
-        <span aria-hidden className="flex h-11 w-11 items-center justify-center rounded-[9px] border border-orbit-line bg-orbit-raised font-orbit-mono text-[12.5px] font-medium text-orbit-ink">
+        <span aria-hidden className={tile}>
           {teamInitials(invitation.teamName)}
         </span>
         <div>
@@ -173,7 +173,7 @@ export default async function InvitePage({ params }: { params: { token: string }
             {invitation.teamDescription ? `${invitation.teamDescription} · ` : ""}Invited {fmtShort(invitation.createdAt)} · expires {fmtShort(invitation.expiresAt)}
           </p>
         </div>
-        <span className="rounded-full border border-orbit-line px-2.5 py-1 font-orbit-mono text-[10.5px] font-medium uppercase leading-none tracking-[0.07em] text-orbit-text">{ROLE_LABEL[invitation.role]}</span>
+        <span className={cn(chip, "border-orbit-line text-orbit-text")}>{ROLE_LABEL[invitation.role]}</span>
       </div>
       <div className={cn(panelPad, "border-t border-orbit-rule")}>
         <InviteSignInClient token={params.token} email={invitation.email} teamName={invitation.teamName} />

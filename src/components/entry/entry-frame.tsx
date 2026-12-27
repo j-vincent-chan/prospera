@@ -96,22 +96,36 @@ export function EntryIdentity({ person }: { person: { name: string | null; email
 }
 
 /**
- * The middle of a page that is one short column: a heading and a block under
- * it, centred between the header and the foot. The side padding is on the
- * outside and the 1380px limit inside it, as in the header.
+ * The middle of a page that is one column: a heading and a block or two under
+ * it. Centred between the header and the foot for a single short page; `top`
+ * starts it under the header instead, for a page with several steps of
+ * different heights, whose heading would otherwise jump from step to step.
+ * The side padding is on the outside and the 1380px limit inside it, as in
+ * the header.
  */
-export function EntryMain({ children }: { children: ReactNode }) {
+export function EntryMain({ top, children }: { top?: boolean; children: ReactNode }) {
   return (
     <main className="relative flex flex-1 px-orbit-pad">
-      <div className="mx-auto flex w-full max-w-[1380px] flex-col items-center justify-center py-[clamp(24px,5vh,72px)]">{children}</div>
+      <div className={cn("mx-auto flex w-full max-w-[1380px] flex-col items-center", top ? "pb-[clamp(32px,7vh,88px)] pt-[clamp(28px,6vh,72px)]" : "justify-center py-[clamp(24px,5vh,72px)]")}>{children}</div>
     </main>
   );
 }
 
+/** The top of one of those pages: a small label (when the page has one), a headline, a sentence or two. */
+export function EntryHeading({ eyebrow, title, lead }: { eyebrow?: string; title: ReactNode; lead?: ReactNode }) {
+  return (
+    <div>
+      {eyebrow ? <p className="mb-3 font-orbit-mono text-orbit-label font-medium uppercase text-orbit-blue">{eyebrow}</p> : null}
+      <h1 className="font-orbit-serif text-[clamp(29px,3vw,40px)] font-[450] leading-[1.12] tracking-[-0.03em] text-orbit-ink [overflow-wrap:anywhere]">{title}</h1>
+      {lead ? <p className="mt-4 text-[17px] leading-[1.5] text-orbit-text">{lead}</p> : null}
+    </div>
+  );
+}
+
 /**
- * One of those pages: a small label, a headline, a sentence or two, then the
- * block that holds the form or the message. `bare` leaves the block's padding
- * to the page, for a block divided into rows.
+ * One of those pages when it is a heading and a single block: the block
+ * holds the form or the message. `bare` leaves the block's padding to the
+ * page, for a block divided into rows.
  */
 export function EntryPage({
   eyebrow,
@@ -128,11 +142,7 @@ export function EntryPage({
 }) {
   return (
     <div className="flex w-full max-w-[560px] flex-col gap-7">
-      <div>
-        <p className="font-orbit-mono text-orbit-label font-medium uppercase text-orbit-blue">{eyebrow}</p>
-        <h1 className="mt-3 font-orbit-serif text-[clamp(29px,3vw,40px)] font-[450] leading-[1.12] tracking-[-0.03em] text-orbit-ink [overflow-wrap:anywhere]">{title}</h1>
-        {lead ? <p className="mt-4 text-[17px] leading-[1.5] text-orbit-text">{lead}</p> : null}
-      </div>
+      <EntryHeading eyebrow={eyebrow} title={title} lead={lead} />
       {children ? <section className={cn(panel, !bare && panelPad)}>{children}</section> : null}
     </div>
   );
