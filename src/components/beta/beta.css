@@ -1,0 +1,133 @@
+/*
+ * The private beta's own pages: the waitlist, "access pending" and the page an
+ * invitation opens. Orbit's colors (`app/(orbit)/orbit/orbit.css`), which is
+ * also what stops every animation here for someone who asks for less motion.
+ */
+
+/* The page arriving: once, and short. */
+@keyframes beta-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.beta-rise {
+  animation: beta-rise 720ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+/*
+ * Behind everything: three very soft lights in the logo ring's colors, moving
+ * a little over half a minute. One layer, moved with a transform only, so the
+ * browser never repaints it.
+ */
+@keyframes beta-drift {
+  from {
+    transform: translate3d(-1.5%, -1%, 0) scale(1);
+  }
+  to {
+    transform: translate3d(1.5%, 1.5%, 0) scale(1.05);
+  }
+}
+.beta-ambient {
+  overflow: hidden;
+}
+.beta-ambient::before {
+  content: "";
+  position: absolute;
+  inset: -12%;
+  background:
+    radial-gradient(38% 34% at 50% 40%, rgb(var(--orbit-blue) / 0.13), transparent 72%),
+    radial-gradient(26% 26% at 71% 64%, rgb(var(--orbit-violet) / 0.07), transparent 72%),
+    radial-gradient(24% 24% at 28% 68%, rgb(var(--orbit-mint) / 0.045), transparent 72%);
+  animation: beta-drift 34s ease-in-out infinite alternate;
+  will-change: transform;
+}
+/* A fine edge at the top of the light, like the first arc of the ring. */
+.beta-ambient::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  width: min(132vmin, 1180px);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 1px solid rgb(var(--orbit-blue) / 0.1);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, transparent 46%);
+  mask-image: linear-gradient(to bottom, #000 0%, transparent 46%);
+}
+
+/* The tick on "You're on the list", drawn once. Without motion it is simply there. */
+@keyframes beta-tick {
+  from {
+    stroke-dashoffset: 26;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.beta-tick {
+  stroke-dasharray: 26;
+  stroke-dashoffset: 0;
+}
+.beta-done[data-shown="true"] .beta-tick {
+  animation: beta-tick 520ms 180ms cubic-bezier(0.3, 0.7, 0.2, 1) both;
+}
+
+/* The form and what replaces it share one cell, so swapping them moves nothing else on the page. */
+.beta-swap {
+  display: grid;
+}
+.beta-swap > * {
+  grid-area: 1 / 1;
+  /* Arriving: visible at once, so it can take the keyboard's focus in the same moment, then fades in. */
+  transition:
+    opacity 380ms ease,
+    transform 380ms ease,
+    visibility 0s;
+}
+.beta-swap > [data-shown="false"] {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(6px);
+  pointer-events: none;
+  /* Leaving: fades out first, and only then stops being there. */
+  transition:
+    opacity 380ms ease,
+    transform 380ms ease,
+    visibility 0s 380ms;
+}
+
+/* A message that opens and closes by growing from nothing, so what is under it moves once, gently. */
+.beta-reveal {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 220ms ease;
+}
+.beta-reveal[data-open="true"] {
+  grid-template-rows: 1fr;
+}
+
+/*
+ * Less motion. Orbit's stylesheet already stops every animation and transition on the elements of an Orbit page, but
+ * its rule cannot reach a ::before, which is where the background's slow drift lives. Stopped here, in place.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .beta-ambient::before {
+    animation: none;
+    will-change: auto;
+  }
+  .beta-rise,
+  .beta-done[data-shown="true"] .beta-tick {
+    animation: none;
+  }
+  .beta-swap > *,
+  .beta-swap > [data-shown="false"],
+  .beta-reveal {
+    transition: none;
+  }
+}
