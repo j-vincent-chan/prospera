@@ -7,6 +7,7 @@
  * The facts are built in the shape the live loader builds them
  * (`PageFacts`), so a fixtures page runs the same pure model a live one does.
  */
+import type { Reading } from "@/lib/fit/v3/reader";
 import type { FitAccount } from "@/lib/orbit/opportunity/account";
 import type { AboutFacts } from "@/lib/orbit/opportunity/about";
 import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
@@ -163,6 +164,50 @@ function accountFor(pair: string, person: FixturePersonKey, why: readonly [strin
       requirement: "The notice asks for cell experiments or single-cell assays on islet protection.",
       noticeQuote: "Use cell experiments or single-cell assays",
       bridge: "His assays measure the outcome the notice cares about, which is whether islet cells survive.",
+    };
+  return null;
+}
+
+/**
+ * Invented readings of the two invented answers above, so the panel's
+ * plain-English layout can be looked at without a database: one from the
+ * fuller answer, with what the fit depends on and what to ask, and one from
+ * a first pass, which has neither. The person is `{first}` in a reading, as
+ * in a stored one.
+ */
+function readingFor(pair: string, person: FixturePersonKey): Reading | null {
+  const id = (key: string) => citedFor(person, key).map((c) => c.id);
+  if (pair === "tolerance~maya")
+    return {
+      answer: "{first} is a strong candidate and worth contacting. {first}’s lab already studies how regulatory T cells protect pancreatic islets, with the single-cell methods the notice names.",
+      summary: "The notice asks for studies that explain how immune tolerance protects islets. {first} profiles regulatory T cells inside islets one cell at a time, and a current award funds work on how those cells hold back autoimmune attack. The one open point is that the published work is in mice.",
+      reasons: [
+        { head: "Uses the method and the tissue the notice names", text: "The notice asks for cell experiments or single-cell assays. {first}’s lab already profiles regulatory T cells inside islets one cell at a time.", record_ids: id("0"), notice_quote: "Use cell experiments or single-cell assays" },
+        { head: "Already funded to study this question", text: "A current award funds {first}’s work on how regulatory T cells hold back autoimmune attack. The notice’s question is one {first} is already paid to study.", record_ids: id("1g"), notice_quote: "explain how immune tolerance protects pancreatic islets" },
+      ],
+      caveats: [
+        { head: "The published work is in mice", text: "{first}’s published work is in mouse models. The record does not show human islet tissue.", record_ids: [], notice_quote: "" },
+        { head: "The fit is for a mechanistic proposal", text: "The fit holds for a proposal about mechanisms. It would not hold for one built around a trial.", record_ids: [], notice_quote: "" },
+      ],
+      stronger_if: "The proposal adds human islet samples through a clinical collaborator",
+      stronger_grade: null,
+      weaker_if: "",
+      weaker_grade: null,
+      ask_first: "Does {first} have access to human tissue? Who would {first} name as a clinical partner?",
+      next_steps: "",
+    };
+  if (pair === "tolerance~theo")
+    return {
+      answer: "{first} is a strong fit for this notice on the science. {first}’s single-cell experiments measure whether islet cells survive an autoimmune attack, which is the outcome the notice cares about.",
+      summary: "The notice asks for cell experiments or single-cell assays on how islets are protected. {first} runs single-cell experiments that track beta cell survival during autoimmune attack.",
+      reasons: [{ head: "Measures what the notice cares about", text: "The notice asks for cell experiments or single-cell assays. {first}’s assays track whether beta cells survive an autoimmune attack.", record_ids: id("0"), notice_quote: "Use cell experiments or single-cell assays" }],
+      caveats: [{ head: "Trials are excluded", text: "The notice does not take clinical trials, so the proposal has to stay on mechanisms.", record_ids: [], notice_quote: "" }],
+      stronger_if: "",
+      stronger_grade: null,
+      weaker_if: "",
+      weaker_grade: null,
+      ask_first: "",
+      next_steps: "",
     };
   return null;
 }
@@ -336,6 +381,7 @@ export function fixturePageFacts(id: string, opts: { community: string | null; i
       eligibility: unsettled ? { text: unsettled, settled: false } : { text: "Eligible", settled: true },
       cited: why ? citedFor(m.personKey, why[1]) : [],
       account: accountFor(pair, m.personKey, why, OWN_GAP[pair] ?? GAP[m.noticeKey] ?? null),
+      reading: readingFor(pair, m.personKey),
       lead: why ? leadFor(m.personKey, why[1]) : null,
       decision,
       recipient: m.records.recipient ? { ...m.records.recipient, id: recipientId(m.noticeKey, m.personKey), contactedAt: m.contactedAt, repliedAt: m.repliedAt } : null,

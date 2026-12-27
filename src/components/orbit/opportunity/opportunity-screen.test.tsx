@@ -443,11 +443,13 @@ describe("writing to people", () => {
 });
 
 describe("the evidence panel", () => {
-  const open = async (key: string, who: string) => {
-    const host = await mount(screen(pageFor(key)));
+  const open = async (key: string, who: string, over: Partial<PageFacts> = {}) => {
+    const host = await mount(screen(pageFor(key, over)));
     await click(named(host, `Evidence for ${person(who).name}`));
     return dialog()!;
   };
+  /** The same people with no plain-English reading on file, which is every pair until one is written for it. */
+  const unread = (key: string): Partial<PageFacts> => ({ people: fixturePageFacts(id(key), { community: null, includeLeads: false })!.people.map((p) => ({ ...p, reading: null })) });
 
   it("opens on the person, with the reason, the cited records and what the reason rests on", async () => {
     // Eli has no Fit-v3 answer on file, so the panel shows the reason and its records.
@@ -462,7 +464,7 @@ describe("the evidence panel", () => {
     expect(window.location.search).toBe(`?evidence=${person("eli").id}`);
   });
   it("lays a fuller assessment out in four parts: the verdict, why they fit, the caveats, and what would make it stronger", async () => {
-    const panel = await open("tolerance", "maya");
+    const panel = await open("tolerance", "maya", unread("tolerance"));
     const part = (name: string) => panel.querySelector<HTMLElement>(`[data-account="${name}"]`)!;
     expect(part("verdict").textContent).toBe(`${person("maya").name} is a close fit for Immune tolerance in type 1 diabetes. Her single-cell studies show how regulatory T cells protect pancreatic islets, the central question here.`);
     // Each point: the notice's own words, what the record shows for them, and the records behind it.
@@ -484,13 +486,77 @@ describe("the evidence panel", () => {
     expect(window.location.search).toBe(`?evidence=${person("maya").id}`);
   });
   it("lays a first-pass assessment out shorter: one point, the caveats, and no section it has nothing for", async () => {
-    const panel = await open("tolerance", "theo");
+    const panel = await open("tolerance", "theo", unread("tolerance"));
     const points = Array.from(panel.querySelectorAll('[data-account="fits"] ol > li'));
     expect(points).toHaveLength(1);
     expect(points[0]!.textContent).toContain("The notice asks: The notice asks for cell experiments or single-cell assays on islet protection. “Use cell experiments or single-cell assays”");
     expect(points[0]!.textContent).toContain("Single-cell experiments that track beta cell survival during autoimmune attack. His assays measure the outcome the notice cares about");
     expect(panel.querySelector('[data-account="caveats"]')).not.toBeNull();
     expect(panel.querySelector('[data-account="stronger"]')).toBeNull();
+  });
+  it("shows the plain-English reading where one is on file: the question, the answer, the grades, the points and what it depends on", async () => {
+    const panel = await open("tolerance", "maya");
+    const part = (name: string) => panel.querySelector<HTMLElement>(`[data-reading="${name}"]`)!;
+    expect(panel.querySelector("h2")!.textContent).toBe(`Is ${person("maya").name} a good fit for Immune tolerance in type 1 diabetes?`);
+    expect(panel.querySelector("[data-account]")).toBeNull();
+    // All four grades are named, and this pair's is the one marked.
+    const grades = Array.from(part("answer").querySelectorAll("ul[aria-label='Fit'] li"));
+    expect(grades.map((g) => g.textContent!.replace(" (this match)", ""))).toEqual(["Close fit", "Worth checking", "Possible lead", "Ruled out"]);
+    expect(grades.filter((g) => g.getAttribute("aria-current") === "true").map((g) => g.textContent)).toEqual(["Close fit (this match)"]);
+    // The person's name is put in, and no placeholder is left anywhere.
+    expect(part("answer").textContent).toContain("Maya is a strong candidate and worth contacting.");
+    expect(panel.textContent).not.toMatch(/[{]first[}]|[{]name[}]/);
+    expect(part("reasons").querySelector("h3")!.textContent).toBe("Why Maya is a strong match");
+    expect(Array.from(part("reasons").querySelectorAll("h4")).map((h) => h.textContent)).toEqual(["Uses the method and the tissue the notice names", "Already funded to study this question"]);
+    expect(part("caveats").querySelector("h3")!.textContent).toBe("What to check first");
+    expect(part("depends").querySelector("h3")!.textContent).toBe("It depends on the project Maya proposes");
+    expect(part("depends").textContent).toContain("Stronger if");
+    expect(part("depends").textContent).not.toContain("Weaker if");
+    expect(part("depends").textContent).toContain("Ask firstDoes Maya have access to human tissue?");
+    expect(panel.textContent).not.toMatch(/\d\s?%|score/i);
+    // The conversation is still there, after the reading.
+    expect(panel.textContent).toContain("Dec 17 · you sent");
+  });
+  it("opens each point to the notice's own words and the records behind it, one at a time or all together", async () => {
+    const panel = await open("tolerance", "maya");
+    const pills = () => Array.from(panel.querySelectorAll<HTMLButtonElement>('[data-reading="body"] li > button[aria-expanded]'));
+    expect(pills().map((p) => p.textContent)).toEqual(["The notice, 1 paper", "The notice, 1 paper, 1 NIH award"]);
+    // The first reason starts open. A caveat that rests on nothing cited has no pill.
+    expect(pills().map((p) => p.getAttribute("aria-expanded"))).toEqual(["true", "false"]);
+    expect(panel.textContent).toContain("The notice says“Use cell experiments or single-cell assays”");
+    expect(panel.textContent).toContain("Regulatory T cells preserve tolerance in pancreatic islets");
+    expect(panel.textContent).not.toContain("Regulatory T cells and beta cell survival");
+    await click(pills()[1]);
+    expect(panel.textContent).toContain("Regulatory T cells and beta cell survival");
+    await click(named(panel, "Hide all sources"));
+    expect(pills().map((p) => p.getAttribute("aria-expanded"))).toEqual(["false", "false"]);
+    expect(panel.textContent).not.toContain("The notice says");
+    await click(named(panel, "Show all sources"));
+    expect(pills().map((p) => p.getAttribute("aria-expanded"))).toEqual(["true", "true"]);
+  });
+  it("keeps what speaks against the match from outside the assessment, after the reading's own cautions", async () => {
+    const people = fixturePageFacts(id("tolerance"), { community: null, includeLeads: false })!.people.map((p) => (p.id === person("theo").id ? { ...p, doNotContact: true, eligibility: { text: "Verification needed", settled: false } } : p));
+    const panel = await open("tolerance", "theo", { people });
+    const heads = Array.from(panel.querySelectorAll('[data-reading="caveats"] h4')).map((h) => h.textContent);
+    expect(heads).toEqual(["Trials are excluded", "Eligibility is not settled", "Marked do not contact"]);
+    expect(panel.querySelector('[data-reading="caveats"]')!.textContent).toContain("Theo is marked do not contact on the profile.");
+  });
+  it("leaves out the sections a first-pass reading has nothing for, and keeps the same decisions in a bar at the bottom", async () => {
+    const panel = await open("tolerance", "theo");
+    expect(panel.querySelector('[data-reading="depends"]')).toBeNull();
+    const bar = panel.querySelector<HTMLElement>('[data-reading="actions"]')!;
+    expect(Array.from(bar.querySelectorAll("button")).map((b) => b.textContent)).toEqual(["Write to Theo", "Shortlist", "Snooze", "Not a fit"]);
+    expect(bar.textContent).toContain("Sending it shortlists them too.");
+    expect(bar.textContent).toContain("It never changes the assessment.");
+    // There is one of each button in the panel, not a second set further up.
+    expect(Array.from(panel.querySelectorAll("button")).filter((b) => b.textContent === "Shortlist")).toHaveLength(1);
+    await click(named(bar, "Shortlist"));
+    expect(world.calls).toEqual([["shortlist", { opportunityId: id("tolerance"), investigatorId: person("theo").id, label: "strong" }]]);
+  });
+  it("falls back to the assessment as it was for a pair in range with no reading", async () => {
+    const panel = await open("tolerance", "eli");
+    expect(panel.querySelector("[data-reading]")).toBeNull();
+    expect(panel.querySelector("h2")!.textContent).toBe(`${person("eli").name} and Immune tolerance in type 1 diabetes`);
   });
   it("says no paper is cited when the reason rests on a trial", async () => {
     expect((await open("therapy", "ines")).textContent).toContain("Rests on a trial. No paper is cited.");

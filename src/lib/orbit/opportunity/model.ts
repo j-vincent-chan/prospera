@@ -22,6 +22,7 @@
  */
 import { OWN_COMMUNITIES } from "@/lib/orbit/served";
 import { isParentAnnouncement, PARENT_KIND, PARENT_PAGE } from "@/lib/orbit/opportunities/parent";
+import { fill, type Reading } from "@/lib/fit/v3/reader";
 import type { FitAccount } from "@/lib/orbit/opportunity/account";
 import { noticeStanding } from "@/lib/funding-opportunities/source-status";
 import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
@@ -74,6 +75,8 @@ export type PersonFacts = {
   cited: readonly CitedInput[];
   /** The stored Fit-v3 answer as an account, where the pair has one: findings, caveats, what would change the grade. */
   account?: FitAccount | null;
+  /** The plain-English reading of that answer, where one is on file for exactly this answer and passed every check. The person is `{first}` and `{name}` in it. */
+  reading?: Reading | null;
   /** The first record the assessment cites, as the classic draft reads it for the "why you" line. Null when nothing is cited. */
   lead?: BeatEvidence | null;
   /** The team's decision as stored. Whether a snooze is over is worked out here. */
@@ -172,9 +175,45 @@ export type EvidenceAccount = {
   stronger: string[];
 };
 
+/** One point of a reading: a plain claim, a few sentences, and what it rests on. */
+export type ReadingPoint = {
+  head: string;
+  text: string;
+  /** The notice's own words under the point, in quotation marks. */
+  quote: string | null;
+  cited: CitedRecord[];
+  /** What the pill under the point says: "The notice, 2 papers". Null when the point rests on neither. */
+  sources: string | null;
+};
+
+/** What the fit turns on: the grade it would move to, and the kind of project that would move it. */
+export type ReadingTurn = { tier: OrbitTier | null; head: string; text: string };
+
+/**
+ * The assessment rewritten for a reader (`fit/v3/reader.ts`): the answer
+ * first, why the match could work, what holds it back, and what it depends
+ * on. It says only what the stored answer says, and never changes the grade.
+ */
+export type EvidenceReading = {
+  /** "Is Maya Lin a good fit for …?" */
+  question: string;
+  answer: string;
+  summary: string;
+  headings: { reasons: string; caveats: string; depends: string };
+  reasons: ReadingPoint[];
+  /** The reading's own, then what speaks against the match from outside the assessment. */
+  caveats: ReadingPoint[];
+  stronger: ReadingTurn | null;
+  weaker: ReadingTurn | null;
+  askFirst: string | null;
+  nextSteps: string | null;
+};
+
 export type Evidence = {
   /** The assessment's reason. */
   reason: string;
+  /** The plain-English reading, for a pair in range that has one on file for the answer shown. Null otherwise, and the panel shows the account. */
+  reading: EvidenceReading | null;
   /** The four-part account, for a pair with a Fit-v3 answer in range or ruled out. Null otherwise, and the panel shows the reason and its records. */
   account: EvidenceAccount | null;
   cited: CitedRecord[];
@@ -472,6 +511,69 @@ export function accountOf(a: FitAccount, who: { name: string; firstName: string 
   };
 }
 
+const READING_REASONS: Partial<Record<OrbitTier, (first: string) => string>> = {
+  close_fit: (f) => `Why ${f} is a strong match`,
+  worth_checking: (f) => `Why ${f} could be a strong match`,
+  possible_lead: (f) => `Why ${f} could be a match`,
+};
+const READING_CAVEATS: Partial<Record<OrbitTier, string>> = { close_fit: "What to check first", worth_checking: "What holds the match back", possible_lead: "What holds the match back" };
+const GRADE_TIER: Record<string, OrbitTier> = { Strong: "close_fit", Moderate: "worth_checking", Exploratory: "possible_lead", Poor: "ruled_out" };
+
+/** "The notice, 2 papers, 1 NIH award". Null when the point rests on neither the notice's words nor a record. */
+function sourcesWord(quote: string | null, cited: readonly CitedRecord[]): string | null {
+  const parts: string[] = quote ? ["The notice"] : [];
+  for (const kind of ["paper", "award", "trial", "record"] as const) {
+    const n = cited.filter((c) => c.kind === kind).length;
+    if (n) parts.push(`${n} ${kind === "award" ? "NIH " : ""}${KIND_MANY[kind][n === 1 ? 0 : 1]}`);
+  }
+  return parts.length ? parts.join(", ") : null;
+}
+
+/**
+ * Pure. The stored reading as the panel shows it: the names put in, each
+ * point's records resolved the way the account resolves them, and what
+ * speaks against the match from outside the assessment added after the
+ * reading's own caveats. Null for a pair out of range, since a reading is
+ * written only for a pair someone might act on.
+ */
+export function readingOf(r: Reading, a: FitAccount, who: { name: string; firstName: string }, tier: OrbitTier, title: string, opts: { eligibility: { text: string; settled: boolean } | null; extra: ReadonlyArray<{ head: string; text: string }> }): EvidenceReading | null {
+  const reasons = READING_REASONS[tier];
+  const caveatsHead = READING_CAVEATS[tier];
+  if (!reasons || !caveatsHead) return null;
+  const t = fill(r, { name: who.name, first: who.firstName });
+  const byId = new Map([...a.records, ...a.findings.flatMap((f) => f.records)].map((x) => [x.id, x] as const));
+  const point = (p: Reading["reasons"][number]): ReadingPoint => {
+    const cited = p.record_ids.flatMap((id) => {
+      const x = byId.get(id);
+      return x ? [citedRecord({ id: x.id, title: x.title, source: x.source, href: x.href })] : [];
+    });
+    const quote = p.notice_quote ? `“${p.notice_quote.replace(/^[“"]|[”"]$/g, "")}”` : null;
+    return { head: p.head, text: p.text, quote, cited, sources: sourcesWord(quote, cited) };
+  };
+  const caveats = t.caveats.map(point);
+  const outside = (head: string, text: string) => caveats.push({ head, text: sentence(text), quote: null, cited: [], sources: null });
+  // The reading says so itself when the assessment leaves eligibility open. This covers a screening or a person's ruling made since.
+  if (opts.eligibility && !opts.eligibility.settled && !t.caveats.some((c) => /eligib/i.test(`${c.head} ${c.text}`))) outside("Eligibility is not settled", opts.eligibility.text);
+  for (const e of opts.extra) outside(e.head, e.text);
+  const turn = (text: string, grade: string | null, word: string): ReadingTurn | null => {
+    if (!text) return null;
+    const to = grade ? (GRADE_TIER[grade] ?? null) : null;
+    return { tier: to, head: to ? `${TIER_LOOK[to].word} if` : `${word} if`, text: sentence(text) };
+  };
+  return {
+    question: `Is ${who.name} a good fit for ${title.replace(/[.?!]+$/, "")}?`,
+    answer: t.answer,
+    summary: t.summary,
+    headings: { reasons: reasons(who.firstName), caveats: caveatsHead, depends: `It depends on the project ${who.firstName} proposes` },
+    reasons: t.reasons.map(point),
+    caveats,
+    stronger: turn(t.stronger_if, t.stronger_grade, "Stronger"),
+    weaker: turn(t.weaker_if, t.weaker_grade, "Weaker"),
+    askFirst: t.ask_first || null,
+    nextSteps: t.next_steps || null,
+  };
+}
+
 function evidenceOf(p: PersonFacts, state: OrbitState | null, ms: ReturnType<typeof matchState>, facts: PageFacts, timing: Timing, tier: OrbitTier): Evidence {
   const first = firstNameOf(p.name);
   const cited: CitedRecord[] = p.cited.map(citedRecord);
@@ -495,13 +597,16 @@ function evidenceOf(p: PersonFacts, state: OrbitState | null, ms: ReturnType<typ
     if (p.eligibility && !p.eligibility.settled) add(`Eligibility is not settled: ${p.eligibility.text.replace(/[.]$/, "")}`);
   }
   // What speaks against it from outside the assessment. The account lists these after the assessment's own caveats.
-  const outside = [
-    timing.slack != null && timing.slack < 0 ? `${countOf(-timing.slack, "working day")} short of the ${RUNUP_DAYS[timing.size]} an application like this usually takes` : null,
-    p.doNotContact ? `${first} is marked do not contact on the profile` : null,
-    p.flag ? `A teammate flagged this match${p.flag.by ? ` (${p.flag.by})` : ""}: ${p.flag.reason.replace(/_/g, " ")}` : null,
-  ].filter((x): x is string => Boolean(x));
+  const outsideNotes = [
+    timing.slack != null && timing.slack < 0 ? { head: "Short on time", text: `${countOf(-timing.slack, "working day")} short of the ${RUNUP_DAYS[timing.size]} an application like this usually takes` } : null,
+    p.doNotContact ? { head: "Marked do not contact", text: `${first} is marked do not contact on the profile` } : null,
+    p.flag ? { head: "Flagged by a teammate", text: `A teammate flagged this match${p.flag.by ? ` (${p.flag.by})` : ""}: ${p.flag.reason.replace(/_/g, " ")}` } : null,
+  ].filter((x): x is { head: string; text: string } => Boolean(x));
+  const outside = outsideNotes.map((o) => o.text);
   for (const o of outside) add(o);
-  const account = assessed && !p.cannotAssess && p.account ? accountOf(p.account, { name: p.name, firstName: first }, tier, facts.notice.title, { eligibility: p.eligibility, extra: outside }) : null;
+  const usable = assessed && !p.cannotAssess && p.account;
+  const account = usable ? accountOf(p.account!, { name: p.name, firstName: first }, tier, facts.notice.title, { eligibility: p.eligibility, extra: outside }) : null;
+  const reading = usable && p.reading ? readingOf(p.reading, p.account!, { name: p.name, firstName: first }, tier, facts.notice.title, { eligibility: p.eligibility, extra: outsideNotes }) : null;
 
   // A decision is offered only on a pair the assessment placed in range, and only before a conversation has started.
   const inRange = p.tier === "strong" || p.tier === "moderate" || p.tier === "exploratory";
@@ -530,6 +635,7 @@ function evidenceOf(p: PersonFacts, state: OrbitState | null, ms: ReturnType<typ
 
   return {
     reason,
+    reading,
     account,
     cited,
     rests: assessed ? restsOn(cited) : "No record is cited, because there is no assessment.",
