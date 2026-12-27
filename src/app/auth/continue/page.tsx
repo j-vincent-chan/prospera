@@ -1,4 +1,6 @@
 import { redirect } from "next/navigation";
+import { EntryPage } from "@/components/entry/entry-frame";
+import { primary } from "@/components/entry/styles";
 
 /**
  * Interstitial for links sent by email (password reset, invitation, magic
@@ -22,19 +24,16 @@ export default function AuthContinuePage({ searchParams }: { searchParams: Recor
   if (!tokenHash || !COPY[type]) redirect("/login?error=expired");
   const copy = COPY[type]!;
   return (
-    <div className="flex w-full max-w-[520px] flex-col gap-5">
-      <div>
-        <p className="mb-1.5 mt-0 text-label font-semibold uppercase tracking-[0.08em] text-ink-muted">{copy.eyebrow}</p>
-        <h1 className="m-0 text-[26px] font-semibold leading-tight tracking-[-0.015em] text-ink">{copy.title}</h1>
-        <p className="mb-0 mt-2 text-body leading-relaxed text-ink-body">{copy.body}</p>
-      </div>
-      <form method="post" action="/auth/confirm" className="rounded-card border border-line bg-card p-5">
+    <EntryPage eyebrow={copy.eyebrow} title={copy.title} lead={copy.body}>
+      <form method="post" action="/auth/confirm">
         <input type="hidden" name="token_hash" value={tokenHash} />
         <input type="hidden" name="type" value={type} />
         <input type="hidden" name="next" value={next} />
-        <button type="submit" className="inline-flex h-11 w-full items-center justify-center rounded-control bg-navy px-4 text-body font-medium text-white hover:bg-navy-hover">{copy.button}</button>
-        <p className="mb-0 mt-3 text-meta leading-normal text-ink-muted">If this wasn&apos;t you, close this page. Nothing happens until the button is pressed.</p>
+        <button type="submit" className={primary}>
+          {copy.button}
+        </button>
+        <p className="mt-4 text-[13.5px] leading-normal text-orbit-muted">If this wasn&apos;t you, close this page. Nothing happens until the button is pressed.</p>
       </form>
-    </div>
+    </EntryPage>
   );
 }
