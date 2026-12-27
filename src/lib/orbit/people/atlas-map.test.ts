@@ -140,7 +140,7 @@ describe("one person's record from Atlas", () => {
 });
 
 describe("the list from Atlas", () => {
-  const person = (id: string): AtlasListPerson => ({ summary: summaryOf(id), communities: of(rows("community_members"), id).filter((m) => !m.left_community).map((m) => ({ community: m.community, name: m.community_name, membership: m.membership })), themes: of(rows("themes"), id) });
+  const person = (id: string): AtlasListPerson => ({ summary: summaryOf(id), communities: of(rows("community_members"), id).filter((m) => !m.left_community).map((m) => ({ community: m.community, name: m.community_name, membership: m.membership })), themes: of(rows("themes"), id), activeAwards: of(rows("grants"), id).filter((g) => g.status === "active") });
 
   it("shows Atlas's counts and themes without reading a paper", () => {
     const ana = listFromAtlas(person(ANA), TODAY);
@@ -163,7 +163,23 @@ describe("the list from Atlas", () => {
   it("calls a person with awards and none active out of runway", () => {
     const ended = person(ANA);
     ended.summary = { ...ended.summary, active_awards: 0, latest_active_project_end: null };
+    ended.activeAwards = [];
     expect(listFromAtlas(ended, TODAY).runway).toMatchObject({ value: "None active", subtext: "Every NIH award on record has ended · Outreach recommended" });
+  });
+});
+
+describe("the list's runway and shared programs", () => {
+  const base = { summary: summaryOf(ANA), communities: [], themes: [] };
+  const award = (core: string, project_end: string | null) => ({ person_id: ANA, core_projects: [core], project_end });
+
+  it("ends with her own award, not with the center she helps lead", () => {
+    const row = { ...base, summary: { ...base.summary, award_families: 2, active_awards: 2, latest_active_project_end: "2033-06-30" }, activeAwards: [award("R01DK900001", "2027-06-30"), award("UM1TR900002", "2033-06-30")] };
+    expect(listFromAtlas(row, TODAY).runway).toMatchObject({ value: "~6 mo", outreach: true, shared: "Not counted: 1 shared program, to Jun 2033" });
+    expect(listFromAtlas({ ...row, activeAwards: [award("UM1TR900002", "2033-06-30")] }, TODAY).runway).toMatchObject({ value: "None of their own", outreach: true });
+  });
+
+  it("falls back on the summary's one date when the awards could not be found", () => {
+    expect(listFromAtlas({ ...base, activeAwards: null }, TODAY).runway).toMatchObject({ value: "~6 mo", ends: "Ends Jun 2027", shared: null });
   });
 });
 

@@ -4,7 +4,9 @@ import { cn } from "@/lib/utils/cn";
 /**
  * The funding runway as a chart (owner's request, 2026-12-25): one bar for
  * each NIH award still running, stopping on the day the project ends. An
- * award that ends within a year is gold; the others are blue. Two lines run
+ * award that ends within a year is gold; the others are blue. A shared
+ * program (a center, a training program) is a fainter bar and says so, since
+ * the runway's number leaves it out. Two lines run
  * down the chart: today, and the next day NIH takes new R01 applications.
  *
  * The chart is a picture of what each row already says in words: the title,
@@ -66,7 +68,7 @@ export function RunwayChartView({ chart }: { chart: RunwayChart }) {
                   <div className="absolute inset-y-0 left-0" style={{ right: LABEL }}>
                     <span aria-hidden="true">
                       <Lines chart={chart} />
-                      <span className={cn("absolute left-0 top-1/2 h-[7px] -translate-y-1/2", b.soon ? "bg-orbit-gold" : "bg-orbit-blue/70")} style={{ width: pct(b.x) }} />
+                      <span className={cn("absolute left-0 top-1/2 h-[7px] -translate-y-1/2", b.shared ? (b.soon ? "bg-orbit-gold/45" : "bg-orbit-blue/30") : b.soon ? "bg-orbit-gold" : "bg-orbit-blue/70")} style={{ width: pct(b.x) }} />
                     </span>
                     <span className={cn("absolute top-1/2 -translate-y-1/2 whitespace-nowrap pl-2 text-[14px]", b.soon ? "font-semibold text-orbit-gold" : "text-orbit-text")} style={{ left: pct(b.labelX) }}>
                       {b.label}
@@ -90,6 +92,12 @@ export function RunwayChartView({ chart }: { chart: RunwayChart }) {
               <span className="inline-flex items-center gap-2">
                 <span aria-hidden="true" className="h-[7px] w-[18px] bg-orbit-gold" />
                 Ends within a year
+              </span>
+            ) : null}
+            {chart.bars.some((b) => b.shared) ? (
+              <span className="inline-flex items-center gap-2">
+                <span aria-hidden="true" className="h-[7px] w-[18px] bg-orbit-blue/30" />
+                Shared program, not counted in the runway
               </span>
             ) : null}
           </p>

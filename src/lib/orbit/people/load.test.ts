@@ -412,6 +412,18 @@ describe("one live person", () => {
     expect(world.surfaceAsks).toEqual([{ id: MAYA, opts: { engine: "fit-v3", audience: "strategist", recommended: 50, exploratory: 50, ruledOut: 12 } }]);
   });
 
+  it("asks for as many reasons as the page lists, so a busy person's last rows keep theirs", async () => {
+    seed();
+    const many = (n: number) => queueOf(Array.from({ length: n }, (_, i) => ({ opportunityId: `notice-${i}`, investigatorId: MAYA, tier: i < 40 ? "strong" : "moderate", score: 0.5 })));
+    world.queue = many(63);
+    await loadPerson(live, MAYA, null);
+    expect(world.surfaceAsks).toEqual([{ id: MAYA, opts: expect.objectContaining({ recommended: 64 }) }]); // The 63, and the one already in Outreach.
+    world.surfaceAsks = [];
+    world.queue = many(500);
+    await loadPerson(live, MAYA, null);
+    expect(world.surfaceAsks).toEqual([{ id: MAYA, opts: expect.objectContaining({ recommended: 200 }) }]);
+  });
+
   it("shows this office's notes only: not another team's, not a removed one, not one about someone else", async () => {
     seed();
     const page = (await loadPerson(live, MAYA, null))!;

@@ -12,6 +12,8 @@ vi.mock("@/lib/supabase/server", () => ({ createClient: () => ({}) }));
 
 import { FIXTURE_PEOPLE, FIXTURE_TODAY } from "@/lib/orbit/fixtures/data";
 import { fixtureResearch } from "@/lib/orbit/fixtures/research";
+import { MECHANISM_TAXONOMY } from "@/lib/funding-opportunities/mechanism-taxonomy";
+import { isSharedProgram } from "@/lib/orbit/people/award-kind";
 import { buildResearch, fundingRunway, grantRoleWord, grantStatusWord, lastFundedOf, listResearch, nextR01Date, orderPeople, PERSON_TABS, personTabOf, runwayChart, runwayRank, surnameOf, withResearch, type GrantRow, type ResearchView } from "@/lib/orbit/people/research";
 import { loadPeopleResearch, loadResearch, peopleAtlasOn } from "@/lib/orbit/people/research-load";
 
@@ -48,7 +50,7 @@ describe("the funding runway, drawn", () => {
       ["Research center", "May 31, 2030", false],
       ["Treg persistence", "Jul 31, 2031", false],
     ]);
-    expect(chart.bars.map((b) => b.meta)).toEqual(["UG3XX900003 / UH3XX900003 · PI, not contact", "R01XX900001 · Contact PI", "P30XX900002 · Leads a component", "R01XX900001 · Contact PI"]);
+    expect(chart.bars.map((b) => b.meta)).toEqual(["UG3XX900003 / UH3XX900003 · PI, not contact", "R01XX900001 · Contact PI", "P30XX900002 · Leads a component · Shared program", "R01XX900001 · Contact PI"]);
     expect(chart.today.label).toBe("Today, Dec 18, 2026");
     expect(chart.next.label).toBe("Next R01 date, Feb 5, 2027");
   });
@@ -124,6 +126,46 @@ describe("the funding runway", () => {
   it("puts nothing running first, then the shortest, and the unknown last", () => {
     const ranks = [fundingRunway([], TODAY), fundingRunway([g("2027-01-31")], TODAY), fundingRunway([g("2030-01-31")], TODAY), fundingRunway(null, TODAY)].map(runwayRank);
     expect([...ranks].sort((a, b) => a - b)).toEqual(ranks);
+  });
+});
+
+describe("the funding runway leaves shared programs out", () => {
+  const award = (number: string | null, end: string | null, status: "active" | "ended" = "active") => ({ number, end, status });
+
+  it("ends with the person's own awards, though a campus-wide program they help lead runs for years", () => {
+    // Two R01s end in the spring; a P30 core and a UM1 run to 2031 and 2033.
+    const r = fundingRunway([award("R01XX900001", "2027-03-31"), award("R01XX900002", "2027-05-31"), award("P30XX900003", "2031-05-31"), award("UM1XX900004", "2033-06-30")], TODAY);
+    expect(r).toMatchObject({ months: 5, value: "~5 mo", ends: "Ends May 2027", outreach: true, tone: "critical", shared: "Not counted: 2 shared programs, to Jun 2033" });
+  });
+
+  it("says none is their own when only shared programs are running, and puts them with the people who have nothing running", () => {
+    const r = fundingRunway([award("R01XX900001", "2025-03-31", "ended"), award("T32XX900005", "2030-06-30")], TODAY);
+    expect(r).toMatchObject({ months: null, value: "None of their own", ends: "Ended Mar 2025", outreach: true, tone: "critical", shared: "Not counted: 1 shared program, to Jun 2030" });
+    expect(r.subtext).toBe("No NIH award of their own is running · Outreach recommended");
+    expect(fundingRunway([award("T32XX900005", null)], TODAY)).toMatchObject({ value: "None of their own", shared: "Not counted: 1 shared program" });
+    expect(runwayRank(r)).toBe(0);
+  });
+
+  it("does not name a shared program that has ended", () => {
+    expect(fundingRunway([award("R01XX900001", "2029-03-31"), award("KL2XX900006", "2026-06-30", "ended"), award("TL1XX900007", "2026-06-30")], TODAY)).toMatchObject({ value: "~27 mo", shared: null });
+  });
+
+  it("goes by the award's type, and counts one it does not know as the person's own", () => {
+    for (const n of ["P30XX900001", "UM1XX900001", "KL2XX900001", "T32XX900001", "R25XX900001", "R13XX900001", "C06XX900001"]) expect([n, isSharedProgram(n)]).toEqual([n, true]);
+    // A project inside a program project pays for the person's own research.
+    for (const n of ["R01XX900001", "DP2XX900001", "K24XX900001", "U01XX900001", "P01XX900001", "U19XX900001", "I01XX900001", "UG3XX900001 / UH3XX900001", "R01XX900001 / P30XX900001", "75N92021C00001", "", null]) expect([n, isSharedProgram(n)]).toEqual([n, false]);
+  });
+
+  it("agrees with the table of award types the rest of Prospera uses, for the types that table holds", () => {
+    for (const [type, m] of Object.entries(MECHANISM_TAXONOMY)) {
+      const shared = m.scale === "national_resource" || (m.scale === "institutional" && m.family !== "research_project");
+      expect([type, isSharedProgram(`${type}XX900001`)]).toEqual([type, shared]);
+    }
+  });
+
+  it("still draws a shared program on the chart, marked as one", () => {
+    const row = (number: string, end: string): GrantRow => ({ key: number, title: number, number, years: null, status: "active", end, lastYear: null, roles: [], organization: null, href: null });
+    expect(runwayChart([row("R01XX900001", "2027-03-31"), row("P30XX900003", "2031-05-31")], TODAY)!.bars.map((b) => [b.meta, b.shared])).toEqual([["R01XX900001", false], ["P30XX900003 · Shared program", true]]);
   });
 });
 

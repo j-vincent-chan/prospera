@@ -11,6 +11,7 @@
  *
  * Nothing here measures fit.
  */
+import { isSharedProgram } from "@/lib/orbit/people/award-kind";
 import { geo, glyph, hexOf, type AtlasPaper, type AtlasTheme, type FingerprintPerson, type Rgb } from "@/lib/orbit/atlas/geometry";
 import { addDays, calendarDaysBetween, isWorkingDay } from "@/lib/orbit/dates";
 
@@ -98,14 +99,16 @@ const lower = (s: string): string => (/^[A-Z][a-z]/.test(s) ? s[0]!.toLowerCase(
 // ---------------------------------------------------------------------------
 
 export type Runway = {
-  /** Whole months from today to the latest end date among awards still running. Null when none is running or no date is on record. */
+  /** Whole months from today to the latest end date among the person's own awards still running. Null when none is running or no date is on record. */
   months: number | null;
-  /** "~14 mo", "None active", "Unknown". */
+  /** "~14 mo", "None active", "None of their own", "Unknown". */
   value: string;
   /** "Latest NIH award ends Aug 2027 · Outreach recommended". */
   subtext: string;
   /** "Ends Aug 2027", "Ended Jun 2026". Null when no date is on record. */
   ends: string | null;
+  /** The shared programs still running, which the number leaves out: "Not counted: 2 shared programs, to Jun 2033". Null when there is none. */
+  shared: string | null;
   outreach: boolean;
   /** 18 months or less, or nothing running: critical. 19 to 24: warning. */
   tone: "critical" | "warning" | "neutral" | "unknown";
@@ -119,12 +122,29 @@ export const RUNWAY_CAVEAT = "From NIH project end dates. Awards from other fund
  * the tile the owner asked to have back, now read from real project end
  * dates and not from an assumed award length.
  *
+ * Only the person's own awards count. A center, a training program or a
+ * campus-wide program they help lead (`isSharedProgram`) is named beside the
+ * number and never lengthens it: it does not pay for their research.
+ *
  * `grants` null means the awards were not loaded, which is "Unknown" and
  * never "None".
  */
-export function fundingRunway(grants: ReadonlyArray<Pick<GrantRow, "end" | "status">> | null, today: string): Runway {
-  if (grants == null) return { months: null, value: "Unknown", subtext: "NIH awards not loaded yet", ends: null, outreach: false, tone: "unknown" };
-  const ends = (rows: ReadonlyArray<Pick<GrantRow, "end" | "status">>) => rows.map((g) => g.end).filter((e): e is string => !!e && /^\d{4}-\d{2}-\d{2}/.test(e)).map((e) => e.slice(0, 10)).sort();
+export function fundingRunway(grants: readonly RunwayAward[] | null, today: string): Runway {
+  if (grants == null) return { months: null, value: "Unknown", subtext: "NIH awards not loaded yet", ends: null, shared: null, outreach: false, tone: "unknown" };
+  const programs = grants.filter((g) => isSharedProgram(g.number) && g.status !== "ended" && (g.end == null ? g.status === "active" : g.end.slice(0, 10) >= today));
+  const own = ownRunway(grants.filter((g) => !isSharedProgram(g.number)), today);
+  if (!programs.length) return { ...own, shared: null };
+  const last = programs.map((g) => g.end?.slice(0, 10)).filter((e): e is string => !!e).sort().pop();
+  const shared = `Not counted: ${count(programs.length, "shared program", "shared programs")}${last ? `, to ${monthYear(last)}` : ""}`;
+  if (own.months == null && own.tone === "critical") return { ...own, value: "None of their own", subtext: "No NIH award of their own is running · Outreach recommended", shared };
+  return { ...own, shared };
+}
+
+/** What the runway reads of an award. Without a number it counts as the person's own. */
+export type RunwayAward = Pick<GrantRow, "end" | "status"> & { number?: string | null };
+
+function ownRunway(grants: readonly RunwayAward[], today: string): Omit<Runway, "shared"> {
+  const ends = (rows: readonly RunwayAward[]) => rows.map((g) => g.end).filter((e): e is string => !!e && /^\d{4}-\d{2}-\d{2}/.test(e)).map((e) => e.slice(0, 10)).sort();
   const dated = ends(grants);
   // An award the record calls ended is not running, whatever its last date says.
   const running = ends(grants.filter((g) => g.status !== "ended")).filter((e) => e >= today);
@@ -172,6 +192,8 @@ export type RunwayBar = {
   title: string;
   /** "R01DK133645 · Contact PI". Null where neither is on record. */
   meta: string | null;
+  /** A center, training program or campus-wide program: drawn, and not part of the runway's number. */
+  shared: boolean;
   /** The project's end date, YYYY-MM-DD. */
   end: string;
   /** "Ends Dec 31, 2026" on the first bar, which says what the dates are; "Apr 30, 2027" after it. */
@@ -222,7 +244,8 @@ export function runwayChart(grants: readonly GrantRow[] | null, today: string): 
     bars: running.map((g, i) => ({
       key: g.key,
       title: g.title,
-      meta: [g.number, g.roles.map(grantRoleWord).join(", ")].filter(Boolean).join(" · ") || null,
+      meta: [g.number, g.roles.map(grantRoleWord).join(", "), isSharedProgram(g.number) ? "Shared program" : null].filter(Boolean).join(" · ") || null,
+      shared: isSharedProgram(g.number),
       end: g.end,
       label: `${i === 0 ? "Ends " : ""}${fullDay(g.end)}`,
       soon: g.end <= withinYear,
@@ -491,7 +514,7 @@ export const PEOPLE_ORDERS = [
 export type PeopleOrder = (typeof PEOPLE_ORDERS)[number][0];
 
 /** Pure. Where a runway falls when the list is put shortest first: nothing running, then by months, then the unknown. */
-export const runwayRank = (r: Runway): number => (r.months != null ? 1 + r.months : r.value === "None active" ? 0 : 100000);
+export const runwayRank = (r: Runway): number => (r.months != null ? 1 + r.months : r.tone === "critical" ? 0 : 100000);
 
 /** Pure. A list in the order asked for. "office" is the order the rows arrive in. A person with no research record goes last by runway. */
 export function orderPeople<R extends { name: string; research: ListResearch | null }>(rows: readonly R[], order: PeopleOrder): R[] {

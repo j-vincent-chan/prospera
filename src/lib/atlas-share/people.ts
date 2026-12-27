@@ -125,7 +125,14 @@ export type AtlasPersonAnswer =
 export type AtlasListCommunity = { community: string; name: string | null; membership: string | null };
 
 /** One person in a list: the summary, the communities they are in, and their themes (every community's set). No papers are read. */
-export type AtlasListPerson = { summary: AtlasPersonSummary; communities: AtlasListCommunity[]; themes: AtlasTheme[] };
+export type AtlasListPerson = {
+  summary: AtlasPersonSummary;
+  communities: AtlasListCommunity[];
+  themes: AtlasTheme[];
+  /** Their awards Atlas calls active, as far as the funding runway reads them. Null when the awards could not be found. */
+  activeAwards: AtlasListAward[] | null;
+};
+export type AtlasListAward = Pick<AtlasGrant, "person_id" | "core_projects" | "project_end">;
 
 export type AtlasPeopleList = { asOf: AtlasAsOf; people: AtlasListPerson[] };
 
@@ -357,16 +364,20 @@ async function readSummaries(db: SupabaseClient): Promise<AtlasPersonSummary[] |
   return rows ? sortPeople(rows.map((r) => summarySchema.parse(r))) : null;
 }
 
-/** The People list as Atlas has it: everyone, in Atlas's order, with communities and themes. Null when the copy has never been filled. */
+/** The People list as Atlas has it: everyone, in Atlas's order, with communities, themes and active awards. Null when the copy has never been filled. */
 export async function readAtlasPeopleList(db: SupabaseClient): Promise<AtlasPeopleList | null> {
   const asOf = await readAtlasAsOf(db);
   if (!asOf) return null;
-  const [summaries, members, themes] = await Promise.all([
+  const [summaries, members, themes, awards] = await Promise.all([
     readSummaries(db),
     all<AtlasCommunityMember>("atlas_community_members", (from, to) => db.from("atlas_community_members").select("*").order("person_id", { ascending: true }).order("community", { ascending: true }).range(from, to)),
     all<AtlasTheme>("atlas_themes", (from, to) => db.from("atlas_themes").select("*").order("person_id", { ascending: true }).order("community", { ascending: true }).order("theme_index", { ascending: true }).range(from, to)),
+    // The summary holds one end date for each person, the latest of any award. Whose money it is needs the award's number.
+    all<AtlasListAward>("atlas_grants", (from, to) => db.from("atlas_grants").select("person_id, core_projects, project_end").eq("status", "active").order("person_id", { ascending: true }).order("award_key", { ascending: true }).range(from, to)),
   ]);
   if (!summaries) return null;
+  const awardsOf = new Map<string, AtlasListAward[]>();
+  for (const a of awards ?? []) awardsOf.set(a.person_id, [...(awardsOf.get(a.person_id) ?? []), a]);
   const communitiesOf = new Map<string, AtlasListCommunity[]>();
   for (const m of members ?? []) {
     // Someone removed from a community's list is no longer shown under it.
@@ -375,7 +386,7 @@ export async function readAtlasPeopleList(db: SupabaseClient): Promise<AtlasPeop
   }
   const themesOf = new Map<string, AtlasTheme[]>();
   for (const t of themes ?? []) themesOf.set(t.person_id, [...(themesOf.get(t.person_id) ?? []), t]);
-  return { asOf, people: summaries.map((summary) => ({ summary, communities: communitiesOf.get(summary.person_id) ?? [], themes: themesOf.get(summary.person_id) ?? [] })) };
+  return { asOf, people: summaries.map((summary) => ({ summary, communities: communitiesOf.get(summary.person_id) ?? [], themes: themesOf.get(summary.person_id) ?? [], activeAwards: awards ? (awardsOf.get(summary.person_id) ?? []) : null })) };
 }
 
 // ---------------------------------------------------------------------------

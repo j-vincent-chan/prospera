@@ -184,6 +184,7 @@ describe("reading the list", () => {
     const ana = list!.people.find((p) => p.summary.person_id === ANA)!;
     expect(ana.communities.map((c) => c.community)).toEqual(["bakar-immunox-initiative", "dc"]);
     expect(ana.themes.length).toBeGreaterThan(0);
+    expect(ana.activeAwards).toEqual([expect.objectContaining({ core_projects: ["R01DK900001"], project_end: "2027-06-30" })]);
     // Cy was removed from the one community that listed them, and has no Prospera record yet.
     const cy = list!.people.find((p) => p.summary.person_id === CY)!;
     expect(cy.communities).toEqual([]);
