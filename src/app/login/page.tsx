@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState } from "react";
 import { field, label, primary, secondary } from "@/components/entry/styles";
+import { safeNextPath } from "@/lib/auth/safe-next-path";
 import { createClient } from "@/lib/supabase/client";
 import { LoginMark } from "./login-mark";
 
@@ -10,7 +11,7 @@ const SSO_DOMAIN = process.env.NEXT_PUBLIC_SSO_DOMAIN?.trim() || "ucsf.edu";
 function safeNext(): string {
   if (typeof window === "undefined") return "/review";
   const next = new URLSearchParams(window.location.search).get("next");
-  return next && next.startsWith("/") && !next.startsWith("//") ? next : "/review";
+  return safeNextPath(next);
 }
 
 export default function LoginPage() {

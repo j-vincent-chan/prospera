@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import { safeNextPath } from "@/lib/auth/safe-next-path";
 
 /**
  * Lands server-generated sign-in links (password reset, invitation, magic
@@ -13,15 +14,11 @@ import { NextResponse } from "next/server";
  */
 const TYPES = new Set(["recovery", "invite", "magiclink", "email", "signup", "email_change"]);
 
-function safeNext(raw: string | null): string {
-  return raw && raw.startsWith("/") && !raw.startsWith("//") ? raw : "/review";
-}
-
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const tokenHash = searchParams.get("token_hash");
   const type = searchParams.get("type");
-  const next = safeNext(searchParams.get("next"));
+  const next = safeNextPath(searchParams.get("next"));
   if (!tokenHash || !type || !TYPES.has(type)) return NextResponse.redirect(`${origin}/login?error=expired`);
   const to = new URL(`${origin}/auth/continue`);
   to.searchParams.set("token_hash", tokenHash);
@@ -35,7 +32,7 @@ export async function POST(request: Request) {
   const form = await request.formData();
   const tokenHash = String(form.get("token_hash") ?? "");
   const type = String(form.get("type") ?? "");
-  const next = safeNext(form.get("next") ? String(form.get("next")) : null);
+  const next = safeNextPath(form.get("next"));
   if (tokenHash && TYPES.has(type)) {
     const cookieStore = cookies();
     const supabase = createServerClient(

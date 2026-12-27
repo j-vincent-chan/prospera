@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { EntryPage } from "@/components/entry/entry-frame";
 import { primary } from "@/components/entry/styles";
+import { safeNextPath } from "@/lib/auth/safe-next-path";
 
 /**
  * Interstitial for links sent by email (password reset, invitation, magic
@@ -19,8 +20,7 @@ const COPY: Record<string, { eyebrow: string; title: string; body: string; butto
 export default function AuthContinuePage({ searchParams }: { searchParams: Record<string, string | string[] | undefined> }) {
   const tokenHash = typeof searchParams.token_hash === "string" ? searchParams.token_hash : "";
   const type = typeof searchParams.type === "string" ? searchParams.type : "";
-  const rawNext = typeof searchParams.next === "string" ? searchParams.next : "";
-  const next = rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : "/review";
+  const next = safeNextPath(searchParams.next);
   if (!tokenHash || !COPY[type]) redirect("/login?error=expired");
   const copy = COPY[type]!;
   return (
