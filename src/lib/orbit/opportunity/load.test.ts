@@ -105,6 +105,10 @@ vi.mock("@/lib/outreach/draft-queries", () => ({
 vi.mock("@/lib/outreach/match-queries", () => ({ loadMatchBoard: async () => world.board }));
 
 import type { OrbitContext } from "@/lib/orbit/context";
+import example from "@/lib/fit/v3/example.json";
+import type { Reading, StoredAnswer } from "@/lib/fit/v3/reader";
+import { readingRow } from "@/lib/fit/v3/readings";
+import { fitAccount } from "@/lib/orbit/opportunity/account";
 import { FIXTURE_COMMUNITIES, FIXTURE_NOTICES, FIXTURE_PEOPLE, FIXTURE_TEAM, FIXTURE_TODAY, FIXTURE_VIEWER } from "@/lib/orbit/fixtures/data";
 import { loadOpportunity, loadOpportunityFacts, RULED_OUT_LIMIT } from "@/lib/orbit/opportunity/load";
 import { RULED_OUT_NOTE } from "@/lib/orbit/opportunity/model";
@@ -554,6 +558,59 @@ describe("the rest of the page", () => {
     world.tables.fit_match_decisions = [];
     await load();
     // The stand-in throws on any write, so reaching here is the check. Every read names its table.
-    expect(new Set(world.reads.map((r) => r.table))).toEqual(new Set(["funding_catalog", "outreach_items", "limited_submission_checks", "opportunity_watches", "fit_consult_requests", "fit_match_decisions", "investigators", "investigator_nih_grants", "fit_labels", "profiles"]));
+    expect(new Set(world.reads.map((r) => r.table))).toEqual(new Set(["funding_catalog", "outreach_items", "limited_submission_checks", "opportunity_watches", "fit_consult_requests", "fit_match_decisions", "investigators", "investigator_nih_grants", "fit_labels", "profiles", "fit_v3_readings"]));
+  });
+});
+
+describe("the plain-English reading", () => {
+  const answer = example.assessment as unknown as StoredAnswer;
+  const v3 = { answer, citations: example.citations };
+  const stored = (key: string, over: Record<string, unknown> = {}) => ({ ...readingRow({ investigator_id: person(key).id, opportunity_id: NOTICE }, answer, example.citations, example.reading as Reading, "Claude Opus (browser)"), ...over });
+  const withAnswer = () => {
+    world.fit = fitOf([match("maya", "strong"), match("theo", "moderate", { account: fitAccount(v3 as never) })]);
+    world.extra = { available: true, rows: [{ investigator_id: person("theo").id, tier: "moderate", components: { v3 } }], error: null };
+  };
+  const theo = async () => (await load())!.people.rows.find((r) => r.firstName === "Theo")!.evidence;
+
+  it("is shown for a pair whose reading was written from the answer on file, with the name put in and its records linked", async () => {
+    withAnswer();
+    world.tables.fit_v3_readings = [stored("theo")];
+    const reading = (await theo()).reading!;
+    expect(reading.question).toBe(`Is ${person("theo").name} a good fit for An invented notice about islet immunity?`);
+    expect(reading.answer).toMatch(/^Theo is worth contacting\./);
+    expect(reading.headings.reasons).toBe("Why Theo could be a strong match");
+    expect(reading.reasons[0]).toMatchObject({ sources: "The notice, 2 NIH awards", quote: "“Projects should focus on one or more NIH-designated health disparity populations”" });
+    expect(reading.reasons[1]!.cited[0]).toMatchObject({ kind: "paper", href: "https://pubmed.ncbi.nlm.nih.gov/00000073/" });
+    expect(reading.stronger).toMatchObject({ tier: "close_fit", head: "Close fit if" });
+    expect(reading.weaker).toMatchObject({ tier: "possible_lead", head: "Possible lead if" });
+    // Only the people who have a reading are read again, and nothing is asked of the others.
+    expect(world.extraAsks).toEqual([[NOTICE, [person("theo").id], { engine: "fit-v3" }]]);
+  });
+  it("is not shown once the answer on file is no longer the one it was written from", async () => {
+    withAnswer();
+    world.tables.fit_v3_readings = [stored("theo", { of: "0".repeat(24) })];
+    const e = await theo();
+    expect(e.reading).toBeNull();
+    expect(e.account).not.toBeNull();
+  });
+  it("is not shown when a person's ruling shows a different grade from the answer's own", async () => {
+    withAnswer();
+    world.extra = { available: true, rows: [{ investigator_id: person("theo").id, tier: "strong", components: { v3 } }], error: null };
+    world.tables.fit_v3_readings = [stored("theo")];
+    expect((await theo()).reading).toBeNull();
+  });
+  it("leaves the page as it was where the readings cannot be read, and asks for nothing more where there are none", async () => {
+    withAnswer();
+    world.failing.fit_v3_readings = 'relation "public.fit_v3_readings" does not exist';
+    const e = await theo();
+    expect(e.reading).toBeNull();
+    expect(e.account).not.toBeNull();
+    expect(world.extraAsks).toEqual([]);
+  });
+  it("ignores a reading filed for someone who is not in range", async () => {
+    withAnswer();
+    world.tables.fit_v3_readings = [stored("omar")];
+    await load();
+    expect(world.extraAsks).toEqual([]);
   });
 });

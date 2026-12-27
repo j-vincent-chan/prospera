@@ -31,6 +31,8 @@
 import { isTargetedScope } from "@/lib/funding-opportunities/announcement-scope";
 import { fitAccount } from "@/lib/orbit/opportunity/account";
 import { directEvidence } from "@/lib/fit/v3/display";
+import type { Reading } from "@/lib/fit/v3/reader";
+import { currentReading } from "@/lib/fit/v3/readings";
 import { resolveExpectedNumberOfAwards } from "@/lib/funding-opportunities/expected-awards";
 import type { AboutFacts } from "@/lib/orbit/opportunity/about";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -117,6 +119,36 @@ export function aboutFactsOf(row: NoticeRow): AboutFacts {
 const warn = (what: string, message: string) => {
   if (!MISSING.test(message)) console.warn(`[orbit] ${what}: ${message}`);
 };
+
+/**
+ * The plain-English readings on file for this notice's in-range people, each
+ * checked against the answer it was written from (`currentReading`): written
+ * from exactly that answer, for the grade on show, and still passing every
+ * check. Tolerant throughout: a database without the table, a failed read or
+ * a reading that no longer fits gives nothing, and the panel shows the
+ * assessment as it did before readings existed.
+ */
+async function loadReadings(db: SupabaseClient, opportunityId: string, ids: readonly string[], engine: FitEngine): Promise<Map<string, Reading>> {
+  const out = new Map<string, Reading>();
+  if (engine !== "fit-v3" || !ids.length) return out;
+  try {
+    const { data, error } = await db.from("fit_v3_readings").select("investigator_id, of, text").eq("opportunity_id", opportunityId).limit(1000);
+    if (error || !data?.length) return out;
+    const wanted = new Set(ids);
+    const stored = new Map((data as Array<{ investigator_id: string; of: string; text: unknown }>).filter((r) => wanted.has(r.investigator_id)).map((r) => [r.investigator_id, r] as const));
+    if (!stored.size) return out;
+    // The reading is checked against the stored answer itself, which the list read does not carry.
+    const answers = await loadFitVerdictsForNoticeInvestigators(db, opportunityId, Array.from(stored.keys()), { engine });
+    if (!answers.available || answers.error) return out;
+    for (const r of answers.rows) {
+      const reading = currentReading(stored.get(r.investigator_id), directEvidence(r), r.tier);
+      if (reading) out.set(r.investigator_id, reading);
+    }
+  } catch (e) {
+    warn("readings", e instanceof Error ? e.message : String(e));
+  }
+  return out;
+}
 
 // ---------------------------------------------------------------------------
 // Narrow reads. Each is bounded, and each degrades to "not on file".
@@ -332,7 +364,7 @@ async function loadLive(context: OrbitContext, id: string, communitySlug: string
 
   // The award record is Atlas's wherever the People pages are, so a person's year is the same on both.
   const fromAtlas = peopleAtlasOn(context);
-  const [people, lastFunded, atlasYears, flags, threads, extraFit, poorDetail] = await Promise.all([
+  const [people, lastFunded, atlasYears, flags, threads, extraFit, poorDetail, readings] = await Promise.all([
     loadPeople(db, Array.from(new Set([...listed, ...poorIds, ...consults.map((c) => c.id)]))),
     fromAtlas ? Promise.resolve(null) : loadLastFunded(db, listed),
     fromAtlas && listed.length ? readAtlasAwardYears(db) : Promise.resolve(null),
@@ -341,6 +373,7 @@ async function loadLive(context: OrbitContext, id: string, communitySlug: string
     assessed && extras.length ? loadFitVerdictsForNoticeInvestigators(db, id, extras, { engine }) : Promise.resolve(null),
     // The ruled-out list says what brought each person up. That is in the stored answer, which the list read above does not carry.
     assessed && poorIds.length ? loadFitVerdictsForNoticeInvestigators(db, id, poorIds, { engine, tiers: ["poor"] }).catch(() => null) : Promise.resolve(null),
+    assessed ? loadReadings(db, id, Array.from(inRange), engine) : Promise.resolve(new Map<string, Reading>()),
   ]);
   const consideredFor = new Map((poorDetail && poorDetail.available && !poorDetail.error ? poorDetail.rows : []).flatMap((r) => {
     const capability = fitAccount(directEvidence(r))?.capability;
@@ -376,6 +409,7 @@ async function loadLive(context: OrbitContext, id: string, communitySlug: string
       eligibility: v?.eligibility.text?.trim() ? { text: v.eligibility.text.trim(), settled: v.eligibility.tone === "ok" } : null,
       cited: m.disclosure?.items ?? [],
       account: m.account ?? null,
+      reading: readings.get(m.investigatorId) ?? null,
       lead: firstEvidence(m.rationale?.evidence ?? []),
       flag: flag ? { reason: flag.reason, by: flag.labeler ? (names.get(flag.labeler) ?? null) : null } : null,
       ...common(m.investigatorId),

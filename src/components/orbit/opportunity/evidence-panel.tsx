@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { OrbitPanel } from "@/components/orbit/orbit-panel";
 import { ANSWER_WORD, type AnswerKind } from "@/components/orbit/opportunity/answers";
+import { ReadingView } from "@/components/orbit/opportunity/reading-view";
 import { button, lines, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
 import { TierMark } from "@/components/orbit/tier-mark";
 import type { CitedRecord, EvidenceAccount, PersonRow, SetAsideReason } from "@/lib/orbit/opportunity/model";
@@ -23,6 +24,11 @@ import { cn } from "@/lib/utils/cn";
  * shows the reason and its records, as before. A decision made here is
  * the team's record of what to do with the match, and never changes the
  * assessment.
+ *
+ * Where a plain-English reading of the answer is on file (`reading-view`),
+ * the panel shows that instead: the question as the title, the reading, the
+ * conversation, and Decide and Write as one bar kept in view at the bottom.
+ * The buttons and what they do are the same either way.
  */
 function Records({ cited }: { cited: readonly CitedRecord[] }) {
   if (!cited.length) return null;
@@ -158,20 +164,51 @@ export function EvidencePanel({
     setNote("");
   }, [personId, stateWord]);
 
+  // With a reading, the reasons open in the bar at the bottom, which is longer than what is in view: bring all of it up.
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (choosing) bar.current?.scrollIntoView?.({ block: "end" });
+  }, [choosing]);
+
   if (!row) return <OrbitPanel open={false} onClose={onClose} label="Evidence">{null}</OrbitPanel>;
   const e = row.evidence;
   const d = e.decide;
   const offered = d.shortlist || d.snooze || d.setAside || d.back;
   const chosen = reasons.find((r) => r.id === reason) ?? null;
+  const reading = e.reading;
+  const writeFirst = row.next?.kind === "write" && row.next.primary;
+
+  const whyNot = (
+    <fieldset className="flex flex-col gap-1">
+      <legend className="mb-1 text-[15px] font-semibold text-orbit-ink">Why is this not a fit?</legend>
+      {reasons.map((r) => (
+        <label key={r.id} className="flex min-h-[44px] cursor-pointer items-start gap-3 py-2 text-[15px] text-orbit-ink">
+          <input type="radio" name={`${id}-reason`} value={r.id} checked={reason === r.id} onChange={() => setReason(r.id)} className="mt-1 size-4 flex-none accent-[rgb(var(--orbit-blue))]" />
+          <span>
+            {r.label}
+            {r.hint ? <span className="block text-[13px] text-orbit-muted">{r.hint}</span> : null}
+          </span>
+        </label>
+      ))}
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <button type="button" className={primary} disabled={pending || !chosen} onClick={() => (chosen ? onSetAside(row, chosen) : undefined)}>
+          Set aside
+        </button>
+        <button type="button" className={quiet} onClick={() => setChoosing(false)}>
+          Cancel
+        </button>
+      </div>
+    </fieldset>
+  );
+  const decideNote = `${d.shortlist ? "Shortlisting queues this person on the notice in Outreach. Nothing is sent. " : ""}A decision is the team’s own record. It never changes the assessment.`;
+  const writeNote = e.write?.mode === "reply" ? "A reply is plain text. Their answer stays as it stands." : d.shortlist ? "Opens the message for you to read and edit. Sending it shortlists them too." : "Opens the message for you to read and edit. Nothing is sent until you press Send there.";
 
   return (
     <OrbitPanel open onClose={onClose} label={`Evidence for ${row.name}`}>
       <div className="flex items-start gap-3">
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <p className={cn(overline, "text-orbit-blue")}>Evidence</p>
-          <h2 className="font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">
-            {row.name} and {title}
-          </h2>
+          <h2 className="font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink [text-wrap:pretty]">{reading ? reading.question : `${row.name} and ${title}`}</h2>
         </div>
         <button type="button" onClick={onClose} aria-label="Close" className="-mr-2 -mt-1 inline-flex h-11 w-11 flex-none items-center justify-center rounded-md text-orbit-muted hover:text-orbit-ink">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true">
@@ -181,7 +218,7 @@ export function EvidencePanel({
       </div>
 
       <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[14px] text-orbit-text">
-        <TierMark tier={row.tier} />
+        {reading ? null : <TierMark tier={row.tier} />}
         {row.tierNote ? <span className="text-orbit-amber">{row.tierNote}</span> : null}
         <span>
           <b className="font-semibold text-orbit-ink">{row.stateWord}</b>
@@ -189,13 +226,16 @@ export function EvidencePanel({
         </span>
         {noticeUrl ? (
           <a href={noticeUrl} target="_blank" rel="noreferrer" className="text-orbit-blue hover:text-orbit-blue hover:underline hover:underline-offset-4">
-            Funder’s page<span aria-hidden="true"> ↗</span>
+            {reading ? "Read the notice" : "Funder’s page"}
+            <span aria-hidden="true"> ↗</span>
             <span className="sr-only"> (opens in a new tab)</span>
           </a>
         ) : null}
       </p>
 
-      {e.account ? (
+      {reading ? (
+        <ReadingView key={row.id} reading={reading} tier={row.tier} id={id} />
+      ) : e.account ? (
         <Account account={e.account} reason={e.reason} rests={e.rests} id={id} />
       ) : (
         <>
@@ -249,6 +289,8 @@ export function EvidencePanel({
         </>
       )}
 
+      {reading ? null : (
+        <>
       <section aria-labelledby={`${id}-decide`} className="flex flex-col gap-2.5 border-t border-orbit-rule pt-4">
         <h3 id={`${id}-decide`} className={cn(overline, "text-orbit-muted")}>
           Decide
@@ -279,30 +321,9 @@ export function EvidencePanel({
                 ) : null}
               </div>
             ) : (
-              <fieldset className="flex flex-col gap-1">
-                <legend className="mb-1 text-[15px] font-semibold text-orbit-ink">Why is this not a fit?</legend>
-                {reasons.map((r) => (
-                  <label key={r.id} className="flex min-h-[44px] cursor-pointer items-start gap-3 py-2 text-[15px] text-orbit-ink">
-                    <input type="radio" name={`${id}-reason`} value={r.id} checked={reason === r.id} onChange={() => setReason(r.id)} className="mt-1 size-4 flex-none accent-[rgb(var(--orbit-blue))]" />
-                    <span>
-                      {r.label}
-                      {r.hint ? <span className="block text-[13px] text-orbit-muted">{r.hint}</span> : null}
-                    </span>
-                  </label>
-                ))}
-                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
-                  <button type="button" className={primary} disabled={pending || !chosen} onClick={() => (chosen ? onSetAside(row, chosen) : undefined)}>
-                    Set aside
-                  </button>
-                  <button type="button" className={quiet} onClick={() => setChoosing(false)}>
-                    Cancel
-                  </button>
-                </div>
-              </fieldset>
+              whyNot
             )}
-            <p className="text-[13px] text-orbit-muted">
-              {d.shortlist ? "Shortlisting queues this person on the notice in Outreach. Nothing is sent. " : ""}A decision is the team’s own record. It never changes the assessment.
-            </p>
+            <p className="text-[13px] text-orbit-muted">{decideNote}</p>
           </>
         ) : (
           <p className="text-[14px] text-orbit-text">{e.undecidable ?? "There is nothing to decide here."}</p>
@@ -316,18 +337,18 @@ export function EvidencePanel({
         {e.write ? (
           <>
             <div>
-              <button type="button" className={row.next?.kind === "write" && row.next.primary ? primary : button} onClick={() => onWrite(row)}>
+              <button type="button" className={writeFirst ? primary : button} onClick={() => onWrite(row)}>
                 {e.write.label}
               </button>
             </div>
-            <p className="text-[13px] text-orbit-muted">
-              {e.write.mode === "reply" ? "A reply is plain text. Their answer stays as it stands." : d.shortlist ? "Opens the message for you to read and edit. Sending it shortlists them too." : "Opens the message for you to read and edit. Nothing is sent until you press Send there."}
-            </p>
+            <p className="text-[13px] text-orbit-muted">{writeNote}</p>
           </>
         ) : (
           <p className="text-[14px] text-orbit-text">{e.notWritable ?? "There is nobody to write to here."}</p>
         )}
       </section>
+        </>
+      )}
 
       <section aria-labelledby={`${id}-talk`} className="flex flex-col gap-2 border-t border-orbit-rule pt-4">
         <h3 id={`${id}-talk`} className={cn(overline, "text-orbit-muted")}>
@@ -390,6 +411,47 @@ export function EvidencePanel({
           </p>
         ) : null}
       </section>
+
+      {reading ? (
+        <div ref={bar} data-reading="actions" className={cn("-mx-[clamp(16px,3vw,28px)] -mb-[26px] flex flex-col gap-2 rounded-b-xl border-t border-orbit-line bg-orbit-raised px-[clamp(16px,3vw,28px)] pb-4 pt-3.5", !choosing && "sticky bottom-0")}>
+          {choosing ? (
+            whyNot
+          ) : e.write || offered ? (
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
+              {e.write ? (
+                <button type="button" className={writeFirst || !d.shortlist ? primary : button} onClick={() => onWrite(row)}>
+                  {e.write.label}
+                </button>
+              ) : null}
+              {d.shortlist ? (
+                <button type="button" className={writeFirst ? button : primary} disabled={pending} onClick={() => onShortlist(row)}>
+                  Shortlist
+                </button>
+              ) : null}
+              {d.snooze ? (
+                <button type="button" className={button} disabled={pending} onClick={() => onSnooze(row)}>
+                  Snooze
+                </button>
+              ) : null}
+              {d.setAside ? (
+                <button type="button" className={button} disabled={pending} aria-expanded={false} onClick={() => setChoosing(true)}>
+                  Not a fit
+                </button>
+              ) : null}
+              {d.back ? (
+                <button type="button" className={button} disabled={pending} onClick={() => onBack(row)}>
+                  {d.back}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+          {choosing ? null : (
+            <p role="status" className="text-[13px] leading-[1.5] text-orbit-muted">
+              {e.write ? writeNote : (e.notWritable ?? "There is nobody to write to here.")} {offered ? decideNote : (e.undecidable ?? "There is nothing to decide here.")}
+            </p>
+          )}
+        </div>
+      ) : null}
     </OrbitPanel>
   );
 }

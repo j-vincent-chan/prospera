@@ -1,0 +1,151 @@
+{
+  "note": "An invented example in the shape of a stored answer and the reading written from it. The person, the records, the award numbers, the paper numbers and the notice are all made up.",
+  "who": {
+    "name": "Omar Bell",
+    "first": "Omar"
+  },
+  "notice_title": "Better healthcare for older adults in underserved communities (R01, invented)",
+  "citations": {
+    "G5": "2021–2025 | Health disparities in Samoan, Tongan and Fijian immigrants: social context and resilience | R01XX000001 | Contact PI",
+    "G8": "2010–2018 | Pathways to Heart Disease in Pacific Islanders Living in America | R01XX000002 | Contact PI",
+    "P73": "2023 | A multilevel framework to investigate cardiovascular health disparities among Pacific Islander immigrants in the United States. | last | PMID 00000073",
+    "P10": "2026 | Improving Primary Prevention in Pacific Islanders: A Regional Perspective for the 2026 Dyslipidemia Guidelines. | first | PMID 00000010",
+    "P13": "2026 | Associations of the PREVENT Score with coronary artery and thoracic aortic calcification among Pacific Islander Americans. | last | PMID 00000013",
+    "G11": "2006–2007 | Obesity, Oxidative Stress, and Diabetes in Older Adults | R21XX000003 | Contact PI",
+    "P32": "2025 | A toolkit to capture key measures of aging across the lifespan. | first | PMID 00000032",
+    "P35": "2025 | Neighborhood social cohesion and Alzheimer's disease dementia risk in Pacific Islanders in the United States. | last | PMID 00000035"
+  },
+  "assessment": {
+    "grade": "Moderate",
+    "eligibility": "supported",
+    "capability": "Has led long-running studies of heart disease and diabetes risk in Pacific Islander Americans since 2006, including an award on health disparities in Samoan, Tongan and Fijian immigrants.",
+    "record_ids": [
+      "G5",
+      "G8",
+      "P73"
+    ],
+    "requirement": "Core requirement of scope: research that improves healthcare for older adults in a health disparity population, considering more than one level of influence.",
+    "notice_quote": "advance the science and implementation of innovative multi-level health care research for older adults",
+    "bridge": "The population and the multilevel thinking are documented. A credible change of direction is from describing risk in this population to fitting screening and care guidance to its members aged 65 and older.",
+    "gap": "No listed record tests a change in screening, shared decisions or care coordination for older patients. The trials on record tested group walking for metabolic syndrome. A primary care partner is not shown.",
+    "reason": "This person understands disease risk in an underserved population and has led major studies of it. Moving toward better screening and care guidance for older adults is a real step, but a manageable one.",
+    "design": "Credible if the project works at more than one level. A project that changes only one level of influence, such as patient coaching alone, would not respond to the notice.",
+    "confidence": "Medium",
+    "uncertainty": "The records are mostly titles and roles. Apart from one early award they do not show the ages of study participants, and they do not show current interest in healthcare research.",
+    "eligibility_reason": "Nothing supplied excludes this investigator.",
+    "eligibility_quote": "",
+    "boundary": "The best case for Exploratory is that the record describes who is at risk and does not change care. Moderate fits better because the population, the multilevel framework and recent guideline papers are all documented. The notice sets older adults as 65 and older.",
+    "would_change": "A project testing screening or care for Pacific Islander patients aged 65 and older with a primary care partner could support Strong. A project that only continues risk-factor analysis in the existing cohort would lower the grade to Exploratory.",
+    "next_step": "Ask whether the investigator would consider taking cohort findings into clinics that treat patients aged 65 and older, and whether a primary care partner is available.",
+    "evidence": [
+      {
+        "finding": "Fact: the investigator is contact principal investigator on a grant about health disparities in Samoan, Tongan and Fijian immigrants, and led the Pathways to Heart Disease in Pacific Islanders Living in America award. Inference: the population focus is well supported.",
+        "record_ids": [
+          "G5",
+          "G8"
+        ],
+        "notice_quote": "Projects should focus on one or more NIH-designated health disparity populations"
+      },
+      {
+        "finding": "Fact: the investigator is last author on a multilevel framework for heart health disparities. Inference: the multilevel thinking the notice asks for is documented.",
+        "record_ids": [
+          "P73"
+        ],
+        "notice_quote": "advance the science and implementation of innovative multi-level health care research for older adults"
+      },
+      {
+        "finding": "Fact: the investigator is first author on a guideline-related prevention paper and last author on a study of a heart risk score in Pacific Islander Americans. Inference: this could support work on fitting screening and care guidance to this group.",
+        "record_ids": [
+          "P10",
+          "P13"
+        ],
+        "notice_quote": "implementing diagnostic and care guidelines that are adaptable to this population"
+      },
+      {
+        "finding": "Fact: the investigator led an earlier grant on obesity and diabetes in older adults, is first author on a paper about measures of aging, and is last author on a dementia risk study. Inference: there is a real foothold in aging, though these titles do not show research on care.",
+        "record_ids": [
+          "G11",
+          "P32",
+          "P35"
+        ],
+        "notice_quote": "Establishing or modifying diagnostic criteria or identifying phenotypes that may be different in older adults"
+      }
+    ]
+  },
+  "reading": {
+    "answer": "{first} is worth contacting. {first}'s major studies are in a community this notice is meant to help, but they explain who gets sick more than how to improve the care people receive.",
+    "summary": "{first} has spent about twenty years studying why Pacific Islander Americans develop heart disease and diabetes. The notice wants research that improves healthcare for people 65 and older. Moving from one to the other is a real step, but a manageable one.",
+    "reasons": [
+      {
+        "head": "Studies the right community",
+        "text": "The notice is for groups that face unequal health. {first} leads an NIH award on health differences among Samoan, Tongan and Fijian immigrants. {first} also led a long-running study of heart disease in Pacific Islanders living in America.",
+        "record_ids": [
+          "G5",
+          "G8"
+        ],
+        "notice_quote": "Projects should focus on one or more NIH-designated health disparity populations"
+      },
+      {
+        "head": "Looks at the whole picture, not one cause",
+        "text": "The notice wants research that works at several levels at once. {first} is senior author of a paper that sets out this kind of layered approach for heart disease in Pacific Islander immigrants.",
+        "record_ids": [
+          "P73"
+        ],
+        "notice_quote": "advance the science and implementation of innovative multi-level health care research for older adults"
+      },
+      {
+        "head": "Recent papers touch on screening and guidelines",
+        "text": "Guidelines that can be adapted to this population are one of the notice's goals. In 2026 {first} was first author of a paper on preventing disease in Pacific Islanders, tied to that year's cholesterol guidelines. {first} was also senior author of one on a heart-risk score in Pacific Islander Americans.",
+        "record_ids": [
+          "P10",
+          "P13"
+        ],
+        "notice_quote": "implementing diagnostic and care guidelines that are adaptable to this population"
+      },
+      {
+        "head": "Already has a start in aging research",
+        "text": "{first} was first author of a 2025 paper on how to measure aging and senior author of a 2025 study of dementia risk in Pacific Islanders. An early NIH award was about diabetes in older adults. These suggest a foothold in aging, though not yet research on care.",
+        "record_ids": [
+          "P32",
+          "P35",
+          "G11"
+        ],
+        "notice_quote": "Establishing or modifying diagnostic criteria or identifying phenotypes that may be different in older adults"
+      }
+    ],
+    "caveats": [
+      {
+        "head": "The work is about risk more than care",
+        "text": "The notice is about the healthcare older adults receive. Most of {first}'s work asks who gets sick and why. The trials on record tested group walking for metabolic syndrome, not a change in screening, shared decisions or care coordination for older patients.",
+        "record_ids": [],
+        "notice_quote": "implementing diagnostic and care guidelines that are adaptable to this population"
+      },
+      {
+        "head": "The people studied may be too young",
+        "text": "The notice counts people 65 and older as older adults. Apart from one early award, the records do not show how old the people in {first}'s studies are. A new project would need to centre on that age group.",
+        "record_ids": [
+          "G11"
+        ],
+        "notice_quote": ""
+      },
+      {
+        "head": "Would probably need a clinic partner",
+        "text": "A project that changes only one level, such as coaching patients and nothing else, would not answer the notice. It would also need to involve clinicians, a health system or the community. The records do not show a primary care partner.",
+        "record_ids": [],
+        "notice_quote": "advance the science and implementation of innovative multi-level health care research for older adults"
+      },
+      {
+        "head": "Some things we cannot tell from here",
+        "text": "This reading relies mostly on the titles of {first}'s papers, awards and trials, and the role in each. It does not show whether {first} would want to move into healthcare research.",
+        "record_ids": [],
+        "notice_quote": ""
+      }
+    ],
+    "stronger_if": "The project tests better screening or care for Pacific Islander patients 65 and older, with a primary care clinic as a partner.",
+    "stronger_grade": "Strong",
+    "weaker_if": "The project keeps looking for risk factors in the same study group, without changing the care anyone receives.",
+    "weaker_grade": "Exploratory",
+    "ask_first": "Would {first} consider taking what the studies have found into clinics that treat patients 65 and older? Is there a primary care partner {first} would want to work with?",
+    "next_steps": ""
+  }
+}
