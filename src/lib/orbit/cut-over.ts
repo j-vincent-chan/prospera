@@ -49,6 +49,27 @@ export function asksForClassic(params: AddressParams | null | undefined): boolea
   return v !== undefined && v !== "" && !(Array.isArray(v) && v.length === 0);
 }
 
+/** The request header the session middleware puts an address's query in, for the classic layout (`app/(app)/layout.tsx`), which is handed no `searchParams`. */
+export const SEARCH_HEADER = "x-search";
+
+/**
+ * Pure. The query the middleware passed along, as a page's `searchParams`
+ * would give it. Null when the header is missing: without it nobody can tell
+ * a plain address from one that carries a filter, so the caller leaves the
+ * classic screen where it is. The framework's own marker on a navigation
+ * request (`_rsc`) is not part of the address.
+ */
+export function addressParamsOf(search: string | null | undefined): AddressParams | null {
+  if (search === null || search === undefined) return null;
+  const out: Record<string, string | string[]> = {};
+  for (const [k, v] of new URLSearchParams(search)) {
+    if (k === "_rsc") continue;
+    const had = out[k];
+    out[k] = had === undefined ? v : Array.isArray(had) ? [...had, v] : [had, v];
+  }
+  return out;
+}
+
 /** The whole-screen moves: a classic screen with nothing else in its address, and Orbit's screen for the same work. */
 const SCREENS: Record<string, string> = {
   "/review": ORBIT_ROOT,
