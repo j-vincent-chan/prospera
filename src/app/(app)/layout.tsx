@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/layout/app-shell";
 import { getSessionUser, getSessionWorkspace } from "@/lib/auth/session";
+import { leadToOrbitBeforeTheFrame } from "@/lib/orbit/cut-over-server";
 import { orbitIsDefault, orbitIsOn } from "@/lib/orbit/interface";
 import { getTeamInterface } from "@/lib/orbit/interface-cached";
 import { getReviewBadges } from "@/lib/review/badges";
@@ -16,6 +17,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   const context = await getSessionWorkspace();
   if (!context) redirect("/login");
+
+  // Orbit, plan PR 11: a team whose default is Orbit is sent there before the classic frame is drawn, so signing in
+  // never shows the classic navigation on the way. For every other team this returns at once.
+  await leadToOrbitBeforeTheFrame();
 
   const pathname = headers().get("x-pathname") ?? "";
   if (!context.workspace && !NO_TEAM_ALLOWED.some((p) => pathname.startsWith(p))) {

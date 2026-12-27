@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { isPublicPath } from "@/lib/auth/public-paths";
-import { asksForClassic, classicChoice, classicOnce, classicStay, orbitAddressFor } from "@/lib/orbit/cut-over";
+import { addressParamsOf, asksForClassic, classicChoice, classicOnce, classicStay, orbitAddressFor } from "@/lib/orbit/cut-over";
 
 const NOTICE = "00000000-0000-4000-8000-000000000101";
 const PERSON = "00000000-0000-4000-8000-000000000001";
@@ -140,6 +140,60 @@ describe("links that carry the choice", () => {
     expect(sidebar.length).toBe(1);
     expect(sidebar[0]).toContain("prefetch={false}");
     expect(read("src/components/layout/mobile-tab-bar.tsx")).toContain("prefetch={m.href === ORBIT_ROOT ? false : undefined}");
+  });
+});
+
+describe("the address query the middleware passes to the classic layout", () => {
+  it("reads as a page's own searchParams would", () => {
+    expect(addressParamsOf("")).toEqual({});
+    expect(addressParamsOf("?notice=abc&mode=focus")).toEqual({ notice: "abc", mode: "focus" });
+    expect(addressParamsOf("?tag=a&tag=b&tag=c")).toEqual({ tag: ["a", "b", "c"] });
+    expect(addressParamsOf("?filter=")).toEqual({ filter: "" });
+  });
+
+  it("leaves out the framework's own marker on a navigation request", () => {
+    expect(addressParamsOf("?_rsc=1a2b3")).toEqual({});
+    expect(addressParamsOf("?classic=1&_rsc=1a2b3")).toEqual({ classic: "1" });
+  });
+
+  it("is null when there was no header, which is not the same as an empty query", () => {
+    expect(addressParamsOf(null)).toBeNull();
+    expect(addressParamsOf(undefined)).toBeNull();
+  });
+
+  it("gives the rule the same answer a page's searchParams would", () => {
+    expect(orbitAddressFor("/review", addressParamsOf(""))).toBe("/orbit");
+    expect(orbitAddressFor("/review", addressParamsOf("?_rsc=1a2b3"))).toBe("/orbit");
+    expect(orbitAddressFor("/review", addressParamsOf("?filter="))).toBe("/orbit");
+    expect(orbitAddressFor("/review", addressParamsOf("?notice=abc"))).toBeNull();
+    expect(asksForClassic(addressParamsOf("?classic=stay"))).toBe(true);
+  });
+});
+
+describe("signing in never shows the classic frame on the way to Orbit", () => {
+  const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
+
+  it("the classic layout asks before it draws anything, and before the reads only the frame needs", () => {
+    const layout = read("src/app/(app)/layout.tsx");
+    const ask = layout.indexOf("await leadToOrbitBeforeTheFrame()");
+    expect(ask).toBeGreaterThan(-1);
+    expect(ask).toBeLessThan(layout.indexOf("getReviewBadges("));
+    expect(ask).toBeLessThan(layout.indexOf("<AppShell"));
+  });
+
+  it("the middleware always sets the query header itself, beside the path", () => {
+    const middleware = read("src/lib/supabase/middleware.ts");
+    const set = middleware.indexOf("requestHeaders.set(SEARCH_HEADER, request.nextUrl.search)");
+    expect(set).toBeGreaterThan(-1);
+    // Before the first way out of the function, so no request reaches the layout with a header the browser wrote.
+    expect(set).toBeLessThan(middleware.indexOf("return "));
+  });
+
+  it("a password sign-in leaves by a full page load, so the server's redirect is what the browser follows", () => {
+    const login = read("src/app/login/page.tsx");
+    expect(login).toContain("window.location.assign(safeNext())");
+    expect(login).not.toContain("router.replace(");
+    expect(login).not.toContain("useRouter");
   });
 });
 

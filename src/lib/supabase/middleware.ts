@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isPublicPath } from "@/lib/auth/public-paths";
-import { CLASSIC_COOKIE, CLASSIC_COOKIE_MAX_AGE, CLASSIC_PARAM, classicChoice } from "@/lib/orbit/cut-over";
+import { CLASSIC_COOKIE, CLASSIC_COOKIE_MAX_AGE, CLASSIC_PARAM, SEARCH_HEADER, classicChoice } from "@/lib/orbit/cut-over";
 import { skipsSessionForFixtures } from "@/lib/orbit/fixtures/mode";
 
 export async function updateSession(request: NextRequest) {
@@ -9,6 +9,9 @@ export async function updateSession(request: NextRequest) {
   // it has to travel on the request headers to reach server components.
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-pathname", request.nextUrl.pathname);
+  // The query travels the same way, so the layout can tell a plain classic address from one that carries a filter
+  // (`lib/orbit/cut-over-server.ts`). Always set here, so a browser cannot send its own.
+  requestHeaders.set(SEARCH_HEADER, request.nextUrl.search);
   let supabaseResponse = NextResponse.next({
     request: { headers: requestHeaders },
   });
