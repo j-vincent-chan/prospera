@@ -160,3 +160,26 @@ Use a fresh browser chat for each prompt. Return the browser envelope described 
 ### Ongoing charges
 
 The daily job submits new direct matches. Each hourly poll reconciles completed batches and can submit up to 64 eligible follow-ups. The shared UTC-month ledger reserves each stage before submission. The job key combines investigator, opportunity, direct evidence token and follow-up stage. The existing $200 hard ceiling covers all matching calls together. Unfunded work waits. A reservation for an invalid or ambiguous result requires reconciliation and prevents an automatic duplicate charge. The paid queue excludes every initial job. The three-step review state is visible in the inventory even when the direct queue has emptied.
+
+## Plain-English readings
+
+The Evidence panel on a notice's Orbit page can show a reading: the stored answer rewritten for a reader outside the field (`src/lib/fit/v3/reader.ts`). A reading is kept in `fit_v3_readings` against the answer it was written from, and is shown only while that answer is the one on file and the reading still passes every check. Without one the panel shows the assessment as before.
+
+A reading is written only for a pair a notice page lists: one that passes the eligibility check, for a person still in the directory.
+
+### Free route: browser chats
+
+`npm run fit:v3:readings -- plan` counts the listed pairs with and without a reading. `prompts <folder>` writes one request file for each pair without one, and `accept <folder> --apply` checks the replies and saves those that pass. Keep the folder outside the repository. Nothing is charged.
+
+### Automatic route: off by default
+
+`src/lib/fit/v3/reading-worker.ts` writes readings through the Message Batches API from the hourly Fit-v3 poll. It sends nothing unless both server settings are present:
+
+- `FIT_V3_READING_MODEL`: `claude-opus-5-6`, `claude-sonnet-5-6` or `claude-haiku-5-5`.
+- `FIT_V3_READING_MONTHLY_USD`: the most this step may commit in a UTC month. The database refuses more than $20 whatever is set.
+
+It also needs the migration `20270106100000_fit_v3_reading_budget.sql`.
+
+Each run takes back finished batches, then sends at most 32 requests for close fits and worth-checking pairs that are listed and have no reading for the answer on file. Possible leads are left out. Each request is reserved in the shared matching ledger first, under the readings' own monthly amount and the matching ceiling. The job key is `reading/<investigator>/<notice>/<answer key>`, so an answer is paid for at most once: a reply that fails a check is not retried, and that pair keeps the earlier layout until it is written through a browser chat. A request holds the answer, the records it cites and the notice's title, with no name and no notice text.
+
+The readings were tuned on Claude Opus 5.6 at medium effort. Try a cheaper model on real pairs before setting it here.
