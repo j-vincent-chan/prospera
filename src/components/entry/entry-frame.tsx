@@ -1,11 +1,14 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { signOut } from "@/app/actions/auth";
 import { orbitFontVariables } from "@/app/(orbit)/orbit/fonts";
 import { ProsperaWordmark } from "@/components/brand/prospera-logo";
 import { ORBIT_INTERFACE } from "@/components/orbit/orbit-surface";
+import { SIGN_OUT_PATH } from "@/lib/beta/gate";
 import { cn } from "@/lib/utils/cn";
 import { panel, panelPad } from "./styles";
+
+/** Whose Prospera is, as every page on the way in says it. The one place the line is written. */
+export const ATTRIBUTION = "© 2026 Office of Collaborative Research, UCSF";
 
 /**
  * The frame for the pages on the way in (signing in, an invitation, choosing
@@ -49,7 +52,7 @@ export function EntryFrame({
       {/* The same limit as the header and the page between them, so the three stay in line on a wide screen. */}
       <footer className="relative px-orbit-pad">
         <div className="mx-auto flex max-w-[1380px] flex-wrap items-center justify-between gap-x-6 border-t border-orbit-rule pb-6 pt-2 text-[12.5px] text-orbit-muted">
-          <span className="py-1.5">© 2026 Office of Collaborative Research, UCSF</span>
+          <span className="py-1.5">{ATTRIBUTION}</span>
           <span className="flex items-center gap-x-5">
             <a href="#" className="inline-flex min-h-[44px] items-center hover:text-orbit-ink hover:underline hover:underline-offset-4">
               Privacy
@@ -80,7 +83,8 @@ export function EntryIdentity({ person }: { person: { name: string | null; email
             Signed in as <span className="font-semibold text-orbit-ink">{person.name ?? person.email}</span>
             {person.name && person.email ? <span className="max-md:hidden"> · {person.email}</span> : null}
           </span>
-          <form action={signOut} className="flex shrink-0">
+          {/* A plain form post, not a server action: it must work for an account the private beta's gate lets do nothing else. */}
+          <form method="post" action={SIGN_OUT_PATH} className="flex shrink-0">
             <button type="submit" className={headerLink}>
               Sign out
             </button>

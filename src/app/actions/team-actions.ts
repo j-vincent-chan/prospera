@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { confirmUrl } from "@/lib/team/urls";
+import { createOneTimeSignIn } from "@/lib/auth/one-time-sign-in";
 import {
   sendAccessRequestEmail,
   sendInvitationEmail,
@@ -1005,18 +1005,11 @@ export async function requestInvitationSignInLinkAction(input: { token: string }
   }
   if (new Date(inv.expires_at).getTime() < Date.now()) return { ok: false, error: "This invitation has expired. Ask the team to send a new one." };
 
-  let linkType: "invite" | "magiclink" = "invite";
-  // New accounts must set a password before doing anything else (middleware enforces it).
-  let generated = await admin.auth.admin.generateLink({ type: "invite", email: inv.email, options: { data: { password_pending: true } } });
-  if (generated.error && /already|exists|registered/i.test(generated.error.message)) {
-    linkType = "magiclink";
-    generated = await admin.auth.admin.generateLink({ type: "magiclink", email: inv.email });
-  }
-  if (generated.error || !generated.data?.properties?.hashed_token) {
-    return { ok: false, error: generated.error?.message ?? "Could not create a sign-in link." };
-  }
-
-  const url = confirmUrl(generated.data.properties.hashed_token, linkType, `/invite/${input.token}`);
+  // New accounts must set a password before doing anything else (middleware enforces it). So must an account that
+  // exists but never confirmed its address: someone else may have made it (`lib/auth/one-time-sign-in.ts`).
+  const link = await createOneTimeSignIn(admin, inv.email, `/invite/${input.token}`);
+  if (!link.ok) return { ok: false, error: link.error };
+  const url = link.url;
   const mail = await sendInvitationSignInEmail({ to: inv.email, teamName: inv.teams?.name ?? "the team", url });
   if (!mail.ok) return { ok: false, error: `Could not send the email: ${mail.error}` };
   return { ok: true, email: inv.email };

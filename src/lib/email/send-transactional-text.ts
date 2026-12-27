@@ -10,6 +10,8 @@ export async function sendTransactionalTextEmail(input: {
   fromName?: string | null;
   /** Inline images referenced from the HTML as cid:<content_id>. */
   attachments?: Array<{ filename: string; content: string; content_id: string }>;
+  /** Sent as Resend's `Idempotency-Key`: a second request with the same key within a day is not delivered again. */
+  idempotencyKey?: string | null;
 }): Promise<{ ok: true; id: string | null } | { ok: false; error: string }> {
   const key = process.env.RESEND_API_KEY?.trim();
   const from = process.env.RESEND_FROM_EMAIL?.trim();
@@ -33,11 +35,13 @@ export async function sendTransactionalTextEmail(input: {
   const rt = input.replyTo?.trim();
   if (rt) payload.reply_to = [rt];
 
+  const idempotencyKey = input.idempotencyKey?.trim();
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
       Authorization: `Bearer ${key}`,
       "Content-Type": "application/json",
+      ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey.slice(0, 256) } : {}),
     },
     body: JSON.stringify(payload),
   });

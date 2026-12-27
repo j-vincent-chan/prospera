@@ -112,6 +112,7 @@ describe("the pages and routes that take a `next`", () => {
       "src/app/auth/callback/route.ts",
       "src/app/auth/confirm/route.ts",
       "src/app/auth/continue/page.tsx",
+      "src/app/auth/sign-out/route.ts",
       "src/app/(entry)/set-password/page.tsx",
       "src/app/actions/auth.ts",
       "src/app/login/page.tsx",

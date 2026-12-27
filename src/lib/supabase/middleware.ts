@@ -1,6 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isPublicPath } from "@/lib/auth/public-paths";
+import { ACCESS_PENDING_PATH, FORBIDDEN_MESSAGE, mustHaveAccess, posts, refusal, toAccessState, waitsForPassword } from "@/lib/beta/gate";
+import { inviteOnlyMode } from "@/lib/beta/mode";
 import { CLASSIC_COOKIE, CLASSIC_COOKIE_MAX_AGE, CLASSIC_PARAM, SEARCH_HEADER, classicChoice } from "@/lib/orbit/cut-over";
 import { skipsSessionForFixtures } from "@/lib/orbit/fixtures/mode";
 import { safeNextPath } from "@/lib/auth/safe-next-path";
@@ -55,7 +57,8 @@ export async function updateSession(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   const path = request.nextUrl.pathname;
-  const isPublic = isPublicPath(path);
+  const inviteOnly = inviteOnlyMode();
+  const isPublic = isPublicPath(path, { inviteOnly });
 
   if (!user && !isPublic) {
     const url = request.nextUrl.clone();
@@ -66,8 +69,31 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
+  // The private beta (`lib/beta/gate.ts`): a signed-in account needs access for everything but the waitlist, the
+  // "access pending" page and signing in or out. The database answers for the caller, from the account's own session,
+  // on every request, so access that is taken away stops working at once, in a session that is already open too. With
+  // INVITE_ONLY_MODE off this is skipped and no request pays for it.
+  // Any POST could run a server action, whether or not it says so, so every POST counts as one.
+  const serverAction = posts(request.method, request.headers.has("next-action"));
+  if (mustHaveAccess({ inviteOnly, signedIn: Boolean(user), path, serverAction })) {
+    const { data, error } = await supabase.rpc("beta_access_check");
+    // Anything but a clear "granted" is refused, a failed check included.
+    if (error || toAccessState(data) !== "granted") {
+      const refused =
+        refusal({ path, serverAction }) === "forbid"
+          ? NextResponse.json({ error: FORBIDDEN_MESSAGE }, { status: 403 })
+          : NextResponse.redirect(Object.assign(request.nextUrl.clone(), { pathname: ACCESS_PENDING_PATH, search: "" }));
+      // Keep a session the auth server refreshed during this request.
+      supabaseResponse.cookies.getAll().forEach((cookie) => refused.cookies.set(cookie));
+      refused.headers.set("Cache-Control", "private, no-store");
+      return refused;
+    }
+  }
+
   // Accounts created from an invitation must set a password before anything else.
-  if (user && user.user_metadata?.password_pending && !path.startsWith("/set-password") && !path.startsWith("/auth") && !path.startsWith("/api/")) {
+  // While invite-only, the pages that tell someone without access where they stand are left alone: an account that
+  // may not come in is not asked to choose a password for it. (Past the gate above, everyone here has access.)
+  if (user && user.user_metadata?.password_pending && !path.startsWith("/set-password") && !path.startsWith("/auth") && !path.startsWith("/api/") && !(inviteOnly && waitsForPassword(path))) {
     const url = request.nextUrl.clone();
     url.pathname = "/set-password";
     url.search = "";

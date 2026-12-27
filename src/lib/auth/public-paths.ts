@@ -1,11 +1,17 @@
+import { isBetaPublicPath } from "@/lib/beta/gate";
+
 /**
  * Routes the session middleware lets a signed-out visitor reach. Pure, so
  * the list is testable: a page added under `app/(public)` renders without
  * the app chrome, but it is this list that keeps the middleware from
  * bouncing the visitor to /login first.
  */
-export function isPublicPath(path: string): boolean {
+export function isPublicPath(path: string, opts: { inviteOnly?: boolean } = {}): boolean {
   return (
+    // The private beta's own pages (the waitlist at `/`, the page an invitation opens, and the
+    // form's endpoint) are public only while Prospera is invite-only. With the switch off, `/`
+    // leads to sign-in as it always has.
+    (opts.inviteOnly === true && isBetaPublicPath(path)) ||
     path.startsWith("/login") ||
     path.startsWith("/auth") ||
     // Invitation landing decides itself what to show signed-out visitors.
