@@ -62,6 +62,14 @@ describe("verifyReading", () => {
     expect(check(edit((r) => (r.stronger_grade = null))).stronger_grade).toBeNull();
     expect(check(edit((r) => (r.weaker_grade = null))).weaker_if).not.toBe("");
   });
+  it("keeps a change that would make the match more secure at the grade it has, and drops the grade", () => {
+    const same = check(edit((r) => (r.stronger_grade = "Moderate")));
+    expect(same.stronger_grade).toBeNull();
+    expect(same.stronger_if).toBe(good.stronger_if);
+    // A grade below the one on show is still refused, and so is a weaker grade that is no step down.
+    expect(() => check(edit((r) => (r.stronger_grade = "Exploratory")))).toThrow(/stronger/);
+    expect(() => check(edit((r) => (r.weaker_grade = "Moderate")))).toThrow(/weaker/);
+  });
   it("accepts a first-pass answer, which has no findings and nothing about what would change it", () => {
     const direct = Object.fromEntries(Object.entries(example.assessment).filter(([k]) => !["evidence", "would_change", "next_step"].includes(k))) as Omit<typeof example.assessment, "evidence" | "would_change" | "next_step">;
     const short = edit((r) => {

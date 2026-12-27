@@ -53,6 +53,11 @@ describe("currentReading", () => {
     expect(storedReading.parse(row()).protocol).toBe(readingProtocol);
     expect(currentReading(row(), v, "moderate")).toEqual(good);
   });
+  it("shows a change that only makes the grade on show more secure, with no grade beside it", () => {
+    const same = { ...row(), text: { ...good, stronger_grade: answer.grade } };
+    expect(currentReading(same, v, "moderate")).toEqual({ ...good, stronger_grade: null });
+    expect(acceptReading(answer, citations, JSON.stringify({ request: of, ...good, stronger_grade: answer.grade })).stronger_grade).toBeNull();
+  });
   it("gives nothing once the answer or its records have changed", () => {
     expect(currentReading(row(), { answer: { ...answer, gap: "Something else." }, citations }, "moderate")).toBeNull();
     expect(currentReading(row(), { answer, citations: { ...citations, P73: "A different paper" } }, "moderate")).toBeNull();
