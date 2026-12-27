@@ -5,24 +5,37 @@
  * so it costs nothing against the matching budget. This script prepares the
  * requests and takes the replies back. It never calls a model.
  *
- *   npx tsx scripts/fit-v3-readings.ts plan
- *       READ ONLY. How many in-range pairs have a reading for the answer on
- *       file, and how many do not.
+ * A reading is shown only in the Evidence panel of a notice's page, and the
+ * page lists only the people Prospera puts forward for that notice: the pairs
+ * that pass the eligibility check, on a notice that is not a parent
+ * announcement, for a person still in the directory, and of the possible
+ * leads only the best few on each notice. `plan` and `prompts` work on those
+ * pairs alone. A grade by itself is not enough: a close fit on
+ * the science who is held back on eligibility is on no notice page, so a
+ * reading written for that pair could not be opened.
  *
- *   npx tsx scripts/fit-v3-readings.ts prompts <folder> [--limit N] [--opportunity <id>] [--pairs <file.json>]
- *       READ ONLY on the database. Writes one request file for each pair that
- *       lacks a current reading into <folder>/prompts/, and <folder>/manifest.json
- *       saying which pair each file is. --pairs takes a JSON list of
+ *   npx tsx scripts/fit-v3-readings.ts plan
+ *       READ ONLY. How many pairs a notice page can list have a reading for
+ *       the answer on file, and how many do not.
+ *
+ *   npx tsx scripts/fit-v3-readings.ts prompts <folder> [--limit N] [--tier strong|moderate|exploratory] [--opportunity <id>] [--pairs <file.json>]
+ *       READ ONLY on the database. Writes one request file for each listed
+ *       pair that lacks a current reading into <folder>/prompts/, and
+ *       <folder>/manifest.json saying which pair each file is. --tier keeps
+ *       one grade. --pairs takes a JSON list of
  *       { investigator_id, opportunity_id } and writes those pairs whether or
- *       not they have a reading. A request holds the answer, the records it
- *       cites and the notice's title: no name and no notice text.
+ *       not they have a reading, leaving out any that no notice page lists. A
+ *       request holds the answer, the records it cites and the notice's
+ *       title: no name and no notice text.
  *
  *   npx tsx scripts/fit-v3-readings.ts accept <folder> [--apply]
  *       Reads <folder>/answers/<id>.json ({ raw, label }) or <id>.txt, checks
  *       each reply against the answer on file now, and prints the result.
  *       Nothing is written without --apply. With it, each reading that passed
  *       every check is saved to fit_v3_readings; one that failed is left out,
- *       and the panel goes on showing the assessment for that pair.
+ *       and the panel goes on showing the assessment for that pair. A reply
+ *       is still saved if its pair has been held back since the request was
+ *       written: it is shown again if the pair is put forward later.
  *
  * Keep <folder> outside the repository: the manifest holds ids, and the
  * repository is public.
@@ -30,11 +43,19 @@
 import { config } from "dotenv";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { resultTable } from "../src/lib/fit/flag";
+import { compareFitRows } from "../src/lib/fit/results";
+import type { Tier } from "../src/lib/fit/types";
+import { capExploratory, EXPLORATORY_CAP } from "../src/lib/review/queue";
 import { readingProtocol, type StoredAnswer } from "../src/lib/fit/v3/reader";
 import { acceptReading, readingKey, readingPrompt, readingRow, type StoredReading } from "../src/lib/fit/v3/readings";
 
 config({ path: ".env.local", quiet: true });
 const IN_RANGE = ["strong", "moderate", "exploratory"];
+/** Every graded pair, put forward or not. */
+const GRADED = "fit_v3_results";
+/** The pairs a notice page lists: the table the page itself reads (`loadNoticeFit`). */
+const LISTED = resultTable("fit-v3");
 type Pair = { investigator_id: string; opportunity_id: string };
 type Stored = Pair & { tier: string; answer: StoredAnswer; citations: Record<string, string> };
 
@@ -56,24 +77,50 @@ const stored = (r: { investigator_id: string; opportunity_id: string; tier: stri
   return { investigator_id: r.investigator_id, opportunity_id: r.opportunity_id, tier: r.tier, answer: v.answer, citations: v.citations ?? {} };
 };
 
-/** Every in-range pair with the answer on file, a page at a time. */
-async function inRange(db: SupabaseClient, opportunity?: string): Promise<Stored[]> {
-  const out: Stored[] = [];
-  for (let from = 0; ; from += 500) {
-    let q = db.from("fit_v3_results").select("investigator_id, opportunity_id, tier, components").in("tier", IN_RANGE).order("opportunity_id").order("investigator_id").range(from, from + 499);
-    if (opportunity) q = q.eq("opportunity_id", opportunity);
-    const { data, error } = await q;
+/** People taken out of the directory. A notice page drops them, so no reading is written for them. */
+async function archived(db: SupabaseClient): Promise<Set<string>> {
+  const out = new Set<string>();
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db.from("investigators").select("id").not("archived_at", "is", null).order("id").range(from, from + 999);
     if (error) throw Error(error.message);
-    for (const r of data ?? []) {
-      const s = stored(r);
-      if (s) out.push(s);
-    }
-    if ((data ?? []).length < 500) return out;
+    for (const r of data ?? []) out.add(r.id);
+    if ((data ?? []).length < 1000) return out;
   }
 }
 
+type Row = { investigator_id: string; opportunity_id: string; tier: Tier; score: number; eligibility_priority?: number; components: unknown };
+
+/**
+ * Every pair a notice page can list, with the answer on file.
+ *
+ * It follows the page (`loadNoticeFit`): the rows put forward, less the people
+ * no longer in the directory, in the page's own order on each notice, and of
+ * the possible leads only as many as the page shows a viewer who has them
+ * switched on.
+ */
+async function listed(db: SupabaseClient, opportunity?: string): Promise<Stored[]> {
+  const gone = await archived(db);
+  const byNotice = new Map<string, Row[]>();
+  for (let from = 0; ; from += 500) {
+    let q = db.from(LISTED).select("investigator_id, opportunity_id, tier, score, eligibility_priority, components").in("tier", IN_RANGE).order("opportunity_id").order("investigator_id").range(from, from + 499);
+    if (opportunity) q = q.eq("opportunity_id", opportunity);
+    const { data, error } = await q;
+    if (error) throw Error(error.message);
+    for (const r of data ?? []) if (!gone.has(r.investigator_id)) byNotice.set(r.opportunity_id, [...(byNotice.get(r.opportunity_id) ?? []), { ...r, eligibility_priority: r.eligibility_priority ?? undefined } as Row]);
+    if ((data ?? []).length < 500) break;
+  }
+  const out: Stored[] = [];
+  for (const rows of byNotice.values())
+    for (const r of capExploratory(rows.sort((a, b) => compareFitRows<Row>(a, b, (x) => x.investigator_id)), EXPLORATORY_CAP)) {
+      const s = stored(r);
+      if (s) out.push(s);
+    }
+  return out;
+}
+
+/** One graded pair's answer on file, put forward or not. `accept` uses it, so a reply is still saved if its pair has been held back since. */
 async function one(db: SupabaseClient, p: Pair): Promise<Stored | null> {
-  const { data, error } = await db.from("fit_v3_results").select("investigator_id, opportunity_id, tier, components").eq("investigator_id", p.investigator_id).eq("opportunity_id", p.opportunity_id).maybeSingle();
+  const { data, error } = await db.from(GRADED).select("investigator_id, opportunity_id, tier, components").eq("investigator_id", p.investigator_id).eq("opportunity_id", p.opportunity_id).maybeSingle();
   if (error) throw Error(error.message);
   return data && IN_RANGE.includes(data.tier) ? stored(data) : null;
 }
@@ -96,32 +143,38 @@ const current = (have: Map<string, string>, s: Stored) => have.get(s.investigato
 
 async function plan() {
   const db = client();
-  const [pairs, have] = await Promise.all([inRange(db, arg("opportunity")), onFile(db)]);
+  const [pairs, have] = await Promise.all([listed(db, arg("opportunity")), onFile(db)]);
   const by = (tier: string) => pairs.filter((p) => p.tier === tier);
   console.log("Instructions:", readingProtocol);
+  console.log("Pairs a notice page can list. A pair held back on eligibility, on a parent announcement, or for a person no longer in the directory is not counted.");
   for (const tier of IN_RANGE) {
     const all = by(tier);
     console.log(`${tier}: ${all.length} pairs | with a reading for the answer on file ${all.filter((p) => current(have, p)).length} | without ${all.filter((p) => !current(have, p)).length}`);
   }
+  console.log(`exploratory pairs are listed only for a viewer who has possible leads switched on, and only the best ${EXPLORATORY_CAP} on each notice. Those are the ones counted.`);
   console.log(`total without a current reading: ${pairs.filter((p) => !current(have, p)).length} (one browser chat each)`);
 }
 
 async function prompts(folder: string) {
   const db = client();
   const list = arg("pairs");
+  const tier = arg("tier");
+  if (tier && !IN_RANGE.includes(tier)) throw Error("--tier takes " + IN_RANGE.join(", "));
   let pairs: Stored[];
   if (list) {
     const wanted = JSON.parse(readFileSync(list, "utf8")) as Pair[];
+    const on = new Map((await listed(db)).map((s) => [s.investigator_id + " " + s.opportunity_id, s] as const));
     pairs = [];
     for (const p of wanted) {
-      const s = await one(db, p);
+      const s = on.get(p.investigator_id + " " + p.opportunity_id);
       if (s) pairs.push(s);
-      else console.log("left out, not in range or no answer for the grade on show:", p.investigator_id.slice(0, 8), p.opportunity_id.slice(0, 8));
+      else console.log("left out, no notice page lists this pair or it has no answer for the grade on show:", p.investigator_id.slice(0, 8), p.opportunity_id.slice(0, 8));
     }
   } else {
     const have = await onFile(db);
-    pairs = (await inRange(db, arg("opportunity"))).filter((p) => !current(have, p));
+    pairs = (await listed(db, arg("opportunity"))).filter((p) => !current(have, p));
   }
+  if (tier) pairs = pairs.filter((p) => p.tier === tier);
   const limit = Number(arg("limit") ?? pairs.length);
   pairs = pairs.slice(0, Number.isFinite(limit) && limit > 0 ? limit : pairs.length);
 
