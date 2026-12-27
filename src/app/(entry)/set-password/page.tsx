@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { EntryPage } from "@/components/entry/entry-frame";
 import { SetPasswordClient } from "@/components/onboarding/set-password-client";
+import { safeNextPath } from "@/lib/auth/safe-next-path";
 import { createClient } from "@/lib/supabase/server";
 
 /** First stop for accounts created from an invitation: choose a password, then continue. */
@@ -11,7 +12,7 @@ export default async function SetPasswordPage({ searchParams }: { searchParams: 
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const next = searchParams.next && searchParams.next.startsWith("/") && !searchParams.next.startsWith("//") ? searchParams.next : "/review";
+  const next = safeNextPath(searchParams.next);
   if (!user.user_metadata?.password_pending) redirect(next);
 
   return (
