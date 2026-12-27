@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import { safeNextPath } from "@/lib/auth/safe-next-path";
 import { sameOrigin } from "@/lib/beta/public-request";
 
 /**
@@ -17,8 +18,7 @@ import { sameOrigin } from "@/lib/beta/public-request";
 export async function POST(request: Request) {
   const { origin } = new URL(request.url);
   const form = await request.formData().catch(() => null);
-  const raw = form?.get("next");
-  const next = typeof raw === "string" && raw.startsWith("/") && !raw.startsWith("//") ? raw : "/login";
+  const next = safeNextPath(form?.get("next"), "/login");
 
   if (sameOrigin(request.headers.get("origin"), request.headers.get("x-forwarded-host") ?? request.headers.get("host"))) {
     const cookieStore = cookies();
