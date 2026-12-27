@@ -25,16 +25,19 @@ export default function LoginLayout({ children }: { children: ReactNode }) {
         </div>
       </header>
       {children}
-      <footer className="relative mx-orbit-pad flex flex-wrap items-center justify-between gap-x-6 border-t border-orbit-rule pb-6 pt-2 text-[12.5px] text-orbit-muted">
-        <span className="py-1.5">© 2026 Office of Collaborative Research, UCSF</span>
-        <span className="flex items-center gap-x-5">
-          <a href="#" className="inline-flex min-h-[44px] items-center hover:text-orbit-ink hover:underline hover:underline-offset-4">
-            Privacy
-          </a>
-          <a href="#" className="inline-flex min-h-[44px] items-center hover:text-orbit-ink hover:underline hover:underline-offset-4">
-            Help
-          </a>
-        </span>
+      {/* The same limit as the header and the page between them, so the three stay in line on a wide screen. */}
+      <footer className="relative px-orbit-pad">
+        <div className="mx-auto flex max-w-[1380px] flex-wrap items-center justify-between gap-x-6 border-t border-orbit-rule pb-6 pt-2 text-[12.5px] text-orbit-muted">
+          <span className="py-1.5">© 2026 Office of Collaborative Research, UCSF</span>
+          <span className="flex items-center gap-x-5">
+            <a href="#" className="inline-flex min-h-[44px] items-center hover:text-orbit-ink hover:underline hover:underline-offset-4">
+              Privacy
+            </a>
+            <a href="#" className="inline-flex min-h-[44px] items-center hover:text-orbit-ink hover:underline hover:underline-offset-4">
+              Help
+            </a>
+          </span>
+        </div>
       </footer>
     </div>
   );
