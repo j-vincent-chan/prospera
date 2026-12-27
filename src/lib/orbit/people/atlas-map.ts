@@ -12,7 +12,7 @@
  */
 import { isLed, shownPapers, type AtlasAsOf, type AtlasListPerson, type AtlasPersonCopy } from "@/lib/atlas-share/people";
 import { glyph, hexOf, rgbFromHex, themeRgb, type FingerprintPerson } from "@/lib/orbit/atlas/geometry";
-import { fundingRunway, lastFundedOf, roleWord, type GrantRow, type ListResearch, type ResearchPaper, type ResearchRecord, type ResearchTheme, type TrialRow } from "@/lib/orbit/people/research";
+import { fundingRunway, lastFundedOf, roleWord, type GrantRow, type ListResearch, type ResearchPaper, type ResearchRecord, type ResearchTheme, type RunwayAward, type TrialRow } from "@/lib/orbit/people/research";
 
 /** What Atlas seeds a person's drawing with: the digits of its own id for them ("IX-902" is 902). */
 export function atlasSeed(caseId: string): number | undefined {
@@ -97,8 +97,9 @@ export function listFromAtlas(row: AtlasListPerson, today: string): ListResearch
   const set = [...firstSet(row.themes, community)].sort((a, b) => a.theme_index - b.theme_index);
   const themes = set.map((t, i) => ({ name: t.name, rgb: t.color ? rgbFromHex(t.color) : themeRgb(i), other: t.is_other || undefined, count: Math.max(0, t.paper_count ?? 0) }));
   const ring: FingerprintPerson = { id: s.person_id, themes, papers: themes.flatMap((t, k) => Array.from({ length: t.count }, (_, n) => ({ pmid: `${k}-${n}`, title: "", journal: null, year: 2000, k, led: false, decision: "accept" as const }))) };
-  // The runway uses what Atlas counted on the day it fetched the awards: how many were active, and the latest day one of those ends.
-  const awards: Array<Pick<GrantRow, "end" | "status">> | null = !s.grants_checked_on ? null : s.active_awards > 0 ? [{ status: "active", end: s.latest_active_project_end }] : s.award_families > 0 ? [{ status: "ended", end: null }] : [];
+  // The runway uses the awards Atlas called active on the day it fetched them. Where those rows could not be found, it falls back on the one date the summary holds.
+  const active: RunwayAward[] = row.activeAwards?.map((a) => ({ status: "active", end: a.project_end, number: a.core_projects.join(" / ") || null })) ?? (s.active_awards > 0 ? [{ status: "active", end: s.latest_active_project_end }] : []);
+  const awards: RunwayAward[] | null = !s.grants_checked_on ? null : s.award_families > active.length ? [...active, { status: "ended", end: null }] : active;
   return {
     title: text(s.title),
     department: text(s.department),

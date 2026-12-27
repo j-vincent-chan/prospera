@@ -62,8 +62,13 @@ const warn = (what: string, message: string) => {
   if (!MISSING.test(message)) console.warn(`[orbit:people] ${what}: ${message}`);
 };
 
-/** The most reasons and ruled-out notices read for one person. */
+/**
+ * How many reasons are read for one person: as many as the page lists, and
+ * never fewer than FIT_ROWS. Reasons are read close fits first, so a fixed 50
+ * left the last "worth checking" rows of a busy person with no reason.
+ */
 const FIT_ROWS = 50;
+const MOST_FIT_ROWS = 200;
 const RULED_OUT_ROWS = 12;
 /** The most publication rows read for one person. */
 const PUBLICATION_ROWS = 3000;
@@ -298,11 +303,14 @@ async function loadLivePerson(context: OrbitContext, id: string, communitySlug: 
     readTags(db, id),
   ]);
 
+  const mine = pairsByPerson(matching.queue, recipients, { today: context.today, includeLeads: matching.showLeads }).get(id) ?? [];
+  const fitRows = Math.min(MOST_FIT_ROWS, Math.max(FIT_ROWS, mine.length));
+
   // The person's reasons and ruled-out notices, through the profile's own reader. Nothing is read under the legacy engine.
   const engine = matching.engine;
   const surface =
     engine === "fit-v1" || engine === "fit-v3"
-      ? await loadInvestigatorFitSurface(db, id, { engine, audience: "strategist", recommended: FIT_ROWS, exploratory: matching.showLeads ? FIT_ROWS : 0, ruledOut: RULED_OUT_ROWS }).catch((e: unknown) => {
+      ? await loadInvestigatorFitSurface(db, id, { engine, audience: "strategist", recommended: fitRows, exploratory: matching.showLeads ? fitRows : 0, ruledOut: RULED_OUT_ROWS }).catch((e: unknown) => {
           console.warn(`[orbit:people] fit surface: ${e instanceof Error ? e.message : String(e)}`);
           return null;
         })
@@ -312,7 +320,6 @@ async function loadLivePerson(context: OrbitContext, id: string, communitySlug: 
   const onBoard = (board?.rows ?? []).filter((r) => r.investigatorId === id);
   const titles = new Map(onBoard.map((r) => [r.opportunityId, r.noticeTitle]));
   const places = new Map(onBoard.map((r) => [r.opportunityId, r.recipientId]));
-  const mine = pairsByPerson(matching.queue, recipients, { today: context.today, includeLeads: matching.showLeads }).get(id) ?? [];
   const pairs: PersonPairFacts[] = mine.map((p) => {
     const recipient = recipients.get(matchKey(p.opportunityId, id)) ?? null;
     const read = fit.get(p.opportunityId);

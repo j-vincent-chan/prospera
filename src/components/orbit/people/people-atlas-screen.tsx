@@ -50,6 +50,7 @@ function Research({ r }: { r: ListResearch }) {
         <td role="cell" data-l="Funding runway" data-runway={r.runway.tone} className={cn(td, labelled, "min-[901px]:w-[13%]")}>
         <span className={cn("text-[16px] font-semibold", RUNWAY_TONE[r.runway.tone])}>{r.runway.value}</span>
         {r.runway.ends ? <span className="block text-[13px] text-orbit-muted">{r.runway.ends}</span> : null}
+        {r.runway.shared ? <span className="block text-[13px] text-orbit-muted">{r.runway.shared}</span> : null}
         {r.runway.outreach ? <span className={cn(overline, "block pt-0.5", RUNWAY_TONE[r.runway.tone])}>Outreach recommended</span> : null}
       </td>
     </>

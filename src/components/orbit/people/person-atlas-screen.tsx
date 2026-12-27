@@ -31,6 +31,7 @@ function RunwayTile({ runway }: { runway: Runway }) {
       <p className={cn(overline, "text-orbit-muted")}>Funding runway</p>
       <p className={cn("font-orbit-serif text-[27px] leading-tight", RUNWAY_TONE[runway.tone])}>{runway.value}</p>
       <p className={small}>{runway.subtext}</p>
+      {runway.shared ? <p className={small}>{runway.shared}</p> : null}
     </div>
   );
 }
