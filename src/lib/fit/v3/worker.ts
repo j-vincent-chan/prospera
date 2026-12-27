@@ -10,6 +10,7 @@ import { production, readBudget, reserve, settle } from "./budget";
 import { messageParams, parseResult } from "./claude";
 import { nextRequest, verifiedStage, type Stage } from "./stages";
 import { loadCronFitEngine } from "../flag";
+import { isReadingJob, readings } from "./reading-worker";
 
 const batchID = z.string().regex(/^msgbatch_[a-zA-Z0-9_-]+$/);
 async function api(path: string, body?: string) {
@@ -138,14 +139,16 @@ async function sendBatch(db: SupabaseClient, requests: { custom_id: string; para
 }
 
 async function poll(db: SupabaseClient) {
-  const { data, error } = await db
+  const pending = await db
     .from("fit_v3_ledger")
     .select("id,job_key,batch_id,created_at")
     .not("batch_id", "is", null)
     .is("processed_at", null)
     .order("created_at")
     .limit(500);
-  if (error) throw Error("Cannot read pending batches");
+  if (pending.error) throw Error("Cannot read pending batches");
+  // A reading's batch is taken back by `reading-worker.ts`. Its job key is not a grading job's.
+  const data = pending.data.filter((r) => !isReadingJob(r.job_key));
   let saved = 0,
     invalid = 0;
   for (const batch of new Set(data.map((r) => batchID.parse(r.batch_id)))) {
@@ -200,5 +203,8 @@ export async function worker(db: SupabaseClient, mode: "poll" | "submit") {
     return { skipped: "Browser import or activation pending" };
   if (mode === "submit") return submit(db);
   const result = await poll(db);
-  return { ...result, ...(await advance(db)) };
+  const advanced = await advance(db);
+  // Readings come last and may not fail the grading run.
+  const read = await readings(db, api).catch(() => ({ error: "Check the reading batches." }));
+  return { ...result, ...advanced, readings: read };
 }
