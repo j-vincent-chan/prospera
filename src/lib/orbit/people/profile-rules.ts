@@ -47,3 +47,12 @@ export const RAISE_INSISTS = 3;
 
 /** How many notices left out of the list are named under "How the list was made". The count above them is of all of them. */
 export const LEFT_OUT_LISTED = 60;
+
+/** How many papers "Read these first" holds on the Research section. */
+export const READ_FIRST_MOST = 12;
+
+/** How many notices a paper's "Supports" line names before it says "and {n} more". */
+export const SUPPORTS_SHOWN = 3;
+
+/** How long a notice's own title may run on a "Supports" line before it is cut at a word. */
+export const SUPPORT_TITLE_CHARS = 48;

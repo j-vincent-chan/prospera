@@ -44,6 +44,7 @@ import { fixtureResearch } from "@/lib/orbit/fixtures/research";
 import { buildPerson } from "@/lib/orbit/people/model";
 import { buildProfile, NO_RECORD, ownFunding, profileTabOf } from "@/lib/orbit/people/profile";
 import { fixtureRaiseNotice, fixtureReadResults, fixtureStoredDetails } from "@/lib/orbit/fixtures/raise";
+import { buildPapers, listedNotices } from "@/lib/orbit/people/papers";
 import { groupToRaise } from "@/lib/orbit/people/raise";
 import { raiseFactsOf } from "@/lib/orbit/people/raise-facts";
 import { PROFILE_THEME_RGB, withProfileColors } from "@/lib/orbit/people/profile-colors";
@@ -61,9 +62,10 @@ function one(key: string, address?: string) {
   const facts = raiseFactsOf({ results: fixtureReadResults(who.id), noticeOf: fixtureRaiseNotice, details: fixtureStoredDetails(who.id), today: FIXTURE_TODAY, calendar: "ucsf", slug: null });
   const grants = research ? research.grants.rows : null;
   const raise = groupToRaise({ firstName: page.firstName, today: FIXTURE_TODAY, rows: page.open.rows, general: facts.general, funding: ownFunding(grants, FIXTURE_TODAY), grants });
+  const papers = research ? buildPapers({ research, listed: listedNotices(raise, facts.cites), firstName: page.firstName }) : null;
   const anchor: ProfileAnchor | null = address === "papers" || address === "trials" ? address : null;
   return (
-    <PersonProfileScreen page={page} research={research} profile={profile} tab={profileTabOf(address)} anchor={anchor} community={null} raise={raise} made={facts.made} leftOut={facts.leftOut} leftOutMore={facts.leftOutMore}>
+    <PersonProfileScreen page={page} research={research} profile={profile} tab={profileTabOf(address)} anchor={anchor} community={null} raise={raise} made={facts.made} leftOut={facts.leftOut} leftOutMore={facts.leftOutMore} papers={papers}>
       <p data-testid="own-link">Their own link</p>
     </PersonProfileScreen>
   );
@@ -135,8 +137,8 @@ describe("the redesigned profile", () => {
     const leads: Array<[string, string, string[]]> = [
       ["summary", "Overview", []],
       ["recommendations", "Opportunities", []],
-      ["research", "Research", ["Themes over time", "Papers"]],
-      ["papers", "Research", ["Themes over time", "Papers"]],
+      ["research", "Research", ["Themes over time", "Read these first"]],
+      ["papers", "Research", ["Themes over time", "Read these first"]],
       ["grants", "Funding and trials", ["NIH grants", "Clinical trials"]],
       ["trials", "Funding and trials", ["NIH grants", "Clinical trials"]],
     ];

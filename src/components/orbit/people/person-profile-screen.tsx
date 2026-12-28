@@ -5,16 +5,18 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { loadPersonConnectionsAction } from "@/app/actions/orbit-connections-actions";
 import { button, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
-import { Connections, Grants, Papers, Research, Summary, Trials } from "@/components/orbit/people/person-atlas-screen";
+import { Connections, Grants, Summary, Trials } from "@/components/orbit/people/person-atlas-screen";
 import { PersonPhotoControl } from "@/components/orbit/people/person-photo";
 import type { LeftOut, MadeView, RaiseView } from "@/lib/orbit/people/raise";
 import { PersonRaise } from "@/components/orbit/people/person-raise";
+import { PersonResearch } from "@/components/orbit/people/person-research";
 import { PersonScreen } from "@/components/orbit/people/person-screen";
 import { WriteComposer, type WriteRequest } from "@/components/orbit/write/composer";
 import { glyph, PLAIN_GLYPH, type FingerprintPerson } from "@/lib/orbit/atlas/geometry";
 import type { PersonConnections } from "@/lib/orbit/connections/load";
 import { ORBIT_ROOT, withCommunity } from "@/lib/orbit/paths";
 import type { PersonPage } from "@/lib/orbit/people/model";
+import type { PapersView } from "@/lib/orbit/people/papers";
 import { PROFILE_TABS, profileTabOf, profileTabParam, tabAfterKey, type KeyFact, type ProfileTab, type ProfileView } from "@/lib/orbit/people/profile";
 import type { PersonTab, ResearchView } from "@/lib/orbit/people/research";
 import { cn } from "@/lib/utils/cn";
@@ -106,6 +108,7 @@ export function PersonProfileScreen({
   made = null,
   leftOut = [],
   leftOutMore = 0,
+  papers,
   children,
 }: {
   page: PersonPage;
@@ -127,6 +130,8 @@ export function PersonProfileScreen({
   /** The notices in range that were held back, and how many more there are than are named. */
   leftOut?: readonly LeftOut[];
   leftOutMore?: number;
+  /** The papers of the Research section, with the notices each supports. Null with no research record. */
+  papers: PapersView | null;
   /** Shown under Opportunities, after the history: the person's own link. */
   children?: ReactNode;
 }) {
@@ -306,13 +311,8 @@ export function PersonProfileScreen({
           </>
         ) : null}
         {tab === "research" ? (
-          research ? (
-            <div className="flex flex-col gap-[clamp(32px,4.4vw,56px)]">
-              <Research research={research} />
-              <div id="profile-papers" className="scroll-mt-6">
-                <Papers research={research} />
-              </div>
-            </div>
+          research && papers ? (
+            <PersonResearch research={research} papers={papers} firstName={page.firstName} />
           ) : (
             noRecord
           )
