@@ -209,8 +209,8 @@ export function FitPanel({ page, chosen, onChoose, action, onEvidence }: { page:
         {chosen ? (
           <>
             {action}
-            <button type="button" className={quiet} onClick={() => onEvidence(chosen.id)}>
-              Full evidence<span className="sr-only"> on {chosen.name}</span>
+            <button type="button" className={button} onClick={() => onEvidence(chosen.id)}>
+              Read evidence<span className="sr-only"> on {chosen.name}</span>
             </button>
             <button type="button" className={quiet} onClick={() => onChoose(null)}>
               Clear<span className="sr-only"> the chosen person</span>
@@ -383,8 +383,8 @@ export function ChecksSection({ page, chosen, onChoose, onEvidence }: { page: Op
         {chosen ? (
           <div className="mt-3 flex flex-wrap items-center gap-x-8 gap-y-2 rounded-[10px] bg-orbit-raised px-6 py-3.5">
             <p className="flex-[1_1_380px] text-[16px] text-orbit-ink">{ask ? <><b className="font-semibold">Before asking {chosen.firstName}:</b> {ask}</> : <>The records behind this reading, and what speaks against it, are in the evidence.</>}</p>
-            <button type="button" className={quiet} onClick={() => onEvidence(chosen.id)}>
-              Read the full evidence
+            <button type="button" className={button} onClick={() => onEvidence(chosen.id)}>
+              Read evidence
             </button>
           </div>
         ) : null}

@@ -123,6 +123,18 @@ export function OpportunityScreen({ page, listHref, initialEvidence, community =
   const { people } = page;
   const closed = page.about.status.tone === "closed";
   const columns = 4 + (people.showFit ? 1 : 0) + (people.showStands ? 1 : 0) + (selectable.length ? 1 : 0);
+  // The "Next" column holds a row's main action, "Read evidence" and "Checks" on one line: 328px with "Shortlist",
+  // 376px with "Open in Outreach", the one main action that is longer. It takes that width only from the screen
+  // width at which "Why" still keeps about 150px, which comes later when "Where it stands" is shown; below it the
+  // three wrap, as they always have on a narrow screen.
+  const longAction = people.rows.some((r) => r.next?.kind === "link");
+  const nextWidth = people.showStands
+    ? longAction
+      ? "w-[272px] min-[1520px]:w-[376px]"
+      : "w-[272px] min-[1400px]:w-[328px]"
+    : longAction
+      ? "w-[272px] min-[1180px]:w-[376px]"
+      : "w-[272px] min-[1100px]:w-[328px]";
 
   return (
     <div className="flex flex-col">
@@ -287,7 +299,7 @@ export function OpportunityScreen({ page, listHref, initialEvidence, community =
                     Where it stands
                   </th>
                 ) : null}
-                <th role="columnheader" scope="col" className={cn(th, "w-[272px]")}>
+                <th role="columnheader" scope="col" className={cn(th, nextWidth)}>
                   Next
                 </th>
               </tr>
@@ -332,8 +344,8 @@ export function OpportunityScreen({ page, listHref, initialEvidence, community =
                   <td role="cell" className={cn(td, "max-[900px]:pt-2")}>
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
                       {nextAction(row)}
-                      <button type="button" className={quiet} onClick={() => setEvidenceId(row.id)}>
-                        Evidence<span className="sr-only"> for {row.name}</span>
+                      <button type="button" className={button} onClick={() => setEvidenceId(row.id)}>
+                        Read evidence<span className="sr-only"> for {row.name}</span>
                       </button>
                       <a href="#orbit-checks-heading" className={quiet} onClick={() => setChosenId(row.id)}>
                         Checks<span className="sr-only"> for {row.name}</span>
@@ -377,7 +389,7 @@ export function OpportunityScreen({ page, listHref, initialEvidence, community =
                       </button>
                     ) : null}
                     <button type="button" className={quiet} onClick={() => setEvidenceId(row.id)}>
-                      Evidence<span className="sr-only"> for {row.name}</span>
+                      Read evidence<span className="sr-only"> for {row.name}</span>
                     </button>
                   </span>
                 </li>
