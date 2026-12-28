@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { loadPersonConnectionsAction } from "@/app/actions/orbit-connections-actions";
 import { button, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
-import { Connections, Summary } from "@/components/orbit/people/person-atlas-screen";
+import { Connections } from "@/components/orbit/people/person-atlas-screen";
+import { PersonBackground, PersonCareer, PersonDirection } from "@/components/orbit/people/person-career";
 import { PersonFunding } from "@/components/orbit/people/person-funding";
 import { PersonPhotoControl } from "@/components/orbit/people/person-photo";
 import type { LeftOut, MadeView, RaiseView } from "@/lib/orbit/people/raise";
@@ -15,12 +16,14 @@ import { PersonScreen } from "@/components/orbit/people/person-screen";
 import { WriteComposer, type WriteRequest } from "@/components/orbit/write/composer";
 import { glyph, PLAIN_GLYPH, type FingerprintPerson } from "@/lib/orbit/atlas/geometry";
 import type { PersonConnections } from "@/lib/orbit/connections/load";
+import type { CareerView } from "@/lib/orbit/people/career";
+import type { DirectionView } from "@/lib/orbit/people/direction";
 import type { FundingView } from "@/lib/orbit/people/funding";
 import { ORBIT_ROOT, withCommunity } from "@/lib/orbit/paths";
 import type { PersonPage } from "@/lib/orbit/people/model";
 import type { PapersView } from "@/lib/orbit/people/papers";
-import { PROFILE_TABS, profileTabOf, profileTabParam, tabAfterKey, type KeyFact, type ProfileTab, type ProfileView } from "@/lib/orbit/people/profile";
-import type { PersonTab, ResearchView } from "@/lib/orbit/people/research";
+import { PROFILE_TABS, profileTabParam, tabAfterKey, type KeyFact, type ProfileTab, type ProfileView } from "@/lib/orbit/people/profile";
+import type { ResearchView } from "@/lib/orbit/people/research";
 import { cn } from "@/lib/utils/cn";
 
 const small = "text-[13px] leading-[1.5] text-orbit-muted";
@@ -112,6 +115,9 @@ export function PersonProfileScreen({
   leftOutMore = 0,
   papers,
   funding,
+  career = null,
+  direction = null,
+  notice: firstNotice = null,
   children,
 }: {
   page: PersonPage;
@@ -137,6 +143,12 @@ export function PersonProfileScreen({
   papers: PapersView | null;
   /** The Funding and trials section: the chart, its notes and the two tables. Null with no research record. */
   funding: FundingView | null;
+  /** The career line on Overview. Null with no research record. */
+  career?: CareerView | null;
+  /** "Where the work is heading". Null where there is too little to compare. */
+  direction?: DirectionView | null;
+  /** The notice the address asks the record to be read against. */
+  notice?: string | null;
   /** Shown under Opportunities, after the history: the person's own link. */
   children?: ReactNode;
 }) {
@@ -144,6 +156,7 @@ export function PersonProfileScreen({
   const [tab, setTab] = useState<ProfileTab>(first);
   const [anchor, setAnchor] = useState<ProfileAnchor | null>(firstAnchor);
   const [composing, setComposing] = useState<WriteRequest | null>(null);
+  const [notice, setNotice] = useState<string | null>(firstNotice);
   const tabs = useRef(new Map<ProfileTab, HTMLButtonElement>());
 
   // The person's map is read once, when its section is first opened: by the server where the page opens on it, and from here otherwise.
@@ -184,8 +197,14 @@ export function PersonProfileScreen({
     else url.searchParams.delete("tab");
     window.history.replaceState(null, "", url);
   };
-  /** A link written for the older page's seven tabs, taken to where that content is now. */
-  const jump = (old: PersonTab) => go(profileTabOf(old), old === "papers" || old === "trials" ? old : null);
+  /** "Read the record against" a notice. The choice is kept in the address, so the page can be sent to someone as it stands. */
+  const readAgainst = (id: string | null) => {
+    setNotice(id);
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set("notice", id);
+    else url.searchParams.delete("notice");
+    window.history.replaceState(null, "", url);
+  };
 
   const onKey = (e: KeyboardEvent<HTMLButtonElement>) => {
     const next = tabAfterKey(tab, e.key);
@@ -305,7 +324,9 @@ export function PersonProfileScreen({
           <div className="flex flex-col gap-[clamp(24px,3.4vw,40px)]">
             <ReadingPanel reading={profile.reading} />
             <KeyFacts facts={profile.facts} go={go} />
-            {research ? <Summary research={research} go={jump} lean /> : null}
+            {research && career && papers ? <PersonCareer career={career} papers={papers} raise={raise} personId={page.id} firstName={page.firstName} community={community} notice={notice} onNotice={readAgainst} onCompare={() => go("opportunities")} /> : null}
+            {direction ? <PersonDirection direction={direction} /> : null}
+            {research ? <PersonBackground research={research} /> : null}
           </div>
         ) : null}
         {tab === "opportunities" ? (

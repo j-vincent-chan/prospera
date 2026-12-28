@@ -26,7 +26,8 @@ const h2 = "font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink";
 const h3 = "text-[17px] font-semibold text-orbit-ink";
 const titleLink = "inline-flex min-h-[28px] items-center text-[16px] font-semibold text-orbit-ink hover:text-orbit-ink hover:underline hover:underline-offset-4 max-[900px]:min-h-[44px]";
 const part = "flex flex-col gap-1.5";
-const partHead = cn(overline, "text-orbit-muted");
+/** The small label over each part of the evidence, at the smallest size the profile sets text in. */
+export const partHead = "font-orbit-mono text-[13px] font-medium uppercase leading-[1.45] tracking-[0.05em] text-orbit-muted";
 const chip = "inline-flex min-h-[44px] items-center rounded-[7px] border border-orbit-line px-3 text-[14px] font-[580] text-orbit-ink hover:bg-orbit-raised hover:text-orbit-ink disabled:cursor-not-allowed disabled:opacity-45";
 
 /** The color of each part of the bar. The count and the name stand beside it in words, so the color is never the only sign. */
@@ -40,14 +41,35 @@ const PART_FILL: Record<MadePart, string> = {
   far: "bg-orbit-line",
 };
 
-type Loaded = { state: "loading" } | { state: "ready"; detail: RaiseDetail } | { state: "failed"; error: string };
+/** Where the read of one notice's evidence stands. */
+export type Loaded = { state: "loading" } | { state: "ready"; detail: RaiseDetail } | { state: "failed"; error: string };
+
+/**
+ * The evidence behind the notices of one person's list, read from the server
+ * the first time each is asked for and kept while the screen is open. A
+ * general NIH notice carries its own evidence and is never asked for.
+ */
+export function useRaiseDetails(investigatorId: string, firstName: string, community: string | null): { details: Record<string, Loaded>; ask: (row: RaiseRow) => void } {
+  const [details, setDetails] = useState<Record<string, Loaded>>({});
+  const ask = useCallback(
+    (row: RaiseRow) => {
+      if (row.general || details[row.opportunityId]?.state === "ready" || details[row.opportunityId]?.state === "loading") return;
+      setDetails((d) => ({ ...d, [row.opportunityId]: { state: "loading" } }));
+      loadRaiseDetailAction({ investigatorId, opportunityId: row.opportunityId, firstName, community })
+        .then((res) => setDetails((d) => ({ ...d, [row.opportunityId]: res.ok ? { state: "ready", detail: res.detail } : { state: "failed", error: res.error } })))
+        .catch(() => setDetails((d) => ({ ...d, [row.opportunityId]: { state: "failed", error: "The evidence could not be read just now." } })));
+    },
+    [details, investigatorId, firstName, community],
+  );
+  return { details, ask };
+}
 
 function Records({ records }: { records: readonly RaiseRecord[] }) {
   return (
     <ul className="flex flex-col gap-1">
       {records.map((r, i) => (
         <li key={`${r.title}:${i}`} className="text-[14px] text-orbit-text">
-          <span className={cn(overline, "mr-2 text-orbit-muted")}>{r.kindWord}</span>
+          <span className={cn(partHead, "mr-2")}>{r.kindWord}</span>
           {r.href ? (
             <a href={r.href} target="_blank" rel="noreferrer" className="text-orbit-blue hover:text-orbit-blue hover:underline hover:underline-offset-4 max-[900px]:inline-flex max-[900px]:min-h-[44px] max-[900px]:items-center">
               {r.title}
@@ -63,15 +85,21 @@ function Records({ records }: { records: readonly RaiseRecord[] }) {
   );
 }
 
-/** What an opened row shows. A general NIH notice carries its own evidence; any other row's is read when it is opened. */
-function Opened({ row, firstName, loaded, pending, onSetAside }: { row: RaiseRow; firstName: string; loaded: Loaded | undefined; pending: boolean; onSetAside: (row: RaiseRow, reason: { id: string; label: string }) => void }) {
+/**
+ * The evidence behind one notice of the list: what is missing, who else is
+ * in range, what the notice insists on and the records the stored answer
+ * cites. A general NIH notice carries its own; any other row's is read when
+ * it is asked for. The opened row shows it, and so does the career line on
+ * Overview when a notice is chosen, so the two say the same thing.
+ */
+export function RaiseEvidence({ row, loaded }: { row: RaiseRow; loaded: Loaded | undefined }) {
   const detail = loaded?.state === "ready" ? loaded.detail : null;
   const missing = detail?.missing.length ? detail.missing : row.gap ? [{ head: row.gap, text: null }] : [];
   const records = detail ? detail.records : (row.records ?? []);
   const waiting = !row.general && (!loaded || loaded.state === "loading");
 
   return (
-    <div className="flex flex-col gap-5 border-l-2 border-orbit-line py-1 pl-5">
+    <>
       {waiting ? (
         <p role="status" className="text-[14px] text-orbit-muted">
           Reading the evidence…
@@ -144,6 +172,15 @@ function Opened({ row, firstName, loaded, pending, onSetAside }: { row: RaiseRow
           </div>
         </div>
       ) : null}
+    </>
+  );
+}
+
+/** What an opened row shows: the evidence, the way to the notice, and for a pair nobody has decided on, setting it aside. */
+function Opened({ row, firstName, loaded, pending, onSetAside }: { row: RaiseRow; firstName: string; loaded: Loaded | undefined; pending: boolean; onSetAside: (row: RaiseRow, reason: { id: string; label: string }) => void }) {
+  return (
+    <div className="flex flex-col gap-5 border-l-2 border-orbit-line py-1 pl-5">
+      <RaiseEvidence row={row} loaded={loaded} />
 
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
         <Link href={row.general ? row.href : row.evidenceHref} className={cn(quiet, "-ml-1")}>
@@ -346,7 +383,7 @@ export function PersonRaise({ page, raise, made, leftOut, leftOutMore, community
   const { pending, write } = useOrbitWrite();
   const [order, setOrder] = useState<"need" | "soonest">("need");
   const [openId, setOpenId] = useState<string | null>(null);
-  const [details, setDetails] = useState<Record<string, Loaded>>({});
+  const { details, ask } = useRaiseDetails(page.id, page.firstName, community);
   const [composing, setComposing] = useState<WriteRequest | null>(null);
   const headingId = useId();
   const first = page.firstName;
@@ -356,13 +393,9 @@ export function PersonRaise({ page, raise, made, leftOut, leftOutMore, community
       const opening = openId !== row.opportunityId;
       setOpenId(opening ? row.opportunityId : null);
       // A general notice carries its evidence. Any other row's is read once, the first time it is opened.
-      if (!opening || row.general || details[row.opportunityId]?.state === "ready" || details[row.opportunityId]?.state === "loading") return;
-      setDetails((d) => ({ ...d, [row.opportunityId]: { state: "loading" } }));
-      loadRaiseDetailAction({ investigatorId: page.id, opportunityId: row.opportunityId, firstName: first, community })
-        .then((res) => setDetails((d) => ({ ...d, [row.opportunityId]: res.ok ? { state: "ready", detail: res.detail } : { state: "failed", error: res.error } })))
-        .catch(() => setDetails((d) => ({ ...d, [row.opportunityId]: { state: "failed", error: "The evidence could not be read just now." } })));
+      if (opening) ask(row);
     },
-    [openId, details, page.id, first, community],
+    [openId, ask],
   );
 
   const pair = (row: RaiseRow) => ({ opportunityId: row.opportunityId, investigatorId: page.id });

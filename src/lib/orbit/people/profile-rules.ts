@@ -56,3 +56,37 @@ export const SUPPORTS_SHOWN = 3;
 
 /** How long a notice's own title may run on a "Supports" line before it is cut at a word. */
 export const SUPPORT_TITLE_CHARS = 48;
+
+// ---------------------------------------------------------------------------
+// Overview: the career line and where the work is heading (profile spec, section 9)
+// ---------------------------------------------------------------------------
+
+/** A year with more papers than this has its dashes shrunk, so the tallest year still fits the lane. */
+export const CAREER_DASHES_A_YEAR = 25;
+
+/** How many rows of bars a lane of the career line shows before "and {n} more". */
+export const CAREER_LANE_ROWS = 3;
+
+/** With fewer dated records than this, the career line is a list and not a drawing. */
+export const CAREER_MIN_RECORDS = 5;
+
+/** How many notices "Read the record against" offers, beside "Everything". */
+export const CAREER_NOTICES = 7;
+
+/** "Recent" is this many full calendar years before today's, and today's year so far. */
+export const HEADING_RECENT_YEARS = 5;
+
+/** "Where the work is heading" is left out below this many dated papers. */
+export const HEADING_MIN_PAPERS = 20;
+
+/** It is also left out where either period, recent or earlier, holds fewer dated papers than this: there is nothing to compare. */
+export const HEADING_PERIOD_PAPERS = 5;
+
+/** A theme is "Growing" only with at least this many recent papers, and "Quieter" only with at least this many earlier ones. */
+export const HEADING_THEME_PAPERS = 5;
+
+/** How many points a theme's share of the papers must move by to be called growing or quieter. */
+export const HEADING_SHARE_POINTS = 10;
+
+/** How many themes "Where the work is heading" shows: the ones that moved most. */
+export const HEADING_THEMES = 3;
