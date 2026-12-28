@@ -217,8 +217,10 @@ function PersonAwards({ page }: { page: PersonPage }) {
  * presses Send. A note is for this office only, and is never shown to the
  * investigator.
  */
-export function PersonScreen({ page, community, part = "all" }: { page: PersonPage; /** The chosen community's slug, carried into the way back. */ community: string | null; /** "recommendations": only what is open for the person and their history with this office, for the tab of that name on the Atlas-style page. */ part?: "all" | "recommendations" }) {
+export function PersonScreen({ page, community, part = "all" }: { page: PersonPage; /** The chosen community's slug, carried into the way back. */ community: string | null; /** "recommendations": only what is open for the person and their history with this office, for the tab of that name on the Atlas-style page. "history": the same without the list of open notices, which the redesigned profile draws itself. */ part?: "all" | "recommendations" | "history" }) {
   const whole = part === "all";
+  /** The list of open notices is drawn here. */
+  const listed = part !== "history";
   const router = useRouter();
   const { pending, write } = useOrbitWrite();
   const [composing, setComposing] = useState<WriteRequest | null>(null);
@@ -266,12 +268,14 @@ export function PersonScreen({ page, community, part = "all" }: { page: PersonPa
     <div className="flex flex-col">
       {whole ? <PersonTop page={page} community={community} mini72={mini72} /> : null}
 
-      <section aria-labelledby="orbit-person-open" className={whole ? "pt-[clamp(28px,4vw,56px)]" : "pt-2"}>
-        <h2 id="orbit-person-open" className={h2}>
-          {page.open.heading}
-        </h2>
-        {page.open.note ? <p className="max-w-[860px] pt-3 text-[15px] text-orbit-text">{page.open.note}</p> : null}
-        {page.open.rows.length ? (
+      <section aria-labelledby={listed ? "orbit-person-open" : undefined} aria-label={listed ? undefined : "Put away and ruled out"} className={whole ? "pt-[clamp(28px,4vw,56px)]" : "pt-2"}>
+        {listed ? (
+          <h2 id="orbit-person-open" className={h2}>
+            {page.open.heading}
+          </h2>
+        ) : null}
+        {listed && page.open.note ? <p className="max-w-[860px] pt-3 text-[15px] text-orbit-text">{page.open.note}</p> : null}
+        {listed && page.open.rows.length ? (
           <ul className="mt-4 flex flex-col">
             {page.open.rows.map((row) => (
               <OpenLine key={row.opportunityId} row={row} firstName={page.firstName} pending={pending} onWrite={(r) => setComposing({ opportunityId: r.opportunityId, people: [page.id] })} />
@@ -279,7 +283,7 @@ export function PersonScreen({ page, community, part = "all" }: { page: PersonPa
           </ul>
         ) : null}
 
-        {page.open.rows.length ? null : <div aria-hidden="true" className="h-4" />}
+        {listed && !page.open.rows.length ? <div aria-hidden="true" className="h-4" /> : null}
         {page.put.length ? (
           <details className={fold}>
             <summary className={foldSummary}>Snoozed, set aside or closed · {page.put.length}</summary>
@@ -311,7 +315,7 @@ export function PersonScreen({ page, community, part = "all" }: { page: PersonPa
             </ul>
           </details>
         ) : null}
-        {page.open.rows.length || page.put.length || page.ruledOut.length ? <div aria-hidden="true" className="border-t border-orbit-rule" /> : null}
+        {(listed && page.open.rows.length) || page.put.length || page.ruledOut.length ? <div aria-hidden="true" className="border-t border-orbit-rule" /> : null}
       </section>
 
       <div className="grid gap-x-[clamp(28px,5vw,84px)] gap-y-10 pt-[clamp(28px,4vw,56px)] min-[901px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">

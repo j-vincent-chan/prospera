@@ -29,6 +29,8 @@ vi.mock("@/app/actions/orbit-connections-actions", () => ({
   },
   loadPairEvidenceAction: stand(),
 }));
+vi.mock("@/app/actions/orbit-match-actions", () => ({ shortlistMatchAction: stand(), snoozeMatchAction: stand(), setAsideMatchAction: stand(), bringBackMatchAction: stand() }));
+vi.mock("@/app/actions/orbit-raise-actions", () => ({ loadRaiseDetailAction: async () => ({ ok: false, error: "Not read in this test." }) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 
 import type { ReactElement } from "react";
@@ -40,7 +42,10 @@ import { FIXTURE_NOTICES, FIXTURE_PEOPLE, FIXTURE_TODAY } from "@/lib/orbit/fixt
 import { fixturePersonFacts } from "@/lib/orbit/fixtures/people";
 import { fixtureResearch } from "@/lib/orbit/fixtures/research";
 import { buildPerson } from "@/lib/orbit/people/model";
-import { buildProfile, NO_RECORD, profileTabOf } from "@/lib/orbit/people/profile";
+import { buildProfile, NO_RECORD, ownFunding, profileTabOf } from "@/lib/orbit/people/profile";
+import { fixtureRaiseNotice, fixtureReadResults, fixtureStoredDetails } from "@/lib/orbit/fixtures/raise";
+import { groupToRaise } from "@/lib/orbit/people/raise";
+import { raiseFactsOf } from "@/lib/orbit/people/raise-facts";
 import { PROFILE_THEME_RGB, withProfileColors } from "@/lib/orbit/people/profile-colors";
 import { buildResearch } from "@/lib/orbit/people/research";
 
@@ -53,9 +58,12 @@ function one(key: string, address?: string) {
   const record = fixtureResearch(who.id);
   const research = record ? buildResearch({ id: who.id, name: who.name, today: FIXTURE_TODAY, record: withProfileColors(record) }) : null;
   const profile = buildProfile({ page, research, missing: research ? undefined : "not_in_atlas", today: FIXTURE_TODAY, calendar: "ucsf", readings: new Map(), read: 4 });
+  const facts = raiseFactsOf({ results: fixtureReadResults(who.id), noticeOf: fixtureRaiseNotice, details: fixtureStoredDetails(who.id), today: FIXTURE_TODAY, calendar: "ucsf", slug: null });
+  const grants = research ? research.grants.rows : null;
+  const raise = groupToRaise({ firstName: page.firstName, today: FIXTURE_TODAY, rows: page.open.rows, general: facts.general, funding: ownFunding(grants, FIXTURE_TODAY), grants });
   const anchor: ProfileAnchor | null = address === "papers" || address === "trials" ? address : null;
   return (
-    <PersonProfileScreen page={page} research={research} profile={profile} tab={profileTabOf(address)} anchor={anchor} community={null}>
+    <PersonProfileScreen page={page} research={research} profile={profile} tab={profileTabOf(address)} anchor={anchor} community={null} raise={raise} made={facts.made} leftOut={facts.leftOut} leftOutMore={facts.leftOutMore}>
       <p data-testid="own-link">Their own link</p>
     </PersonProfileScreen>
   );
@@ -223,7 +231,7 @@ describe("the redesigned profile", () => {
     // Nothing is said about funding, papers or studies beyond that there is no record.
     expect(text(host.querySelector("[data-reading]"))).not.toMatch(/grant|paper/i);
     await click(tabs(host)[1]);
-    expect(text(panel(host))).toContain("Open for Theo");
+    expect(text(panel(host))).toContain("What to raise with Theo");
     expect(host.querySelector('[data-testid="own-link"]')).not.toBeNull();
     for (const i of [2, 3, 4]) {
       await click(tabs(host)[i]);

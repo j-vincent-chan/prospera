@@ -245,9 +245,9 @@ describe("the small readers", () => {
       { opportunityId: "b", why: " A stored line. ", verdicts: null as never },
       { opportunityId: "c", why: null as never, verdicts: { reason: "", label: "cannot_assess" } as never },
     ]);
-    expect(facts.get("a")).toEqual({ why: "The assessment's reason.", cannotAssess: false });
-    expect(facts.get("b")).toEqual({ why: "A stored line.", cannotAssess: false });
-    expect(facts.get("c")).toEqual({ why: null, cannotAssess: true });
+    expect(facts.get("a")).toEqual({ why: "The assessment's reason.", cannotAssess: false, label: "strong" });
+    expect(facts.get("b")).toEqual({ why: "A stored line.", cannotAssess: false, label: null });
+    expect(facts.get("c")).toEqual({ why: null, cannotAssess: true, label: "cannot_assess" });
   });
 
   it("gathers one person's lines from the Outreach board, each with its notice", () => {

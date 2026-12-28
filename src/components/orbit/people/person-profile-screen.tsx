@@ -7,6 +7,8 @@ import { loadPersonConnectionsAction } from "@/app/actions/orbit-connections-act
 import { button, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
 import { Connections, Grants, Papers, Research, Summary, Trials } from "@/components/orbit/people/person-atlas-screen";
 import { PersonPhotoControl } from "@/components/orbit/people/person-photo";
+import type { LeftOut, MadeView, RaiseView } from "@/lib/orbit/people/raise";
+import { PersonRaise } from "@/components/orbit/people/person-raise";
 import { PersonScreen } from "@/components/orbit/people/person-screen";
 import { WriteComposer, type WriteRequest } from "@/components/orbit/write/composer";
 import { glyph, PLAIN_GLYPH, type FingerprintPerson } from "@/lib/orbit/atlas/geometry";
@@ -100,6 +102,10 @@ export function PersonProfileScreen({
   community,
   connections,
   mapFingerprint,
+  raise,
+  made = null,
+  leftOut = [],
+  leftOutMore = 0,
   children,
 }: {
   page: PersonPage;
@@ -114,6 +120,13 @@ export function PersonProfileScreen({
   connections?: PersonConnections | null;
   /** The person's ring in Atlas's colours, for the Connections map: where people are compared, each field keeps Atlas's colour. */
   mapFingerprint?: FingerprintPerson;
+  /** What to raise: the open notices in groups by need. */
+  raise: RaiseView;
+  /** How the list was made. Null where there are no stored results to count, and the part is left out. */
+  made?: MadeView | null;
+  /** The notices in range that were held back, and how many more there are than are named. */
+  leftOut?: readonly LeftOut[];
+  leftOutMore?: number;
   /** Shown under Opportunities, after the history: the person's own link. */
   children?: ReactNode;
 }) {
@@ -287,7 +300,8 @@ export function PersonProfileScreen({
         ) : null}
         {tab === "opportunities" ? (
           <>
-            <PersonScreen page={page} community={community} part="recommendations" />
+            <PersonRaise page={page} raise={raise} made={made} leftOut={leftOut} leftOutMore={leftOutMore} community={community} />
+            <PersonScreen page={page} community={community} part="history" />
             {children}
           </>
         ) : null}
