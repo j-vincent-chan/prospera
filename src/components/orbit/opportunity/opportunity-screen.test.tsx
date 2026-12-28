@@ -334,7 +334,7 @@ describe("decisions", () => {
     const rows = Array.from(host.querySelectorAll("tbody tr"));
     const maya = rows.find((r) => r.textContent?.includes(person("maya").name))!;
     expect(named(maya, /^Shortlist/)).toBeUndefined();
-    expect(named(maya, /^Evidence/)).toBeDefined();
+    expect(named(maya, /^Read evidence/)!.className).not.toContain("bg-orbit-act");
     expect(named(maya, /^Nudge/)!.className).not.toContain("bg-orbit-act");
     for (const r of rows) expect(r.querySelectorAll(".bg-orbit-act").length).toBeLessThanOrEqual(1);
   });
@@ -406,7 +406,7 @@ describe("writing to people", () => {
   });
   it("opens the composer from the evidence panel, in its place", async () => {
     const host = await mount(screen(pageFor("repair")));
-    await click(named(host, `Evidence for ${person("maya").name}`));
+    await click(named(host, `Read evidence for ${person("maya").name}`));
     expect(dialog()!.textContent).toContain("Sending it shortlists them too.");
     await click(named(dialog()!, "Write to Maya"));
     await act(async () => {});
@@ -417,13 +417,13 @@ describe("writing to people", () => {
   it("says why someone cannot be written to", async () => {
     const host = await mount(screen(pageFor("memory")));
     await click(named(host, /Set aside or snoozed/));
-    await click(named(host, `Evidence for ${person("sana").name}`));
+    await click(named(host, `Read evidence for ${person("sana").name}`));
     expect(dialog()!.textContent).toContain("Sana was set aside for this notice. Bring them back first.");
     expect(named(dialog()!, /^Write to/)).toBeUndefined();
   });
   it("records an answer that came by email, from the evidence panel", async () => {
     const host = await mount(screen(pageFor("tolerance")));
-    await click(named(host, `Evidence for ${person("maya").name}`));
+    await click(named(host, `Read evidence for ${person("maya").name}`));
     const panel = dialog()!;
     expect(panel.textContent).toContain("An answer by email reaches your inbox, not Prospera.");
     await click(named(panel, "Record their answer"));
@@ -437,7 +437,7 @@ describe("writing to people", () => {
   });
   it("offers no answer to record for someone nobody has written to", async () => {
     const host = await mount(screen(pageFor("tolerance")));
-    await click(named(host, `Evidence for ${person("theo").name}`));
+    await click(named(host, `Read evidence for ${person("theo").name}`));
     expect(named(dialog()!, "Record their answer")).toBeUndefined();
   });
 });
@@ -445,7 +445,7 @@ describe("writing to people", () => {
 describe("the evidence panel", () => {
   const open = async (key: string, who: string, over: Partial<PageFacts> = {}) => {
     const host = await mount(screen(pageFor(key, over)));
-    await click(named(host, `Evidence for ${person(who).name}`));
+    await click(named(host, `Read evidence for ${person(who).name}`));
     return dialog()!;
   };
   /** The same people with no plain-English reading on file, which is every pair until one is written for it. */
@@ -592,7 +592,7 @@ describe("the evidence panel", () => {
   });
   it("offers only Back to New on a match that was already decided", async () => {
     const host = await mount(screen(pageFor("memory")));
-    await click(named(host, `Evidence for ${person("theo").name}`));
+    await click(named(host, `Read evidence for ${person("theo").name}`));
     const panel = dialog()!;
     expect(named(panel, "Shortlist")).toBeUndefined();
     await click(named(panel, "Back to New"));
