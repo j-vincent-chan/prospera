@@ -41,6 +41,8 @@ import { PersonProfileScreen, type ProfileAnchor } from "@/components/orbit/peop
 import { FIXTURE_NOTICES, FIXTURE_PEOPLE, FIXTURE_TODAY } from "@/lib/orbit/fixtures/data";
 import { fixturePersonFacts } from "@/lib/orbit/fixtures/people";
 import { fixtureResearch } from "@/lib/orbit/fixtures/research";
+import { buildCareer, offeredNotices } from "@/lib/orbit/people/career";
+import { buildDirection } from "@/lib/orbit/people/direction";
 import { buildFunding } from "@/lib/orbit/people/funding";
 import { buildPerson } from "@/lib/orbit/people/model";
 import { buildProfile, NO_RECORD, ownFunding, profileTabOf } from "@/lib/orbit/people/profile";
@@ -54,7 +56,7 @@ import { buildResearch } from "@/lib/orbit/people/research";
 const person = (key: string) => FIXTURE_PEOPLE.find((p) => p.key === key)!;
 
 /** The page as the server hands it over, for the address `?tab=<address>`. */
-function one(key: string, address?: string) {
+function one(key: string, address?: string, notice: string | null = null) {
   const who = person(key);
   const page = buildPerson({ ...fixturePersonFacts(who.id, { community: null, calendar: "ucsf", papers: null })!, photo: null });
   const record = fixtureResearch(who.id);
@@ -66,9 +68,11 @@ function one(key: string, address?: string) {
   const listed = listedNotices(raise, facts.cites, facts.citedRecords);
   const papers = research ? buildPapers({ research, listed, firstName: page.firstName }) : null;
   const funding = research ? buildFunding({ research, listed, firstName: page.firstName, today: FIXTURE_TODAY }) : null;
+  const career = research ? buildCareer({ research, listed, offered: offeredNotices(raise), chosen: notice, firstName: page.firstName, today: FIXTURE_TODAY }) : null;
+  const direction = research ? buildDirection({ research, firstName: page.firstName, today: FIXTURE_TODAY }) : null;
   const anchor: ProfileAnchor | null = address === "papers" || address === "trials" ? address : null;
   return (
-    <PersonProfileScreen page={page} research={research} profile={profile} tab={profileTabOf(address)} anchor={anchor} community={null} raise={raise} made={facts.made} leftOut={facts.leftOut} leftOutMore={facts.leftOutMore} papers={papers} funding={funding}>
+    <PersonProfileScreen page={page} research={research} profile={profile} tab={profileTabOf(address)} anchor={anchor} community={null} raise={raise} made={facts.made} leftOut={facts.leftOut} leftOutMore={facts.leftOutMore} papers={papers} funding={funding} career={career} direction={direction} notice={notice}>
       <p data-testid="own-link">Their own link</p>
     </PersonProfileScreen>
   );
@@ -109,7 +113,7 @@ const headings = (host: ParentNode) => Array.from(panel(host).querySelectorAll("
 const button = (host: ParentNode, word: string) => Array.from(host.querySelectorAll<HTMLElement>("button")).find((b) => text(b) === word);
 
 describe("the redesigned profile", () => {
-  it("opens on Overview with the header, the reading, the key facts and today's summary", async () => {
+  it("opens on Overview with the header, the reading, the key facts, the career line, where the work is heading and the background", async () => {
     const host = await mount(one("maya"));
     expect(host.querySelectorAll("h1")).toHaveLength(1);
     expect(text(host.querySelector("h1"))).toBe("Maya ChenPhD");
@@ -132,8 +136,10 @@ describe("the redesigned profile", () => {
     expect(host.querySelector('[data-fact="ends"] [data-gold]')).not.toBeNull();
     expect(text(host.querySelector('[data-fact="renewal"]'))).toMatch(/^Next renewal dateMar 5/);
 
-    // Today's Summary follows, without the two parts the header and the key facts now give.
-    expect(headings(host)).toEqual(["A good time to talk about renewals", "Education and training", "Research overview", "Works on", "Methods and models", "Recent focus"]);
+    // The career line follows, then where the work is heading, then the background. Nothing else.
+    expect(headings(host)).toEqual(["A good time to talk about renewals", "Maya’s career on one line", "Where Maya’s work is heading", "Background"]);
+    expect(host.querySelector("[data-career]")!.getAttribute("data-career")).toBe("drawing");
+    expect(text(host.querySelector("[data-background]"))).toContain("Works on");
   });
 
   it("opens the right section for every old address", async () => {
@@ -199,7 +205,7 @@ describe("the redesigned profile", () => {
     for (const t of tabs(host)) expect(t.className).toMatch(/min-h-\[44px\]/);
   });
 
-  it("opens the section a key fact was counted from, and the papers from Overview", async () => {
+  it("opens the section a key fact was counted from", async () => {
     const host = await mount(one("maya"));
     await click(host.querySelector('[data-fact="papers"]'));
     expect(chosen(host)).toBe("Research");
@@ -207,10 +213,47 @@ describe("the redesigned profile", () => {
     await click(host.querySelector('[data-fact="notices"]'));
     expect(chosen(host)).toBe("Opportunities");
     expect(host.querySelector('[data-testid="own-link"]')).not.toBeNull();
+  });
+
+  it("reads the record against a notice, keeps the choice in the address, and goes to Opportunities to compare", async () => {
+    const host = await mount(one("maya"));
+    const select = host.querySelector<HTMLSelectElement>("[data-career-notice]")!;
+    const offered = Array.from(select.options).map((o) => o.value);
+    expect(offered[0]).toBe("");
+    expect(host.querySelector("[data-career-panel]")).toBeNull();
+    expect(host.querySelectorAll("[data-cited]")).toHaveLength(0);
+
+    await act(async () => {
+      select.value = offered[1]!;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(window.location.search).toBe(`?notice=${offered[1]}`);
+    expect(host.querySelector("[data-career-panel]")!.getAttribute("data-career-panel")).toBe(offered[1]);
+    expect(host.querySelector("[data-career]")!.getAttribute("data-lit")).toBe(offered[1]);
+
+    // The choice stays while the sections change, and is still there on the way back.
+    await click(button(host, "Compare with other notices"));
+    expect(chosen(host)).toBe("Opportunities");
+    expect(window.location.search).toBe(`?notice=${offered[1]}&tab=opportunities`);
     await click(tabs(host)[0]);
-    await click(button(host, "Open the papers"));
-    expect(chosen(host)).toBe("Research");
-    expect(window.location.search).toBe("?tab=research");
+    expect(host.querySelector("[data-career-panel]")!.getAttribute("data-career-panel")).toBe(offered[1]);
+
+    await act(async () => {
+      const again = host.querySelector<HTMLSelectElement>("[data-career-notice]")!;
+      again.value = "";
+      again.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(window.location.search).toBe("");
+    expect(host.querySelector("[data-career-panel]")).toBeNull();
+  });
+
+  it("opens with the notice the address names already chosen", async () => {
+    const parent = FIXTURE_NOTICES.find((n) => /Parent R01/.test(n.title));
+    const id = parent?.id ?? "00000000-0000-4000-8000-000000000193";
+    const host = await mount(one("maya", undefined, id));
+    expect(host.querySelector<HTMLSelectElement>("[data-career-notice]")!.value).toBe(id);
+    expect(host.querySelector("[data-career-panel]")!.getAttribute("data-career-panel")).toBe(id);
+    expect(host.querySelectorAll("[data-cited]").length).toBeGreaterThan(0);
   });
 
   it("opens the existing composer for one notice from “Write to …”, and goes to Opportunities from “See what to raise”", async () => {

@@ -41,10 +41,10 @@ export type ResearchAnswer = { state: "ready"; view: ResearchView; /** The perso
  * in Atlas's colours comes back beside it for the Connections map, where
  * people are compared and each field keeps Atlas's colour.
  */
-export async function loadResearch(context: OrbitContext, id: string, name: string, opts: { colors?: "atlas" | "profile" } = {}): Promise<ResearchAnswer> {
+export async function loadResearch(context: OrbitContext, id: string, name: string, opts: { colors?: "atlas" | "profile"; /** Fixtures mode only: how many invented papers the record holds. */ papers?: number | null } = {}): Promise<ResearchAnswer> {
   let record: ResearchRecord;
   if (context.fixtures) {
-    const invented = fixtureResearch(id);
+    const invented = fixtureResearch(id, { papers: opts.papers ?? null });
     if (!invented) return { state: "not_in_atlas" };
     record = invented;
   } else {

@@ -10,6 +10,8 @@ import { getOrbitContext } from "@/lib/orbit/context";
 import { classicOnce } from "@/lib/orbit/cut-over";
 import { loadPersonLink } from "@/lib/orbit/investigator/strategist";
 import { chosenCommunity, COMMUNITY_PARAM } from "@/lib/orbit/paths";
+import { buildCareer, offeredNotices } from "@/lib/orbit/people/career";
+import { buildDirection } from "@/lib/orbit/people/direction";
 import { buildFunding } from "@/lib/orbit/people/funding";
 import { loadPerson } from "@/lib/orbit/people/load";
 import { buildPapers, listedNotices } from "@/lib/orbit/people/papers";
@@ -22,7 +24,7 @@ import type { OrbitPageProps } from "../../section-page";
 
 export const metadata: Metadata = { title: "Person" };
 
-/** Fixtures mode only: `?papers=5` trims the invented publication record, to look at the page of someone with too few papers to draw. */
+/** Fixtures mode only: `?papers=5` trims the invented publication record, and `?papers=600` makes it up to that many, to look at the page of someone with very few papers and of someone with very many. */
 function papersOf(value: string | string[] | undefined): number | null {
   if (typeof value !== "string" || !/^\d{1,3}$/.test(value)) return null;
   return Number(value);
@@ -59,7 +61,7 @@ export default async function OrbitPersonPage({ params, searchParams }: OrbitPag
     if (profileV2On(context)) {
       const tab = profileTabOf(searchParams?.tab);
       const [research, extras, raiseFacts, connections] = await Promise.all([
-        loadResearch(context, params.id, page.name, { colors: "profile" }),
+        loadResearch(context, params.id, page.name, { colors: "profile", papers: context.fixtures ? papersOf(searchParams?.papers) : null }),
         loadProfileExtras(context, page),
         loadRaiseFacts(context, page, community?.slug ?? null),
         tab === "connections" || standIn ? loadPersonConnections(context, params.id, community?.slug ?? null, standIn) : undefined,
@@ -76,10 +78,14 @@ export default async function OrbitPersonPage({ params, searchParams }: OrbitPag
       const papers = view ? buildPapers({ research: view, listed, firstName: page.firstName }) : null;
       // Funding and trials: the person's own grants apart from the programs they help run, from the same reading of the awards as the header.
       const funding = view ? buildFunding({ research: view, listed, firstName: page.firstName, today: context.today, funding: own }) : null;
+      // The career line on Overview, and the notice the address asks the record to be read against: one in this person's list, or none.
+      const asked = typeof searchParams?.notice === "string" && listed.some((n) => n.opportunityId === searchParams.notice) ? searchParams.notice : null;
+      const career = view ? buildCareer({ research: view, listed, offered: offeredNotices(raise), chosen: asked, firstName: page.firstName, today: context.today, funding: own }) : null;
+      const direction = view ? buildDirection({ research: view, firstName: page.firstName, today: context.today }) : null;
       // An older address that named papers or trials lands on that part of its new section.
       const named = searchParams?.tab;
       return (
-        <PersonProfileScreen key={params.id} page={page} research={view} profile={profile} tab={tab} anchor={named === "papers" || named === "trials" ? named : null} community={community?.slug ?? null} connections={connections} mapFingerprint={research.state === "ready" ? research.atlasFingerprint : undefined} raise={raise} made={raiseFacts.made} leftOut={raiseFacts.leftOut} leftOutMore={raiseFacts.leftOutMore} papers={papers} funding={funding}>
+        <PersonProfileScreen key={params.id} page={page} research={view} profile={profile} tab={tab} anchor={named === "papers" || named === "trials" ? named : null} community={community?.slug ?? null} connections={connections} mapFingerprint={research.state === "ready" ? research.atlasFingerprint : undefined} raise={raise} made={raiseFacts.made} leftOut={raiseFacts.leftOut} leftOutMore={raiseFacts.leftOutMore} papers={papers} funding={funding} career={career} direction={direction} notice={asked}>
           <PersonLinkSection investigatorId={params.id} firstName={page.firstName} link={link} />
         </PersonProfileScreen>
       );

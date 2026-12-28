@@ -13,6 +13,7 @@ import { ATLAS_PALETTE, themeRgb, type Rgb } from "@/lib/orbit/atlas/geometry";
 import { FIXTURE_PEOPLE, type FixturePersonKey } from "@/lib/orbit/fixtures/data";
 import { FIXTURE_RECORDS } from "@/lib/orbit/fixtures/opportunity";
 import { FIXTURE_WORK, fixturePublications } from "@/lib/orbit/fixtures/people";
+import { hash01 } from "@/lib/orbit/ring";
 import { ledRole, roleWord, type EducationRow, type GrantRow, type ResearchPaper, type ResearchRecord, type ResearchTheme, type TrialRow } from "@/lib/orbit/people/research";
 
 export const FIXTURE_ATLAS_AS_OF = "2026-12-18";
@@ -138,6 +139,37 @@ function papersOf(key: FixturePersonKey): { themes: ResearchTheme[]; papers: Res
   return { themes, papers };
 }
 
+/**
+ * The invented papers cut down or made up to a given number, to look at the
+ * page of someone with three papers and of someone with six hundred. Cut
+ * down, the papers kept are spread across the whole list. Made up, each
+ * added paper takes its year, theme and authorship from its own made-up id.
+ */
+function sized(key: FixturePersonKey, papers: ResearchPaper[], themes: ResearchTheme[], want: number): ResearchPaper[] {
+  if (want <= papers.length) return Array.from({ length: want }, (_, i) => papers[Math.floor((i * papers.length) / Math.max(1, want))]!);
+  const first = FIXTURE_WORK[key].first;
+  const last = Number(FIXTURE_ATLAS_AS_OF.slice(0, 4));
+  const out = [...papers];
+  for (let i = 0; out.length < want; i++) {
+    const pmid = `fixture-${key}-more-${String(i).padStart(3, "0")}`;
+    const k = themes.length ? Math.floor(hash01(`theme:${pmid}`) * themes.length) : -1;
+    const theme = k >= 0 ? themes[k]! : null;
+    const lead = hash01(`lead:${pmid}`);
+    out.push({
+      pmid,
+      title: theme ? `${TITLE[i % TITLE.length]} ${inSentence(theme.name)}` : "A paper PubMed has not indexed yet",
+      journal: JOURNAL[i % JOURNAL.length]!,
+      year: first + Math.min(last - first, Math.floor(Math.pow(hash01(`year:${pmid}`), 0.6) * (last - first + 1))),
+      k,
+      led: lead > 0.55,
+      decision: "accept",
+      role: roleWord(lead > 0.78 ? "last" : lead > 0.55 ? "first" : "middle"),
+      tags: theme ? [theme.subjects[i % theme.subjects.length]!] : [],
+    });
+  }
+  return out;
+}
+
 const IN_ATLAS: readonly FixturePersonKey[] = ["maya", "eli", "sana", "omar", "ines"];
 
 /**
@@ -146,7 +178,7 @@ const IN_ATLAS: readonly FixturePersonKey[] = ["maya", "eli", "sana", "omar", "i
  * invented Connections maps are apart (`fixtures/connections.ts`): the same
  * five people stand on them.
  */
-export function fixtureResearch(id: string): ResearchRecord | null {
+export function fixtureResearch(id: string, opts: { papers?: number | null } = {}): ResearchRecord | null {
   const who = FIXTURE_PEOPLE.find((p) => p.id === id);
   if (!who) return null;
   const n = FIXTURE_PEOPLE.indexOf(who) + 1;
@@ -155,7 +187,9 @@ export function fixtureResearch(id: string): ResearchRecord | null {
   const trials = trialsOf(who.key, n);
   // Not in Atlas: no research record at all. The page says so.
   if (!IN_ATLAS.includes(who.key)) return null;
-  const { themes, papers } = papersOf(who.key);
+  const made = papersOf(who.key);
+  const themes = made.themes;
+  const papers = opts.papers == null ? made.papers : sized(who.key, made.papers, themes, opts.papers);
   return {
     asOf: FIXTURE_ATLAS_AS_OF,
     profile: { degrees: who.degree, title, department, brief: BRIEF[who.key][0], briefSource: BRIEF[who.key][1], profileUrl: null },
