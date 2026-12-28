@@ -10,7 +10,7 @@ import { buildPerson } from "@/lib/orbit/people/model";
 import { ownFunding } from "@/lib/orbit/people/profile";
 import { LEFT_OUT_LISTED } from "@/lib/orbit/people/profile-rules";
 import { PART_REASON, groupToRaise, type ReadResult } from "@/lib/orbit/people/raise";
-import { NO_HELPERS, citedOf, detailIds, generalOf, generalRows, leftOutRows, raiseDetailOf, raiseFactsOf, type StoredDetail } from "@/lib/orbit/people/raise-facts";
+import { NO_HELPERS, citedAwardsAndTrials, citedOf, detailIds, generalOf, generalRows, leftOutRows, raiseDetailOf, raiseFactsOf, type StoredDetail } from "@/lib/orbit/people/raise-facts";
 import { buildResearch } from "@/lib/orbit/people/research";
 
 const who = (key: string) => FIXTURE_PEOPLE.find((p) => p.key === key)!;
@@ -19,7 +19,7 @@ const factsFor = (key: string) => raiseFactsOf({ results: fixtureReadResults(who
 const pageOf = (key: string) => buildPerson({ ...fixturePersonFacts(who(key).id, { community: null, calendar: "ucsf", papers: null })!, photo: null });
 
 const result = (over: Partial<ReadResult> = {}): ReadResult => ({ opportunityId: FIXTURE_EXTRAS.parents[0].id, tier: "moderate", route: "Parent only", eligibility: "Likely eligible", reviewState: "Reviewed", open: true, setAside: false, ...over });
-const detail = (over: Partial<StoredDetail> = {}): StoredDetail => ({ why: null, gap: null, screeningGaps: [], records: [], pmids: [], ...over });
+const detail = (over: Partial<StoredDetail> = {}): StoredDetail => ({ why: null, gap: null, screeningGaps: [], records: [], pmids: [], awards: [], trials: [], ...over });
 
 describe("the records a stored answer cites", () => {
   it("links a paper by its PubMed id and a trial by its number, and never by title", () => {
@@ -177,5 +177,32 @@ describe("an opened row", () => {
     const d = open(null, "00000000-0000-4000-8000-00000000ffff");
     expect(d.missing).toEqual([]);
     expect(d.records).toEqual([]);
+  });
+});
+
+describe("the awards and trials a stored answer cites", () => {
+  it("reads an award by its NIH number and a trial by its registry number, from the stored title", () => {
+    const cited = citedAwardsAndTrials(["g1", "t1", "p1"], { g1: "2021–2025 | An invented award | R01XX900001 | Contact PI", t1: "NCT10000001 | An invented study | Principal Investigator", p1: "2024 | An invented paper | first | PMID 10000001" });
+    expect(cited).toEqual({ awards: ["R01XX900001"], trials: ["NCT10000001"] });
+  });
+
+  it("reads every number of a family that holds more than one", () => {
+    expect(citedAwardsAndTrials(["g1"], { g1: "2019–2026 | An invented award | UG3XX900001 → UH3XX900001 | role unknown" }).awards).toEqual(["UG3XX900001", "UH3XX900001"]);
+  });
+
+  it("takes nothing from an award's title, years or role", () => {
+    expect(citedAwardsAndTrials(["g1"], { g1: "2026 | Islet biology in 2026 | Contact PI" })).toEqual({ awards: [], trials: [] });
+  });
+
+  it("names each once, skips an id with no title, and reads nothing from a broken answer", () => {
+    expect(citedAwardsAndTrials(["g1", "g2", "gone"], { g1: "2021 | One | R01XX900001 | Contact PI", g2: "2022 | Two | R01XX900001 | Contact PI" }).awards).toEqual(["R01XX900001"]);
+    expect(citedAwardsAndTrials(null, {})).toEqual({ awards: [], trials: [] });
+    expect(citedAwardsAndTrials(["g1"], null)).toEqual({ awards: [], trials: [] });
+  });
+
+  it("is kept by notice beside the cited papers", () => {
+    const facts = factsFor("maya");
+    expect(Array.from(facts.citedRecords.keys())).toEqual(Array.from(facts.cites.keys()));
+    expect(Array.from(facts.citedRecords.values()).some((r) => r.awards.length > 0)).toBe(true);
   });
 });

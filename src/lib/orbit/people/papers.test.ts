@@ -206,8 +206,15 @@ describe("the notices in the person’s list", () => {
     const raise = { groups: [{ rows: [row("a"), row("b")] }, { rows: [row("c"), row("a")] }] } as unknown as Parameters<typeof listedNotices>[0];
     const listed = listedNotices(raise, new Map([["a", ["100"]], ["zzz", ["900"]]]));
     expect(listed.map((n) => n.opportunityId)).toEqual(["a", "b", "c"]);
-    expect(listed[0]).toEqual({ opportunityId: "a", title: "Notice a", href: "/orbit/opportunities/a?person=x", pmids: ["100"] });
+    expect(listed[0]).toEqual({ opportunityId: "a", title: "Notice a", href: "/orbit/opportunities/a?person=x", pmids: ["100"], awards: [], trials: [] });
     expect(listed[1]!.pmids).toEqual([]);
+  });
+
+  it("carry the awards and trials each answer cites, where those were read", () => {
+    const row = (id: string) => ({ opportunityId: id, title: `Notice ${id}`, evidenceHref: `/orbit/opportunities/${id}?person=x` });
+    const raise = { groups: [{ rows: [row("a"), row("b")] }] } as unknown as Parameters<typeof listedNotices>[0];
+    const listed = listedNotices(raise, new Map(), new Map([["a", { awards: ["R01XX900001"], trials: ["NCT00000001"] }]]));
+    expect(listed.map((n) => [n.awards, n.trials])).toEqual([[["R01XX900001"], ["NCT00000001"]], [[], []]]);
   });
 });
 

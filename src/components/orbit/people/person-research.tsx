@@ -1,23 +1,16 @@
 "use client";
 
-import Link from "next/link";
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { button, field, quiet, td } from "@/components/orbit/opportunity/styles";
 import { AtlasCanvas } from "@/components/orbit/people/atlas-canvas";
 import type { EngineInput } from "@/components/orbit/people/atlas-engine";
+import { body, cellLabel, columnHead, h2, small, SupportsLine } from "@/components/orbit/people/profile-parts";
 import { fingerprintLabels, fingerprintReadout, geo, hexOf } from "@/lib/orbit/atlas/geometry";
-import type { PaperRow, PapersView } from "@/lib/orbit/people/papers";
+import type { PapersView } from "@/lib/orbit/people/papers";
 import type { ResearchView } from "@/lib/orbit/people/research";
 import { cn } from "@/lib/utils/cn";
 
-const h2 = "font-orbit-serif text-[21px] font-[500] leading-[1.3] tracking-[-0.012em] text-orbit-ink";
-const body = "text-[15px] leading-[1.55] text-orbit-text";
-const small = "text-[13px] leading-[1.5] text-orbit-muted";
 const PAPERS_STEP = 50;
-/** The table's small labels, as Orbit's tables set them (`opportunity/styles.ts`), at the smallest size the profile sets text in. */
-const columnHead = "border-b border-orbit-line pb-[9px] pr-4 text-left align-bottom font-orbit-mono text-[13px] font-medium uppercase leading-normal tracking-[0.04em] text-orbit-muted";
-const cellLabel = "max-[900px]:before:mr-2 max-[900px]:before:font-orbit-mono max-[900px]:before:text-[13px] max-[900px]:before:font-medium max-[900px]:before:uppercase max-[900px]:before:text-orbit-muted max-[900px]:before:content-[attr(data-l)]";
-
 type PaperSet = "first" | "led" | "all";
 
 /**
@@ -155,25 +148,6 @@ function Themes({ research, theme, toggle }: { research: ResearchView; theme: nu
 
 const SET_WORD: Record<PaperSet, string> = { first: "Read these first", led: "Led", all: "All" };
 
-function Supports({ row }: { row: PaperRow }) {
-  if (!row.supports.length) return null;
-  return (
-    // Written as one sentence, with its spaces, so it reads the same aloud and when copied.
-    <span data-supports className="text-[13px] leading-[1.5] text-orbit-mint">
-      {"Supports: "}
-      {row.supports.map((s, i) => (
-        <Fragment key={s.opportunityId}>
-          <Link href={s.href} title={s.title} className="underline decoration-orbit-mint/40 underline-offset-4 hover:decoration-orbit-mint max-[900px]:inline-flex max-[900px]:min-h-[44px] max-[900px]:items-center">
-            {s.short}
-          </Link>
-          {i < row.supports.length - 1 ? ", " : ""}
-        </Fragment>
-      ))}
-      {row.supportsMore ? ` and ${row.supportsMore} more` : null}
-    </span>
-  );
-}
-
 function Papers({ research, papers, firstName, theme, setTheme }: { research: ResearchView; papers: PapersView; firstName: string; theme: number | null; setTheme: (k: number | null) => void }) {
   const [set, setSet] = useState<PaperSet>(papers.first.length ? "first" : "all");
   const [q, setQ] = useState("");
@@ -287,7 +261,7 @@ function Papers({ research, papers, firstName, theme, setTheme }: { research: Re
                         )}
                         {r.journal ? <span className="text-[13px] text-orbit-muted">{r.journal}</span> : null}
                         {r.note ? <span className="text-[13px] text-orbit-amber">{r.note}</span> : null}
-                        <Supports row={r} />
+                        <SupportsLine row={r} />
                         {r.recent ? (
                           <span data-recent className="text-[13px] text-orbit-muted">
                             Recent work on this theme
