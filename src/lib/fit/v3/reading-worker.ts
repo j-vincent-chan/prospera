@@ -15,6 +15,8 @@
  *
  *   - `poll`: takes back any finished batch, checks each reply exactly as a
  *     browser reply is checked (`acceptReading`), and saves the ones that pass.
+ *     Each request's ledger row then says what became of it (`outcome`):
+ *     "saved", or the one sentence that says why not.
  *     It runs whether or not the step is switched on, so a reply already paid
  *     for is not lost when the step is switched off.
  *   - `submit`: finds close fits and worth-checking pairs that a notice page
@@ -105,8 +107,35 @@ export function readingCost(body: unknown) {
 export function readingFromMessage(answer: StoredAnswer, citations: Record<string, string>, body: unknown): Reading {
   const m = message.parse(body);
   const blocks = m.content.filter((b) => b.type === "text");
-  if (m.stop_reason !== "end_turn" || blocks.length !== 1 || !blocks[0].text) throw Error("The request did not finish with one answer.");
+  if (m.stop_reason !== "end_turn") throw Error("The request did not finish normally" + (/^[a-z_]{1,40}$/.test(m.stop_reason) ? " (" + m.stop_reason + ")" : "") + ".");
+  if (blocks.length !== 1 || !blocks[0].text) throw Error("The request did not finish with one answer.");
   return acceptReading(answer, citations, blocks[0].text);
+}
+
+/** The outcome recorded for a reply that was saved. */
+export const SAVED = "saved";
+
+/**
+ * Pure. Why a reply may not be used, as one fixed sentence for the ledger.
+ * A check's own message is such a sentence. A shape error names the field and
+ * the kind of fault only, never a value, so nothing from a reading is kept.
+ */
+export function refusalReason(e: unknown) {
+  if (e instanceof z.ZodError) {
+    const first = e.issues[0];
+    return ("The reply is not in the expected shape" + (first ? " (" + (first.path.join(".") || "reply") + ": " + first.code + ")" : "") + ".").slice(0, 200);
+  }
+  if (e instanceof SyntaxError) return "The reply is not valid JSON.";
+  return e instanceof Error && e.message ? e.message.slice(0, 200) : "The reply could not be checked.";
+}
+
+/** Pure. Why a request that did not succeed has no reply: the kind of failure only. */
+export function failureReason(result: { type?: unknown; error?: { error?: { type?: unknown } } } | null | undefined) {
+  const kind = typeof result?.type === "string" ? result.type : "unknown";
+  if (kind === "expired") return "The request expired before it was answered.";
+  if (kind === "canceled") return "The request was cancelled.";
+  const why = result?.error?.error?.type;
+  return "The request failed" + (typeof why === "string" && /^[a-z_]{1,60}$/.test(why) ? " (" + why + ")" : "") + ".";
 }
 
 export const readingJob = (p: { investigator_id: string; opportunity_id: string }, of: string) => KEY + [p.investigator_id, p.opportunity_id, of].join("/");
@@ -150,6 +179,7 @@ async function poll(db: SupabaseClient, api: Api) {
   if (error) throw Error("Cannot read pending reading batches");
   let saved = 0,
     left = 0;
+  const reasons: Record<string, number> = {};
   for (const batch of new Set(data.map((r) => String(r.batch_id)))) {
     const state = await (await api("/" + batch)).json();
     if (state.processing_status !== "ended") continue;
@@ -158,37 +188,47 @@ async function poll(db: SupabaseClient, api: Api) {
       const { custom_id, result } = JSON.parse(line);
       const item = data.find((r) => r.id === custom_id && r.batch_id === batch);
       if (!item) continue;
-      let ok = false;
-      if (result.type === "succeeded") {
+      // One fixed sentence for the ledger: "saved", or why this reply was not.
+      let outcome: string;
+      if (result.type !== "succeeded") outcome = failureReason(result);
+      else {
         await settle(db, item.id, result.message);
         const parts = jobParts.safeParse(String(item.job_key).slice(KEY.length).split("/"));
-        if (parts.success) {
+        if (!parts.success) outcome = "The job key cannot be read.";
+        else {
           const [investigator_id, opportunity_id, of] = parts.data;
           const pair = { investigator_id, opportunity_id };
+          // A failed read is not an outcome: it stops here, and the next run takes this reply back again.
+          const now = await listedAnswer(db, pair);
+          if (!now) outcome = "The pair is no longer listed at a grade a reading is written for.";
           // The answer may have changed while the batch ran. A reading of the old one is not saved.
-          const now = await listedAnswer(db, pair).catch(() => null);
-          let text: Reading | null = null;
-          if (now && readingKey(now.answer, now.citations) === of)
+          else if (readingKey(now.answer, now.citations) !== of) outcome = "The assessment changed before the reply came back.";
+          else {
+            let text: Reading | null = null;
             try {
               text = readingFromMessage(now.answer, now.citations, result.message);
-            } catch {
-              text = null; // failed a check: the pair goes on showing the assessment
+              outcome = SAVED;
+            } catch (e) {
+              outcome = refusalReason(e); // failed a check: the pair goes on showing the assessment
             }
-          if (now && text) {
-            const wrote = String(result.message.model);
-            const up = await db.from("fit_v3_readings").upsert(readingRow(pair, now.answer, now.citations, text, (TARIFF[wrote]?.name ?? wrote) + " (automatic)"), { onConflict: "investigator_id,opportunity_id" });
-            if (up.error) throw Error("Could not save a reading");
-            ok = true;
+            if (text) {
+              const wrote = String(result.message.model);
+              const up = await db.from("fit_v3_readings").upsert(readingRow(pair, now.answer, now.citations, text, (TARIFF[wrote]?.name ?? wrote) + " (automatic)"), { onConflict: "investigator_id,opportunity_id" });
+              if (up.error) throw Error("Could not save a reading");
+            }
           }
         }
       }
-      if (ok) saved++;
-      else left++;
-      const done = await db.from("fit_v3_ledger").update({ processed_at: new Date().toISOString() }).eq("id", item.id);
+      if (outcome === SAVED) saved++;
+      else {
+        left++;
+        reasons[outcome] = (reasons[outcome] ?? 0) + 1;
+      }
+      const done = await db.from("fit_v3_ledger").update({ processed_at: new Date().toISOString(), outcome }).eq("id", item.id);
       if (done.error) throw Error("Unable to finalize a reading batch item");
     }
   }
-  return { saved, left };
+  return { saved, left, ...(left ? { reasons } : {}) };
 }
 
 async function submit(db: SupabaseClient, api: Api, { model, cap }: ReadingSettings) {

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import example from "./example.json";
 import { type Reading, type StoredAnswer } from "./reader";
-import { isReadingJob, readingCost, readingFromMessage, readingJob, readingParams, readingSettings, reserveReadingCost, TARIFF } from "./reading-worker";
+import { z } from "zod";
+import { failureReason, isReadingJob, readingCost, readingFromMessage, readingJob, readingParams, readingSettings, refusalReason, reserveReadingCost, TARIFF } from "./reading-worker";
 import { readingKey } from "./readings";
 
 const answer = example.assessment as unknown as StoredAnswer;
@@ -76,7 +77,7 @@ describe("readingFromMessage", () => {
     expect(readingFromMessage(answer, citations, message()).reasons).toHaveLength(4);
   });
   it("refuses a reply that was cut short, declined, written for another answer, or fails a check", () => {
-    expect(() => readingFromMessage(answer, citations, message({ stop_reason: "max_tokens" }))).toThrow();
+    expect(() => readingFromMessage(answer, citations, message({ stop_reason: "max_tokens" }))).toThrow("The request did not finish normally (max_tokens).");
     expect(() => readingFromMessage(answer, citations, message({ stop_reason: "refusal" }))).toThrow();
     expect(() => readingFromMessage(answer, citations, message({}, JSON.stringify({ request: "0".repeat(24), ...good })))).toThrow();
     expect(() => readingFromMessage(answer, citations, message({}, JSON.stringify({ request: of, ...good, answer: "{first} is a Moderate match." })))).toThrow(/grade/);
@@ -90,5 +91,37 @@ describe("a reading's job key", () => {
     expect(isReadingJob(key)).toBe(true);
     expect(isReadingJob("11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222/token/structured")).toBe(false);
     expect(isReadingJob(null)).toBe(false);
+  });
+});
+
+const secretText = "a sentence nobody should store";
+
+describe("the outcome recorded for a reply that is not saved", () => {
+  const reasonOf = (run: () => unknown) => {
+    try {
+      run();
+    } catch (e) {
+      return refusalReason(e);
+    }
+    return "passed";
+  };
+  it("is the message of the check the reply failed", () => {
+    expect(reasonOf(() => readingFromMessage(answer, citations, message({}, JSON.stringify({ request: of, ...good, answer: "{first} is a Moderate match." }))))).toBe("A reading must not name a grade.");
+    expect(reasonOf(() => readingFromMessage(answer, citations, message({ stop_reason: "refusal" })))).toBe("The request did not finish normally (refusal).");
+  });
+  it("names the field and the fault of a reply in the wrong shape, never a value", () => {
+    const secret = "words from a reading";
+    const reason = reasonOf(() => z.object({ answer: z.string().max(3) }).parse({ answer: secret }));
+    expect(reason).toBe("The reply is not in the expected shape (answer: too_big).");
+    expect(reasonOf(() => readingFromMessage(answer, citations, message({}, JSON.stringify({ request: of, ...good, summary: 7 }))))).not.toContain("7");
+  });
+  it("says a reply that is not JSON is not JSON, without quoting it", () => {
+    expect(reasonOf(() => readingFromMessage(answer, citations, message({}, "Here is the reading: " + secretText)))).toBe("The reply is not valid JSON.");
+  });
+  it("keeps only the kind of failure for a request with no reply", () => {
+    expect(failureReason({ type: "expired" })).toBe("The request expired before it was answered.");
+    expect(failureReason({ type: "canceled" })).toBe("The request was cancelled.");
+    expect(failureReason({ type: "errored", error: { error: { type: "invalid_request_error" } } })).toBe("The request failed (invalid_request_error).");
+    expect(failureReason({ type: "errored", error: { error: { type: "Something long, with words in it" } } })).toBe("The request failed.");
   });
 });
