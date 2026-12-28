@@ -52,8 +52,25 @@ export function citedOf(recordIds: unknown, citations: unknown): RaiseRecord[] {
   return out;
 }
 
-/** What is stored beside one result, read only for the rows that are listed. */
-export type StoredDetail = { why: string | null; gap: string | null; screeningGaps: string[]; records: RaiseRecord[] };
+/**
+ * Pure. The PubMed numbers of the papers a stored answer cites, each once.
+ * The number is read from the title stored beside the answer, which ends in
+ * "PMID n" (`lib/atlas-share/fit-records.ts`). A cited award or trial has
+ * none and is left out.
+ */
+export function citedPmids(recordIds: unknown, citations: unknown): string[] {
+  if (!Array.isArray(recordIds) || !citations || typeof citations !== "object") return [];
+  const out = new Set<string>();
+  for (const id of recordIds) {
+    const title = typeof id === "string" ? (citations as Record<string, unknown>)[id] : null;
+    const pmid = typeof title === "string" ? title.match(/PMID (\d+)/)?.[1] : undefined;
+    if (pmid) out.add(pmid);
+  }
+  return Array.from(out);
+}
+
+/** What is stored beside one result, read only for the rows that are listed. `pmids` are the papers its answer cites, by PubMed number. */
+export type StoredDetail = { why: string | null; gap: string | null; screeningGaps: string[]; records: RaiseRecord[]; pmids: string[] };
 
 /** Pure. The general NIH notices as rows of the list. A notice the catalog no longer holds is left out: it is not open. */
 export function generalRows(input: { results: ReadonlyArray<{ opportunityId: string; tier: StoredTier | null }>; noticeOf: (id: string) => CatalogNotice | null | undefined; details: ReadonlyMap<string, StoredDetail>; today: string; calendar: HolidayCalendar; slug: string | null }): RaiseRow[] {
@@ -120,6 +137,8 @@ export type RaiseFacts = {
   leftOut: LeftOut[];
   /** How many more of them there are than are named. */
   leftOutMore: number;
+  /** The papers each stored answer that was read cites, by notice, as PubMed numbers. The Research section's "Supports" lines are made from these. */
+  cites: Map<string, string[]>;
 };
 
 /** Pure. The general NIH notices worth listing: in range, open, routed "Parent only", and not set aside. */
@@ -129,7 +148,7 @@ export const generalOf = (results: readonly ReadResult[]): ReadResult[] => resul
 export function raiseFactsOf(input: { results: readonly ReadResult[]; noticeOf: (id: string) => CatalogNotice | null | undefined; details: ReadonlyMap<string, StoredDetail>; today: string; calendar: HolidayCalendar; slug: string | null }): RaiseFacts {
   const made = listMade(input.results);
   const left = leftOutRows({ listed: made.listed, noticeOf: input.noticeOf, details: input.details, slug: input.slug });
-  return { general: generalRows({ results: generalOf(input.results), noticeOf: input.noticeOf, details: input.details, today: input.today, calendar: input.calendar, slug: input.slug }), made, leftOut: left.rows, leftOutMore: left.more };
+  return { general: generalRows({ results: generalOf(input.results), noticeOf: input.noticeOf, details: input.details, today: input.today, calendar: input.calendar, slug: input.slug }), made, leftOut: left.rows, leftOutMore: left.more, cites: new Map(Array.from(input.details, ([id, d]) => [id, d.pmids] as const)) };
 }
 
 // ---------------------------------------------------------------------------

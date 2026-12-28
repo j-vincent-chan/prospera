@@ -19,7 +19,7 @@ const factsFor = (key: string) => raiseFactsOf({ results: fixtureReadResults(who
 const pageOf = (key: string) => buildPerson({ ...fixturePersonFacts(who(key).id, { community: null, calendar: "ucsf", papers: null })!, photo: null });
 
 const result = (over: Partial<ReadResult> = {}): ReadResult => ({ opportunityId: FIXTURE_EXTRAS.parents[0].id, tier: "moderate", route: "Parent only", eligibility: "Likely eligible", reviewState: "Reviewed", open: true, setAside: false, ...over });
-const detail = (over: Partial<StoredDetail> = {}): StoredDetail => ({ why: null, gap: null, screeningGaps: [], records: [], ...over });
+const detail = (over: Partial<StoredDetail> = {}): StoredDetail => ({ why: null, gap: null, screeningGaps: [], records: [], pmids: [], ...over });
 
 describe("the records a stored answer cites", () => {
   it("links a paper by its PubMed id and a trial by its number, and never by title", () => {
