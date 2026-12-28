@@ -41,6 +41,7 @@ import { PersonProfileScreen, type ProfileAnchor } from "@/components/orbit/peop
 import { FIXTURE_NOTICES, FIXTURE_PEOPLE, FIXTURE_TODAY } from "@/lib/orbit/fixtures/data";
 import { fixturePersonFacts } from "@/lib/orbit/fixtures/people";
 import { fixtureResearch } from "@/lib/orbit/fixtures/research";
+import { buildFunding } from "@/lib/orbit/people/funding";
 import { buildPerson } from "@/lib/orbit/people/model";
 import { buildProfile, NO_RECORD, ownFunding, profileTabOf } from "@/lib/orbit/people/profile";
 import { fixtureRaiseNotice, fixtureReadResults, fixtureStoredDetails } from "@/lib/orbit/fixtures/raise";
@@ -62,10 +63,12 @@ function one(key: string, address?: string) {
   const facts = raiseFactsOf({ results: fixtureReadResults(who.id), noticeOf: fixtureRaiseNotice, details: fixtureStoredDetails(who.id), today: FIXTURE_TODAY, calendar: "ucsf", slug: null });
   const grants = research ? research.grants.rows : null;
   const raise = groupToRaise({ firstName: page.firstName, today: FIXTURE_TODAY, rows: page.open.rows, general: facts.general, funding: ownFunding(grants, FIXTURE_TODAY), grants });
-  const papers = research ? buildPapers({ research, listed: listedNotices(raise, facts.cites), firstName: page.firstName }) : null;
+  const listed = listedNotices(raise, facts.cites, facts.citedRecords);
+  const papers = research ? buildPapers({ research, listed, firstName: page.firstName }) : null;
+  const funding = research ? buildFunding({ research, listed, firstName: page.firstName, today: FIXTURE_TODAY }) : null;
   const anchor: ProfileAnchor | null = address === "papers" || address === "trials" ? address : null;
   return (
-    <PersonProfileScreen page={page} research={research} profile={profile} tab={profileTabOf(address)} anchor={anchor} community={null} raise={raise} made={facts.made} leftOut={facts.leftOut} leftOutMore={facts.leftOutMore} papers={papers}>
+    <PersonProfileScreen page={page} research={research} profile={profile} tab={profileTabOf(address)} anchor={anchor} community={null} raise={raise} made={facts.made} leftOut={facts.leftOut} leftOutMore={facts.leftOutMore} papers={papers} funding={funding}>
       <p data-testid="own-link">Their own link</p>
     </PersonProfileScreen>
   );
@@ -139,8 +142,8 @@ describe("the redesigned profile", () => {
       ["recommendations", "Opportunities", []],
       ["research", "Research", ["Themes over time", "Read these first"]],
       ["papers", "Research", ["Themes over time", "Read these first"]],
-      ["grants", "Funding and trials", ["NIH grants", "Clinical trials"]],
-      ["trials", "Funding and trials", ["NIH grants", "Clinical trials"]],
+      ["grants", "Funding and trials", ["When the grants end", "NIH awards", "Clinical trials"]],
+      ["trials", "Funding and trials", ["When the grants end", "NIH awards", "Clinical trials"]],
     ];
     for (const [address, word, has] of leads) {
       const host = await mount(one("maya", address));

@@ -10,6 +10,7 @@ import { getOrbitContext } from "@/lib/orbit/context";
 import { classicOnce } from "@/lib/orbit/cut-over";
 import { loadPersonLink } from "@/lib/orbit/investigator/strategist";
 import { chosenCommunity, COMMUNITY_PARAM } from "@/lib/orbit/paths";
+import { buildFunding } from "@/lib/orbit/people/funding";
 import { loadPerson } from "@/lib/orbit/people/load";
 import { buildPapers, listedNotices } from "@/lib/orbit/people/papers";
 import { buildProfile, ownFunding, profileTabOf } from "@/lib/orbit/people/profile";
@@ -67,13 +68,18 @@ export default async function OrbitPersonPage({ params, searchParams }: OrbitPag
       const profile = buildProfile({ page, research: view, missing: research.state === "ready" ? undefined : research.state, today: context.today, calendar: context.calendar, readings: extras.readings, read: extras.read });
       // What to raise: the open notices in groups by need, with the general NIH notices in their own group.
       const grants = view ? view.grants.rows : null;
-      const raise = groupToRaise({ firstName: page.firstName, today: context.today, rows: page.open.rows, general: raiseFacts.general, funding: ownFunding(grants, context.today), grants });
-      // The Research section's papers: which of them the stored answers for the listed notices cite, and which to read first.
-      const papers = view ? buildPapers({ research: view, listed: listedNotices(raise, raiseFacts.cites), firstName: page.firstName }) : null;
+      const own = ownFunding(grants, context.today);
+      const raise = groupToRaise({ firstName: page.firstName, today: context.today, rows: page.open.rows, general: raiseFacts.general, funding: own, grants });
+      // The notices in the list, with the papers, awards and trials each one's stored answer cites.
+      const listed = listedNotices(raise, raiseFacts.cites, raiseFacts.citedRecords);
+      // The Research section's papers: which of them those answers cite, and which to read first.
+      const papers = view ? buildPapers({ research: view, listed, firstName: page.firstName }) : null;
+      // Funding and trials: the person's own grants apart from the programs they help run, from the same reading of the awards as the header.
+      const funding = view ? buildFunding({ research: view, listed, firstName: page.firstName, today: context.today, funding: own }) : null;
       // An older address that named papers or trials lands on that part of its new section.
       const named = searchParams?.tab;
       return (
-        <PersonProfileScreen key={params.id} page={page} research={view} profile={profile} tab={tab} anchor={named === "papers" || named === "trials" ? named : null} community={community?.slug ?? null} connections={connections} mapFingerprint={research.state === "ready" ? research.atlasFingerprint : undefined} raise={raise} made={raiseFacts.made} leftOut={raiseFacts.leftOut} leftOutMore={raiseFacts.leftOutMore} papers={papers}>
+        <PersonProfileScreen key={params.id} page={page} research={view} profile={profile} tab={tab} anchor={named === "papers" || named === "trials" ? named : null} community={community?.slug ?? null} connections={connections} mapFingerprint={research.state === "ready" ? research.atlasFingerprint : undefined} raise={raise} made={raiseFacts.made} leftOut={raiseFacts.leftOut} leftOutMore={raiseFacts.leftOutMore} papers={papers} funding={funding}>
           <PersonLinkSection investigatorId={params.id} firstName={page.firstName} link={link} />
         </PersonProfileScreen>
       );

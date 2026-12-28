@@ -147,7 +147,7 @@ export type OwnFunding = {
   /** The record holds an award of their own, running or not. */
   anyOwn: boolean;
   /** Shared programs still running, the first to end first. */
-  shared: Array<{ title: string; end: string | null }>;
+  shared: Array<{ key: string; title: string; end: string | null }>;
   runway: Runway;
   /** Every own grant ends inside the renewal window. */
   ending: boolean;
@@ -171,7 +171,7 @@ export function ownFunding(grants: readonly GrantRow[] | null, today: string): O
   const ended = dated.map(award).sort((a, b) => b.end.localeCompare(a.end))[0];
   const shared = grants
     .filter((g) => isSharedProgram(g.number) && g.status !== "ended" && (g.end == null ? g.status === "active" : g.end.slice(0, 10) >= today))
-    .map((g) => ({ title: g.title, end: isDay(g.end) ? g.end.slice(0, 10) : null }))
+    .map((g) => ({ key: g.key, title: g.title, end: isDay(g.end) ? g.end.slice(0, 10) : null }))
     .sort((a, b) => (a.end ?? "9999").localeCompare(b.end ?? "9999") || a.title.localeCompare(b.title));
   const ending = runway.months != null && runway.months <= RENEWAL_WINDOW_MONTHS && running.length > 0;
   return {
@@ -318,6 +318,19 @@ function quietSentence(first: string, funding: OwnFunding, missing: ProfileFacts
   const last = funding.running[funding.running.length - 1];
   if (last) return `${first}’s own grants run to ${monthYear(last.end)}.`;
   return `An NIH grant of ${first}’s own is active, and the record does not say when it ends.`;
+}
+
+/**
+ * Pure. When a person's own grants end, in the reading's own sentences, and
+ * what is said of the programs they help run. The Funding section says
+ * these, so it and "Prospera's reading" are one rule and cannot disagree.
+ * `shared` is null where the first sentence already names the programs, or
+ * none is running.
+ */
+export function ownFundingWords(first: string, funding: OwnFunding, today: string): { own: string; shared: string | null } {
+  if (funding.ending) return { own: endingSentence(first, funding.running, today), shared: sharedLine(first, funding.shared) };
+  if (funding.loaded && funding.none) return { own: noneSentence(first, funding), shared: null };
+  return { own: quietSentence(first, funding, "none"), shared: sharedLine(first, funding.shared) };
 }
 
 /** "What they bring" with no reading to draw on: how much of the record the person led, and its largest theme. Null with no counted paper. */

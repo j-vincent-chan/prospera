@@ -69,8 +69,39 @@ export function citedPmids(recordIds: unknown, citations: unknown): string[] {
   return Array.from(out);
 }
 
-/** What is stored beside one result, read only for the rows that are listed. `pmids` are the papers its answer cites, by PubMed number. */
-export type StoredDetail = { why: string | null; gap: string | null; screeningGaps: string[]; records: RaiseRecord[]; pmids: string[] };
+/** An award number as a stored title holds it: letters, digits and hyphens with no space, such as "R01DK133645". */
+const AWARD_NUMBER = /^(?=.*\d)[A-Z0-9-]{6,}$/;
+
+/**
+ * Pure. The awards and trials a stored answer cites, each once: awards by
+ * their NIH numbers, trials by their registry numbers. Both are read from
+ * the title stored beside the answer (`lib/atlas-share/fit-records.ts`): a
+ * trial's holds its NCT number, and an award's holds its numbers between
+ * bars, joined by an arrow where a family has more than one. A cited paper
+ * is left out. Nothing is matched by title.
+ */
+export function citedAwardsAndTrials(recordIds: unknown, citations: unknown): { awards: string[]; trials: string[] } {
+  const awards = new Set<string>();
+  const trials = new Set<string>();
+  if (!Array.isArray(recordIds) || !citations || typeof citations !== "object") return { awards: [], trials: [] };
+  for (const id of recordIds) {
+    const title = typeof id === "string" ? (citations as Record<string, unknown>)[id] : null;
+    if (typeof title !== "string" || /PMID \d+/.test(title)) continue;
+    const trial = title.match(/NCT\d+/)?.[0];
+    if (trial) {
+      trials.add(trial);
+      continue;
+    }
+    for (const part of title.split("|").flatMap((segment) => segment.split("→"))) {
+      const number = part.trim().toUpperCase();
+      if (AWARD_NUMBER.test(number)) awards.add(number);
+    }
+  }
+  return { awards: Array.from(awards), trials: Array.from(trials) };
+}
+
+/** What is stored beside one result, read only for the rows that are listed. `pmids`, `awards` and `trials` are the records its answer cites, by PubMed number, NIH award number and trial number. */
+export type StoredDetail = { why: string | null; gap: string | null; screeningGaps: string[]; records: RaiseRecord[]; pmids: string[]; awards: string[]; trials: string[] };
 
 /** Pure. The general NIH notices as rows of the list. A notice the catalog no longer holds is left out: it is not open. */
 export function generalRows(input: { results: ReadonlyArray<{ opportunityId: string; tier: StoredTier | null }>; noticeOf: (id: string) => CatalogNotice | null | undefined; details: ReadonlyMap<string, StoredDetail>; today: string; calendar: HolidayCalendar; slug: string | null }): RaiseRow[] {
@@ -139,6 +170,8 @@ export type RaiseFacts = {
   leftOutMore: number;
   /** The papers each stored answer that was read cites, by notice, as PubMed numbers. The Research section's "Supports" lines are made from these. */
   cites: Map<string, string[]>;
+  /** The awards and trials each of those answers cites, by notice, as NIH award numbers and trial numbers. The Funding section's "Supports" lines are made from these. */
+  citedRecords: Map<string, { awards: string[]; trials: string[] }>;
 };
 
 /** Pure. The general NIH notices worth listing: in range, open, routed "Parent only", and not set aside. */
@@ -148,7 +181,7 @@ export const generalOf = (results: readonly ReadResult[]): ReadResult[] => resul
 export function raiseFactsOf(input: { results: readonly ReadResult[]; noticeOf: (id: string) => CatalogNotice | null | undefined; details: ReadonlyMap<string, StoredDetail>; today: string; calendar: HolidayCalendar; slug: string | null }): RaiseFacts {
   const made = listMade(input.results);
   const left = leftOutRows({ listed: made.listed, noticeOf: input.noticeOf, details: input.details, slug: input.slug });
-  return { general: generalRows({ results: generalOf(input.results), noticeOf: input.noticeOf, details: input.details, today: input.today, calendar: input.calendar, slug: input.slug }), made, leftOut: left.rows, leftOutMore: left.more, cites: new Map(Array.from(input.details, ([id, d]) => [id, d.pmids] as const)) };
+  return { general: generalRows({ results: generalOf(input.results), noticeOf: input.noticeOf, details: input.details, today: input.today, calendar: input.calendar, slug: input.slug }), made, leftOut: left.rows, leftOutMore: left.more, cites: new Map(Array.from(input.details, ([id, d]) => [id, d.pmids] as const)), citedRecords: new Map(Array.from(input.details, ([id, d]) => [id, { awards: d.awards, trials: d.trials }] as const)) };
 }
 
 // ---------------------------------------------------------------------------

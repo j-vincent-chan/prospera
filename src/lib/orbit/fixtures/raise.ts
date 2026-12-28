@@ -9,6 +9,7 @@ import { FIXTURE_EXTRAS, fixtureExtra } from "@/lib/orbit/fixtures/catalog";
 import { FIXTURE_MATCHES, FIXTURE_NOTICES, FIXTURE_PEOPLE, type FixtureNoticeKey, type FixturePersonKey } from "@/lib/orbit/fixtures/data";
 import { fixtureCatalogIndex } from "@/lib/orbit/fixtures/opportunities";
 import { fixturePageFacts } from "@/lib/orbit/fixtures/opportunity";
+import { fixtureResearch } from "@/lib/orbit/fixtures/research";
 import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
 import type { ReadResult } from "@/lib/orbit/people/raise";
 import { raiseRecord, type StoredDetail } from "@/lib/orbit/people/raise-facts";
@@ -17,7 +18,7 @@ import type { StoredTier } from "@/lib/orbit/state";
 const [PARENT_R01, , PARENT_P01, PARENT_R21] = FIXTURE_EXTRAS.parents;
 const noticeId = (key: FixtureNoticeKey): string => FIXTURE_NOTICES.find((n) => n.key === key)!.id;
 
-type Extra = { person: FixturePersonKey; notice: string; tier: StoredTier; route: string; eligibility: string | null; reviewState: string; why: string | null; gap: string | null; screeningGaps: string[]; records: Array<{ id: string; title: string; meta: string; source: string }>; /** The invented papers the answer cites, by their made-up numbers (`fixturePublications`). */ pmids?: string[] };
+type Extra = { person: FixturePersonKey; notice: string; tier: StoredTier; route: string; eligibility: string | null; reviewState: string; why: string | null; gap: string | null; screeningGaps: string[]; records: Array<{ id: string; title: string; meta: string; source: string }>; /** The invented papers the answer cites, by their made-up numbers (`fixturePublications`). */ pmids?: string[]; /** The answer cites the person's first invented award, or their invented trial. */ award?: true; trial?: true };
 
 const EXTRAS: readonly Extra[] = [
   {
@@ -35,6 +36,7 @@ const EXTRAS: readonly Extra[] = [
       { id: "grant-fixture-1", title: "Immune tolerance mechanisms in islet autoimmunity", meta: "Contact PI · 2022–2027", source: "NIH RePORTER" },
     ],
     pmids: ["fixture-maya-0-00", "fixture-maya-1-00"],
+    award: true,
   },
   { person: "maya", notice: PARENT_R21.id, tier: "moderate", route: "Parent only", eligibility: "Likely eligible", reviewState: "Reviewed", why: "An exploratory award suits the single-cell methods the record has begun to use", gap: "No pilot result is on record for the newer methods", screeningGaps: [], records: [], pmids: ["fixture-maya-0-00", "fixture-maya-0-03"] },
   { person: "maya", notice: noticeId("pilot"), tier: "moderate", route: "Review", eligibility: "Verification needed", reviewState: "Reviewed", why: null, gap: null, screeningGaps: ["None", "The notice asks for an applicant within ten years of a first faculty appointment, and the record does not give that date"], records: [] },
@@ -65,27 +67,39 @@ export function fixtureReadResults(personId: string): ReadResult[] {
   return [...assessed, ...extras];
 }
 
+/** The number of a person's first invented award, and of their invented trial, as the Funding section lists them. */
+function firstNumbers(key: FixturePersonKey, personId: string): { award: string[]; trial: string[] } {
+  const record = fixtureResearch(personId);
+  const award = record?.grants?.find((g) => g.key === `fixture-award-${key}`)?.number;
+  const trial = record?.trials?.[0]?.nct;
+  return { award: award ? [award] : [], trial: trial ? [trial] : [] };
+}
+
 /**
- * The invented papers an assessed pair's answer cites. The invented notice
+ * The invented records an assessed pair's answer cites. The invented notice
  * pages cite a person's papers by place (the first to the fourth); here each
  * place stands for the newest invented paper of the person's theme in that
- * place, so the Research section has papers that support a notice.
+ * place, so the Research section has papers that support a notice. A cited
+ * award is the person's first invented award, and a cited trial their
+ * invented trial, so the Funding section has the same.
  */
-function assessedPmids(key: FixturePersonKey, personId: string, noticeId: string): string[] {
+function assessedCites(key: FixturePersonKey, personId: string, noticeId: string): Pick<StoredDetail, "pmids" | "awards" | "trials"> {
   const cited = fixturePageFacts(noticeId, { community: null, includeLeads: true })?.people.find((p) => p.id === personId)?.cited ?? [];
+  const numbers = firstNumbers(key, personId);
   const out = new Set<string>();
   for (const c of cited) {
     const place = /^fixture:\w+:paper:(\d)/.exec(c.id)?.[1];
     if (place) out.add(`fixture-${key}-${place}-00`);
   }
-  return Array.from(out);
+  return { pmids: Array.from(out), awards: cited.some((c) => /^fixture:\w+:award$/.test(c.id)) ? numbers.award : [], trials: cited.some((c) => /^fixture:\w+:trial$/.test(c.id)) ? numbers.trial : [] };
 }
 
-/** What is stored beside a person's results: the papers each assessed pair's answer cites, and everything beside each of the extra results. */
+/** What is stored beside a person's results: the papers, awards and trials each assessed pair's answer cites, and everything beside each of the extra results. */
 export function fixtureStoredDetails(personId: string): Map<string, StoredDetail> {
   const key = personKey(personId);
   if (!key) return new Map();
-  const assessed = FIXTURE_MATCHES.filter((m) => m.personId === personId).map((m): [string, StoredDetail] => [m.noticeId, { why: null, gap: null, screeningGaps: [], records: [], pmids: assessedPmids(key, personId, m.noticeId) }]);
-  const extras = EXTRAS.filter((e) => e.person === key).map((e): [string, StoredDetail] => [e.notice, { why: e.why, gap: e.gap, screeningGaps: e.screeningGaps, records: e.records.map(raiseRecord), pmids: e.pmids ?? [] }]);
+  const numbers = firstNumbers(key, personId);
+  const assessed = FIXTURE_MATCHES.filter((m) => m.personId === personId).map((m): [string, StoredDetail] => [m.noticeId, { why: null, gap: null, screeningGaps: [], records: [], ...assessedCites(key, personId, m.noticeId) }]);
+  const extras = EXTRAS.filter((e) => e.person === key).map((e): [string, StoredDetail] => [e.notice, { why: e.why, gap: e.gap, screeningGaps: e.screeningGaps, records: e.records.map(raiseRecord), pmids: e.pmids ?? [], awards: e.award ? numbers.award : [], trials: e.trial ? numbers.trial : [] }]);
   return new Map([...assessed, ...extras]);
 }

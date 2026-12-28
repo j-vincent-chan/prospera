@@ -13,7 +13,8 @@
  */
 import { isSharedProgram } from "@/lib/orbit/people/award-kind";
 import { geo, glyph, hexOf, type AtlasPaper, type AtlasTheme, type FingerprintPerson, type Rgb } from "@/lib/orbit/atlas/geometry";
-import { addDays, calendarDaysBetween, isWorkingDay } from "@/lib/orbit/dates";
+import { addDays, calendarDaysBetween } from "@/lib/orbit/dates";
+import { nextNewDate } from "@/lib/orbit/people/nih-dates";
 
 export type ResearchTheme = AtlasTheme & {
   /** The subjects that make the theme, most characteristic first. */
@@ -172,21 +173,8 @@ export const grantRoleWord = (role: string): string => GRANT_ROLE_WORD[role] ?? 
 
 const fullDay = (iso: string): string => `${MONTHS[Number(iso.slice(5, 7)) - 1] ?? ""} ${Number(iso.slice(8, 10))}, ${iso.slice(0, 4)}`;
 
-/** The days NIH takes new R01 applications each year. One that falls on a weekend or a federal holiday moves to the next working day. */
-const R01_DATES = ["02-05", "06-05", "10-05"] as const;
-
-/** Pure. The next day NIH takes new R01 applications, on or after `today`. */
-export function nextR01Date(today: string): string {
-  const year = Number(today.slice(0, 4));
-  for (const y of [year, year + 1]) {
-    for (const md of R01_DATES) {
-      let day = `${y}-${md}`;
-      while (!isWorkingDay(day, "us_federal")) day = addDays(day, 1);
-      if (day >= today) return day;
-    }
-  }
-  return `${year + 1}-${R01_DATES[0]}`;
-}
+/** Pure. The next day NIH takes new R01 applications, on or after `today`. The dates themselves are in `nih-dates.ts`. */
+export const nextR01Date = (today: string): string => nextNewDate(today);
 
 export type RunwayBar = {
   key: string;
@@ -217,6 +205,23 @@ export type RunwayChart = {
 };
 
 /**
+ * Pure. The time a runway chart covers, and where a day falls on it from 0
+ * (the left) to 1. The chart starts half a year back, so today is a line
+ * with room on its left, and runs to the January after the last end date
+ * (at least four years out, so one short award is not stretched across the
+ * page). Both runway charts use it, so they are drawn to the same scale.
+ */
+export function runwayScale(ends: readonly string[], today: string): { at: (iso: string) => number; years: Array<{ year: number; x: number }> } {
+  const from = addDays(today, -183);
+  const lastYear = Math.max(Number(today.slice(0, 4)) + 3, ...ends.map((e) => Number(e.slice(0, 4))));
+  const span = calendarDaysBetween(from, `${lastYear + 1}-01-01`);
+  const at = (iso: string): number => Math.min(1, Math.max(0, calendarDaysBetween(from, iso) / span));
+  const years: Array<{ year: number; x: number }> = [];
+  for (let y = Number(from.slice(0, 4)) + 1; y <= lastYear + 1; y++) years.push({ year: y, x: at(`${y}-01-01`) });
+  return { at, years };
+}
+
+/**
  * Pure. The runway as a chart: each NIH award still running, as a bar that
  * stops on the day the project ends. The chart starts half a year back, so
  * today is a line with room on its left, and runs to the January after the
@@ -232,15 +237,9 @@ export function runwayChart(grants: readonly GrantRow[] | null, today: string): 
     .filter((g) => g.status !== "ended" && !!g.end && /^\d{4}-\d{2}-\d{2}/.test(g.end) && g.end.slice(0, 10) >= today)
     .map((g) => ({ ...g, end: g.end!.slice(0, 10) }))
     .sort((a, b) => a.end.localeCompare(b.end) || a.title.localeCompare(b.title) || a.key.localeCompare(b.key));
-  const from = addDays(today, -183);
-  const lastYear = Math.max(Number(today.slice(0, 4)) + 3, ...running.map((g) => Number(g.end.slice(0, 4))));
-  const to = `${lastYear + 1}-01-01`;
-  const span = calendarDaysBetween(from, to);
-  const at = (iso: string): number => Math.min(1, Math.max(0, calendarDaysBetween(from, iso) / span));
+  const { at, years } = runwayScale(running.map((g) => g.end), today);
   const next = nextR01Date(today);
   const withinYear = addDays(today, 365);
-  const years: RunwayChart["years"] = [];
-  for (let y = Number(from.slice(0, 4)) + 1; y <= lastYear + 1; y++) years.push({ year: y, x: at(`${y}-01-01`) });
   return {
     bars: running.map((g, i) => ({
       key: g.key,

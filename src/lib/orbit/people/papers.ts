@@ -15,8 +15,8 @@ import { READ_FIRST_MOST, SUPPORTS_SHOWN, SUPPORT_TITLE_CHARS } from "@/lib/orbi
 import type { RaiseView } from "@/lib/orbit/people/raise";
 import type { ResearchView } from "@/lib/orbit/people/research";
 
-/** A notice in the person's list, and the PubMed numbers its stored answer cites. */
-export type ListedNotice = { opportunityId: string; title: string; href: string; pmids: readonly string[] };
+/** A notice in the person's list, and what its stored answer cites: papers by PubMed number, awards by NIH number, trials by registry number. */
+export type ListedNotice = { opportunityId: string; title: string; href: string; pmids: readonly string[]; awards?: readonly string[]; trials?: readonly string[] };
 
 /** One notice a paper supports. `short` is the notice's own title, cut to fit a line. */
 export type Support = { opportunityId: string; title: string; short: string; href: string };
@@ -91,24 +91,27 @@ export function shortTitle(title: string, max: number = SUPPORT_TITLE_CHARS): st
  * PubMed numbers its stored answer cites. A notice with no stored answer
  * read for it cites nothing.
  */
-export function listedNotices(raise: Pick<RaiseView, "groups">, cites: ReadonlyMap<string, readonly string[]>): ListedNotice[] {
+export function listedNotices(raise: Pick<RaiseView, "groups">, cites: ReadonlyMap<string, readonly string[]>, records?: ReadonlyMap<string, { awards: readonly string[]; trials: readonly string[] }>): ListedNotice[] {
   const seen = new Set<string>();
   const out: ListedNotice[] = [];
   for (const g of raise.groups)
     for (const r of g.rows) {
       if (seen.has(r.opportunityId)) continue;
       seen.add(r.opportunityId);
-      out.push({ opportunityId: r.opportunityId, title: r.title, href: r.evidenceHref, pmids: cites.get(r.opportunityId) ?? [] });
+      out.push({ opportunityId: r.opportunityId, title: r.title, href: r.evidenceHref, pmids: cites.get(r.opportunityId) ?? [], awards: records?.get(r.opportunityId)?.awards ?? [], trials: records?.get(r.opportunityId)?.trials ?? [] });
     }
   return out;
 }
 
 /** Pure. For each cited PubMed number, the listed notices that cite it, in the list's order. A notice is named once for a paper. */
-export function supportsByPaper(listed: readonly ListedNotice[]): Map<string, Support[]> {
+export const supportsByPaper = (listed: readonly ListedNotice[]): Map<string, Support[]> => supportsBy(listed, (n) => n.pmids);
+
+/** Pure. For each cited number of one kind, the listed notices that cite it, in the list's order. A notice is named once for a record. */
+export function supportsBy(listed: readonly ListedNotice[], numbers: (n: ListedNotice) => readonly string[]): Map<string, Support[]> {
   const by = new Map<string, Support[]>();
   for (const n of listed) {
-    for (const pmid of new Set(n.pmids)) {
-      const key = pmid.trim();
+    for (const number of new Set(numbers(n))) {
+      const key = number.trim();
       if (!key) continue;
       const support: Support = { opportunityId: n.opportunityId, title: n.title, short: shortTitle(n.title), href: n.href };
       const had = by.get(key);

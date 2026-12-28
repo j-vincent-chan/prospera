@@ -32,7 +32,7 @@ import { loadOpportunityFacts } from "@/lib/orbit/opportunity/load";
 import { buildOpportunityPage } from "@/lib/orbit/opportunity/model";
 import { getCatalogIndex } from "@/lib/orbit/opportunities/cached-catalog";
 import { listMade, type ReadResult } from "@/lib/orbit/people/raise";
-import { citedOf, citedPmids, detailIds, generalOf, leftOutRows, raiseDetailOf, raiseFactsOf, type RaiseDetail, type RaiseFacts, type StoredDetail } from "@/lib/orbit/people/raise-facts";
+import { citedAwardsAndTrials, citedOf, citedPmids, detailIds, generalOf, leftOutRows, raiseDetailOf, raiseFactsOf, type RaiseDetail, type RaiseFacts, type StoredDetail } from "@/lib/orbit/people/raise-facts";
 import type { StoredTier } from "@/lib/orbit/state";
 
 export { profileV2On } from "@/lib/orbit/people/profile-on";
@@ -104,7 +104,7 @@ export async function loadProfileExtras(context: OrbitContext, page: Pick<Person
 
 export type { RaiseFacts };
 
-const NO_RAISE: RaiseFacts = { general: [], made: null, leftOut: [], leftOutMore: 0, cites: new Map() };
+const NO_RAISE: RaiseFacts = { general: [], made: null, leftOut: [], leftOutMore: 0, cites: new Map(), citedRecords: new Map() };
 
 /** How many stored results one read asks for. A person can have several hundred. */
 const RESULTS_PAGE = 1000;
@@ -124,9 +124,9 @@ const text = (v: unknown): string | null => (typeof v === "string" && v.trim() ?
  *
  * The results are read a page at a time with only the columns the count
  * needs. The stored answer itself is read only for the notices that are
- * named: the person's open notices and the general ones (the Research
- * section says which papers each of those answers cites), and the ones left
- * out that are listed.
+ * named: the person's open notices and the general ones (the Research and
+ * Funding sections say which papers, awards and trials each of those answers
+ * cites), and the ones left out that are listed.
  */
 export async function loadRaiseFacts(context: OrbitContext, page: Pick<PersonPage, "id" | "matching" | "aside" | "open">, communitySlug: string | null): Promise<RaiseFacts> {
   if (context.fixtures) {
@@ -178,7 +178,7 @@ export async function loadRaiseFacts(context: OrbitContext, page: Pick<PersonPag
       for (const row of (data ?? []) as Array<{ opportunity_id: string; rationale: unknown; gap: unknown; components: unknown }>) {
         const v = directEvidence(row) as { answer?: { record_ids?: unknown }; citations?: unknown; screening?: { checks?: unknown } | null } | undefined;
         const checks = Array.isArray(v?.screening?.checks) ? (v!.screening!.checks as Array<{ gap?: unknown }>) : [];
-        details.set(row.opportunity_id, { why: text(row.rationale), gap: text(row.gap), screeningGaps: checks.map((c) => text(c?.gap)).filter((g): g is string => g != null), records: citedOf(v?.answer?.record_ids, v?.citations), pmids: citedPmids(v?.answer?.record_ids, v?.citations) });
+        details.set(row.opportunity_id, { why: text(row.rationale), gap: text(row.gap), screeningGaps: checks.map((c) => text(c?.gap)).filter((g): g is string => g != null), records: citedOf(v?.answer?.record_ids, v?.citations), pmids: citedPmids(v?.answer?.record_ids, v?.citations), ...citedAwardsAndTrials(v?.answer?.record_ids, v?.citations) });
       }
     }
     return raiseFactsOf({ results, noticeOf, details, today: context.today, calendar: context.calendar, slug: communitySlug });

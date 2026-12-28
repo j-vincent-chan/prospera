@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { loadPersonConnectionsAction } from "@/app/actions/orbit-connections-actions";
 import { button, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
-import { Connections, Grants, Summary, Trials } from "@/components/orbit/people/person-atlas-screen";
+import { Connections, Summary } from "@/components/orbit/people/person-atlas-screen";
+import { PersonFunding } from "@/components/orbit/people/person-funding";
 import { PersonPhotoControl } from "@/components/orbit/people/person-photo";
 import type { LeftOut, MadeView, RaiseView } from "@/lib/orbit/people/raise";
 import { PersonRaise } from "@/components/orbit/people/person-raise";
@@ -14,6 +15,7 @@ import { PersonScreen } from "@/components/orbit/people/person-screen";
 import { WriteComposer, type WriteRequest } from "@/components/orbit/write/composer";
 import { glyph, PLAIN_GLYPH, type FingerprintPerson } from "@/lib/orbit/atlas/geometry";
 import type { PersonConnections } from "@/lib/orbit/connections/load";
+import type { FundingView } from "@/lib/orbit/people/funding";
 import { ORBIT_ROOT, withCommunity } from "@/lib/orbit/paths";
 import type { PersonPage } from "@/lib/orbit/people/model";
 import type { PapersView } from "@/lib/orbit/people/papers";
@@ -109,6 +111,7 @@ export function PersonProfileScreen({
   leftOut = [],
   leftOutMore = 0,
   papers,
+  funding,
   children,
 }: {
   page: PersonPage;
@@ -132,6 +135,8 @@ export function PersonProfileScreen({
   leftOutMore?: number;
   /** The papers of the Research section, with the notices each supports. Null with no research record. */
   papers: PapersView | null;
+  /** The Funding and trials section: the chart, its notes and the two tables. Null with no research record. */
+  funding: FundingView | null;
   /** Shown under Opportunities, after the history: the person's own link. */
   children?: ReactNode;
 }) {
@@ -318,13 +323,8 @@ export function PersonProfileScreen({
           )
         ) : null}
         {tab === "funding" ? (
-          research ? (
-            <div className="flex flex-col gap-[clamp(32px,4.4vw,56px)]">
-              <Grants research={research} />
-              <div id="profile-trials" className="scroll-mt-6">
-                <Trials research={research} />
-              </div>
-            </div>
+          research && funding ? (
+            <PersonFunding funding={funding} firstName={page.firstName} />
           ) : (
             noRecord
           )
