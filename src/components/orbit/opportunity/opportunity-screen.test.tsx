@@ -206,6 +206,19 @@ describe("choosing who to check", () => {
     await click(named(fit, /^Clear/));
     expect(checks(host).textContent).toContain("Six checks for any investigator");
   });
+  it("offers the full answer under the reason, apart from the next step, and opens the evidence with it", async () => {
+    const host = await mount(screen(pageFor("repair")));
+    const fit = host.querySelector<HTMLElement>('[aria-labelledby="orbit-fit-heading"]')!;
+    expect(named(fit, /^Read the full answer/)).toBeUndefined();
+    await click(named(fit, person("eli").name));
+    const full = named(fit, `Read the full answer on ${person("eli").name}`)!;
+    expect(full.className).not.toContain("bg-orbit-act");
+    expect(full.parentElement!.contains(named(fit, `Shortlist ${person("eli").name}`)!)).toBe(false);
+    expect(full.parentElement!.previousElementSibling!.tagName).toBe("P");
+    expect(named(fit, /^Read evidence/)).toBeUndefined();
+    await click(full);
+    expect(dialog()!.getAttribute("aria-label")).toBe(`Evidence for ${person("eli").name}`);
+  });
   it("shows no ring and no checks for a closed notice", () => {
     const base = fixturePageFacts(id("tolerance"), { community: null, includeLeads: false })!;
     const markup = html("tolerance", { notice: { ...base.notice, bucket: "closed", due: null, dueNote: "Closed Sep 3" }, matching: "closed", people: [], ruledOut: [] });

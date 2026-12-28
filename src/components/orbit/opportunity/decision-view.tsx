@@ -205,13 +205,21 @@ export function FitPanel({ page, chosen, onChoose, action, onEvidence }: { page:
       <p aria-live="polite" className="line-clamp-6 text-[15.5px] leading-[1.5] text-orbit-ink">
         {chosen ? chosen.evidence.reason : rows.length ? "The checks that are the same for everyone are filled in already. Choose a person to see the rest." : (page.people.note ?? page.people.heading)}
       </p>
+      {chosen ? (
+        // The evidence is the rest of the reason above it, so its button sits under the reason and not among the next steps.
+        <div>
+          <button type="button" className={button} onClick={() => onEvidence(chosen.id)}>
+            Read the full answer<span className="sr-only"> on {chosen.name}</span>
+            <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="flex-none">
+              <path d="M4.5 2.5 8 6l-3.5 3.5" />
+            </svg>
+          </button>
+        </div>
+      ) : null}
       <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1.5">
         {chosen ? (
           <>
             {action}
-            <button type="button" className={button} onClick={() => onEvidence(chosen.id)}>
-              Read evidence<span className="sr-only"> on {chosen.name}</span>
-            </button>
             <button type="button" className={quiet} onClick={() => onChoose(null)}>
               Clear<span className="sr-only"> the chosen person</span>
             </button>
