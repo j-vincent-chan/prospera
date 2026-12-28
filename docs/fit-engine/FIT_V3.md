@@ -178,8 +178,14 @@ A reading is written only for a pair a notice page lists: one that passes the el
 - `FIT_V3_READING_MODEL`: `claude-opus-5-6`, `claude-sonnet-5-6` or `claude-haiku-5-5`.
 - `FIT_V3_READING_MONTHLY_USD`: the most this step may commit in a UTC month. The database refuses more than $20 whatever is set.
 
-It also needs the migration `20270108100000_fit_v3_reading_budget.sql`.
+It also needs the migrations `20270108100000_fit_v3_reading_budget.sql` and `20270109100000_fit_v3_ledger_outcome.sql`.
 
 Each run takes back finished batches, then sends at most 32 requests for close fits and worth-checking pairs that are listed and have no reading for the answer on file. Possible leads are left out. Each request is reserved in the shared matching ledger first, under the readings' own monthly amount and the matching ceiling. The job key is `reading/<investigator>/<notice>/<answer key>`, so an answer is paid for at most once: a reply that fails a check is not retried, and that pair keeps the earlier layout until it is written through a browser chat. A request holds the answer, the records it cites and the notice's title, with no name and no notice text.
+
+Each request's ledger row says what became of it in `outcome`: `saved`, or the one sentence that says why not (the message of the check the reply failed, or the kind of failure). The sentence is fixed text and never holds words from a reading. To see them:
+
+```sql
+select outcome, count(*) from fit_v3_ledger where job_key like 'reading/%' and processed_at is not null group by 1 order by 2 desc;
+```
 
 The readings were tuned on Claude Opus 5.6 at medium effort. Try a cheaper model on real pairs before setting it here.
