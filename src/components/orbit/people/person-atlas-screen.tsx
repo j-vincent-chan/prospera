@@ -11,7 +11,7 @@ import { RUNWAY_TONE } from "@/components/orbit/people/people-atlas-screen";
 import { PersonPhotoControl } from "@/components/orbit/people/person-photo";
 import { PersonScreen } from "@/components/orbit/people/person-screen";
 import { RunwayChartView } from "@/components/orbit/people/runway-chart";
-import { fingerprintLabels, fingerprintReadout, geo, glyph, hexOf, PLAIN_GLYPH } from "@/lib/orbit/atlas/geometry";
+import { fingerprintLabels, fingerprintReadout, geo, glyph, hexOf, PLAIN_GLYPH, type FingerprintPerson } from "@/lib/orbit/atlas/geometry";
 import type { PersonConnections } from "@/lib/orbit/connections/load";
 import { ORBIT_ROOT, withCommunity } from "@/lib/orbit/paths";
 import type { PersonPage } from "@/lib/orbit/people/model";
@@ -41,10 +41,16 @@ function Nothing({ what }: { what: string }) {
   return <p className="text-[14px] text-orbit-muted">{`No ${what} on record in Atlas.`}</p>;
 }
 
-function Summary({ research, go }: { research: ResearchView; go: (tab: PersonTab) => void }) {
+/**
+ * `lean` is the redesigned profile's: its header already gives the title and
+ * department, and its key facts stand where "At a glance" does, so those two
+ * parts are left out there and the rest is as it is.
+ */
+export function Summary({ research, go, lean = false }: { research: ResearchView; go: (tab: PersonTab) => void; lean?: boolean }) {
   const s = research.summary;
   return (
     <div className="flex max-w-[1040px] flex-col gap-8">
+      {lean ? null : (
       <dl className="grid gap-x-12 gap-y-5 min-[701px]:grid-cols-2">
         <div className="flex flex-col gap-1">
           <dt className={cn(overline, "text-orbit-muted")}>Title</dt>
@@ -55,6 +61,7 @@ function Summary({ research, go }: { research: ResearchView; go: (tab: PersonTab
           <dd className="font-orbit-serif text-orbit-lead text-orbit-ink">{s.department ?? <span className="text-orbit-muted">Not on file</span>}</dd>
         </div>
       </dl>
+      )}
 
       <section aria-labelledby="person-education" className="flex flex-col gap-3">
         <h2 id="person-education" className={h2}>
@@ -95,6 +102,7 @@ function Summary({ research, go }: { research: ResearchView; go: (tab: PersonTab
         )}
       </section>
 
+      {lean ? null : (
       <section aria-labelledby="person-glance" className="flex flex-col gap-3">
         <h2 id="person-glance" className={h2}>
           At a glance
@@ -113,6 +121,7 @@ function Summary({ research, go }: { research: ResearchView; go: (tab: PersonTab
           <RunwayTile runway={s.runway} />
         </div>
       </section>
+      )}
 
       <section aria-labelledby="person-overview" className="flex flex-col gap-3">
         <h2 id="person-overview" className={h2}>
@@ -192,7 +201,7 @@ function Summary({ research, go }: { research: ResearchView; go: (tab: PersonTab
   );
 }
 
-function Research({ research }: { research: ResearchView }) {
+export function Research({ research }: { research: ResearchView }) {
   const r = research.research;
   const [theme, setTheme] = useState<number | null>(null);
   const [who, setWho] = useState<0 | 1 | 2>(0);
@@ -312,7 +321,7 @@ export const mapUnplaced = (firstName: string): string => `Atlas has not put ${f
  * `map` is what both maps are drawn from. It is undefined until it has been
  * asked for, and null where it could not be read.
  */
-function Connections({ research, map, firstName }: { research: ResearchView; map: PersonConnections | null | undefined; firstName: string }) {
+export function Connections({ research, map, firstName, fingerprint }: { research: ResearchView; map: PersonConnections | null | undefined; firstName: string; /** The person's ring for the map, where it is not the page's own: the map keeps Atlas's colours. */ fingerprint?: FingerprintPerson }) {
   if (map === undefined)
     return (
       <p role="status" data-map="reading" className={body}>
@@ -325,10 +334,10 @@ function Connections({ research, map, firstName }: { research: ResearchView; map
         {map === null ? MAP_UNREAD : mapUnplaced(firstName)}
       </p>
     );
-  return <LazyPersonMap pack={map.pack} scope={map.scope} ego={map.ego} fingerprint={research.fingerprint} />;
+  return <LazyPersonMap pack={map.pack} scope={map.scope} ego={map.ego} fingerprint={fingerprint ?? research.fingerprint} />;
 }
 
-function Papers({ research }: { research: ResearchView }) {
+export function Papers({ research }: { research: ResearchView }) {
   const p = research.papers;
   const [q, setQ] = useState("");
   const [theme, setTheme] = useState("all");
@@ -428,7 +437,7 @@ function Papers({ research }: { research: ResearchView }) {
   );
 }
 
-function Grants({ research }: { research: ResearchView }) {
+export function Grants({ research }: { research: ResearchView }) {
   const g = research.grants;
   return (
     <div className="flex flex-col gap-4">
@@ -479,7 +488,7 @@ function Grants({ research }: { research: ResearchView }) {
 
 const statusWord = (s: string | null): string => (s ? `${s[0]}${s.slice(1).toLowerCase().replaceAll("_", " ")}` : "Not given");
 
-function Trials({ research }: { research: ResearchView }) {
+export function Trials({ research }: { research: ResearchView }) {
   const t = research.trials;
   return (
     <div className="flex flex-col gap-4">

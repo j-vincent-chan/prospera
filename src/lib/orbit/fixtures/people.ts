@@ -89,7 +89,7 @@ function pairsFor(personId: string, all: readonly PageFacts[]): PersonPairFacts[
     const recipient = row.recipient && !row.recipient.removedAt ? row.recipient : null;
     const state = matchState({ tier: row.tier, decision: row.decision, recipient }, { today: FIXTURE_TODAY, includeLeads: true })?.state;
     if (!state) continue;
-    out.push({ opportunityId: page.notice.id, tier: row.tier, state, why: row.why, cannotAssess: row.cannotAssess, recipient: recipient ? { status: recipient.status, pursuitStage: recipient.pursuitStage } : null, recipientId: recipient?.id ?? null, title: page.notice.title });
+    out.push({ opportunityId: page.notice.id, tier: row.tier, state, why: row.why, cannotAssess: row.cannotAssess, recipient: recipient ? { status: recipient.status, pursuitStage: recipient.pursuitStage } : null, recipientId: recipient?.id ?? null, title: page.notice.title, repliedOn: recipient?.repliedAt ?? null });
   }
   return out;
 }
