@@ -3,10 +3,14 @@
 import { useEffect, useId, useState } from "react";
 import { field, label, primary, secondary } from "@/components/entry/styles";
 import { safeNextPath } from "@/lib/auth/safe-next-path";
+import { ssoEnabled } from "@/lib/auth/sso";
 import { createClient } from "@/lib/supabase/client";
 import { LoginMark } from "./login-mark";
 
 const SSO_DOMAIN = process.env.NEXT_PUBLIC_SSO_DOMAIN?.trim() || "ucsf.edu";
+// UCSF MyAccess is not connected yet. While this is off the MyAccess button is shown greyed out and the page leads
+// with email and password; NEXT_PUBLIC_SSO_ENABLED=true puts it back as it was (`lib/auth/sso.ts`).
+const SSO_ENABLED = ssoEnabled();
 
 function safeNext(): string {
   if (typeof window === "undefined") return "/review";
@@ -46,6 +50,7 @@ export default function LoginPage() {
   }, []);
 
   async function signInWithSso() {
+    if (!SSO_ENABLED) return;
     setError(null);
     setNotice(null);
     setBusy("sso");
@@ -126,18 +131,20 @@ export default function LoginPage() {
         </section>
 
         <form onSubmit={signInWithPassword} className="relative flex w-full flex-col gap-4 rounded-[14px] border border-orbit-rule bg-orbit-panel p-[clamp(20px,2.4vw,30px)] max-[999px]:mx-auto max-[999px]:max-w-[460px]">
-          <button type="button" onClick={signInWithSso} disabled={busy !== null} className={primary}>
+          <button type="button" onClick={signInWithSso} disabled={!SSO_ENABLED || busy !== null} className={SSO_ENABLED ? primary : `${secondary} gap-2.5`}>
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
               <rect x="3" y="11" width="18" height="11" rx="2" />
               <path d="M7 11V7a5 5 0 0 1 10 0v4" />
             </svg>
             {busy === "sso" ? "Opening UCSF MyAccess…" : "Sign in with UCSF MyAccess"}
           </button>
-          <p className="-mt-1 text-center text-[13px] text-orbit-muted">Single sign-on for UCSF faculty and staff</p>
+          <p className="-mt-1 text-center text-[13px] text-orbit-muted">
+            {SSO_ENABLED ? "Single sign-on for UCSF faculty and staff" : "Not available yet. Sign in with your email and password below."}
+          </p>
 
           <div className="my-1 flex items-center gap-3 font-orbit-mono text-[10.5px] font-medium uppercase tracking-[0.07em] text-orbit-muted">
             <span className="h-px flex-1 bg-orbit-rule" />
-            External collaborators
+            {SSO_ENABLED ? "External collaborators" : "Email and password"}
             <span className="h-px flex-1 bg-orbit-rule" />
           </div>
 
@@ -171,7 +178,7 @@ export default function LoginPage() {
             </p>
           ) : null}
 
-          <button type="submit" disabled={busy !== null || !email || !password} className={secondary}>
+          <button type="submit" disabled={busy !== null || !email || !password} className={SSO_ENABLED ? secondary : primary}>
             {busy === "password" ? "Signing in…" : "Sign in with password"}
           </button>
         </form>
