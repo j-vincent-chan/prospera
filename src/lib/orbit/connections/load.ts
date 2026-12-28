@@ -223,6 +223,38 @@ export async function loadPersonConnections(context: OrbitContext, investigatorI
 }
 
 /**
+ * How many papers one person has with each of some others, by Prospera's
+ * ids. Null where the maps cannot be read or Atlas does not hold the person.
+ * Someone Atlas does not hold is left out of the answer, so "no papers
+ * together" is said only of two people Atlas knows.
+ */
+export async function loadPapersTogether(context: OrbitContext, investigatorId: string, others: readonly string[]): Promise<Map<string, number> | null> {
+  const answer = await whole(context, null);
+  if (answer.state !== "ready") return null;
+  const { pack } = answer.data;
+  const place = new Map<string, number>();
+  peopleOf(pack).forEach((p, i) => {
+    if (p.investigatorId) place.set(p.investigatorId, i);
+  });
+  const me = place.get(investigatorId);
+  if (me == null) return null;
+  const wanted = new Map<number, string>();
+  for (const id of others) {
+    const i = place.get(id);
+    if (i != null && i !== me) wanted.set(i, id);
+  }
+  const out = new Map<string, number>(Array.from(wanted.values(), (id) => [id, 0]));
+  // Kind 0 is a connection made by papers; `co` is the papers that name both.
+  for (const [a, b, kind, co] of pack.ties) {
+    if (kind !== 0) continue;
+    const other = a === me ? b : b === me ? a : null;
+    const id = other == null ? undefined : wanted.get(other);
+    if (id) out.set(id, co);
+  }
+  return out;
+}
+
+/**
  * The papers behind one pair, by the two people's Atlas ids, as seen from
  * the first. Null where they could not be read. The caller checks that the
  * ids are plain ids.

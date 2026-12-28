@@ -194,6 +194,8 @@ export type PersonPairFacts = PersonPair & {
   title: string | null;
   /** The day the person answered about the notice, YYYY-MM-DD, where Outreach recorded one. */
   repliedOn?: string | null;
+  /** The verdict label the assessment carries, which a decision keeps beside it. */
+  label?: string | null;
 };
 
 export type AwardFacts = { project: string; title: string | null; funder: string | null; lastYear: number | null };
@@ -267,6 +269,13 @@ export type OpenRow = {
   repliedOn: string | null;
   /** A message to the person about this notice can be started: the composer would open, and not say why it cannot. */
   canWrite: boolean;
+  /** The notice's activity code and award ceiling, which say what kind of application it asks for. */
+  code: string | null;
+  ceiling: number | null;
+  /** The verdict label a decision keeps beside it. */
+  label: string | null;
+  /** Nobody has decided on this pair yet, it was assessed, and decisions can be recorded: it can be shortlisted or set aside from here. */
+  undecided: boolean;
 };
 
 export type PersonPage = {
@@ -302,6 +311,8 @@ export type PersonPage = {
   matching: PeopleMatching;
   /** Snoozed, set aside, finished, or on a notice that has closed. */
   put: Array<{ title: string; href: string; stateWord: string }>;
+  /** The notices this office set the person aside for, by id. */
+  aside: string[];
   ruledOut: Array<{ title: string; href: string; reason: string }>;
   /** Newest first. Null when Outreach could not be read. */
   history: Array<{ key: string; head: string; title: string; body: string | null }> | null;
@@ -360,6 +371,10 @@ export function buildPerson(facts: PersonFacts): PersonPage {
       working: timing.working,
       repliedOn: pair.repliedOn?.slice(0, 10) || null,
       canWrite: standing.mode != null,
+      code: notice.code,
+      ceiling: notice.ceiling,
+      label: pair.label ?? pair.tier,
+      undecided: pair.state === "new" && pair.tier != null && !pair.cannotAssess && facts.canDecide,
     });
     control.set(pair.opportunityId, timing.control ?? "9999-12-31");
   }
@@ -408,6 +423,7 @@ export function buildPerson(facts: PersonFacts): PersonPage {
     open: { heading: `Open for ${firstName}`, rows: open, note },
     matching: facts.matching,
     put,
+    aside: facts.pairs.filter((p) => p.state === "set_aside").map((p) => p.opportunityId),
     ruledOut: facts.ruledOut.map((r) => ({ title: r.title, href: opportunityHref(r.opportunityId, slug), reason: r.reason?.trim() ? sentence(r.reason) : "No reason on file." })),
     history: facts.history
       ? [...facts.history].sort((a, b) => b.when.localeCompare(a.when)).map((h, i) => ({ key: `${h.when}:${i}`, head: h.head, title: h.title, body: h.body?.trim() || null }))

@@ -146,8 +146,8 @@ export function internalDueOf(overlay: PublishedOverlay | null | undefined, chec
 }
 
 /** Pure. The reason and the standing of each assessed notice, from the profile's own rows. */
-export function fitFacts(rows: readonly Pick<InvestigatorFitRow, "opportunityId" | "why" | "verdicts">[]): Map<string, { why: string | null; cannotAssess: boolean }> {
-  return new Map(rows.map((r) => [r.opportunityId, { why: r.verdicts?.reason?.trim() || r.why?.trim() || null, cannotAssess: r.verdicts?.label === "cannot_assess" }]));
+export function fitFacts(rows: readonly Pick<InvestigatorFitRow, "opportunityId" | "why" | "verdicts">[]): Map<string, { why: string | null; cannotAssess: boolean; label: string | null }> {
+  return new Map(rows.map((r) => [r.opportunityId, { why: r.verdicts?.reason?.trim() || r.why?.trim() || null, cannotAssess: r.verdicts?.label === "cannot_assess", label: r.verdicts?.label ?? null }]));
 }
 
 /** Pure. Every line the office and one person exchanged, with the notice each belongs to. */
@@ -324,7 +324,7 @@ async function loadLivePerson(context: OrbitContext, id: string, communitySlug: 
   const pairs: PersonPairFacts[] = mine.map((p) => {
     const recipient = recipients.get(matchKey(p.opportunityId, id)) ?? null;
     const read = fit.get(p.opportunityId);
-    return { ...p, why: read?.why ?? null, cannotAssess: read?.cannotAssess ?? false, recipient: recipient && !recipient.removedAt ? { status: recipient.status, pursuitStage: recipient.pursuitStage } : null, recipientId: places.get(p.opportunityId) ?? null, title: titles.get(p.opportunityId) ?? null, repliedOn: replied.get(p.opportunityId) ?? null };
+    return { ...p, why: read?.why ?? null, cannotAssess: read?.cannotAssess ?? false, recipient: recipient && !recipient.removedAt ? { status: recipient.status, pursuitStage: recipient.pursuitStage } : null, recipientId: places.get(p.opportunityId) ?? null, title: titles.get(p.opportunityId) ?? null, repliedOn: replied.get(p.opportunityId) ?? null, label: read?.label ?? null };
   });
 
   const internalDue = new Map<string, string | null>(mine.map((p) => [p.opportunityId, internalDueOf(overlays.get(p.opportunityId), checks.get(p.opportunityId))]));

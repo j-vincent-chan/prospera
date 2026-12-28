@@ -29,6 +29,11 @@ export function awardTypesOf(number: string | null | undefined): string[] {
   return Array.from(new Set(types));
 }
 
+/** Pure. True when an activity code names a shared program: a center, a training program, a meeting or a shared instrument. The one list, used for a person's awards and for the notices raised with them. */
+export function isSharedType(code: string | null | undefined): boolean {
+  return SHARED_PROGRAM_TYPES.has((code ?? "").trim().toUpperCase());
+}
+
 /** Pure. True when every number an award holds ("UG3DK142187 / UH3DK142187") is of a shared type. An award with no number is not. */
 export function isSharedProgram(number: string | null | undefined): boolean {
   const types = (number ?? "").split("/").map((n) => n.trim()).filter(Boolean).map(typeOf);
