@@ -142,8 +142,8 @@ describe("the Atlas-style People list", () => {
     const cells = Array.from(maya.querySelectorAll("td")).map(text);
     expect(cells[0]).toBe("Maya ChenAssociate Professor · ImmunologyImmunoX · Diabetes Center");
     expect(cells[1]).toBe("T cell regulationType 1 diabetesIslet biology");
-    expect(cells[2]).toBe("86 papers 2010–20261 NIH award1 trial");
-    expect(cells[3]).toBe("~8 moEnds Aug 2027Outreach recommended");
+    expect(cells[2]).toBe("86 papers 2010–20262 NIH awards1 trial");
+    expect(cells[3]).toBe("~8 moEnds Aug 2027Not counted: 1 shared program, to May 2030Outreach recommended");
     expect(maya.querySelector("[data-runway]")!.getAttribute("data-runway")).toBe("critical");
     expect(cells[4]).toMatch(/opportunit/);
     // The last funded year is the research record's own, as Atlas gives it.
@@ -169,7 +169,7 @@ describe("the Atlas-style People list", () => {
     const host = await mount(list());
     await set(host.querySelector("select")!, "runway");
     expect(text(rows(host)[0]!.querySelector("a"))).toBe("Omar Bell");
-    expect(text(rows(host)[0]!.querySelector("[data-runway]"))).toBe("None activeEnded Jun 2026Outreach recommended");
+    expect(text(rows(host)[0]!.querySelector("[data-runway]"))).toBe("None of their ownNot counted: 2 shared programs, to Mar 2031Outreach recommended");
     await set(host.querySelector<HTMLInputElement>('input[type="text"]')!, "memory");
     expect(rows(host).map((r) => text(r.querySelector("a")))).toEqual(["Sana Ellis"]);
     expect(text(host.querySelector('p[role="status"]'))).toBe("1 of 6 people");
@@ -186,7 +186,7 @@ describe("the Atlas-style person page", () => {
     expect(text(host.querySelector("header"))).toContain("Research record from Atlas, results of Dec 18, 2026.");
     // With no photo the round picture is the person's Atlas ring.
     expect(host.querySelector("header [data-glyph]")).not.toBeNull();
-    expect(text(host.querySelector("[data-runway]"))).toBe("Funding runway~8 moLatest NIH award ends Aug 2027 · Outreach recommended");
+    expect(text(host.querySelector("[data-runway]"))).toBe("Funding runway~8 moLatest NIH award ends Aug 2027 · Outreach recommendedNot counted: 1 shared program, to May 2030");
     expect(host.querySelector('[data-testid="own-link"]')).toBeNull();
   });
 
@@ -336,7 +336,7 @@ describe("the Atlas-style person page", () => {
 
   it("jumps from a number in At a glance to its tab", async () => {
     const host = await mount(one("maya"));
-    await click(Array.from(host.querySelectorAll<HTMLElement>('[role="tabpanel"] button')).find((b) => text(b) === "1NIH award families"));
+    await click(Array.from(host.querySelectorAll<HTMLElement>('[role="tabpanel"] button')).find((b) => text(b) === "2NIH award families"));
     expect(tab(host, "Grants").getAttribute("aria-selected")).toBe("true");
   });
 

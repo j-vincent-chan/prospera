@@ -66,25 +66,38 @@ const FIELD: Record<FixturePersonKey, readonly [title: string, department: strin
   theo: ["Assistant Professor", "Cell Biology", "Cell Biology"],
 };
 
-/** A second award for some, so the list shows every kind of runway. */
-const MORE_AWARDS: Partial<Record<FixturePersonKey, ReadonlyArray<readonly [title: string, from: number, end: string]>>> = {
-  eli: [["Checkpoints in islet recovery", 2024, "2028-10-31"]],
-  sana: [["Mapping memory cells in barrier tissue", 2025, "2030-03-31"]],
-  ines: [["A manufacturing core for regulatory cells", 2021, "2025-08-31"]],
+/**
+ * More awards for some, so the pages show every kind of funding: a second
+ * research grant, a research grant beside a center the person leads a part
+ * of (Maya), and nothing but shared programs (Omar). Each is a title, the
+ * award type, the first funded year, the end date and the person's part.
+ */
+const MORE_AWARDS: Partial<Record<FixturePersonKey, ReadonlyArray<readonly [title: string, type: string, from: number, end: string, role: string]>>> = {
+  maya: [["A center for single-cell immune profiling", "P30", 2022, "2030-05-31", "Component Contact PI"]],
+  eli: [["Checkpoints in islet recovery", "U01", 2024, "2028-10-31", "PI (not contact)"]],
+  sana: [["Mapping memory cells in barrier tissue", "U01", 2025, "2030-03-31", "PI (not contact)"]],
+  omar: [
+    ["Training in childhood diabetes research", "T32", 2024, "2029-06-30", "Contact PI"],
+    ["A center for diabetes cohort studies", "P30", 2021, "2031-03-31", "Component Contact PI"],
+  ],
+  ines: [["A manufacturing core for regulatory cells", "U01", 2021, "2025-08-31", "PI (not contact)"]],
 };
+
+/** The type of each person's first award. Omar's is a shared data resource, so everything he holds is a shared program. */
+const FIRST_TYPE: Partial<Record<FixturePersonKey, string>> = { omar: "U24" };
 
 function grantsOf(key: FixturePersonKey): GrantRow[] {
   const [title, span] = FIXTURE_RECORDS[key].award;
   const m = /(\d{4}) to (\d{4})/.exec(span);
   const from = m ? Number(m[1]) : 2024;
   const to = m ? Number(m[2]) : 2027;
-  // Omar's one award has ended: the list needs someone with nothing running.
+  // Omar's first award has ended: the list needs someone with nothing of their own running.
   const end = key === "omar" ? "2026-06-30" : key === "maya" ? `${to}-08-31` : `${to}-06-30`;
   const today = "2026-12-21";
   // An invented number: no NIH institute has the letters XX.
   const n = Object.keys(FIXTURE_RECORDS).indexOf(key) + 1;
-  const rows: GrantRow[] = [{ key: `fixture-award-${key}`, title, number: `R01XX9${String(from).slice(2)}00${n}`, years: `${from}–${Math.min(to, 2026)}`, status: end >= today ? "active" : "ended", end, lastYear: Math.min(to, 2026), roles: ["Contact PI"], organization: "Example University", href: null }];
-  for (const [t, f, e] of MORE_AWARDS[key] ?? []) rows.push({ key: `fixture-award-${key}-${f}`, title: t, number: `U01XX9${String(f).slice(2)}10${n}`, years: `${f}–${Math.min(Number(e.slice(0, 4)), 2026)}`, status: e >= today ? "active" : "ended", end: e, lastYear: Math.min(Number(e.slice(0, 4)), 2026), roles: ["PI (not contact)"], organization: "Example University", href: null });
+  const rows: GrantRow[] = [{ key: `fixture-award-${key}`, title, number: `${FIRST_TYPE[key] ?? "R01"}XX9${String(from).slice(2)}00${n}`, years: `${from}–${Math.min(to, 2026)}`, status: end >= today ? "active" : "ended", end, lastYear: Math.min(to, 2026), roles: ["Contact PI"], organization: "Example University", href: null }];
+  for (const [t, type, f, e, role] of MORE_AWARDS[key] ?? []) rows.push({ key: `fixture-award-${key}-${f}`, title: t, number: `${type}XX9${String(f).slice(2)}10${n}`, years: `${f}–${Math.min(Number(e.slice(0, 4)), 2026)}`, status: e >= today ? "active" : "ended", end: e, lastYear: Math.min(Number(e.slice(0, 4)), 2026), roles: [role], organization: "Example University", href: null });
   return rows.sort((a, b) => (b.end ?? "").localeCompare(a.end ?? ""));
 }
 

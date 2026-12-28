@@ -33,6 +33,18 @@ Copy `.env.example` to `.env.local`:
 | `NCBI_CONTACT_EMAIL` | No | Politeness header for PubMed E-utilities on PI pages |
 | `CRON_SECRET` | No | Bearer secret for Vercel Cron / `POST` or `GET /api/cron/*` |
 
+### Orbit settings
+
+Orbit is the redesigned interface under `/orbit`. Three settings decide what a person's page shows there. Each is off unless it is set, and each needs the one before it.
+
+| Setting | Where | What it does |
+|---|---|---|
+| `teams.interface` | Database, one value for each team | `classic` (no Orbit), `orbit_preview` (Orbit beside the classic screens) or `orbit` (Orbit is the default). |
+| `ORBIT_PEOPLE_ATLAS=1` | Server environment | People pages show the research record copied from Atlas. |
+| `ORBIT_PROFILE_V2=1` | Server environment | A person's page is the redesigned profile: five sections, a header, "Prospera's reading" and key facts. Unset, the page is as it was. |
+
+With `npm run dev:orbit-fixtures` the last two are on unless set to `0`, and every person is invented.
+
 ## Supabase setup
 
 1. Create a project in Supabase.

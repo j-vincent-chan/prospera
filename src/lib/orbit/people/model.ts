@@ -192,6 +192,8 @@ export type PersonPairFacts = PersonPair & {
   recipientId?: string | null;
   /** The notice's title as Outreach has it, for one the catalog no longer lists. */
   title: string | null;
+  /** The day the person answered about the notice, YYYY-MM-DD, where Outreach recorded one. */
+  repliedOn?: string | null;
 };
 
 export type AwardFacts = { project: string; title: string | null; funder: string | null; lastYear: number | null };
@@ -257,6 +259,14 @@ export type OpenRow = {
   write: { mode: WriteMode; label: string; primary: boolean } | null;
   /** The person's place on the notice in Outreach, when they have one: a call about this notice is logged there. */
   recipientId: string | null;
+  /** The date the office works to, YYYY-MM-DD. Null where the notice lists none. */
+  due: string | null;
+  /** Working days left to that date. Null where there is no date. */
+  working: number | null;
+  /** The day the person answered about this notice, where Outreach recorded one. */
+  repliedOn: string | null;
+  /** A message to the person about this notice can be started: the composer would open, and not say why it cannot. */
+  canWrite: boolean;
 };
 
 export type PersonPage = {
@@ -288,6 +298,8 @@ export type PersonPage = {
     read: boolean;
   };
   open: { heading: string; rows: OpenRow[]; note: string | null };
+  /** Whether the assessments could be read. "Nothing open" means something only when they could. */
+  matching: PeopleMatching;
   /** Snoozed, set aside, finished, or on a notice that has closed. */
   put: Array<{ title: string; href: string; stateWord: string }>;
   ruledOut: Array<{ title: string; href: string; reason: string }>;
@@ -344,6 +356,10 @@ export function buildPerson(facts: PersonFacts): PersonPage {
       evidenceHref: `${href}${href.includes("?") ? "&" : "?"}${EVIDENCE_PARAM}=${person.id}`,
       write: mode ? { mode, label: WRITE_VERB[mode], primary: mode === "first" || pair.state === "question" || pair.state === "interested" } : null,
       recipientId: pair.recipient ? (pair.recipientId ?? null) : null,
+      due: timing.control,
+      working: timing.working,
+      repliedOn: pair.repliedOn?.slice(0, 10) || null,
+      canWrite: standing.mode != null,
     });
     control.set(pair.opportunityId, timing.control ?? "9999-12-31");
   }
@@ -390,6 +406,7 @@ export function buildPerson(facts: PersonFacts): PersonPage {
       read,
     },
     open: { heading: `Open for ${firstName}`, rows: open, note },
+    matching: facts.matching,
     put,
     ruledOut: facts.ruledOut.map((r) => ({ title: r.title, href: opportunityHref(r.opportunityId, slug), reason: r.reason?.trim() ? sentence(r.reason) : "No reason on file." })),
     history: facts.history

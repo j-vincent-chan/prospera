@@ -15,7 +15,9 @@ import type { OrbitContext } from "@/lib/orbit/context";
 import { FIXTURE_COMMUNITIES, FIXTURE_PEOPLE } from "@/lib/orbit/fixtures/data";
 import { fixtureResearch } from "@/lib/orbit/fixtures/research";
 import { readAtlasList, readAtlasRecord } from "@/lib/orbit/people/atlas-source";
-import { buildResearch, listResearch, type ListResearch, type ResearchView } from "@/lib/orbit/people/research";
+import type { FingerprintPerson } from "@/lib/orbit/atlas/geometry";
+import { withProfileColors } from "@/lib/orbit/people/profile-colors";
+import { buildResearch, listResearch, type ListResearch, type ResearchRecord, type ResearchView } from "@/lib/orbit/people/research";
 import { createClient } from "@/lib/supabase/server";
 
 export { peopleAtlasOn } from "@/lib/orbit/people/atlas-on";
@@ -26,22 +28,32 @@ export { peopleAtlasOn } from "@/lib/orbit/people/atlas-on";
  *   - "not_in_atlas": Atlas does not, so there is no research record to show.
  *   - "unavailable": Prospera's copy of Atlas could not be read just now.
  */
-export type ResearchAnswer = { state: "ready"; view: ResearchView } | { state: "not_in_atlas" } | { state: "unavailable" };
+export type ResearchAnswer = { state: "ready"; view: ResearchView; /** The person's ring in Atlas's own colours, where `view` is in the profile's. */ atlasFingerprint?: FingerprintPerson } | { state: "not_in_atlas" } | { state: "unavailable" };
 
 /**
  * One person's research pages. The caller has already passed the gate and
  * found the person in the directory; `name` is theirs there. The person's
  * Connections map is read apart (`lib/orbit/connections/load.ts`), and only
  * when that tab is opened.
+ *
+ * `colors: "profile"` is the redesigned profile's: the person's themes take
+ * the four theme colours of their own page (`profile-colors.ts`). The ring
+ * in Atlas's colours comes back beside it for the Connections map, where
+ * people are compared and each field keeps Atlas's colour.
  */
-export async function loadResearch(context: OrbitContext, id: string, name: string): Promise<ResearchAnswer> {
+export async function loadResearch(context: OrbitContext, id: string, name: string, opts: { colors?: "atlas" | "profile" } = {}): Promise<ResearchAnswer> {
+  let record: ResearchRecord;
   if (context.fixtures) {
-    const record = fixtureResearch(id);
-    return record ? { state: "ready", view: buildResearch({ id, name, today: context.today, record }) } : { state: "not_in_atlas" };
+    const invented = fixtureResearch(id);
+    if (!invented) return { state: "not_in_atlas" };
+    record = invented;
+  } else {
+    const atlas = await readAtlasRecord(createClient(), id);
+    if (atlas.state !== "ready") return atlas;
+    record = atlas.record;
   }
-  const atlas = await readAtlasRecord(createClient(), id);
-  if (atlas.state !== "ready") return atlas;
-  return { state: "ready", view: buildResearch({ id, name, today: context.today, record: atlas.record }) };
+  if (opts.colors !== "profile") return { state: "ready", view: buildResearch({ id, name, today: context.today, record }) };
+  return { state: "ready", view: buildResearch({ id, name, today: context.today, record: withProfileColors(record) }), atlasFingerprint: buildResearch({ id, name, today: context.today, record }).fingerprint };
 }
 
 /**

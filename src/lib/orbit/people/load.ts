@@ -320,10 +320,11 @@ async function loadLivePerson(context: OrbitContext, id: string, communitySlug: 
   const onBoard = (board?.rows ?? []).filter((r) => r.investigatorId === id);
   const titles = new Map(onBoard.map((r) => [r.opportunityId, r.noticeTitle]));
   const places = new Map(onBoard.map((r) => [r.opportunityId, r.recipientId]));
+  const replied = new Map(onBoard.map((r) => [r.opportunityId, r.stamps?.repliedAt ?? null]));
   const pairs: PersonPairFacts[] = mine.map((p) => {
     const recipient = recipients.get(matchKey(p.opportunityId, id)) ?? null;
     const read = fit.get(p.opportunityId);
-    return { ...p, why: read?.why ?? null, cannotAssess: read?.cannotAssess ?? false, recipient: recipient && !recipient.removedAt ? { status: recipient.status, pursuitStage: recipient.pursuitStage } : null, recipientId: places.get(p.opportunityId) ?? null, title: titles.get(p.opportunityId) ?? null };
+    return { ...p, why: read?.why ?? null, cannotAssess: read?.cannotAssess ?? false, recipient: recipient && !recipient.removedAt ? { status: recipient.status, pursuitStage: recipient.pursuitStage } : null, recipientId: places.get(p.opportunityId) ?? null, title: titles.get(p.opportunityId) ?? null, repliedOn: replied.get(p.opportunityId) ?? null };
   });
 
   const internalDue = new Map<string, string | null>(mine.map((p) => [p.opportunityId, internalDueOf(overlays.get(p.opportunityId), checks.get(p.opportunityId))]));

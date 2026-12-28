@@ -91,7 +91,8 @@ describe("the funding runway, drawn", () => {
 
   it("is on the Grants tab of a person's page", () => {
     expect(view("ines").grants.runway!.bars.map((b) => [b.label, b.soon])).toEqual([["Ends Jun 30, 2028", false]]);
-    expect(view("omar").grants.runway!.bars).toEqual([]);
+    // Omar holds only shared programs: they are drawn, and none of them is his own.
+    expect(view("omar").grants.runway!.bars.map((b) => [b.label, b.shared])).toEqual([["Ends Jun 30, 2029", true], ["Mar 31, 2031", true]]);
   });
 });
 
@@ -204,7 +205,7 @@ describe("a person's research pages", () => {
     expect([s.title, s.department]).toEqual(["Associate Professor", "Immunology"]);
     expect(s.education).toHaveLength(3);
     expect(s.glance.map((g) => g.label)).toEqual(["Accepted papers", "Active years", "Papers they led", "NIH award families", "Clinical trials"]);
-    expect(s.glance.map((g) => g.value)).toEqual(["86", "2010–2026", "40", "1", "1"]);
+    expect(s.glance.map((g) => g.value)).toEqual(["86", "2010–2026", "40", "2", "1"]);
     expect(s.overview).toMatchObject({ from: "From their UCSF profile" });
     expect(s.worksOn.slice(0, 4)).toEqual(["T cell regulation", "Type 1 diabetes", "Islet biology", "Tissue immunity"]);
     expect(s.worksOn).toHaveLength(5);
@@ -240,7 +241,7 @@ describe("a person's research pages", () => {
     expect(maya.papers.rows).toHaveLength(86);
     expect(maya.papers.rows[0]!.year).toBe(2026);
     expect(maya.papers.line).toBe("86 accepted papers, 2010 to 2026. 40 led as first or last author.");
-    expect(maya.grants.line).toBe("1 award family, 1 active by project end date. Last funded in 2026.");
+    expect(maya.grants.line).toBe("2 award families, 2 active by project end date. Last funded in 2026.");
     expect(maya.trials.line).toBe("1 study, 1 active by registry status. Latest study start: 2025.");
   });
 
@@ -290,7 +291,7 @@ describe("the People list", () => {
 
   it("shows each person's ring, themes, counts and runway", () => {
     const r = listResearch(id("maya"), fixtureResearch(id("maya"))!, ["ImmunoX", "Diabetes Center"], FIXTURE_TODAY);
-    expect(r).toMatchObject({ title: "Associate Professor", department: "Immunology", communities: ["ImmunoX", "Diabetes Center"], papers: 86, years: "2010–2026", grants: 1, trials: 1 });
+    expect(r).toMatchObject({ title: "Associate Professor", department: "Immunology", communities: ["ImmunoX", "Diabetes Center"], papers: 86, years: "2010–2026", grants: 2, trials: 1 });
     expect(r.themes.map((t) => t.name)).toEqual(["T cell regulation", "Type 1 diabetes", "Islet biology"]);
     expect(r.themes.every((t) => /^#[0-9A-F]{6}$/.test(t.hex))).toBe(true);
     expect(r.glyph.startsWith("conic-gradient(")).toBe(true);
@@ -320,7 +321,7 @@ describe("the People list", () => {
     expect(orderPeople(rows, "name").map((r) => r.name)).toEqual(["Omar Bell", "Maya Chen", "Inés Duarte", "Sana Ellis", "Eli Navarro", "Theo Shah"]);
     const byRunway = orderPeople(rows, "runway");
     expect(byRunway[0]!.name).toBe("Omar Bell");
-    expect(byRunway[0]!.research!.runway.value).toBe("None active");
+    expect(byRunway[0]!.research!.runway.value).toBe("None of their own");
     // A person with no research record goes last: nothing is known of their funding.
     expect(byRunway[byRunway.length - 1]!.name).toBe("Theo Shah");
     const ranks = byRunway.filter((r) => r.research).map((r) => runwayRank(r.research!.runway));

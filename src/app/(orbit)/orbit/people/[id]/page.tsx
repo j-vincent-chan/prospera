@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { PersonAtlasScreen } from "@/components/orbit/people/person-atlas-screen";
 import { PersonLinkSection } from "@/components/orbit/people/person-link";
+import { PersonProfileScreen } from "@/components/orbit/people/person-profile-screen";
 import { PersonScreen } from "@/components/orbit/people/person-screen";
 import { loadPersonConnections } from "@/lib/orbit/connections/load";
 import { getOrbitContext } from "@/lib/orbit/context";
@@ -10,6 +11,8 @@ import { classicOnce } from "@/lib/orbit/cut-over";
 import { loadPersonLink } from "@/lib/orbit/investigator/strategist";
 import { chosenCommunity, COMMUNITY_PARAM } from "@/lib/orbit/paths";
 import { loadPerson } from "@/lib/orbit/people/load";
+import { buildProfile, profileTabOf } from "@/lib/orbit/people/profile";
+import { loadProfileExtras, profileV2On } from "@/lib/orbit/people/profile-load";
 import { personTabOf } from "@/lib/orbit/people/research";
 import { loadResearch, peopleAtlasOn } from "@/lib/orbit/people/research-load";
 import type { OrbitPageProps } from "../../section-page";
@@ -48,8 +51,26 @@ export default async function OrbitPersonPage({ params, searchParams }: OrbitPag
   const link = await loadPersonLink(context, params.id, community?.slug ?? null);
   // The Atlas-style page (owner's request, 2026-12-24) shows only where its switch is on. A person Atlas does not hold gets the same page with no research record.
   if (peopleAtlasOn(context)) {
-    const tab = personTabOf(searchParams?.tab);
     const standIn = context.fixtures ? standInOf(searchParams?.as) : null;
+    // The redesigned profile (profile plan, step 1) shows only where its own setting is on as well. Off, the page below is exactly as it was.
+    if (profileV2On(context)) {
+      const tab = profileTabOf(searchParams?.tab);
+      const [research, extras, connections] = await Promise.all([
+        loadResearch(context, params.id, page.name, { colors: "profile" }),
+        loadProfileExtras(context, page),
+        tab === "connections" || standIn ? loadPersonConnections(context, params.id, community?.slug ?? null, standIn) : undefined,
+      ]);
+      const view = research.state === "ready" ? research.view : null;
+      const profile = buildProfile({ page, research: view, missing: research.state === "ready" ? undefined : research.state, today: context.today, calendar: context.calendar, readings: extras.readings, read: extras.read });
+      // An older address that named papers or trials lands on that part of its new section.
+      const named = searchParams?.tab;
+      return (
+        <PersonProfileScreen key={params.id} page={page} research={view} profile={profile} tab={tab} anchor={named === "papers" || named === "trials" ? named : null} community={community?.slug ?? null} connections={connections} mapFingerprint={research.state === "ready" ? research.atlasFingerprint : undefined}>
+          <PersonLinkSection investigatorId={params.id} firstName={page.firstName} link={link} />
+        </PersonProfileScreen>
+      );
+    }
+    const tab = personTabOf(searchParams?.tab);
     // The Connections map is read only where the page opens on its tab. Opened later, the screen asks for it then.
     const [research, connections] = await Promise.all([
       loadResearch(context, params.id, page.name),

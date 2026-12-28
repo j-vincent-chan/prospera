@@ -20,8 +20,14 @@ const SHARED_PROGRAM_TYPES: ReadonlySet<string> = new Set([
   "R13", "U13", "S10", "C06", "G20", "UC6",
 ]);
 
-/** Pure. "P30" from "P30DK098722". Null where the number does not start with an award type, such as a contract's. */
+/** Pure. "P30" from "P30XX900001". Null where the number does not start with an award type, such as a contract's. */
 const typeOf = (number: string): string | null => /^([A-Z][A-Z0-9]\d)(?=[A-Z]{2}\d)/.exec(number.trim().toUpperCase())?.[1] ?? null;
+
+/** Pure. The award types an award's numbers name: ["R01"] from "R01DK133645", and both from a family that holds two. Empty where no number starts with one. */
+export function awardTypesOf(number: string | null | undefined): string[] {
+  const types = (number ?? "").split("/").map((n) => typeOf(n)).filter((t): t is string => t != null);
+  return Array.from(new Set(types));
+}
 
 /** Pure. True when every number an award holds ("UG3DK142187 / UH3DK142187") is of a shared type. An award with no number is not. */
 export function isSharedProgram(number: string | null | undefined): boolean {
