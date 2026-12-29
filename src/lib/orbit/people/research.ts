@@ -11,7 +11,7 @@
  *
  * Nothing here measures fit.
  */
-import { isSharedProgram } from "@/lib/orbit/people/award-kind";
+import { sharedAward } from "@/lib/orbit/people/award-kind";
 import { geo, glyph, hexOf, type AtlasPaper, type AtlasTheme, type FingerprintPerson, type Rgb } from "@/lib/orbit/atlas/geometry";
 import { addDays, calendarDaysBetween } from "@/lib/orbit/dates";
 import { nextNewDate } from "@/lib/orbit/people/nih-dates";
@@ -31,6 +31,8 @@ export type ResearchPaper = AtlasPaper & {
   tags: readonly string[];
   /** A correction notice or a retracted paper is listed and left out of every count. */
   uncounted?: boolean;
+  /** "Corrected by Maya, Dec 28": the person changed this on their own record page, and Atlas has not taken it in yet. */
+  corrected?: string;
 };
 
 export type EducationRow = { label: string | null; detail: string | null; organization: string | null; years: string | null; source: string };
@@ -49,6 +51,10 @@ export type GrantRow = {
   roles: readonly string[];
   organization: string | null;
   href: string | null;
+  /** How the person says the award should be counted, where they have said so on their own record page. It wins over the award's type (`sharedAward`). */
+  counted?: "own" | "shared";
+  /** "Corrected by Maya, Dec 28". See `ResearchPaper.corrected`. */
+  corrected?: string;
 };
 
 export type TrialRow = {
@@ -62,6 +68,8 @@ export type TrialRow = {
   role: string | null;
   sponsor: string | null;
   conditions: readonly string[];
+  /** "Corrected by Maya, Dec 28". See `ResearchPaper.corrected`. */
+  corrected?: string;
 };
 
 export type ResearchRecord = {
@@ -133,8 +141,8 @@ export const RUNWAY_CAVEAT = "From NIH project end dates. Awards from other fund
  */
 export function fundingRunway(grants: readonly RunwayAward[] | null, today: string): Runway {
   if (grants == null) return { months: null, value: "Unknown", subtext: "NIH awards not loaded yet", ends: null, shared: null, outreach: false, tone: "unknown" };
-  const programs = grants.filter((g) => isSharedProgram(g.number) && g.status !== "ended" && (g.end == null ? g.status === "active" : g.end.slice(0, 10) >= today));
-  const own = ownRunway(grants.filter((g) => !isSharedProgram(g.number)), today);
+  const programs = grants.filter((g) => sharedAward(g) && g.status !== "ended" && (g.end == null ? g.status === "active" : g.end.slice(0, 10) >= today));
+  const own = ownRunway(grants.filter((g) => !sharedAward(g)), today);
   if (!programs.length) return { ...own, shared: null };
   const last = programs.map((g) => g.end?.slice(0, 10)).filter((e): e is string => !!e).sort().pop();
   const shared = `Not counted: ${count(programs.length, "shared program", "shared programs")}${last ? `, to ${monthYear(last)}` : ""}`;
@@ -143,7 +151,7 @@ export function fundingRunway(grants: readonly RunwayAward[] | null, today: stri
 }
 
 /** What the runway reads of an award. Without a number it counts as the person's own. */
-export type RunwayAward = Pick<GrantRow, "end" | "status"> & { number?: string | null };
+export type RunwayAward = Pick<GrantRow, "end" | "status" | "counted"> & { number?: string | null };
 
 function ownRunway(grants: readonly RunwayAward[], today: string): Omit<Runway, "shared"> {
   const ends = (rows: readonly RunwayAward[]) => rows.map((g) => g.end).filter((e): e is string => !!e && /^\d{4}-\d{2}-\d{2}/.test(e)).map((e) => e.slice(0, 10)).sort();
@@ -244,8 +252,8 @@ export function runwayChart(grants: readonly GrantRow[] | null, today: string): 
     bars: running.map((g, i) => ({
       key: g.key,
       title: g.title,
-      meta: [g.number, g.roles.map(grantRoleWord).join(", "), isSharedProgram(g.number) ? "Shared program" : null].filter(Boolean).join(" · ") || null,
-      shared: isSharedProgram(g.number),
+      meta: [g.number, g.roles.map(grantRoleWord).join(", "), sharedAward(g) ? "Shared program" : null].filter(Boolean).join(" · ") || null,
+      shared: sharedAward(g),
       end: g.end,
       label: `${i === 0 ? "Ends " : ""}${fullDay(g.end)}`,
       soon: g.end <= withinYear,
@@ -322,7 +330,7 @@ export type ResearchView = {
     who: { all: number; led: number; other: number };
     alt: string;
   };
-  papers: { rows: Array<{ pmid: string; year: number | null; title: string; journal: string | null; theme: string; themeK: number; role: string; led: boolean; note: string | null }>; line: string };
+  papers: { rows: Array<{ pmid: string; year: number | null; title: string; journal: string | null; theme: string; themeK: number; role: string; led: boolean; note: string | null; /** "Corrected by Maya, Dec 28", where the person changed it on their own record page. */ corrected?: string }>; line: string };
   grants: { rows: GrantRow[] | null; line: string; /** Null: the awards are not loaded yet. */ runway: RunwayChart | null };
   trials: { rows: TrialRow[] | null; line: string };
 };
@@ -401,7 +409,7 @@ export function buildResearch(facts: ResearchFacts): ResearchView {
   // ---- Papers, grants, trials
   const paperRows = [...record.papers]
     .sort((a, b) => (b.year ?? 0) - (a.year ?? 0) || b.pmid.localeCompare(a.pmid))
-    .map((p) => ({ pmid: p.pmid, year: p.year, title: p.title, journal: p.journal, theme: p.k >= 0 && record.themes[p.k] ? record.themes[p.k]!.name : "Not grouped", themeK: p.k, role: p.role, led: p.led, note: p.uncounted ? "Not counted" : null }));
+    .map((p) => ({ pmid: p.pmid, year: p.year, title: p.title, journal: p.journal, theme: p.k >= 0 && record.themes[p.k] ? record.themes[p.k]!.name : "Not grouped", themeK: p.k, role: p.role, led: p.led, note: p.uncounted ? "Not counted" : null, ...(p.corrected ? { corrected: p.corrected } : {}) }));
   const grants = record.grants;
   const lastFunded = grants?.map((g) => g.lastYear).filter((y): y is number => y != null).sort((a, b) => b - a)[0] ?? null;
   const trials = record.trials;

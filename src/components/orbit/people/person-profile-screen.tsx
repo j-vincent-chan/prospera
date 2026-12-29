@@ -7,6 +7,7 @@ import { loadPersonConnectionsAction } from "@/app/actions/orbit-connections-act
 import { button, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
 import { Connections } from "@/components/orbit/people/person-atlas-screen";
 import { PersonBackground, PersonCareer, PersonDirection } from "@/components/orbit/people/person-career";
+import { CorrectionsNote, FUNDING_KINDS, PAPER_KIND, PersonCorrections } from "@/components/orbit/people/person-corrections";
 import { PersonFunding } from "@/components/orbit/people/person-funding";
 import { PersonPhotoControl } from "@/components/orbit/people/person-photo";
 import type { LeftOut, MadeView, RaiseView } from "@/lib/orbit/people/raise";
@@ -25,6 +26,7 @@ import type { PersonPage } from "@/lib/orbit/people/model";
 import type { PapersView } from "@/lib/orbit/people/papers";
 import { PROFILE_TABS, profileTabParam, tabAfterKey, type KeyFact, type ProfileTab, type ProfileView } from "@/lib/orbit/people/profile";
 import type { ResearchView } from "@/lib/orbit/people/research";
+import type { Applied } from "@/lib/orbit/record/rules";
 import { cn } from "@/lib/utils/cn";
 
 const small = "text-[13px] leading-[1.5] text-orbit-muted";
@@ -119,8 +121,11 @@ export function PersonProfileScreen({
   career = null,
   direction = null,
   notice: firstNotice = null,
+  corrected = [],
   children,
 }: {
+  /** What the person changed on their own record page and Atlas has not taken in yet. Each is already laid over `research`. */
+  corrected?: readonly Applied[];
   page: PersonPage;
   /** Null: no research record, and `profile.noRecord` says why. Its themes are in the profile's own colours. */
   research: ResearchView | null;
@@ -325,6 +330,7 @@ export function PersonProfileScreen({
           <div className="flex flex-col gap-[clamp(24px,3.4vw,40px)]">
             <ReadingPanel reading={profile.reading} />
             <KeyFacts facts={profile.facts} go={go} />
+            <CorrectionsNote applied={corrected} firstName={page.firstName} go={go} />
             {research && career && papers ? <PersonCareer career={career} papers={papers} raise={raise} personId={page.id} firstName={page.firstName} community={community} notice={notice} onNotice={readAgainst} onCompare={() => go("opportunities")} /> : null}
             {direction ? <PersonDirection direction={direction} /> : null}
             {research ? <PersonBackground research={research} /> : null}
@@ -339,14 +345,20 @@ export function PersonProfileScreen({
         ) : null}
         {tab === "research" ? (
           research && papers ? (
-            <PersonResearch research={research} papers={papers} firstName={page.firstName} />
+            <>
+              <PersonCorrections applied={corrected} firstName={page.firstName} kinds={PAPER_KIND} />
+              <PersonResearch research={research} papers={papers} firstName={page.firstName} />
+            </>
           ) : (
             noRecord
           )
         ) : null}
         {tab === "funding" ? (
           research && funding ? (
-            <PersonFunding funding={funding} firstName={page.firstName} />
+            <>
+              <PersonCorrections applied={corrected} firstName={page.firstName} kinds={FUNDING_KINDS} />
+              <PersonFunding funding={funding} firstName={page.firstName} />
+            </>
           ) : (
             noRecord
           )

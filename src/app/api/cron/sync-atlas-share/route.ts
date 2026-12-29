@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { runAtlasShareSyncJob } from "@/lib/atlas-share/sync";
 import { revalidateDirectory } from "@/lib/investigators/cached-directory";
 import { authorizeCronRequest } from "@/lib/cron/authorize-cron-request";
+import { runRecordOutbox } from "@/lib/orbit/record/atlas-send";
 import { createServiceRoleClient } from "@/lib/supabase/admin-service";
 
 export const maxDuration = 300;
@@ -27,6 +28,11 @@ async function handle(req: Request) {
   const supabase = createServiceRoleClient();
   if (!supabase) return NextResponse.json({ error: "SUPABASE_SERVICE_ROLE_KEY not configured" }, { status: 503 });
 
+  // Corrections investigators made to their own record, waiting to go to Atlas. Off unless ORBIT_RECORD_SEND and the
+  // address of Atlas's way in for corrections are both set, and then it never uses the read-only login. A failure here
+  // never stops the copy below, and a correction that could not be sent stays in Prospera for the next run.
+  const corrections = await runRecordOutbox(supabase).catch(() => ({ state: "failed" as const }));
+
   const result = await runAtlasShareSyncJob(supabase, { source: "vercel_cron" });
   if (!result.ok) {
     return NextResponse.json({ ok: false, error: result.error, kind: result.kind }, { status: result.kind === "config" ? 503 : 500 });
@@ -49,6 +55,7 @@ async function handle(req: Request) {
     before: result.before,
     after: result.after,
     links,
+    corrections,
   });
 }
 

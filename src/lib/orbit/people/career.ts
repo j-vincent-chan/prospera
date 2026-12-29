@@ -20,7 +20,7 @@
  */
 import type { Rgb } from "@/lib/orbit/atlas/geometry";
 import { calendarDaysBetween } from "@/lib/orbit/dates";
-import { awardTypesOf, isSharedProgram } from "@/lib/orbit/people/award-kind";
+import { awardTypesOf, sharedAward } from "@/lib/orbit/people/award-kind";
 import { awardPartWord, trialStatusWord } from "@/lib/orbit/people/funding";
 import type { ListedNotice } from "@/lib/orbit/people/papers";
 import { ownFunding, type OwnFunding } from "@/lib/orbit/people/profile";
@@ -269,7 +269,7 @@ export function buildCareer(input: { research: Pick<ResearchView, "papers" | "re
   const soonOwn = new Set(funding.running.filter((g) => calendarDaysBetween(today, g.end) < SOON_DAYS).map((g) => g.key));
   const raw: Raw[] = [];
   for (const g of grants ?? []) {
-    const shared = isSharedProgram(g.number);
+    const shared = sharedAward(g);
     const span = grantSpan(g);
     const types = awardTypesOf(g.number).join("/");
     const ends = isDay(g.end) ? monthYear(g.end) : null;

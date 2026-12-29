@@ -61,7 +61,7 @@ export default async function OrbitPersonPage({ params, searchParams }: OrbitPag
     if (profileV2On(context)) {
       const tab = profileTabOf(searchParams?.tab);
       const [research, extras, raiseFacts, connections] = await Promise.all([
-        loadResearch(context, params.id, page.name, { colors: "profile", papers: context.fixtures ? papersOf(searchParams?.papers) : null }),
+        loadResearch(context, params.id, page.name, { colors: "profile", papers: context.fixtures ? papersOf(searchParams?.papers) : null, correctedBy: page.firstName, changes: context.fixtures && searchParams?.changes === "1" }),
         loadProfileExtras(context, page),
         loadRaiseFacts(context, page, community?.slug ?? null),
         tab === "connections" || standIn ? loadPersonConnections(context, params.id, community?.slug ?? null, standIn) : undefined,
@@ -85,7 +85,7 @@ export default async function OrbitPersonPage({ params, searchParams }: OrbitPag
       // An older address that named papers or trials lands on that part of its new section.
       const named = searchParams?.tab;
       return (
-        <PersonProfileScreen key={params.id} page={page} research={view} profile={profile} tab={tab} anchor={named === "papers" || named === "trials" ? named : null} community={community?.slug ?? null} connections={connections} mapFingerprint={research.state === "ready" ? research.atlasFingerprint : undefined} raise={raise} made={raiseFacts.made} leftOut={raiseFacts.leftOut} leftOutMore={raiseFacts.leftOutMore} papers={papers} funding={funding} career={career} direction={direction} notice={asked}>
+        <PersonProfileScreen key={params.id} page={page} research={view} profile={profile} tab={tab} anchor={named === "papers" || named === "trials" ? named : null} community={community?.slug ?? null} connections={connections} mapFingerprint={research.state === "ready" ? research.atlasFingerprint : undefined} raise={raise} made={raiseFacts.made} leftOut={raiseFacts.leftOut} leftOutMore={raiseFacts.leftOutMore} papers={papers} funding={funding} career={career} direction={direction} notice={asked} corrected={research.state === "ready" ? (research.corrected ?? []) : []}>
           <PersonLinkSection investigatorId={params.id} firstName={page.firstName} link={link} />
         </PersonProfileScreen>
       );

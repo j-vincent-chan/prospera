@@ -20,5 +20,8 @@ export const linkPath = (token: string): string => (token === OWN_ACCOUNT ? OWN_
 /** The investigator's pages behind a link. "for-you" is the link's own address. */
 export const INVESTIGATOR_PAGES = ["for-you", "pursuits", "search", "research"] as const;
 export type InvestigatorPageKey = (typeof INVESTIGATOR_PAGES)[number];
+/** "Your record" (profile redesign, step 7). It is a page only where its setting is on (`record/on.ts`), so it is kept apart from the four that always are. */
+export const RECORD_PAGE = "record" as const;
+export type InvestigatorNavKey = InvestigatorPageKey | typeof RECORD_PAGE;
 /** Pure. */
-export const investigatorPath = (token: string, page: InvestigatorPageKey = "for-you"): string => (page === "for-you" ? linkPath(token) : `${linkPath(token)}/${page}`);
+export const investigatorPath = (token: string, page: InvestigatorNavKey = "for-you"): string => (page === "for-you" ? linkPath(token) : `${linkPath(token)}/${page}`);

@@ -5,6 +5,7 @@ import { fixtureResearchFacts } from "@/lib/orbit/fixtures/investigator";
 import { FIXTURES_BANNER } from "@/lib/orbit/fixtures/mode";
 import { openInvestigatorPage } from "@/lib/orbit/investigator/open-page";
 import { buildResearch, loadMyResearch } from "@/lib/orbit/investigator/research";
+import { recordOn } from "@/lib/orbit/record/on";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -20,7 +21,7 @@ export default async function ResearchPage({ params, searchParams }: { params: {
   return (
     <>
       <InvestigatorNav token={params.token} active="research" fixturesNote={opened.fixtures ? FIXTURES_BANNER : null} />
-      <ResearchScreen token={params.token} page={buildResearch(facts)} />
+      <ResearchScreen token={params.token} page={buildResearch(facts)} record={recordOn()} />
     </>
   );
 }

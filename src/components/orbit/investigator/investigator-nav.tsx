@@ -1,17 +1,22 @@
 import Link from "next/link";
-import { investigatorPath, type InvestigatorPageKey } from "@/lib/orbit/links/paths";
+import { investigatorPath, RECORD_PAGE, type InvestigatorNavKey } from "@/lib/orbit/links/paths";
+import { recordOn } from "@/lib/orbit/record/on";
 import { cn } from "@/lib/utils/cn";
 
-const WORD: Record<InvestigatorPageKey, string> = { "for-you": "For you", pursuits: "Pursuits", search: "Search", research: "My research" };
-const ORDER: readonly InvestigatorPageKey[] = ["for-you", "pursuits", "search", "research"];
+const WORD: Record<InvestigatorNavKey, string> = { "for-you": "For you", pursuits: "Pursuits", search: "Search", research: "My research", record: "Your record" };
+const ORDER: readonly InvestigatorNavKey[] = ["for-you", "pursuits", "search", "research"];
 
 /**
  * The four pages behind a personal link (spec sections 10 and 11). Every
  * address carries the token and nothing else. There is no way from here
  * into the strategists' app. An account that is also an investigator sees
  * the same four at `/orbit/me`, whose own frame has the way back.
+ *
+ * "Your record" is a fifth, beside "My research", only where its setting is
+ * on (`record/on.ts`). `record` is a parameter only so a test can set it.
  */
-export function InvestigatorNav({ token, active, fixturesNote }: { token: string; active: InvestigatorPageKey; fixturesNote: string | null }) {
+export function InvestigatorNav({ token, active, fixturesNote, record = recordOn() }: { token: string; active: InvestigatorNavKey; fixturesNote: string | null; record?: boolean }) {
+  const pages: readonly InvestigatorNavKey[] = record ? [...ORDER, RECORD_PAGE] : ORDER;
   return (
     <div className="mb-[clamp(18px,2.6vw,30px)]">
       {fixturesNote ? (
@@ -20,7 +25,7 @@ export function InvestigatorNav({ token, active, fixturesNote }: { token: string
         </p>
       ) : null}
       <nav aria-label="Your pages" className="-mx-1 flex flex-wrap gap-x-1 border-b border-orbit-rule">
-        {ORDER.map((key) => {
+        {pages.map((key) => {
           const on = key === active;
           return (
             <Link
