@@ -233,6 +233,11 @@ export const UCSF_HOLIDAYS: string[] = [
   // 2027
   "2027-01-01", "2027-01-18", "2027-02-15", "2027-03-26", "2027-05-31", "2027-06-18", "2027-07-05",
   "2027-09-06", "2027-11-11", "2027-11-25", "2027-11-26", "2027-12-24", "2027-12-27", "2027-12-31",
+  // 2028. Provisional: UCSF had not published 2028 when these were added (2026-12-29). They follow the
+  // pattern of the years above, a Saturday holiday after a holiday Friday moving to Monday. Check them
+  // against the HR calendar once it is out.
+  "2028-01-03", "2028-01-17", "2028-02-21", "2028-03-31", "2028-05-29", "2028-06-19", "2028-07-04",
+  "2028-09-04", "2028-11-10", "2028-11-23", "2028-11-24", "2028-12-22", "2028-12-25", "2028-12-29",
 ];
 
 /** US federal holidays (observed). Maintain yearly from OPM. */
@@ -241,6 +246,9 @@ export const US_FEDERAL_HOLIDAYS: string[] = [
   "2026-10-12", "2026-11-11", "2026-11-26", "2026-12-25",
   "2027-01-01", "2027-01-18", "2027-02-15", "2027-05-31", "2027-06-18", "2027-07-05", "2027-09-06",
   "2027-10-11", "2027-11-11", "2027-11-25", "2027-12-24",
+  // New Year's Day 2028 is a Saturday, observed the Friday before.
+  "2027-12-31", "2028-01-17", "2028-02-21", "2028-05-29", "2028-06-19", "2028-07-04", "2028-09-04",
+  "2028-10-09", "2028-11-10", "2028-11-23", "2028-12-25",
 ];
 
 function shiftIso(iso: string, days: number): string {

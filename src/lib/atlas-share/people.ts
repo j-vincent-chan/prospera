@@ -291,6 +291,31 @@ export async function readAtlasAsOf(db: SupabaseClient): Promise<AtlasAsOf | nul
   };
 }
 
+export type AtlasGrantsAnswer = { state: "not_copied" } | { state: "not_in_atlas" } | { state: "ready"; checkedOn: string | null; grants: AtlasGrant[] };
+
+/**
+ * One investigator's awards and nothing else, for a page that shows no more
+ * than that: three small reads, where the whole record is fifteen. The rows
+ * and their order are the ones `readAtlasPerson` gives.
+ */
+export async function readAtlasPersonGrants(db: SupabaseClient, investigatorId: string): Promise<AtlasGrantsAnswer> {
+  const [version, found] = await Promise.all([
+    db.from("atlas_version").select("generation").maybeSingle(),
+    db.from("atlas_people_summary").select("person_id, grants_checked_on").eq("investigator_id", investigatorId).maybeSingle(),
+  ]);
+  for (const [what, res] of [["atlas_version", version], ["atlas_people_summary", found]] as const) {
+    if (!res.error) continue;
+    if (MISSING.test(res.error.message)) return { state: "not_copied" };
+    throw new AtlasPeopleError(`reading ${what}: ${res.error.message}`);
+  }
+  if (!version.data) return { state: "not_copied" };
+  if (!found.data) return { state: "not_in_atlas" };
+  const who = found.data as { person_id: string; grants_checked_on: string | null };
+  const grants = await all<AtlasGrant>("atlas_grants", (from, to) => db.from("atlas_grants").select("*").eq("person_id", who.person_id).order("award_key", { ascending: true }).range(from, to));
+  if (!grants) return { state: "not_copied" };
+  return { state: "ready", checkedOn: who.grants_checked_on, grants: sortGrants(grants) };
+}
+
 /** Everything the copy holds about one investigator, by Prospera's id for them. */
 export async function readAtlasPerson(db: SupabaseClient, investigatorId: string): Promise<AtlasPersonAnswer> {
   const asOf = await readAtlasAsOf(db);

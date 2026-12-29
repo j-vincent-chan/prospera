@@ -1,17 +1,18 @@
 import { notFound, redirect } from "next/navigation";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { DecisionScreen, type DecisionStart } from "@/components/orbit/investigator/decision-screen";
 import { InvestigatorNav } from "@/components/orbit/investigator/investigator-nav";
 import { MeOpportunitiesScreen } from "@/components/orbit/investigator/me-opportunities-screen";
 import { MeOpportunityScreen } from "@/components/orbit/investigator/me-opportunity-screen";
 import { MePursuitsScreen } from "@/components/orbit/investigator/me-pursuits-screen";
+import { MeTimeChart } from "@/components/orbit/investigator/me-time-chart";
 import { MeTodayScreen } from "@/components/orbit/investigator/me-today-screen";
 import { PursuitsScreen } from "@/components/orbit/investigator/pursuits-screen";
 import { RecordScreen } from "@/components/orbit/investigator/record-screen";
 import { ResearchScreen } from "@/components/orbit/investigator/research-screen";
 import { SearchScreen } from "@/components/orbit/investigator/search-screen";
 import { getOrbitContext } from "@/lib/orbit/context";
-import { fixtureInvestigatorFacts, fixtureNoticeDetail, fixturePursuitFacts, fixtureResearchFacts } from "@/lib/orbit/fixtures/investigator";
+import { fixtureGrants, fixtureInvestigatorFacts, fixtureNoticeDetail, fixturePursuitFacts, fixtureResearchFacts } from "@/lib/orbit/fixtures/investigator";
 import { FIXTURES_BANNER } from "@/lib/orbit/fixtures/mode";
 import { fixtureRecordFacts } from "@/lib/orbit/fixtures/record";
 import { loadInvestigatorFacts } from "@/lib/orbit/investigator/load";
@@ -23,12 +24,17 @@ import { loadNoticeDetail, routingFor } from "@/lib/orbit/investigator/opportuni
 import { buildPursuits } from "@/lib/orbit/investigator/pursuits";
 import { investigatorV2On } from "@/lib/orbit/investigator/redesign-on";
 import { buildResearch, loadMyResearch } from "@/lib/orbit/investigator/research";
+import { buildMeFunding, buildMeTime } from "@/lib/orbit/investigator/time";
+import type { TimeOpen } from "@/lib/orbit/investigator/time-layout";
+import { loadMeGrants } from "@/lib/orbit/investigator/time-load";
 import { buildMeToday } from "@/lib/orbit/investigator/today";
 import { openAccountPages } from "@/lib/orbit/links/account";
 import { FROM_LIST, FROM_PURSUITS, INVESTIGATOR_PAGES, OPPORTUNITY_PAGES, OWN_ACCOUNT, OWN_OPPORTUNITIES_HREF, ownOpportunityPath, PURSUIT_PARAM, RECORD_PAGE, type InvestigatorNavKey } from "@/lib/orbit/links/paths";
+import type { GrantsAnswer } from "@/lib/orbit/people/atlas-source";
 import { loadRecordFacts } from "@/lib/orbit/record/load";
 import { buildRecordPage } from "@/lib/orbit/record/model";
 import { recordOn } from "@/lib/orbit/record/on";
+import type { HolidayCalendar } from "@/lib/orbit/dates";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -56,6 +62,11 @@ function Framed({ active, note, children }: { active: InvestigatorNavKey; note: 
       {children}
     </>
   );
+}
+
+/** The chart once the grants are read. Today's list does not wait for them. */
+async function TimeWithGrants({ time, grants, calendar }: { time: TimeOpen; grants: Promise<GrantsAnswer>; calendar: HolidayCalendar }) {
+  return <MeTimeChart time={time} funding={buildMeFunding(await grants, time.today, calendar)} />;
 }
 
 /**
@@ -143,7 +154,16 @@ export default async function OwnPages({ params, searchParams }: { params: { pag
   if (investigatorV2On()) {
     // An answer link from the brief, or a link from another page here: the opportunity has a page of its own.
     if (start) redirect(ownOpportunityPath(start.cardId, start.answer));
-    return <MeTodayScreen token={OWN_ACCOUNT} page={buildMeToday(facts, context.calendar)} />;
+    const today = buildMeToday(facts, context.calendar);
+    const time = buildMeTime(facts, today, context.calendar);
+    // Read once the list is ready, and streamed in after it.
+    const grants = opened ? loadMeGrants(opened.admin, opened.link, context.today) : fixtureGrants(searchParams?.grants);
+    const chart = (
+      <Suspense fallback={<MeTimeChart time={time} funding={null} />}>
+        <TimeWithGrants time={time} grants={grants} calendar={context.calendar} />
+      </Suspense>
+    );
+    return <MeTodayScreen token={OWN_ACCOUNT} page={today} chart={chart} />;
   }
   return <DecisionScreen token={OWN_ACCOUNT} page={page} fixturesNote={note} start={start} />;
 }

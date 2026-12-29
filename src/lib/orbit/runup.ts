@@ -10,6 +10,8 @@
  *   - 15 for anything smaller;
  *   - 5 for a letter.
  */
+import { addDays, isWorkingDay, type HolidayCalendar } from "@/lib/orbit/dates";
+
 export const RUNUP_DAYS = { large: 30, small: 15, letter: 5 } as const;
 
 export type RunupSize = keyof typeof RUNUP_DAYS;
@@ -44,4 +46,18 @@ export function slackLine(workingDaysLeft: number, size: RunupSize): string {
   const days = `${n} working ${n === 1 ? "day" : "days"}`;
   if (slack === 0) return `Exactly the usual ${RUNUP_DAYS[size]} working days`;
   return slack < 0 ? `${days} short of the usual ${RUNUP_DAYS[size]}` : `${days} to spare`;
+}
+
+/**
+ * Pure. The last working day to start on and still have the usual run-up
+ * before `due`. Counted the way the days left are counted: on that day there
+ * are exactly the usual number left, and nothing to spare.
+ */
+export function startByOf(due: string, size: RunupSize, calendar: HolidayCalendar): string {
+  let day = due.slice(0, 10);
+  for (let left: number = RUNUP_DAYS[size]; left > 0; ) {
+    day = addDays(day, -1);
+    if (isWorkingDay(day, calendar)) left -= 1;
+  }
+  return day;
 }

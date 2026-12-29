@@ -67,3 +67,17 @@ describe("words for dates and counts", () => {
     expect(countOf(1, "opportunity", "opportunities")).toBe("1 opportunity");
   });
 });
+
+describe("the holiday lists", () => {
+  it("hold every year a twelve-month chart can reach, on weekdays, in order and once each", () => {
+    for (const list of [UCSF_HOLIDAYS, US_FEDERAL_HOLIDAYS]) {
+      expect(new Set(list).size).toBe(list.length);
+      expect([...list].sort()).toEqual(list);
+      for (const d of list) expect(isWorkingDay(d, "none"), d).toBe(true);
+      expect(list.filter((d) => d.startsWith("2028-")).length).toBeGreaterThanOrEqual(10);
+    }
+    // New Year's Day 2028 is a Saturday: the federal holiday is the Friday before it.
+    expect(isWorkingDay("2027-12-31", "us_federal")).toBe(false);
+    expect(isWorkingDay("2028-02-21", "ucsf")).toBe(false);
+  });
+});

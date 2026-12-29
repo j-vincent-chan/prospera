@@ -23,7 +23,8 @@ import type { MeGroup } from "@/lib/orbit/investigator/me-words";
 import { buildInvestigatorPage, MAX_CARDS, orderCards, type Card, type CardFacts, type InvestigatorFacts } from "@/lib/orbit/investigator/model";
 import { buildPursuits } from "@/lib/orbit/investigator/pursuits";
 import { money } from "@/lib/orbit/opportunities/model";
-import { runupSizeOf, slackLine, slackOf } from "@/lib/orbit/runup";
+import { timingOf } from "@/lib/orbit/opportunity/model";
+import { slackLine, slackOf, type RunupSize } from "@/lib/orbit/runup";
 
 /** A date this many working days ahead, or fewer, puts a row that waits on the person first. */
 export const NEAR_DAYS = 10;
@@ -55,6 +56,9 @@ const longDay = (iso: string): string => new Date(`${iso}T12:00:00Z`).toLocaleDa
 
 type Near = { on: string; left: number; campus: boolean };
 
+/** What the notice's own date asks for, as the strategists' pages have it: a letter where the next date is a letter's. */
+const sizeOf = (c: CardFacts, today: string, calendar: HolidayCalendar): RunupSize => timingOf(c.notice, null, today, calendar).size;
+
 /** The next date the person has to meet: the campus's own where one is ahead, otherwise the sponsor's. */
 function nextDate(c: CardFacts, today: string, calendar: HolidayCalendar): Near | null {
   const campus = c.limited?.internalDue ? day(c.limited.internalDue) : null;
@@ -63,14 +67,13 @@ function nextDate(c: CardFacts, today: string, calendar: HolidayCalendar): Near 
   return due && due >= today ? { on: due, left: workingDaysBetween(today, due, calendar), campus: false } : null;
 }
 
-function factsOf(c: CardFacts, card: Card, near: Near | null, today: string): string[] {
+function factsOf(c: CardFacts, card: Card, near: Near | null, today: string, size: RunupSize): string[] {
   const n = c.notice;
-  const size = runupSizeOf(n);
   return [
     card.overline || null,
     n.ceiling != null ? `Up to ${money(n.ceiling)}` : null,
     near?.campus ? `Campus deadline ${shortDate(near.on, today)}` : null,
-    n.due ? `Due ${shortDate(n.due, today)}` : n.dueNote,
+    n.due ? `${size === "letter" ? "Letter of intent" : "Due"} ${shortDate(n.due, today)}` : n.dueNote,
     // The usual run-up is for a whole application, so it is not said beside a campus deadline.
     near && !near.campus ? slackLine(near.left, size) : null,
   ].filter((f): f is string => Boolean(f));
@@ -80,11 +83,12 @@ function rowOf(c: CardFacts, card: Card, group: MeGroup, today: string, calendar
   const near = nextDate(c, today, calendar);
   const inv = c.invitation;
   const first = inv?.senderName?.trim().split(/\s+/)[0] || null;
-  const short = near ? !near.campus && slackOf(near.left, runupSizeOf(c.notice)) < 0 : false;
+  const size = sizeOf(c, today, calendar);
+  const short = near ? !near.campus && slackOf(near.left, size) < 0 : false;
   const dated = near ? { value: String(near.left), label: `working ${near.left === 1 ? "day" : "days"} ${near.campus ? "to the campus deadline" : "left"}`, warn: short || near.left <= NEAR_DAYS } : null;
   // Where applications are taken at any time, the place of the count says so.
   const found = dated ?? (c.notice.rolling ? { value: "Rolling", label: "no deadline", warn: false } : null);
-  const base = { id: c.opportunityId, over: card.from.replace(/\.$/, ""), facts: factsOf(c, card, near, today), card };
+  const base = { id: c.opportunityId, over: card.from.replace(/\.$/, ""), facts: factsOf(c, card, near, today, size), card };
 
   if (group === "waiting" && inv) {
     if (near && near.left <= NEAR_DAYS) return { ...base, figure: dated, why: `Near the top because ${near.campus ? "the campus deadline" : "the due date"} is close.` };
