@@ -166,7 +166,7 @@ export function PeopleAtlasScreen({ page, rows, atlasRead = true }: { page: Peop
             </label>
             <label className="flex flex-col gap-1.5 text-[13px] text-orbit-muted">
               Order
-              <select value={order} onChange={(e) => setOrder(e.target.value as PeopleOrder)} className={cn(field, "pr-8")}>
+              <select value={order} onChange={(e) => setOrder(e.target.value as PeopleOrder)} className={field}>
                 {PEOPLE_ORDERS.map(([id, word]) => (
                   <option key={id} value={id}>
                     {word}

@@ -9,7 +9,7 @@ export const Select = forwardRef<
     <select
       ref={ref}
       className={cn(
-        "rounded-control border border-line-control bg-card pl-3 pr-8 text-ink",
+        "rounded-control border border-line-control bg-card pl-3 pr-9 text-ink",
         "select-chevron appearance-none",
         "disabled:cursor-not-allowed disabled:bg-canvas disabled:text-ink-muted",
         size === 36 ? "h-9 text-body" : size === 32 ? "h-8 text-dense" : "h-[30px] text-dense",
