@@ -20,6 +20,8 @@ export type NoticeReading = {
   period: { years: number; sentence: string } | null;
   /** The notice invites any qualified individual to lead, and its eligibility text names no career stage. */
   anyLead: boolean;
+  /** The notice's own sentence on who may lead, where its eligibility text has one. Shown where `anyLead` does not settle it. */
+  leadWords: string | null;
   /** The notice says one organization may send more than one application. */
   several: boolean;
   /** The notice says no part of the project may be based abroad. False also when the text does not say. */
@@ -65,6 +67,17 @@ function periodOf(sections: readonly Section[]): NoticeReading["period"] {
 }
 
 const STAGE = /\b(?:early[-\s]stage|new\s+investigators?|ESIs?|career\s+development|mentor(?:ed|s)?|trainees?|postdoctoral|fellows?|independent\s+(?:faculty|position|appointment))\b/i;
+
+const LEAD_ROLE = /\b(?:PD\/PIs?|PIs?|program\s+directors?|project\s+directors?|principal\s+investigators?|lead\s+investigators?|individual(?:\(s\)|s)?\s+with\s+the\s+skills)\b/i;
+
+function leadWordsOf(eligibility: readonly Section[]): string | null {
+  const ordered = [...eligibility.filter((s) => /eligible\s+individuals/i.test(s.heading)), ...eligibility.filter((s) => !/eligible\s+individuals/i.test(s.heading))];
+  for (const s of ordered) {
+    const sentence = sentencesOf(s.text).map((x) => x.replace(/^[-•*]\s*/, "")).find((x) => x.length >= 40 && !x.endsWith(":") && LEAD_ROLE.test(x));
+    if (sentence) return clip(sentence, 300);
+  }
+  return null;
+}
 
 const LIST_INTRO = /(?:not\s+(?:be\s+)?(?:considered\s+)?responsive|non-?responsive)[^\n]*$|will\s+not\s+be\s+reviewed[^\n]*$/i;
 /** A line that starts something else: another list, or a pointer elsewhere. */
@@ -123,6 +136,7 @@ export function readNotice(value: unknown): NoticeReading | null {
     budget: budgetOf(sections),
     period: periodOf(sections),
     anyLead: /\bany\s+individual(?:\(s\)|s)?\s+with\s+the\s+skills\b/i.test(words) && !STAGE.test(words),
+    leadWords: leadWordsOf(eligibility),
     several: /\bmay\s+submit\s+more\s+than\s+one\s+application\b/i.test(words),
     domesticOnly: /foreign\s+components?[^.]{0,80}\bare\s+not\s+allowed/i.test(words),
     turnedAway: turned.items,

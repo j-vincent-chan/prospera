@@ -75,6 +75,9 @@ export type BriefInput = {
   institution: string;
 };
 
+/** What the funder's side of the page needs: the notice, and nothing about any person. */
+export type NoticeInput = Omit<BriefInput, "rows" | "matching" | "lead">;
+
 const WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
 const count = (n: number): string => WORDS[n] ?? String(n);
 const lower = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1);
@@ -90,7 +93,7 @@ export const LARGE_REQUEST = { amount: "$500,000", days: 42 } as const;
 export const largeRequestApplies = (n: CatalogNotice, reading: NoticeReading | null): boolean => n.funder === "NIH" && n.bucket === "open" && reading?.budget?.unlimited === true && !/^RFA-/i.test(n.number ?? "");
 
 /** Pure. The dates new applications can still be sent on, soonest first. */
-function newDates(input: BriefInput): ReceiptCycle[] {
+function newDates(input: NoticeInput): ReceiptCycle[] {
   const seen = new Set<string>();
   return input.cycles
     .filter((c) => c.kind === "new" && c.due >= input.today && (!input.about?.expirationDate || c.due <= input.about.expirationDate))
@@ -99,11 +102,14 @@ function newDates(input: BriefInput): ReceiptCycle[] {
 }
 
 /** The first later date that leaves the usual run-up. Only on the sponsor's own calendar: a campus deadline for one round says nothing about the next. */
-function laterDate(input: BriefInput): string | null {
+export function laterDate(input: NoticeInput): string | null {
   const { timing, today, calendar, notice } = input;
   if (timing.internal || timing.size === "letter" || !notice.due) return null;
   return newDates(input).find((c) => c.due > notice.due! && workingDaysBetween(today, c.due, calendar) >= RUNUP_DAYS[timing.size])?.due ?? null;
 }
+
+/** Pure. A career or training award, which has its own rules on who may hold it. */
+export const isCareerAward = (code: string | null): boolean => /\b[KFT]\d\d\b|\bR(?:00|25)\b/i.test(code ?? "");
 
 /** Whether the institution is among the applicants the sponsor lists. Null when the list does not settle it. */
 export function institutionListed(applicantTypes: string | null | undefined): boolean | null {
@@ -166,7 +172,7 @@ function callOf(input: BriefInput, large: boolean): Call | null {
 // The strip of facts
 // ---------------------------------------------------------------------------
 
-function stripOf(input: BriefInput, large: boolean): StripFact[] {
+function stripOf(input: NoticeInput, large: boolean): StripFact[] {
   const { notice: n, timing, today, reading, block, cap, about, institution } = input;
   const out: StripFact[] = [];
 
@@ -193,7 +199,7 @@ function stripOf(input: BriefInput, large: boolean): StripFact[] {
   out.push({ label: "Length", value: reading?.period ? `Up to ${countOf(reading.period.years, "year")}` : "Not listed", note: start, tone: "plain" });
 
   // The invitation to "any individual" is NIH's standard wording, and it is also on career awards, whose rules are elsewhere in the notice.
-  const career = /\b[KFT]\d\d\b|\bR(?:00|25)\b/i.test(n.code ?? "");
+  const career = isCareerAward(n.code);
   out.push(
     n.early
       ? { label: "Who can lead", value: "Early-stage or new", note: "Check each person’s status before asking.", tone: "check" }
@@ -302,7 +308,7 @@ const confirmTrial = (row: PersonRow): Side => ({ status: "confirm", word: "To c
 // Dates, and the note to share
 // ---------------------------------------------------------------------------
 
-function datesOf(input: BriefInput, large: boolean): DateMark[] {
+function datesOf(input: NoticeInput, large: boolean): DateMark[] {
   const { notice: n, timing, today, routing, cycles, block } = input;
   if (n.bucket !== "open") return [];
   const marks: Array<Omit<DateMark, "day" | "urgent">> = [];
@@ -323,7 +329,7 @@ function datesOf(input: BriefInput, large: boolean): DateMark[] {
     .map((m) => ({ ...m, day: m.iso === today ? `Today, ${shortDate(m.iso, today)}` : shortDate(m.iso, today), urgent: m.iso === today }));
 }
 
-function cycleRows(input: BriefInput, large: boolean): CycleRow[] {
+function cycleRows(input: NoticeInput, large: boolean): CycleRow[] {
   const fresh = newDates(input).slice(0, 3);
   if (fresh.length < 2) return [];
   return fresh.map((c, i) => {
@@ -343,19 +349,25 @@ function shareOf(input: BriefInput, strip: readonly StripFact[]): string {
   return [`${n.title}${n.number ? ` (${n.number})` : ""}, ${[n.funder, n.code ?? n.mechanism].filter(Boolean).join(" ")}.`, facts ? `${facts}.` : null, input.timing.control && n.bucket !== "closed" ? `${due.label} ${due.value}.` : null].filter(Boolean).join(" ");
 }
 
+/** Pure. The funder's side alone, for a reader who is not on the team: the facts, what the notice wants and turns away, and its dates. It takes no person and says nothing about one. */
+export function sponsorSide(input: NoticeInput): Pick<Brief, "strip" | "topics" | "turnedAway" | "turnedAwayMore" | "dates"> {
+  const large = largeRequestApplies(input.notice, input.reading);
+  return { strip: stripOf(input, large), topics: input.reading?.topics ?? [], turnedAway: input.reading?.turnedAway ?? [], turnedAwayMore: input.reading?.turnedAwayMore ?? false, dates: datesOf(input, large) };
+}
+
 /** Pure. The decision view for one notice. */
 export function buildBrief(input: BriefInput): Brief {
   const large = largeRequestApplies(input.notice, input.reading);
-  const strip = stripOf(input, large);
+  const { strip, topics, turnedAway, turnedAwayMore, dates } = sponsorSide(input);
   return {
     call: callOf(input, large),
     strip,
     checks: checksFor(input, null),
     byPerson: Object.fromEntries(input.rows.map((r) => [r.id, checksFor(input, r)])),
-    topics: input.reading?.topics ?? [],
-    turnedAway: input.reading?.turnedAway ?? [],
-    turnedAwayMore: input.reading?.turnedAwayMore ?? false,
-    dates: datesOf(input, large),
+    topics,
+    turnedAway,
+    turnedAwayMore,
+    dates,
     cycles: cycleRows(input, large),
     share: shareOf(input, strip),
   };

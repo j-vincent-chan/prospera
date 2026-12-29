@@ -158,7 +158,7 @@ describe("an opened row", () => {
   });
 
   it("quotes what the notice insists on, and leaves the part out when the notice says nothing", () => {
-    const insisting = raiseDetailOf({ page: { ...page, rule: "Clinical trials are not allowed" }, facts: { ...facts, reading: { budget: null, period: null, anyLead: false, several: false, domesticOnly: false, turnedAway: ["One", "Two", "Three", "Four"], turnedAwayMore: false, topics: [] } }, personId: maya.id, firstName: "Maya", slug: null, together: null, today: FIXTURE_TODAY });
+    const insisting = raiseDetailOf({ page: { ...page, rule: "Clinical trials are not allowed" }, facts: { ...facts, reading: { budget: null, period: null, anyLead: false, leadWords: null, several: false, domesticOnly: false, turnedAway: ["One", "Two", "Three", "Four"], turnedAwayMore: false, topics: [] } }, personId: maya.id, firstName: "Maya", slug: null, together: null, today: FIXTURE_TODAY });
     expect(insisting.insists).toEqual(["Clinical trials are not allowed.", "One.", "Two.", "Three."]);
     expect(insisting.insistsMore).toBe(true);
     const silent = raiseDetailOf({ page: { ...page, rule: null }, facts: { ...facts, reading: null }, personId: maya.id, firstName: "Maya", slug: null, together: null, today: FIXTURE_TODAY });

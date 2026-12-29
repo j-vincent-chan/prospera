@@ -38,6 +38,16 @@ describe("what real NIH notices say", () => {
   });
 });
 
+describe("the notice's own sentence on who may lead", () => {
+  const at = (text: string, heading = "Eligible Individuals (Program Director/Principal Investigator)") => readNotice([{ part: 2, section: "III.1", heading, text }])?.leadWords ?? null;
+  it("is given whole, and only where a sentence speaks of the lead", () => {
+    const words = "The Program Director must hold a full-time faculty appointment at the applicant organization.";
+    expect(at(`Read this section first.\n${words}`)).toBe(words);
+    expect(at("Higher education institutions may apply for this award from this office.")).toBeNull();
+    expect(readNotice(null)).toBeNull();
+  });
+});
+
 describe("what it will not guess", () => {
   it("is null with no sectioned text", () => {
     for (const v of [null, undefined, "text", [], [{ heading: "x" }]]) expect(readNotice(v)).toBeNull();

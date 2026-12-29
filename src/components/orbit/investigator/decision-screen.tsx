@@ -24,8 +24,8 @@ const rule = "border-t border-orbit-rule";
 const labelBase = cn(overline, "m-0 tracking-[0.07em]");
 const label = cn(labelBase, "text-orbit-muted");
 
-/** The three answers of one card, chosen and then sent. Also used inside a row on the redesigned Today. */
-export function Choices({ card, token, picked, onDone }: { card: Card; token: string; picked: Answer | null; onDone: () => void }) {
+/** The three answers of one card, chosen and then sent. Also used in a row on the redesigned Today and beside an opportunity. */
+export function Choices({ card, token, picked, onDone, stacked = false }: { card: Card; token: string; picked: Answer | null; onDone: () => void; /** One under another, for a narrow panel. */ stacked?: boolean }) {
   const { pending, write } = useOrbitWrite();
   const [choice, setChoice] = useState<Answer | null>(picked ?? card.answer?.value ?? null);
   const [reason, setReason] = useState(card.answer?.reason ?? "");
@@ -52,7 +52,7 @@ export function Choices({ card, token, picked, onDone }: { card: Card; token: st
           You chose {ANSWER_WORD[picked]} in the email. It is not sent yet: press the button below to send it, or choose another.
         </p>
       ) : null}
-      <div role="group" aria-label="Your answer" className="grid gap-2.5 min-[620px]:grid-cols-3">
+      <div role="group" aria-label="Your answer" className={cn("grid gap-2.5", !stacked && "min-[620px]:grid-cols-3")}>
         {ANSWERS.map((a) => {
           const on = choice === a;
           return (

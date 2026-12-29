@@ -133,12 +133,23 @@ describe("who can reach a private answer", () => {
   it("the redesigned view adds no reader, and a personal link does not ask for it", () => {
     expect(naming("investigatorV2On")).toEqual(["src/app/(orbit-me)/layout.tsx", "src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/app/actions/orbit-investigator-actions.ts", "src/lib/orbit/investigator/redesign-on.ts"]);
     expect(naming("buildMeToday")).toEqual(["src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/components/orbit/investigator/me-today-screen.tsx", "src/lib/orbit/investigator/today.ts"]);
+    // Step 2: the opportunity page, and the one reader of a notice's text for it.
+    expect(naming("buildMeOpportunity")).toEqual(["src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/components/orbit/investigator/me-opportunity-screen.tsx", "src/lib/orbit/investigator/opportunity-load.ts", "src/lib/orbit/investigator/opportunity.ts"]);
+    expect(naming("loadNoticeDetail")).toEqual(["src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/lib/orbit/fixtures/investigator.ts", "src/lib/orbit/investigator/opportunity-load.ts"]);
     // Pure rules: no database, and nothing from the assessment.
     expect(sources.find((f) => f.path === "src/lib/orbit/investigator/today.ts")!.text).not.toMatch(/supabase|@\/lib\/fit|tiers|\.from\(/);
   });
 
+  it("the opportunity page is not built from the strategists' loader, and its drawings do not bring the words for a fit", () => {
+    const text = (path: string) => sources.find((f) => f.path === path)!.text;
+    for (const path of ["src/lib/orbit/investigator/opportunity.ts", "src/lib/orbit/investigator/opportunity-load.ts"]) expect(text(path), path).not.toMatch(/opportunity\/load"|buildBrief|buildOpportunityPage|@\/lib\/fit|orbit\/tiers|\.(insert|update|upsert|delete)\(/);
+    for (const path of ["src/components/orbit/investigator/me-opportunity-screen.tsx", "src/components/orbit/opportunity/notice-view.tsx"]) expect(text(path), path).not.toMatch(/decision-view"|orbit\/tiers|TIER_|@\/lib\/fit/);
+    // Of the office's campus record, one word is asked for.
+    expect(text("src/lib/orbit/investigator/opportunity-load.ts")).toContain('.from("limited_submission_checks").select("state")');
+  });
+
   it("nothing logs on the investigator's side", () => {
-    for (const path of ["src/lib/orbit/investigator/today.ts", "src/lib/orbit/investigator/me-words.ts", "src/components/orbit/investigator/me-today-screen.tsx", "src/components/orbit/investigator/me-nav.tsx", "src/components/orbit/investigator/me-shell.tsx", "src/app/(orbit-me)/layout.tsx", "src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/lib/orbit/links/account.ts", "src/lib/orbit/investigator/directions.ts", "src/lib/orbit/investigator/interest.ts", "src/lib/orbit/investigator/research.ts", "src/lib/orbit/investigator/search.ts", "src/lib/orbit/investigator/open-page.ts", "src/app/(orbit-public)/i/[token]/pursuits/page.tsx", "src/app/(orbit-public)/i/[token]/search/page.tsx", "src/app/(orbit-public)/i/[token]/research/page.tsx", "src/lib/orbit/investigator/private.ts", "src/lib/orbit/investigator/load.ts", "src/lib/orbit/links/store.ts", "src/lib/orbit/links/open.ts", "src/app/actions/orbit-investigator-actions.ts", "src/app/(orbit-public)/i/[token]/page.tsx"]) {
+    for (const path of ["src/lib/orbit/investigator/opportunity.ts", "src/lib/orbit/investigator/opportunity-load.ts", "src/components/orbit/investigator/me-opportunity-screen.tsx", "src/lib/orbit/investigator/today.ts", "src/lib/orbit/investigator/me-words.ts", "src/components/orbit/investigator/me-today-screen.tsx", "src/components/orbit/investigator/me-nav.tsx", "src/components/orbit/investigator/me-shell.tsx", "src/app/(orbit-me)/layout.tsx", "src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/lib/orbit/links/account.ts", "src/lib/orbit/investigator/directions.ts", "src/lib/orbit/investigator/interest.ts", "src/lib/orbit/investigator/research.ts", "src/lib/orbit/investigator/search.ts", "src/lib/orbit/investigator/open-page.ts", "src/app/(orbit-public)/i/[token]/pursuits/page.tsx", "src/app/(orbit-public)/i/[token]/search/page.tsx", "src/app/(orbit-public)/i/[token]/research/page.tsx", "src/lib/orbit/investigator/private.ts", "src/lib/orbit/investigator/load.ts", "src/lib/orbit/links/store.ts", "src/lib/orbit/links/open.ts", "src/app/actions/orbit-investigator-actions.ts", "src/app/(orbit-public)/i/[token]/page.tsx"]) {
       expect(sources.find((f) => f.path === path)!.text, path).not.toMatch(/console\.(log|warn|error|info|debug)/);
     }
   });

@@ -25,3 +25,7 @@ export const RECORD_PAGE = "record" as const;
 export type InvestigatorNavKey = InvestigatorPageKey | typeof RECORD_PAGE;
 /** Pure. */
 export const investigatorPath = (token: string, page: InvestigatorNavKey = "for-you"): string => (page === "for-you" ? linkPath(token) : `${linkPath(token)}/${page}`);
+
+/** One opportunity's own page in the redesigned Investigator view, with an answer chosen on it where a link carries one. It is chosen, never sent. */
+export const OPPORTUNITY_PAGES = "opportunities" as const;
+export const ownOpportunityPath = (id: string, answer?: string | null): string => `${OWN_PAGES_HREF}/${OPPORTUNITY_PAGES}/${encodeURIComponent(id)}${answer ? `?a=${answer}` : ""}`;
