@@ -203,6 +203,15 @@ describe("check 4: reminders, and what is finished", () => {
     expect([morningPlaceOf(line.rowId), morningPlaceOf(second!)]).toEqual([{ place: 1, rowId: second }, null]);
   });
 
+  it("does not wait for a reminder that a newly given deadline has overtaken", () => {
+    const set = { records: [record("spatial", { remindOn: "2027-01-11", remindSetOn: "2026-12-17" })] };
+    const given = (reportedDue: string) => brief(calls({ spatial: check("known", { reportedDue, updatedAt: EARLIER, updatedBy: "a-teammate" }) }), set);
+    const p = given("2027-01-05");
+    expect(notice(p, "spatial")).toMatchObject({ handled: false, back: "Your reminder for Jan 11 falls after the internal deadline (Jan 5), so this did not wait for it. Choose an earlier day or clear it." });
+    expect(p.returns).toEqual([expect.objectContaining({ tag: "returned" })]);
+    expect(notice(given("2027-01-12"), "spatial")).toBeUndefined();
+  });
+
   it("counts a day in Pacific time: yesterday evening is not today", () => {
     const evening = { records: [record("spatial", { note: "Late.", updatedAt: `${TODAY}T02:00:00Z` })] };
     expect(notice(brief(calls(), evening), "spatial")!.handled).toBe(false);
