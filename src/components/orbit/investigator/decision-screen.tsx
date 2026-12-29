@@ -24,7 +24,8 @@ const rule = "border-t border-orbit-rule";
 const labelBase = cn(overline, "m-0 tracking-[0.07em]");
 const label = cn(labelBase, "text-orbit-muted");
 
-function Choices({ card, token, picked, onDone }: { card: Card; token: string; picked: Answer | null; onDone: () => void }) {
+/** The three answers of one card, chosen and then sent. Also used inside a row on the redesigned Today. */
+export function Choices({ card, token, picked, onDone }: { card: Card; token: string; picked: Answer | null; onDone: () => void }) {
   const { pending, write } = useOrbitWrite();
   const [choice, setChoice] = useState<Answer | null>(picked ?? card.answer?.value ?? null);
   const [reason, setReason] = useState(card.answer?.reason ?? "");

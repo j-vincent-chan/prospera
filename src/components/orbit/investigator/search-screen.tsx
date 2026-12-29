@@ -35,7 +35,7 @@ function Marked({ title, marks }: { title: string; marks: SearchRow["marks"] }) 
   return <>{out}</>;
 }
 
-export function SearchScreen({ token, office, initial = null }: { token: string; office: string; /** A search already run on the server: a direction's "see what is open". */ initial?: SearchResult | null }) {
+export function SearchScreen({ token, office, home = "For you", initial = null }: { token: string; office: string; /** What the page with their cards is called. */ home?: string; /** A search already run on the server: a direction's "see what is open". */ initial?: SearchResult | null }) {
   const { pending, write } = useOrbitWrite();
   const [query, setQuery] = useState(initial?.query ?? "");
   const [result, setResult] = useState<SearchResult | null>(initial);
@@ -72,7 +72,7 @@ export function SearchScreen({ token, office, initial = null }: { token: string;
     <div>
       <p className={cn(overline, "m-0 tracking-[0.07em] text-orbit-blue")}>Search</p>
       <h1 className={cn(pageTitle, "mt-2")}>Look for something yourself.</h1>
-      <p className="mb-0 mt-3 max-w-[760px] font-orbit-serif text-[clamp(18px,2vw,22px)] leading-snug text-orbit-text">For you holds what fits your record. This searches everything that is open or forecast, matched or not.</p>
+      <p className="mb-0 mt-3 max-w-[760px] font-orbit-serif text-[clamp(18px,2vw,22px)] leading-snug text-orbit-text">{home} holds what fits your record. This searches everything that is open or forecast, matched or not.</p>
 
       <form role="search" onSubmit={submit} className="mt-5 flex flex-wrap items-end gap-2.5">
         <label className="min-w-0 flex-[1_1_320px]">
