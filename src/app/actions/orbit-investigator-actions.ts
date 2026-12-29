@@ -44,6 +44,7 @@
  * Every write is wrapped with `orbitAction`: in fixtures mode it answers
  * "nothing was saved" and stops.
  */
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { resolveNoticeLinks } from "@/lib/funding-opportunities/notice-links";
@@ -51,12 +52,14 @@ import { isoToday } from "@/lib/funding-opportunities/receipt-cycles";
 import { orbitAction, type FixturesResult } from "@/lib/orbit/fixtures/action";
 import { CADENCES } from "@/lib/orbit/brief/model";
 import { setCadence } from "@/lib/orbit/brief/store";
-import { FIXTURE_LINK_TOKEN, fixtureSearch } from "@/lib/orbit/fixtures/investigator";
+import { FIXTURE_LINK_TOKEN, fixtureListSearch, fixtureSearch } from "@/lib/orbit/fixtures/investigator";
 import { orbitFixtures } from "@/lib/orbit/fixtures/mode";
 import { addDirection, DIRECTION_MAX, removeDirection, setDirectionShared } from "@/lib/orbit/investigator/directions";
 import { changeAskedAnswer, recordSearchInterest } from "@/lib/orbit/investigator/interest";
 import { loadInvestigatorFacts } from "@/lib/orbit/investigator/load";
 import { ANSWERS, cardFor, REASON_MAX, toResponse } from "@/lib/orbit/investigator/model";
+import { ORDERS, QUICK } from "@/lib/orbit/investigator/opp-order";
+import { searchMyOpportunities, type OppSearch } from "@/lib/orbit/investigator/opportunities";
 import { clearOutside, writeOwnAnswer } from "@/lib/orbit/investigator/private";
 import { investigatorV2On } from "@/lib/orbit/investigator/redesign-on";
 import { loadOpenCatalog } from "@/lib/orbit/investigator/research";
@@ -225,6 +228,14 @@ export async function notMyLinkAction(input: z.input<typeof tokenInput>): Promis
 /** What the page with a person's cards is called: "Today" on an account's own pages once they are redesigned. */
 const homeWord = (token: string): string => (token === OWN_ACCOUNT && investigatorV2On() ? "Today" : "For you");
 
+/** The sponsor's page for each notice shown, by the rule every other screen uses. */
+async function addNoticeUrls(admin: SupabaseClient, rows: Array<{ id: string; noticeUrl: string | null }>): Promise<void> {
+  if (!rows.length) return;
+  const { data } = await admin.from("funding_opportunities").select("id, guide_url, guide_fetch_status, source_system, source_opportunity_id, raw_payload_json").in("id", rows.map((r) => r.id));
+  const urlOf = new Map(((data ?? []) as Array<Parameters<typeof resolveNoticeLinks>[0] & { id: string }>).map((row) => [row.id, resolveNoticeLinks(row).primary?.url ?? null]));
+  for (const row of rows) row.noticeUrl = urlOf.get(row.id) ?? null;
+}
+
 const searchInput = z.object({ token: pagesKey, query: z.string().max(QUERY_MAX) });
 
 /**
@@ -245,12 +256,25 @@ export async function searchOpenAction(input: z.input<typeof searchInput>): Prom
   if (!facts) return { ok: false, error: INVALID };
   if (!catalog.index) return { ok: false, error: "The list of opportunities could not be read just now. Please try again." };
   const result = searchOpen(parsed.data.query, { index: catalog.index, today, limited: catalog.limited, cards: facts.cards, office: facts.office, home: homeWord(parsed.data.token) });
-  // The sponsor's page for each notice shown, by the rule every other screen uses.
-  if (result.rows.length) {
-    const { data } = await opened.admin.from("funding_opportunities").select("id, guide_url, guide_fetch_status, source_system, source_opportunity_id, raw_payload_json").in("id", result.rows.map((r) => r.id));
-    const urlOf = new Map(((data ?? []) as Array<Parameters<typeof resolveNoticeLinks>[0] & { id: string }>).map((row) => [row.id, resolveNoticeLinks(row).primary?.url ?? null]));
-    for (const row of result.rows) row.noticeUrl = urlOf.get(row.id) ?? null;
-  }
+  await addNoticeUrls(opened.admin, result.rows);
+  return { ok: true, result };
+}
+
+const listInput = z.object({ token: z.literal(OWN_ACCOUNT), query: z.string().max(QUERY_MAX), quick: z.array(z.enum(QUICK)).max(QUICK.length), order: z.enum(ORDERS), /** Which holidays the page counted with. It changes a count of days and nothing else. */ calendar: z.enum(["ucsf", "us_federal", "none"]) });
+
+/** The same search for the redesigned Opportunities page: a read, neither logged nor kept. The signed-in person's own pages only. */
+export async function searchListAction(input: z.input<typeof listInput>): Promise<{ ok: true; result: OppSearch } | { ok: false; error: string }> {
+  const parsed = listInput.safeParse(input);
+  if (!parsed.success || !investigatorV2On()) return { ok: false, error: "That search could not be read. Try fewer words." };
+  const { query, quick, order, calendar } = parsed.data;
+  if (orbitFixtures()) return { ok: true, result: fixtureListSearch(query, { quick, order, calendar }) };
+  const opened = await openPages(OWN_ACCOUNT);
+  if (!opened) return { ok: false, error: "Your pages could not be opened. Please reload and try again." };
+  const today = isoToday();
+  const [facts, catalog] = await Promise.all([loadInvestigatorFacts(opened.admin, opened.link, today), loadOpenCatalog(opened.admin, today)]);
+  if (!facts || !catalog.index) return { ok: false, error: "The list of opportunities could not be read just now. Please try again." };
+  const result = searchMyOpportunities(query, { index: catalog.index, limited: catalog.limited, facts, home: homeWord(OWN_ACCOUNT), calendar, quick, order });
+  await addNoticeUrls(opened.admin, result.rows);
   return { ok: true, result };
 }
 

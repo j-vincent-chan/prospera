@@ -13,6 +13,9 @@ import { fixtureCatalog } from "@/lib/orbit/fixtures/catalog";
 import { fixturePageFacts } from "@/lib/orbit/fixtures/opportunity";
 import { fixturePublications } from "@/lib/orbit/fixtures/people";
 import type { ResearchFacts } from "@/lib/orbit/investigator/research";
+import type { HolidayCalendar } from "@/lib/orbit/dates";
+import type { Order, Quick } from "@/lib/orbit/investigator/opp-order";
+import { searchMyOpportunities, type OppSearch } from "@/lib/orbit/investigator/opportunities";
 import { NO_DETAIL, type NoticeDetail } from "@/lib/orbit/investigator/opportunity";
 import { officeWord } from "@/lib/orbit/investigator/opportunity-load";
 import { searchOpen, type SearchResult } from "@/lib/orbit/investigator/search";
@@ -82,6 +85,9 @@ export function fixtureSearch(token: string, query: string, home?: string): Sear
   const facts = fixtureInvestigatorFacts();
   return searchOpen(query, { index: fixtureIndex(), today: FIXTURE_TODAY, limited: new Set(Array.from(fixtureCatalog().limited.keys())), cards: facts.cards, office: facts.office, home });
 }
+
+/** The same invented catalog, searched as the redesigned Opportunities page searches. */
+export const fixtureListSearch = (query: string, how: { quick: readonly Quick[]; order: Order; calendar: HolidayCalendar }): OppSearch => searchMyOpportunities(query, { index: fixtureIndex(), limited: new Set(Array.from(fixtureCatalog().limited.keys())), facts: fixtureInvestigatorFacts(), home: "Today", ...how });
 
 /**
  * The invented "My research". `learned` is a looking aid: fixtures mode

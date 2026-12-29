@@ -97,7 +97,6 @@ describe("an answer link from the brief", () => {
 describe("the address", () => {
   it("is a page only for this person's own opportunities, and only in the redesigned view", async () => {
     await expect(open(["opportunities", "00000000-0000-4000-8000-0000000000ff"])).rejects.toThrow("NOT_FOUND");
-    await expect(open(["opportunities"])).rejects.toThrow("NOT_FOUND");
     vi.stubEnv("ORBIT_INVESTIGATOR_V2", "0");
     await expect(open(["opportunities", sent])).rejects.toThrow("NOT_FOUND");
     // With the setting off, the brief's link opens the page it always did.
@@ -105,13 +104,21 @@ describe("the address", () => {
   });
 });
 
+describe("the way back", () => {
+  it("leads to where it was opened from", async () => {
+    const back = async (searchParams: Record<string, string>) => (await mount((await open(["opportunities", sent], searchParams)) as ReactElement)).querySelector("article a")!;
+    expect((await back({})).getAttribute("href")).toBe("/orbit/me");
+    expect((await back({ from: "list" })).getAttribute("href")).toBe("/orbit/me/opportunities");
+  });
+});
+
 describe("the page", () => {
-  it("lists six checks, says which are questions, offers no way to answer them, and marks Today", async () => {
+  it("lists six checks, says which are questions, offers no way to answer them, and marks Opportunities", async () => {
     const host = await mount((await open(["opportunities", sent])) as ReactElement);
     expect(host.querySelectorAll("[data-check]")).toHaveLength(6);
     expect(host.querySelector('[data-check="room"]')!.getAttribute("data-status")).toBe("yours");
     expect(host.querySelectorAll("[data-check] button")).toHaveLength(0);
-    expect(host.querySelector('nav[aria-label="Primary"] a[aria-current="page"]')!.textContent).toBe("Today");
+    expect(host.querySelector('nav[aria-label="Primary"] a[aria-current="page"]')!.textContent).toBe("Opportunities");
     expect(host.textContent).toContain("Opening this page tells no one.");
   });
 

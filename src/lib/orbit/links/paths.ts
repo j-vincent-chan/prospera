@@ -37,3 +37,8 @@ export const investigatorPath = (token: string, page: InvestigatorNavKey = "for-
 /** One opportunity's own page in the redesigned Investigator view, with an answer chosen on it where a link carries one. It is chosen, never sent. */
 export const OPPORTUNITY_PAGES = "opportunities" as const;
 export const ownOpportunityPath = (id: string, answer?: string | null): string => `${OWN_PAGES_HREF}/${OPPORTUNITY_PAGES}/${encodeURIComponent(id)}${answer ? `?a=${answer}` : ""}`;
+/** The redesigned view's Opportunities: matches and search on one page. */
+export const OWN_OPPORTUNITIES_HREF = `${OWN_PAGES_HREF}/${OPPORTUNITY_PAGES}`;
+/** An opportunity opened from that list, so its way back leads there. */
+export const FROM_LIST = "list" as const;
+export const ownOpportunityFromList = (id: string): string => `${ownOpportunityPath(id)}?from=${FROM_LIST}`;

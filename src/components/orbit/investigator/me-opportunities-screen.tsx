@@ -1,0 +1,518 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { addDirectionAction, interestedAction, searchListAction } from "@/app/actions/orbit-investigator-actions";
+import { Choices } from "@/components/orbit/investigator/decision-screen";
+import { SEARCH_FIELD } from "@/components/orbit/investigator/me-nav";
+import { OrbitPanel } from "@/components/orbit/orbit-panel";
+import { button, field, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
+import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
+import type { HolidayCalendar } from "@/lib/orbit/dates";
+import type { MeOpportunities, OppRow, OppSearch } from "@/lib/orbit/investigator/opportunities";
+import { narrowAndOrder, ORDER_WORD, ORDERS, QUICK, QUICK_WORD, type Order, type Quick } from "@/lib/orbit/investigator/opp-order";
+import { investigatorPath, ownOpportunityFromList, type OWN_ACCOUNT } from "@/lib/orbit/links/paths";
+import { QUERY_MAX, withoutFilter } from "@/lib/orbit/search/query";
+import { cn } from "@/lib/utils/cn";
+
+/**
+ * Opportunities in the Investigator view (investigator plan, step 3): what
+ * fits the person and what they search for, on one page.
+ *
+ * The words of a search go to the server in a request's body, never in the
+ * address, and the page keeps them only while it is open. Their own matches
+ * are narrowed here; a search is narrowed on the server, over everything
+ * that matched. Opening a row or comparing writes nothing.
+ */
+const label = cn(overline, "text-orbit-muted");
+const pill = "inline-flex min-h-[44px] items-center gap-2 rounded-full border px-4 text-[14px] font-[580]";
+const chip = "inline-flex min-h-[44px] items-center gap-2 rounded-full border px-3.5 text-[14px] font-[560] hover:bg-orbit-raised";
+const cols = "min-[901px]:grid-cols-[28px_minmax(0,2.3fr)_minmax(0,1.6fr)_minmax(0,0.9fr)_minmax(0,1.5fr)_44px]";
+const COMPARE_MAX = 3;
+const TRY = ["R01 due before March", "over $300k", "early career", "foundations"];
+const TRIAL_WORD: Record<OppRow["facts"]["trial"], string> = { required: "Required", allowed: "Allowed, not required", not_allowed: "Not allowed", unknown: "Not on file" };
+
+function Marked({ title, marks }: { title: string; marks: OppRow["marks"] }) {
+  const out: ReactNode[] = [];
+  let at = 0;
+  marks.forEach(([from, to], i) => {
+    out.push(title.slice(at, from));
+    out.push(
+      <mark key={i} className="rounded-[3px] bg-orbit-raised px-0.5 text-inherit">
+        {title.slice(from, to)}
+      </mark>,
+    );
+    at = to;
+  });
+  out.push(title.slice(at));
+  return <>{out}</>;
+}
+
+/** The title leads to the opportunity's own page where the person has one, and to the sponsor's page otherwise. */
+function Title({ row }: { row: OppRow }) {
+  const look = "text-orbit-ink hover:text-orbit-ink hover:underline hover:decoration-1 hover:underline-offset-4";
+  const text = <Marked title={row.title} marks={row.marks} />;
+  if (row.card)
+    return (
+      <Link href={ownOpportunityFromList(row.id)} prefetch={false} className={look}>
+        {text}
+      </Link>
+    );
+  if (!row.noticeUrl) return text;
+  return (
+    <a href={row.noticeUrl} target="_blank" rel="noopener noreferrer" className={look}>
+      {text}
+      <span className="sr-only"> (opens the sponsor’s page in a new tab)</span>
+    </a>
+  );
+}
+
+const usually = (r: OppRow): string | null => (r.days == null ? null : `${r.days} working ${r.days === 1 ? "day" : "days"}${r.usual ? `, usually takes\u00a0${r.usual}` : ""}`);
+
+/** How much of the time left the writing usually takes. The words beside it say the same. */
+function TimeBar({ row }: { row: OppRow }) {
+  if (row.days == null || !row.usual) return null;
+  const short = row.usual > row.days;
+  const width = short ? 100 : Math.max(4, Math.round((row.usual / row.days) * 100));
+  return (
+    <span aria-hidden="true" className="mt-2 block h-1 max-w-[190px] rounded-full bg-orbit-line">
+      <span className={cn("block h-1 rounded-full", short ? "bg-orbit-amber" : "bg-orbit-mint")} style={{ width: `${width}%` }} />
+    </span>
+  );
+}
+
+function Opened({ row, office, token, said, onAnswered, onSaid }: { row: OppRow; office: string; token: typeof OWN_ACCOUNT; /** They pressed "I'm interested" here. */ said: boolean; onAnswered: () => void; onSaid: () => void }) {
+  const { pending, write } = useOrbitWrite();
+  const [changing, setChanging] = useState(false);
+  const { card } = row;
+  const notice = row.noticeUrl ? (
+    <a href={row.noticeUrl} target="_blank" rel="noopener noreferrer" className={quiet}>
+      View the notice<span className="sr-only">: {row.title} (opens the sponsor’s page in a new tab)</span>
+    </a>
+  ) : null;
+
+  if (!card)
+    return (
+      <div className="flex flex-col gap-3">
+        <p className="max-w-[760px] text-[15.5px] text-orbit-text">{said ? `You said you are interested. ${office} was told.` : (row.notNow ?? "Prospera has not connected this with your record. That is not a judgment that it does not fit: read the notice, and say so if you are interested.")}</p>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          {said ? (
+            <Link href={investigatorPath(token, "pursuits")} prefetch={false} className={quiet}>
+              See it under Pursuits
+            </Link>
+          ) : row.canAsk ? (
+            <button type="button" disabled={pending} className={primary} onClick={() => write(() => interestedAction({ token, opportunityId: row.id }), () => (onSaid(), { message: `${office} was told you are interested. Nothing is committed.` }))}>
+              I’m interested<span className="sr-only">: {row.title}</span>
+            </button>
+          ) : null}
+          {notice}
+        </div>
+        {row.canAsk && !said ? <p className="text-[13.5px] text-orbit-muted">Saying you’re interested tells {office}, and nothing is committed.</p> : null}
+      </div>
+    );
+
+  return (
+    <div className="grid gap-x-10 gap-y-7 min-[1101px]:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+      <div className="flex flex-col gap-6">
+        <section aria-label={card.why.label}>
+          <h3 className={label}>{card.why.label}</h3>
+          {card.why.line ? <p className="mt-2 font-orbit-serif text-[19px] leading-[1.35] text-orbit-ink">{card.why.line}</p> : null}
+          {card.why.cited.length ? (
+            <ul className="mt-2 flex flex-col gap-2.5">
+              {card.why.cited.map((c, i) => (
+                <li key={`${c.title}-${i}`}>
+                  <span className="block text-[15px] font-semibold leading-snug text-orbit-ink">{c.title}</span>
+                  <span className="block text-[13px] text-orbit-muted">{[c.kindWord, c.meta].filter(Boolean).join(" · ")}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {card.why.none ? <p className="mt-2 text-[15px] text-orbit-text">{card.why.none}</p> : null}
+          {card.later ? <p className="mt-2 text-[14px] text-orbit-text">{card.later}</p> : null}
+        </section>
+        <section aria-label="What it would take">
+          <h3 className={label}>What it would take</h3>
+          <ul className="mt-2 flex flex-col gap-1.5 text-[15px] text-orbit-text">
+            {card.takes.map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ul>
+        </section>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          <Link href={ownOpportunityFromList(row.id)} prefetch={false} className={primary}>
+            {card.answer ? "Open it" : "See if it is worth it"}
+            <span className="sr-only">: {row.title}</span>
+          </Link>
+          {notice}
+        </div>
+      </div>
+      <section aria-label="Your answer">
+        <h3 className={cn(label, "mb-3")}>Your answer</h3>
+        {card.earlier ? <p className="mb-3 text-[15px] text-orbit-text">{card.earlier}</p> : null}
+        {card.answer && !changing ? (
+          <>
+            <p className="text-[15.5px] text-orbit-ink">{card.answer.said}</p>
+            {card.answer.reason ? <p className="mt-1 text-[14.5px] text-orbit-text">Your reason: “{card.answer.reason}”</p> : null}
+            <button type="button" className={cn(button, "mt-3")} onClick={() => setChanging(true)}>
+              Change my answer
+            </button>
+          </>
+        ) : (
+          <Choices
+            card={card}
+            token={token}
+            picked={null}
+            onDone={() => {
+              setChanging(false);
+              onAnswered();
+            }}
+          />
+        )}
+      </section>
+    </div>
+  );
+}
+
+const COMPARED: ReadonlyArray<[string, (r: OppRow) => string]> = [
+  ["Date", (r) => r.date],
+  ["Working days left", (r) => (r.days == null ? "No date to count to" : String(r.days))],
+  ["Writing usually takes", (r) => (r.usual ? `${r.usual} working days` : "Not known")],
+  ["Days to spare", (r) => (r.facts.spare == null ? "Not known" : r.facts.spare < 0 ? `${-r.facts.spare} short` : String(r.facts.spare))],
+  ["Award", (r) => r.award ?? "Not listed"],
+  ["Clinical trial", (r) => TRIAL_WORD[r.facts.trial]],
+  ["Career stage", (r) => (r.early ? "For early-career investigators" : "None on file")],
+  ["Campus limit", (r) => (r.facts.limited ? "Yes, the campus chooses" : "None on file")],
+  ["Your records", (r) => (r.cited ? `${r.cited} cited` : "None cited")],
+];
+
+function Compare({ rows, open, onClose }: { rows: readonly OppRow[]; open: boolean; onClose: () => void }) {
+  return (
+    <OrbitPanel open={open} onClose={onClose} label="Side by side">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <p className={cn(overline, "text-orbit-blue")}>Side by side</p>
+          <h2 className="mt-1 font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">Which one deserves your time?</h2>
+        </div>
+        <button type="button" onClick={onClose} className={quiet}>
+          Close
+        </button>
+      </div>
+      <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Comparison">
+        <table className="w-full border-separate border-spacing-0 text-left text-[14.5px]" style={{ minWidth: 130 + rows.length * 150 }}>
+          <thead>
+            <tr>
+              <td className="border-b border-orbit-line" />
+              {rows.map((r) => (
+                <th key={r.id} scope="col" className="border-b border-orbit-line pb-3 pr-4 align-top font-semibold leading-snug text-orbit-ink">
+                  <Title row={{ ...r, marks: [] }} />
+                  <span className="mt-1 block text-[13px] font-normal text-orbit-muted">{r.source}</span>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {COMPARED.map(([name, of]) => (
+              <tr key={name}>
+                <th scope="row" className="w-[130px] border-b border-orbit-rule py-3 pr-4 align-top font-normal text-orbit-muted">
+                  {name}
+                </th>
+                {rows.map((r) => (
+                  <td key={r.id} className="border-b border-orbit-rule py-3 pr-4 align-top text-orbit-ink">
+                    {of(r)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-[13.5px] text-orbit-muted">These are facts on file, side by side. Prospera does not rank them for you.</p>
+    </OrbitPanel>
+  );
+}
+
+export function MeOpportunitiesScreen({ token, page, calendar }: { token: typeof OWN_ACCOUNT; page: MeOpportunities; calendar: HolidayCalendar }) {
+  const { pending, write } = useOrbitWrite();
+  const [query, setQuery] = useState("");
+  const [result, setResult] = useState<OppSearch | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [sentOnly, setSentOnly] = useState(false);
+  const [quick, setQuick] = useState<readonly Quick[]>([]);
+  const [order, setOrder] = useState<Order>("first");
+  const [opened, setOpened] = useState<string | null>(null);
+  const [said, setSaid] = useState<ReadonlySet<string>>(() => new Set());
+  const [kept, setKept] = useState<string | null>(null);
+  const [picked, setPicked] = useState<readonly OppRow[]>([]);
+  const [comparing, setComparing] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const latest = useRef(0);
+  // The order they were first shown in. An answered row stays where it was until the page is opened again.
+  const [places] = useState(() => page.rows.map((r) => r.id));
+
+  useEffect(() => {
+    if (window.location.hash === `#${SEARCH_FIELD}`) input.current?.focus();
+  }, []);
+
+  const clear = () => {
+    latest.current += 1;
+    setQuery("");
+    setResult(null);
+    setProblem(null);
+    setSearching(false);
+    setKept(null);
+    setOpened(null);
+  };
+
+  const run = async (words: string, how: { quick: readonly Quick[]; order: Order }) => {
+    if (!words.trim()) return clear();
+    const mine = (latest.current += 1);
+    setSearching(true);
+    setProblem(null);
+    try {
+      const r = await searchListAction({ token, query: words, quick: [...how.quick], order: how.order, calendar });
+      // Another search has started since: its answer is the one to show.
+      if (mine !== latest.current) return;
+      if (r.ok) setResult(r.result);
+      else setProblem(r.error);
+    } catch {
+      if (mine === latest.current) setProblem("The search could not be run just now. Please try again.");
+    } finally {
+      if (mine === latest.current) setSearching(false);
+    }
+  };
+  const search = (words: string) => {
+    setQuery(words);
+    setOpened(null);
+    void run(words, { quick, order });
+  };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    search(query);
+  };
+  const change = (next: { quick?: readonly Quick[]; order?: Order }) => {
+    const how = { quick: next.quick ?? quick, order: next.order ?? order };
+    setQuick(how.quick);
+    setOrder(how.order);
+    if (result) void run(result.query, how);
+  };
+
+  const matches = useMemo(() => {
+    const at = new Map(places.map((id, i) => [id, i]));
+    const held = [...page.rows].sort((a, b) => (at.get(a.id) ?? Infinity) - (at.get(b.id) ?? Infinity) || 0);
+    return narrowAndOrder(sentOnly ? held.filter((r) => r.card?.invited) : held, (r) => r.facts, quick, order);
+  }, [page.rows, places, sentOnly, quick, order]);
+
+  const rows = result ? result.rows : matches;
+  const total = result ? result.rows.length + result.more : matches.length;
+  const isPicked = (id: string) => picked.some((p) => p.id === id);
+  const pick = (r: OppRow) => setPicked((now) => (now.some((p) => p.id === r.id) ? now.filter((p) => p.id !== r.id) : now.length < COMPARE_MAX ? [...now, r] : now));
+
+  return (
+    <div className="flex flex-col">
+      <header className="flex flex-col gap-2.5 pb-6 pt-[clamp(18px,2.4vw,34px)]">
+        <p className={cn(overline, "text-orbit-blue")}>Opportunities</p>
+        <h1 className="max-w-[1100px] text-balance font-orbit-serif text-orbit-h1 font-[450] text-orbit-ink">What fits your work, and your time.</h1>
+      </header>
+
+      <form role="search" onSubmit={submit} className="flex flex-wrap items-stretch gap-2.5">
+        <label htmlFor={SEARCH_FIELD} className="sr-only">
+          Search everything open or forecast, by topic, sponsor, kind of award, amount or month
+        </label>
+        <input ref={input} id={SEARCH_FIELD} type="search" value={query} maxLength={QUERY_MAX} onChange={(e) => setQuery(e.target.value)} autoComplete="off" placeholder="Search everything open, by topic, sponsor, amount or month" className={cn(field, "min-h-[56px] flex-[1_1_300px] rounded-[10px] px-4 text-[17px]")} />
+        <button type="submit" disabled={searching || !query.trim()} className={cn(primary, "min-w-[112px]")}>
+          {searching ? "Searching…" : "Search"}
+        </button>
+      </form>
+      <div className="flex min-h-[52px] flex-wrap items-center gap-x-4 gap-y-1 pt-1.5 text-[14px] text-orbit-muted">
+        {result ? (
+          <>
+            {result.filters.length ? <span>Understood as</span> : null}
+            {result.filters.map((f) => (
+              <button key={`${f.label}-${f.raw}`} type="button" onClick={() => search(withoutFilter(result.query, f.raw))} aria-label={`Remove ${f.label}`} className={cn(chip, "border-orbit-blue text-orbit-ink")}>
+                {f.label} <span aria-hidden="true">×</span>
+              </button>
+            ))}
+            <button type="button" onClick={clear} className={quiet}>
+              Clear, and show what fits you
+            </button>
+          </>
+        ) : (
+          <>
+            <span>Try</span>
+            {TRY.map((t) => (
+              <button key={t} type="button" onClick={() => search(t)} className={quiet}>
+                {t}
+              </button>
+            ))}
+          </>
+        )}
+        <span className="text-[13px]">What you search for is not kept, and {page.office} does not see it.</span>
+      </div>
+      {problem ? (
+        <p role="alert" className="pt-2 text-[15px] text-orbit-red">
+          {problem}
+        </p>
+      ) : null}
+
+      {result ? (
+        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 pt-5">
+          <div>
+            <h2 role="status" className="font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">
+              {result.headline}
+            </h2>
+            {result.notes.map((n) => (
+              <p key={n} className="mt-1 text-[14px] text-orbit-text">
+                {n}
+              </p>
+            ))}
+          </div>
+          {result.keep ? (
+            <div className="max-w-[360px]">
+              <button
+                type="button"
+                disabled={pending || kept === result.keep}
+                className={button}
+                onClick={() => {
+                  const words = result.keep!;
+                  write(() => addDirectionAction({ token, body: words, shared: false }), () => (setKept(words), { message: `“${words}” added to Where I’m headed. Only you can see it.` }));
+                }}
+              >
+                {kept === result.keep ? "Kept under My research" : "Keep looking for this"}
+              </button>
+              <p className="mt-1.5 text-[13px] text-orbit-muted">Adds these words to Where I’m headed, which only you can see.</p>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3 pt-4">
+        {result ? null : (
+          <div role="group" aria-label="Show" className="flex flex-wrap gap-2">
+            {([false, true] as const).map((only) => (
+              <button key={String(only)} type="button" aria-pressed={sentOnly === only} onClick={() => setSentOnly(only)} className={cn(pill, sentOnly === only ? "border-orbit-ink text-orbit-ink" : "border-orbit-line text-orbit-text hover:text-orbit-ink")}>
+                {only ? "Sent to you" : "For you"} <span className="font-orbit-mono text-[11.5px] text-orbit-muted">{only ? page.rows.filter((r) => r.card?.invited).length : page.rows.length}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        <label className="flex items-center gap-2.5 text-[14px] text-orbit-muted min-[901px]:ml-auto">
+          Order
+          <select value={order} onChange={(e) => change({ order: e.target.value as Order })} className="min-h-[44px] min-w-[180px] cursor-pointer rounded-[7px] border border-orbit-line bg-orbit-ground px-3 py-2 text-[15px] font-semibold text-orbit-ink hover:bg-orbit-raised max-[900px]:text-[16px]">
+            {ORDERS.map((o) => (
+              <option key={o} value={o}>
+                {o === "first" ? (result ? "Closest to your words" : "What needs you first") : ORDER_WORD[o]}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 pb-4 pt-3">
+        {QUICK.map((q) => {
+          const on = quick.includes(q);
+          return (
+            <button key={q} type="button" aria-pressed={on} onClick={() => change({ quick: on ? quick.filter((x) => x !== q) : [...quick, q] })} className={cn(chip, on ? "border-orbit-blue bg-orbit-raised text-orbit-ink" : "border-orbit-line text-orbit-text")}>
+              <span aria-hidden="true" className="text-orbit-blue">
+                {on ? "✓" : "+"}
+              </span>
+              {QUICK_WORD[q]}
+            </button>
+          );
+        })}
+        <span role="status" className="text-[13px] text-orbit-muted min-[901px]:ml-auto">
+          {result && result.more ? `${rows.length} of ${total.toLocaleString("en-US")} shown` : `${total} shown`}
+        </span>
+      </div>
+
+      {rows.length ? (
+        <>
+          <div aria-hidden="true" className={cn("grid gap-x-6 border-b border-orbit-line pb-2.5 max-[900px]:hidden", cols, label)}>
+            <span />
+            <span>Opportunity</span>
+            <span>Your time</span>
+            <span>Award</span>
+            <span>Why it is here</span>
+            <span />
+          </div>
+          <ul aria-label={result ? "Results" : "Opportunities"} aria-busy={searching} className={cn("flex flex-col max-[900px]:border-t max-[900px]:border-orbit-line", searching && "opacity-60")}>
+            {rows.map((r) => {
+              const open = opened === r.id;
+              const yes = said.has(r.id);
+              return (
+                <li key={r.id} data-row={r.id} className="border-b border-orbit-rule py-3.5">
+                  <div className={cn("grid grid-cols-[28px_minmax(0,1fr)_44px] gap-x-3 gap-y-2.5 min-[901px]:gap-x-6", cols)}>
+                    <label className="-m-2.5 flex size-[44px] cursor-pointer items-center justify-center">
+                      <input type="checkbox" checked={isPicked(r.id)} disabled={!isPicked(r.id) && picked.length >= COMPARE_MAX} onChange={() => pick(r)} aria-label={`Compare ${r.title}`} className="size-[18px] accent-orbit-blue disabled:opacity-40" />
+                    </label>
+                    <div className="min-w-0">
+                      <h3 className="break-words text-[16.5px] font-semibold leading-[1.35] text-orbit-ink">
+                        <Title row={r} />
+                      </h3>
+                      <p className="mt-0.5 text-[13px] text-orbit-muted">{r.source}</p>
+                    </div>
+                    <div className="min-w-0 max-[900px]:col-start-2">
+                      <p className="text-[14.5px] text-orbit-ink">{r.date}</p>
+                      {usually(r) ? <p className={cn("text-[13px]", r.usual && r.days! < r.usual ? "text-orbit-amber" : "text-orbit-muted")}>{usually(r)}</p> : null}
+                      <TimeBar row={r} />
+                    </div>
+                    <p className={cn("text-[14.5px] max-[900px]:col-start-2", r.award ? "text-orbit-ink" : "text-orbit-muted")}>
+                      {r.award ?? (
+                        <>
+                          Not listed<span className="min-[901px]:sr-only"> (award)</span>
+                        </>
+                      )}
+                    </p>
+                    <div className="min-w-0 max-[900px]:col-start-2">
+                      <p className={cn("text-[14.5px]", r.tone === "sent" ? "text-orbit-mint" : r.tone === "found" ? "text-orbit-ink" : "text-orbit-muted")}>{r.why}</p>
+                      {r.card?.answer || yes ? <p className="text-[13px] text-orbit-mint">You answered {r.card?.answer?.word ?? "Interested"}</p> : r.notNow ? <p className="text-[13px] text-orbit-amber">{r.notNow}</p> : null}
+                      {r.facts.limited ? <p className="text-[13px] text-orbit-muted">The campus limits who applies</p> : null}
+                    </div>
+                    <button type="button" aria-expanded={open} aria-label={`${open ? "Close" : "Open"} ${r.title}`} onClick={() => setOpened(open ? null : r.id)} className="flex size-[44px] items-center justify-center rounded-[7px] text-orbit-blue hover:bg-orbit-raised max-[900px]:col-start-3 max-[900px]:row-start-1">
+                      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className={cn("transition-transform motion-reduce:transition-none", open && "rotate-180")}>
+                        <path d="m6 9 6 6 6-6" />
+                      </svg>
+                    </button>
+                  </div>
+                  {open ? (
+                    <div className="mt-3.5 rounded-[12px] bg-orbit-raised p-[clamp(16px,2vw,28px)]">
+                      <Opened row={r} office={page.office} token={token} said={yes} onSaid={() => setSaid((s) => new Set(s).add(r.id))} onAnswered={() => void (result && run(result.query, { quick, order }))} />
+                    </div>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+          {result?.more ? <p className="pt-3 text-[14px] text-orbit-text">{result.more.toLocaleString("en-US")} more match. Add a word to narrow it.</p> : null}
+        </>
+      ) : (
+        <div className="border-y border-orbit-rule py-9">
+          <p className="font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">{quick.length ? "Nothing passes all of that." : result ? "Nothing to show for those words." : "Nothing here yet."}</p>
+          <p className="mt-1.5 max-w-[760px] text-orbit-text">{quick.length ? "A notice without that fact on file is left out too. Take one filter away." : result ? "Try fewer words, or a broader one." : sentOnly ? `${page.office} has not sent you anything that is still open.` : page.empty}</p>
+          {quick.length ? (
+            <button type="button" className={cn(button, "mt-4")} onClick={() => change({ quick: [] })}>
+              Take the filters away
+            </button>
+          ) : null}
+        </div>
+      )}
+
+      {picked.length ? (
+        <div role="region" aria-label="Compare" className="sticky bottom-[70px] z-20 mt-5 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[10px] border border-orbit-line bg-orbit-panel px-4 py-2.5 shadow-[0_12px_32px_rgba(3,6,13,0.7)] min-[901px]:bottom-3">
+          <p role="status" className="mr-auto text-[15px] font-semibold text-orbit-ink">
+            {picked.length} picked
+            <span className="max-[600px]:sr-only">{picked.length === 1 ? ". Pick one or two more." : picked.length === COMPARE_MAX ? ", the most at once" : ""}</span>
+          </p>
+          <button type="button" className={quiet} onClick={() => setPicked([])}>
+            Clear
+          </button>
+          <button type="button" className={primary} disabled={picked.length < 2} onClick={() => setComparing(true)}>
+            Compare them
+          </button>
+        </div>
+      ) : null}
+      <Compare rows={picked} open={comparing} onClose={() => setComparing(false)} />
+
+      <p className="max-w-[900px] pb-2 pt-9 text-[13px] text-orbit-muted">The days one usually takes are a working assumption: 30 for an R01 or larger, 15 for a smaller one, 5 for a letter. Opening or comparing anything here tells no one.</p>
+    </div>
+  );
+}
