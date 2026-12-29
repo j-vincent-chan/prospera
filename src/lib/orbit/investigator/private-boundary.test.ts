@@ -55,8 +55,9 @@ describe("who can reach a private answer", () => {
       "src/lib/orbit/brief/run.ts",
       "src/lib/orbit/investigator/load.ts",
       "src/lib/orbit/investigator/research.ts",
+      "src/lib/orbit/investigator/view-as.ts",
     ]);
-    expect(naming("loadMyResearch")).toEqual(["src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/app/(orbit-public)/i/[token]/research/page.tsx", "src/lib/orbit/investigator/research.ts"]);
+    expect(naming("loadMyResearch")).toEqual(["src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/app/(orbit-public)/i/[token]/research/page.tsx", "src/lib/orbit/investigator/research.ts", "src/lib/orbit/investigator/view-as.ts"]);
   });
 
   it("“outside my work” is read and cleared from the person's own pages only", () => {
@@ -69,7 +70,7 @@ describe("who can reach a private answer", () => {
   it("one file names the directions table, and a strategist is offered the shared ones only", () => {
     expect(naming("investigator_directions")).toEqual(["src/lib/orbit/investigator/directions.ts"]);
     expect(naming("readOwnDirections")).toEqual(["src/lib/orbit/investigator/directions.ts", "src/lib/orbit/investigator/research.ts"]);
-    expect(naming("readSharedDirections")).toEqual(["src/lib/orbit/investigator/directions.ts", "src/lib/orbit/investigator/strategist.ts"]);
+    expect(naming("readSharedDirections")).toEqual(["src/lib/orbit/investigator/directions.ts", "src/lib/orbit/investigator/research.ts", "src/lib/orbit/investigator/strategist.ts"]);
     const text = sources.find((f) => f.path === "src/lib/orbit/investigator/directions.ts")!.text;
     const shared = text.slice(text.indexOf("export async function readSharedDirections"));
     expect(shared).toContain('.eq("shared", true)');
@@ -117,7 +118,7 @@ describe("who can reach a private answer", () => {
     expect(shared).toContain('.select("opportunity_id, answered_at")');
     expect(shared).toContain('.eq("answer", "interested")');
     expect(shared).not.toMatch(/reason/);
-    expect(naming("readSharedInterest")).toEqual(["src/lib/orbit/investigator/private.ts", "src/lib/orbit/investigator/strategist.ts"]);
+    expect(naming("readSharedInterest")).toEqual(["src/lib/orbit/investigator/private.ts", "src/lib/orbit/investigator/strategist.ts", "src/lib/orbit/investigator/view-as.ts"]);
   });
 
   it("the links table is named by its store, and in words on the screen that says it is not set up", () => {
@@ -148,8 +149,20 @@ describe("who can reach a private answer", () => {
     expect(text("src/lib/orbit/investigator/opportunity-load.ts")).toContain('.from("limited_submission_checks").select("state")');
   });
 
+  it("someone else looking never asks for a private answer, and who may look is written by hand", () => {
+    const text = sources.find((f) => f.path === "src/lib/orbit/investigator/view-as.ts")!.text;
+    for (const loader of ["loadInvestigatorFacts", "loadMyResearch"]) {
+      const calls = Array.from(text.matchAll(new RegExp(`${loader}\\(([^\\n]*)`, "g"))).map((m) => m[1]!);
+      expect(calls, loader).toHaveLength(1);
+      expect(calls[0], loader).toContain("own: false");
+    }
+    expect(text).not.toMatch(/readOwn|readOutside|\.(insert|update|upsert|delete)\(/);
+    expect(naming("investigator_viewers")).toEqual(["src/lib/orbit/investigator/view-as.ts"]);
+    expect(naming("openViewAs")).toEqual(["src/app/(orbit-as)/orbit/as/[[...page]]/page.tsx", "src/lib/orbit/investigator/view-as.ts"]);
+  });
+
   it("nothing logs on the investigator's side", () => {
-    for (const path of ["src/lib/orbit/investigator/opportunity.ts", "src/lib/orbit/investigator/opportunity-load.ts", "src/components/orbit/investigator/me-opportunity-screen.tsx", "src/lib/orbit/investigator/today.ts", "src/lib/orbit/investigator/me-words.ts", "src/components/orbit/investigator/me-today-screen.tsx", "src/components/orbit/investigator/me-nav.tsx", "src/components/orbit/investigator/me-shell.tsx", "src/app/(orbit-me)/layout.tsx", "src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/lib/orbit/links/account.ts", "src/lib/orbit/investigator/directions.ts", "src/lib/orbit/investigator/interest.ts", "src/lib/orbit/investigator/research.ts", "src/lib/orbit/investigator/search.ts", "src/lib/orbit/investigator/open-page.ts", "src/app/(orbit-public)/i/[token]/pursuits/page.tsx", "src/app/(orbit-public)/i/[token]/search/page.tsx", "src/app/(orbit-public)/i/[token]/research/page.tsx", "src/lib/orbit/investigator/private.ts", "src/lib/orbit/investigator/load.ts", "src/lib/orbit/links/store.ts", "src/lib/orbit/links/open.ts", "src/app/actions/orbit-investigator-actions.ts", "src/app/(orbit-public)/i/[token]/page.tsx"]) {
+    for (const path of ["src/lib/orbit/investigator/view-as.ts", "src/app/(orbit-as)/layout.tsx", "src/app/(orbit-as)/orbit/as/[[...page]]/page.tsx", "src/components/orbit/investigator/view-as-list.tsx", "src/lib/orbit/investigator/opportunity.ts", "src/lib/orbit/investigator/opportunity-load.ts", "src/components/orbit/investigator/me-opportunity-screen.tsx", "src/lib/orbit/investigator/today.ts", "src/lib/orbit/investigator/me-words.ts", "src/components/orbit/investigator/me-today-screen.tsx", "src/components/orbit/investigator/me-nav.tsx", "src/components/orbit/investigator/me-shell.tsx", "src/app/(orbit-me)/layout.tsx", "src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/lib/orbit/links/account.ts", "src/lib/orbit/investigator/directions.ts", "src/lib/orbit/investigator/interest.ts", "src/lib/orbit/investigator/research.ts", "src/lib/orbit/investigator/search.ts", "src/lib/orbit/investigator/open-page.ts", "src/app/(orbit-public)/i/[token]/pursuits/page.tsx", "src/app/(orbit-public)/i/[token]/search/page.tsx", "src/app/(orbit-public)/i/[token]/research/page.tsx", "src/lib/orbit/investigator/private.ts", "src/lib/orbit/investigator/load.ts", "src/lib/orbit/links/store.ts", "src/lib/orbit/links/open.ts", "src/app/actions/orbit-investigator-actions.ts", "src/app/(orbit-public)/i/[token]/page.tsx"]) {
       expect(sources.find((f) => f.path === path)!.text, path).not.toMatch(/console\.(log|warn|error|info|debug)/);
     }
   });

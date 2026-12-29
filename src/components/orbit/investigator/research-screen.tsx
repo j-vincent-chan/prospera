@@ -20,7 +20,7 @@ import { RingCanvas } from "@/components/orbit/people/ring-canvas";
 import { TONE_FILL } from "@/components/orbit/people/ring-mini";
 import { DIRECTION_MAX } from "@/lib/orbit/investigator/direction-limits";
 import type { ResearchPage } from "@/lib/orbit/investigator/research";
-import { investigatorPath } from "@/lib/orbit/links/paths";
+import { investigatorPath, isViewAs } from "@/lib/orbit/links/paths";
 import { RING_CAPTION, THEME_SOURCE } from "@/lib/orbit/ring";
 import { cn } from "@/lib/utils/cn";
 
@@ -95,6 +95,7 @@ function Directions({ token, page, after }: { token: string; page: ResearchPage;
   const [body, setBody] = useState("");
   const [shared, setShared] = useState(false);
   const d = page.directions;
+  const looking = isViewAs(token);
 
   const add = (e: FormEvent) => {
     e.preventDefault();
@@ -134,7 +135,7 @@ function Directions({ token, page, after }: { token: string; page: ResearchPage;
                       {r.open ? ` · ${r.open}` : ""}
                     </p>
                   </div>
-                  <div className="flex flex-wrap items-center gap-x-3">
+                  {looking ? null : <div className="flex flex-wrap items-center gap-x-3">
                     <button type="button" disabled={pending} onClick={() => write(() => shareDirectionAction({ token, id: r.id, shared: !r.shared }), () => (after(), { message: r.shared ? "Private again. Only you can see it." : `Shared with ${page.office}.` }))} className={quiet}>
                       {r.shared ? "Make private" : `Share with ${page.office}`}
                       <span className="sr-only">: {r.body}</span>
@@ -142,15 +143,15 @@ function Directions({ token, page, after }: { token: string; page: ResearchPage;
                     <button type="button" disabled={pending} onClick={() => write(() => removeDirectionAction({ token, id: r.id }), () => (after(), { message: "Removed." }))} className={quiet}>
                       Remove<span className="sr-only">: {r.body}</span>
                     </button>
-                  </div>
+                  </div>}
                 </li>
               ))}
             </ul>
           ) : (
-            <p className={cn(rule, "mb-0 mt-3 pt-3 text-[15px] text-orbit-text")}>Nothing yet.</p>
+            <p className={cn(rule, "mb-0 mt-3 pt-3 text-[15px] text-orbit-text")}>{looking ? "No direction is shared with the office. Any they keep private are not shown here." : "Nothing yet."}</p>
           )}
 
-          {d.full ? (
+          {looking ? null : d.full ? (
             <p className="mb-0 mt-3 text-[14px] text-orbit-text">That is the most that can be kept. Remove one to add another.</p>
           ) : (
             <form onSubmit={add} className="mt-4 max-w-[640px]">
@@ -181,41 +182,46 @@ export function ResearchScreen({ token, page, record = false }: { token: string;
   const router = useRouter();
   const { pending, write } = useOrbitWrite();
   const after = () => router.refresh();
+  const looking = isViewAs(token);
   return (
     <div>
       <Record page={page} recordHref={record ? investigatorPath(token, "record") : null} />
       <Directions token={token} page={page} after={after} />
 
-      <section aria-labelledby="learned-heading" className="mt-12">
-        <h2 id="learned-heading" className={sectionTitle}>
-          What Prospera learned from your answers
-        </h2>
-        {page.learned.length ? (
-          <ul className={cn(rule, "m-0 mt-3 list-none p-0")}>
-            {page.learned.map((l) => (
-              <li key={l.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-b border-orbit-rule py-3">
-                <p className="m-0 min-w-0 flex-[1_1_320px] text-[15px] leading-normal text-orbit-text">{l.text}</p>
-                <button type="button" disabled={pending} onClick={() => write(() => clearLearnedAction({ token, opportunityId: l.id }), () => (after(), { message: "Cleared. Your page is back in its usual order." }))} className={button}>
-                  Clear
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className={cn(rule, "mb-0 mt-3 max-w-[760px] pt-3 text-[15px] leading-normal text-orbit-text")}>Nothing yet. If you say something is outside your work, others that rest on the same records of yours come later, and you can clear that here.</p>
-        )}
-        <p className="mb-0 mt-2 text-[13.5px] text-orbit-muted">Only you can see this. It changes the order of your own page and nothing else.</p>
-      </section>
+      {looking ? null : (
+        <>
+          <section aria-labelledby="learned-heading" className="mt-12">
+            <h2 id="learned-heading" className={sectionTitle}>
+              What Prospera learned from your answers
+            </h2>
+            {page.learned.length ? (
+              <ul className={cn(rule, "m-0 mt-3 list-none p-0")}>
+                {page.learned.map((l) => (
+                  <li key={l.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-b border-orbit-rule py-3">
+                    <p className="m-0 min-w-0 flex-[1_1_320px] text-[15px] leading-normal text-orbit-text">{l.text}</p>
+                    <button type="button" disabled={pending} onClick={() => write(() => clearLearnedAction({ token, opportunityId: l.id }), () => (after(), { message: "Cleared. Your page is back in its usual order." }))} className={button}>
+                      Clear
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className={cn(rule, "mb-0 mt-3 max-w-[760px] pt-3 text-[15px] leading-normal text-orbit-text")}>Nothing yet. If you say something is outside your work, others that rest on the same records of yours come later, and you can clear that here.</p>
+            )}
+            <p className="mb-0 mt-2 text-[13.5px] text-orbit-muted">Only you can see this. It changes the order of your own page and nothing else.</p>
+          </section>
 
-      <section aria-labelledby="else-heading" className="mt-12">
-        <h2 id="else-heading" className={sectionTitle}>
-          Looking for something else?
-        </h2>
-        <p className="mb-0 mt-1.5 text-[15px] text-orbit-text">Search everything that is open, including what was not matched to you.</p>
-        <Link href={investigatorPath(token, "search")} prefetch={false} className={cn(button, "mt-3")}>
-          {page.searchWord}
-        </Link>
-      </section>
+          <section aria-labelledby="else-heading" className="mt-12">
+            <h2 id="else-heading" className={sectionTitle}>
+              Looking for something else?
+            </h2>
+            <p className="mb-0 mt-1.5 text-[15px] text-orbit-text">Search everything that is open, including what was not matched to you.</p>
+            <Link href={investigatorPath(token, "search")} prefetch={false} className={cn(button, "mt-3")}>
+              {page.searchWord}
+            </Link>
+          </section>
+        </>
+      )}
 
       <div className="mt-12">
         <BriefCadence token={token} cadence={page.cadence} office={page.office} />

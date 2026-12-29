@@ -11,7 +11,7 @@ import type { OrbitContext } from "@/lib/orbit/context";
 import { classicStay } from "@/lib/orbit/cut-over";
 import { FIXTURES_BANNER } from "@/lib/orbit/fixtures/mode";
 import { CLASSIC_HOME, ORBIT_ROOT, SERVED_HREF } from "@/lib/orbit/paths";
-import { OWN_PAGES_HREF } from "@/lib/orbit/links/paths";
+import { OWN_PAGES_HREF, VIEW_AS_HREF } from "@/lib/orbit/links/paths";
 import { cn } from "@/lib/utils/cn";
 
 /**
@@ -45,6 +45,9 @@ export const ORBIT_MORE_LINKS: readonly OrbitMoreLink[] = [
 /** The same way in as the header's switch, for a screen too narrow to hold it. */
 const INVESTIGATOR_VIEW_LINK: OrbitMoreLink = { href: OWN_PAGES_HREF, label: "Investigator view" };
 
+/** For the accounts allowed to look at anyone's pages (`lib/orbit/investigator/view-as.ts`). */
+const VIEW_AS_LINK: OrbitMoreLink = { href: VIEW_AS_HREF, label: "View as an investigator" };
+
 /** "Use the classic screens": Discover, with the marker that keeps old addresses on classic until the person comes back. */
 const CLASSIC_STAY_HREF = classicStay(CLASSIC_HOME);
 
@@ -65,7 +68,7 @@ const quietLink = "inline-flex min-h-[44px] items-center whitespace-nowrap font-
  * Nothing here reaches outside it except the panel and the toast, which get
  * both through `OrbitSurfaceProvider`.
  */
-export function OrbitShell({ context, fontVariables, investigatorView = false, children }: { context: OrbitContext; /** This account is also an investigator (`lib/orbit/links/account.ts`), so the header offers their own pages. */ investigatorView?: boolean; /** From `app/(orbit)/orbit/fonts.ts`. */ fontVariables: string; children: ReactNode }) {
+export function OrbitShell({ context, fontVariables, investigatorView = false, viewAs = false, children }: { context: OrbitContext; /** This account is also an investigator (`lib/orbit/links/account.ts`), so the header offers their own pages. */ investigatorView?: boolean; /** This account may look at any investigator's pages. */ viewAs?: boolean; /** From `app/(orbit)/orbit/fonts.ts`. */ fontVariables: string; children: ReactNode }) {
   const { fixtures, team, communities, classicAvailable, isDefault } = context;
   const strip = !isDefault || fixtures || team.archived;
   const picker = communities.map((c) => ({ slug: c.slug, label: c.label }));
@@ -111,8 +114,8 @@ export function OrbitShell({ context, fontVariables, investigatorView = false, c
                   <OrbitCommunityPicker communities={picker} own={context.ownCommunities === true} />
                 </Suspense>
                 <OrbitSearchButton />
-                {investigatorView ? <OrbitViewSwitch view="strategist" className="max-[1399px]:hidden" /> : null}
-                {isDefault ? <OrbitMoreMenu links={[...(investigatorView ? [INVESTIGATOR_VIEW_LINK] : []), ...(classicAvailable ? ORBIT_MORE_LINKS : [])]} classic={classicAvailable ? { href: CLASSIC_STAY_HREF, label: "Use the classic screens" } : null} /> : null}
+                {investigatorView || viewAs ? <OrbitViewSwitch view="strategist" investigatorHref={investigatorView ? undefined : VIEW_AS_HREF} className="max-[1399px]:hidden" /> : null}
+                {isDefault ? <OrbitMoreMenu links={[...(investigatorView ? [INVESTIGATOR_VIEW_LINK] : []), ...(viewAs ? [VIEW_AS_LINK] : []), ...(classicAvailable ? ORBIT_MORE_LINKS : [])]} classic={classicAvailable ? { href: CLASSIC_STAY_HREF, label: "Use the classic screens" } : null} /> : null}
               </div>
             </div>
           </header>
@@ -130,6 +133,11 @@ export function OrbitShell({ context, fontVariables, investigatorView = false, c
             {investigatorView && !isDefault ? (
               <Link href={INVESTIGATOR_VIEW_LINK.href} prefetch={false} className={quietLink}>
                 {INVESTIGATOR_VIEW_LINK.label}
+              </Link>
+            ) : null}
+            {viewAs && !isDefault ? (
+              <Link href={VIEW_AS_LINK.href} prefetch={false} className={quietLink}>
+                {VIEW_AS_LINK.label}
               </Link>
             ) : null}
             {/* For the team's owner and admins: who serves which community. */}

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { pageTitle, sectionTitle } from "@/components/orbit/investigator/investigator-nav";
 import { overline, quiet } from "@/components/orbit/opportunity/styles";
 import type { PursuitsPage } from "@/lib/orbit/investigator/pursuits";
-import { investigatorPath } from "@/lib/orbit/links/paths";
+import { investigatorPath, isViewAs } from "@/lib/orbit/links/paths";
 import { cn } from "@/lib/utils/cn";
 
 /**
@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils/cn";
  * changed on its own card, under For you.
  */
 export function PursuitsScreen({ token, page }: { token: string; page: PursuitsPage }) {
+  const looking = isViewAs(token);
   const cardHref = (id: string) => `${investigatorPath(token)}?o=${id}`;
   return (
     <div>
@@ -38,9 +39,11 @@ export function PursuitsScreen({ token, page }: { token: string; page: PursuitsP
                   ))}
                 </ol>
                 <p className="mb-0 mt-3 text-[14px] leading-normal text-orbit-text">{p.write}</p>
-                <Link href={cardHref(p.id)} prefetch={false} className={quiet}>
+                {looking ? null : (
+                  <Link href={cardHref(p.id)} prefetch={false} className={quiet}>
                   Change my answer<span className="sr-only">: {p.title}</span>
                 </Link>
+                )}
               </div>
             </li>
           ))}
@@ -64,9 +67,11 @@ export function PursuitsScreen({ token, page }: { token: string; page: PursuitsP
                   {l.reason ? <p className="mb-0 mt-0.5 text-[14px] text-orbit-text">Your reason: “{l.reason}”</p> : null}
                   {l.meta ? <p className="mb-0 mt-0.5 text-[13.5px] text-orbit-muted">{l.meta}</p> : null}
                 </div>
-                <Link href={cardHref(l.id)} prefetch={false} className={quiet}>
+                {looking ? null : (
+                  <Link href={cardHref(l.id)} prefetch={false} className={quiet}>
                   Change my answer<span className="sr-only">: {l.title}</span>
                 </Link>
+                )}
               </li>
             ))}
           </ul>

@@ -17,7 +17,7 @@ import { InvestigatorNav } from "@/components/orbit/investigator/investigator-na
 import { button, lines, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
 import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
 import { ANSWERS, ANSWER_WORD, REASON_MAX, type Answer, type Card, type InvestigatorPage } from "@/lib/orbit/investigator/model";
-import { OWN_ACCOUNT } from "@/lib/orbit/links/paths";
+import { isViewAs, OWN_ACCOUNT } from "@/lib/orbit/links/paths";
 import { cn } from "@/lib/utils/cn";
 
 const rule = "border-t border-orbit-rule";
@@ -103,6 +103,7 @@ export function Choices({ card, token, picked, onDone, stacked = false }: { card
 }
 
 function CardView({ card, token, picked }: { card: Card; token: string; picked: Answer | null }) {
+  const looking = isViewAs(token);
   // An answer chosen in the brief opens the choices, also over an earlier answer. It is still not sent.
   const [changing, setChanging] = useState(Boolean(picked && card.answer && picked !== card.answer.value));
   return (
@@ -158,10 +159,16 @@ function CardView({ card, token, picked }: { card: Card; token: string; picked: 
           <div className="mt-2">
             <p className="m-0 text-[16px] leading-normal text-orbit-ink">{card.answer.said}</p>
             {card.answer.reason ? <p className="mb-0 mt-1 text-[14.5px] text-orbit-text">Your reason: “{card.answer.reason}”</p> : null}
-            <button type="button" onClick={() => setChanging(true)} className={cn(button, "mt-3")}>
-              Change my answer
-            </button>
+            {looking ? null : (
+              <button type="button" onClick={() => setChanging(true)} className={cn(button, "mt-3")}>
+                Change my answer
+              </button>
+            )}
           </div>
+        ) : looking ? (
+          <p className="mb-0 mt-2 text-[15px] leading-normal text-orbit-text">
+            {card.shared ? "They have not answered yet." : "No answer the office can see. “Not now” and “Not for me” on something Prospera found are theirs alone, so this may have been answered."} Here they choose Interested, Not now or Not for me.
+          </p>
         ) : (
           <div className="mt-3">
             <Choices card={card} token={token} picked={picked} onDone={() => setChanging(false)} />
@@ -212,7 +219,7 @@ export function DecisionScreen({ token, page, fixturesNote, start = null }: { to
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
         <p className={cn(labelBase, "text-orbit-blue")}>{page.overline}</p>
         {/* Signed in as themselves there is no link to withdraw. */}
-        {token === OWN_ACCOUNT ? <p className="m-0 text-[14px] text-orbit-text">Signed in as {page.name}.</p> : <NotMe name={page.name} office={page.office} token={token} />}
+        {isViewAs(token) ? null : token === OWN_ACCOUNT ? <p className="m-0 text-[14px] text-orbit-text">Signed in as {page.name}.</p> : <NotMe name={page.name} office={page.office} token={token} />}
       </div>
 
       {card ? (
@@ -227,7 +234,7 @@ export function DecisionScreen({ token, page, fixturesNote, start = null }: { to
               </button>
               <span aria-live="polite" className="text-[14px] text-orbit-text">
                 {index + 1} of {page.cards.length}
-                {page.waiting ? ` · ${page.waiting} without an answer` : " · all answered"}
+                {isViewAs(token) ? "" : page.waiting ? ` · ${page.waiting} without an answer` : " · all answered"}
               </span>
             </nav>
           ) : (
