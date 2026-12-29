@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { OrbitShell } from "@/components/orbit/orbit-shell";
 import { getOrbitContext } from "@/lib/orbit/context";
+import { hasInvestigatorView } from "@/lib/orbit/links/account";
 import { orbitFontVariables } from "./fonts";
 import "./orbit.css";
 
@@ -27,7 +28,7 @@ export const dynamic = "force-dynamic";
 export default async function OrbitLayout({ children }: { children: React.ReactNode }) {
   const context = await getOrbitContext();
   return (
-    <OrbitShell context={context} fontVariables={orbitFontVariables}>
+    <OrbitShell context={context} fontVariables={orbitFontVariables} investigatorView={await hasInvestigatorView(context)}>
       {children}
     </OrbitShell>
   );

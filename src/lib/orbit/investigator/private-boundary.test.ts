@@ -46,7 +46,9 @@ describe("who can reach a private answer", () => {
   it("the investigator's page loader is used by that page and its action only", () => {
     // The brief's runner is the one other reader (plan PR 9). What it shows a strategist is read with `own: false`.
     // Plan PR 10 adds the person's other pages, all behind the same link: Pursuits, and My research through its own loader.
+    // An account that is also an investigator reads its own pages at /orbit/me, from the row stored for it.
     expect(naming("loadInvestigatorFacts")).toEqual([
+      "src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx",
       "src/app/(orbit-public)/i/[token]/page.tsx",
       "src/app/(orbit-public)/i/[token]/pursuits/page.tsx",
       "src/app/actions/orbit-investigator-actions.ts",
@@ -54,7 +56,7 @@ describe("who can reach a private answer", () => {
       "src/lib/orbit/investigator/load.ts",
       "src/lib/orbit/investigator/research.ts",
     ]);
-    expect(naming("loadMyResearch")).toEqual(["src/app/(orbit-public)/i/[token]/research/page.tsx", "src/lib/orbit/investigator/research.ts"]);
+    expect(naming("loadMyResearch")).toEqual(["src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/app/(orbit-public)/i/[token]/research/page.tsx", "src/lib/orbit/investigator/research.ts"]);
   });
 
   it("“outside my work” is read and cleared from the person's own pages only", () => {
@@ -122,8 +124,14 @@ describe("who can reach a private answer", () => {
     expect(naming("investigator_links")).toEqual(["src/components/orbit/people/person-link.tsx", "src/lib/orbit/links/store.ts"]);
   });
 
+  it("which account is which investigator is read by the links' files alone, and nothing in the app writes it", () => {
+    expect(naming("investigator_accounts")).toEqual(["src/lib/orbit/links/account.ts", "src/lib/orbit/links/store.ts"]);
+    const account = sources.find((f) => f.path === "src/lib/orbit/links/account.ts")!.text;
+    expect(account).not.toMatch(/\.(insert|update|upsert|delete)\(/);
+  });
+
   it("nothing logs on the investigator's side", () => {
-    for (const path of ["src/lib/orbit/investigator/directions.ts", "src/lib/orbit/investigator/interest.ts", "src/lib/orbit/investigator/research.ts", "src/lib/orbit/investigator/search.ts", "src/lib/orbit/investigator/open-page.ts", "src/app/(orbit-public)/i/[token]/pursuits/page.tsx", "src/app/(orbit-public)/i/[token]/search/page.tsx", "src/app/(orbit-public)/i/[token]/research/page.tsx", "src/lib/orbit/investigator/private.ts", "src/lib/orbit/investigator/load.ts", "src/lib/orbit/links/store.ts", "src/lib/orbit/links/open.ts", "src/app/actions/orbit-investigator-actions.ts", "src/app/(orbit-public)/i/[token]/page.tsx"]) {
+    for (const path of ["src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/lib/orbit/links/account.ts", "src/lib/orbit/investigator/directions.ts", "src/lib/orbit/investigator/interest.ts", "src/lib/orbit/investigator/research.ts", "src/lib/orbit/investigator/search.ts", "src/lib/orbit/investigator/open-page.ts", "src/app/(orbit-public)/i/[token]/pursuits/page.tsx", "src/app/(orbit-public)/i/[token]/search/page.tsx", "src/app/(orbit-public)/i/[token]/research/page.tsx", "src/lib/orbit/investigator/private.ts", "src/lib/orbit/investigator/load.ts", "src/lib/orbit/links/store.ts", "src/lib/orbit/links/open.ts", "src/app/actions/orbit-investigator-actions.ts", "src/app/(orbit-public)/i/[token]/page.tsx"]) {
       expect(sources.find((f) => f.path === path)!.text, path).not.toMatch(/console\.(log|warn|error|info|debug)/);
     }
   });

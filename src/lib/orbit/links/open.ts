@@ -14,6 +14,8 @@ import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { headers } from "next/headers";
 import { isLimited, noteWrongTry, type TryLog } from "@/lib/orbit/links/limit";
+import { openAccountForAction, type OpenedPerson } from "@/lib/orbit/links/account";
+import { OWN_ACCOUNT } from "@/lib/orbit/links/paths";
 import { resolveLink, type ResolvedLink } from "@/lib/orbit/links/store";
 import { createServiceRoleClient } from "@/lib/supabase/admin-service";
 
@@ -44,4 +46,14 @@ export async function openLink(token: string): Promise<OpenedLink | null> {
     return null;
   }
   return { admin, link };
+}
+
+/**
+ * For an action on an investigator's pages: a personal link's token, or
+ * `OWN_ACCOUNT`, which says "the signed-in person" and is then checked
+ * against the session. A page never calls this: `/i/<token>` takes a token
+ * and nothing else.
+ */
+export async function openPages(key: string): Promise<OpenedPerson | null> {
+  return key === OWN_ACCOUNT ? openAccountForAction() : openLink(key);
 }

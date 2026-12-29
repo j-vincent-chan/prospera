@@ -17,6 +17,7 @@ import { InvestigatorNav } from "@/components/orbit/investigator/investigator-na
 import { button, lines, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
 import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
 import { ANSWERS, ANSWER_WORD, REASON_MAX, type Answer, type Card, type InvestigatorPage } from "@/lib/orbit/investigator/model";
+import { OWN_ACCOUNT } from "@/lib/orbit/links/paths";
 import { cn } from "@/lib/utils/cn";
 
 const rule = "border-t border-orbit-rule";
@@ -209,7 +210,8 @@ export function DecisionScreen({ token, page, fixturesNote, start = null }: { to
       <InvestigatorNav token={token} active="for-you" fixturesNote={fixturesNote} />
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
         <p className={cn(labelBase, "text-orbit-blue")}>{page.overline}</p>
-        <NotMe name={page.name} office={page.office} token={token} />
+        {/* Signed in as themselves there is no link to withdraw. */}
+        {token === OWN_ACCOUNT ? <p className="m-0 text-[14px] text-orbit-text">Signed in as {page.name}.</p> : <NotMe name={page.name} office={page.office} token={token} />}
       </div>
 
       {card ? (

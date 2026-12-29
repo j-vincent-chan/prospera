@@ -4,8 +4,18 @@
  * build a link without it.
  */
 
-/** The address a token opens. */
-export const linkPath = (token: string): string => `/i/${token}`;
+/**
+ * What stands in a token's place on a signed-in investigator's own pages.
+ * It is not a credential: the server then takes the person from the session
+ * (`links/account.ts`). No token has this shape, so `/i/me` opens nothing.
+ */
+export const OWN_ACCOUNT = "me";
+
+/** Where an account that is also an investigator finds its own pages. */
+export const OWN_PAGES_HREF = "/orbit/me";
+
+/** The address a token opens, or the signed-in person's own pages. */
+export const linkPath = (token: string): string => (token === OWN_ACCOUNT ? OWN_PAGES_HREF : `/i/${token}`);
 
 /** The investigator's pages behind a link. "for-you" is the link's own address. */
 export const INVESTIGATOR_PAGES = ["for-you", "pursuits", "search", "research"] as const;

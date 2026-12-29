@@ -8,7 +8,8 @@ const ORDER: readonly InvestigatorPageKey[] = ["for-you", "pursuits", "search", 
 /**
  * The four pages behind a personal link (spec sections 10 and 11). Every
  * address carries the token and nothing else. There is no way from here
- * into the strategists' app.
+ * into the strategists' app. An account that is also an investigator sees
+ * the same four at `/orbit/me`, whose own frame has the way back.
  */
 export function InvestigatorNav({ token, active, fixturesNote }: { token: string; active: InvestigatorPageKey; fixturesNote: string | null }) {
   return (
