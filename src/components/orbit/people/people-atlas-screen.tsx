@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { button, field, labelled, overline, td, th } from "@/components/orbit/opportunity/styles";
 import { AtlasGlyph } from "@/components/orbit/person-avatar";
 import { PLAIN_GLYPH } from "@/lib/orbit/atlas/geometry";
+import { ORBIT_LABELS } from "@/lib/orbit/paths";
 import { countOf } from "@/lib/orbit/dates";
 import { filterPeople, type PeoplePage, type PeopleRow } from "@/lib/orbit/people/model";
 import { orderPeople, PEOPLE_ORDERS, RUNWAY_CAVEAT, type ListResearch, type PeopleOrder, type Runway } from "@/lib/orbit/people/research";
@@ -139,7 +140,7 @@ export function PeopleAtlasScreen({ page, rows, atlasRead = true }: { page: Peop
     <div className="flex flex-col" data-people="atlas">
       <div className="flex flex-col gap-4 pb-2.5 pt-[clamp(22px,2.8vw,42px)]">
         <p className={cn(overline, "text-orbit-blue")}>{page.overline}</p>
-        <h1 className="text-balance font-orbit-serif text-orbit-h1 font-[450] text-orbit-ink">People</h1>
+        <h1 className="text-balance font-orbit-serif text-orbit-h1 font-[450] text-orbit-ink">{ORBIT_LABELS.people}</h1>
       </div>
 
       {page.empty ? (

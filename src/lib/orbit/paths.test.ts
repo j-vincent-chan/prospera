@@ -36,8 +36,8 @@ describe("Orbit and the session middleware", () => {
 });
 
 describe("the five sections", () => {
-  it("are Today, Opportunities, People, Pipeline, Landscape, in that order", () => {
-    expect(ORBIT_SECTIONS.map((s) => s.label)).toEqual(["Today", "Opportunities", "People", "Pipeline", "Landscape"]);
+  it("are Today, Funding, Investigators, Outreach, Insights, in that order", () => {
+    expect(ORBIT_SECTIONS.map((s) => s.label)).toEqual(["Today", "Funding", "Investigators", "Outreach", "Insights"]);
     expect(ORBIT_SECTIONS.every((s) => isOrbitPath(s.href))).toBe(true);
   });
 
@@ -59,7 +59,7 @@ describe("the five sections", () => {
 });
 
 describe("opportunityHref", () => {
-  it("is the opportunity's own page under Opportunities, with the community carried along", () => {
+  it("is the opportunity's own page under Funding, with the community carried along", () => {
     expect(opportunityHref("abc")).toBe("/orbit/opportunities/abc");
     expect(opportunityHref("abc", "immunox")).toBe("/orbit/opportunities/abc?community=immunox");
     expect(orbitSectionOf(opportunityHref("abc"))).toBe("opportunities");

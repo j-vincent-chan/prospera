@@ -11,7 +11,7 @@ import { RingCanvas } from "@/components/orbit/people/ring-canvas";
 import { RingMini, TONE_FILL } from "@/components/orbit/people/ring-mini";
 import { TierMark } from "@/components/orbit/tier-mark";
 import { WriteComposer, type WriteRequest } from "@/components/orbit/write/composer";
-import { ORBIT_ROOT, withCommunity } from "@/lib/orbit/paths";
+import { ORBIT_LABELS, ORBIT_ROOT, withCommunity } from "@/lib/orbit/paths";
 import type { OpenRow, PersonPage } from "@/lib/orbit/people/model";
 import { miniRing, RING_CAPTION, THEME_SOURCE } from "@/lib/orbit/ring";
 import type { OrbitState } from "@/lib/orbit/state";
@@ -132,7 +132,7 @@ function PersonTop({ page, community, mini72 }: { page: PersonPage; community: s
     <>
       <p className="pt-[clamp(14px,2vw,26px)]">
         <Link href={withCommunity(`${ORBIT_ROOT}/people`, community)} className={quiet}>
-          <span aria-hidden="true">←</span> People
+          <span aria-hidden="true">←</span> {ORBIT_LABELS.people}
         </Link>
       </p>
 

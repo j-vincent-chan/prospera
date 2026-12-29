@@ -3,10 +3,10 @@ import { LandscapeScreen } from "@/components/orbit/landscape/landscape-screen";
 import { getOrbitContext } from "@/lib/orbit/context";
 import { loadLandscape } from "@/lib/orbit/landscape/load";
 import { landscapeViewOf } from "@/lib/orbit/landscape/model";
-import { chosenCommunity, COMMUNITY_PARAM } from "@/lib/orbit/paths";
+import { COMMUNITY_PARAM, ORBIT_LABELS, chosenCommunity } from "@/lib/orbit/paths";
 import type { OrbitPageProps } from "../section-page";
 
-export const metadata: Metadata = { title: "Landscape" };
+export const metadata: Metadata = { title: ORBIT_LABELS.landscape };
 
 /**
  * Landscape (spec section 9). The gate comes first, as on every Orbit page:

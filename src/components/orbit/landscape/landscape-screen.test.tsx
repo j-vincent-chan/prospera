@@ -92,7 +92,7 @@ describe("the frame", () => {
     const markup = html(<LandscapeScreen page={pageOf("awards", {}, "immunox")} />);
     const said = words(markup);
     expect(said).toContain("Where the gaps are.");
-    expect(said).toContain("Landscape · ImmunoX");
+    expect(said).toContain("Insights · ImmunoX");
     for (const [word, href] of [["The community", "/orbit/landscape?community=immunox"], ["Themes in sight", "/orbit/landscape?view=themes&amp;community=immunox"], ["Gaps", "/orbit/landscape?view=gaps&amp;community=immunox"], ["Connections", "/orbit/landscape?view=connections&amp;community=immunox"]] as const) {
       expect(markup).toContain(`href="${href}"`);
       expect(said).toContain(word);
@@ -370,7 +370,7 @@ describe("the map of everyone", () => {
     await settle();
     expect(pressed(host)).toEqual(["ImmunoX21", "Worked together"]);
     expect(text(host.querySelector('[data-say="network-also"]'))).toMatch(/^21 investigators in Atlas belong to ImmunoX\./);
-    expect(words(html(<LandscapeScreen page={mapPage({}, "immunox")} />))).toContain("Landscape · ImmunoX");
+    expect(words(html(<LandscapeScreen page={mapPage({}, "immunox")} />))).toContain("Insights · ImmunoX");
   });
 
   it("finds people and pairs by name", async () => {

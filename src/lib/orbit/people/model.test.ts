@@ -14,7 +14,7 @@ describe("the People list", () => {
   const row = (key: string) => page.rows.find((r) => r.id === id(key))!;
 
   it("lists everyone with what they work on, how many are open, the last funded year and what is open with the office", () => {
-    expect(page.overline).toBe("People · All communities");
+    expect(page.overline).toBe("Investigators · All communities");
     expect(page.headline).toBe("Who needs what.");
     expect(page.rows).toHaveLength(6);
     expect(row("maya")).toMatchObject({
@@ -51,7 +51,7 @@ describe("the People list", () => {
 
   it("narrows to a community and carries it in every link", () => {
     const narrowed = buildPeople(fixturePeopleFacts({ community: "immunox" }));
-    expect(narrowed.overline).toBe("People · ImmunoX");
+    expect(narrowed.overline).toBe("Investigators · ImmunoX");
     expect(narrowed.rows.map((r) => r.name).sort()).toEqual(["Inés Duarte", "Maya Chen", "Sana Ellis"]);
     expect(narrowed.rows.every((r) => r.href.endsWith("?community=immunox"))).toBe(true);
     expect(narrowed.rows.find((r) => r.office)!.office!.href).toContain("?community=immunox");

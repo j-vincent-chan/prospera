@@ -20,7 +20,7 @@ import type { PersonConnections } from "@/lib/orbit/connections/load";
 import type { CareerView } from "@/lib/orbit/people/career";
 import type { DirectionView } from "@/lib/orbit/people/direction";
 import type { FundingView } from "@/lib/orbit/people/funding";
-import { ORBIT_ROOT, withCommunity } from "@/lib/orbit/paths";
+import { ORBIT_LABELS, ORBIT_ROOT, withCommunity } from "@/lib/orbit/paths";
 import type { PersonPage } from "@/lib/orbit/people/model";
 import type { PapersView } from "@/lib/orbit/people/papers";
 import { PROFILE_TABS, profileTabParam, tabAfterKey, type KeyFact, type ProfileTab, type ProfileView } from "@/lib/orbit/people/profile";
@@ -234,7 +234,7 @@ export function PersonProfileScreen({
     <div className="flex flex-col" data-person="profile" data-record={research ? "ready" : "none"}>
       <p className="pt-[clamp(14px,2vw,26px)]">
         <Link href={withCommunity(`${ORBIT_ROOT}/people`, community)} className={quiet}>
-          <span aria-hidden="true">←</span> People
+          <span aria-hidden="true">←</span> {ORBIT_LABELS.people}
         </Link>
       </p>
 

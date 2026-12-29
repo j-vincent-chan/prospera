@@ -15,7 +15,7 @@ import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
 import { TierMark } from "@/components/orbit/tier-mark";
 import { WriteComposer } from "@/components/orbit/write/composer";
 import type { OpportunityPage, PersonRow, SetAsideReason } from "@/lib/orbit/opportunity/model";
-import { EVIDENCE_PARAM, opportunityHref, personHref } from "@/lib/orbit/paths";
+import { EVIDENCE_PARAM, ORBIT_LABELS, opportunityHref, personHref } from "@/lib/orbit/paths";
 import { cn } from "@/lib/utils/cn";
 
 /**
@@ -141,7 +141,7 @@ export function OpportunityScreen({ page, listHref, initialEvidence, community =
       <header className="flex flex-col gap-3.5 pb-5 pt-[clamp(18px,2.4vw,34px)]">
         <div className="flex flex-wrap items-center justify-between gap-x-6">
           <Link href={listHref} className="inline-flex min-h-[44px] items-center gap-1.5 text-[14px] font-[580] text-orbit-muted hover:text-orbit-ink">
-            <span aria-hidden="true">←</span> Opportunities
+            <span aria-hidden="true">←</span> {ORBIT_LABELS.opportunities}
           </Link>
           <div className="flex flex-wrap items-center gap-x-4">
             <button type="button" className={quiet} aria-pressed={page.watched} disabled={pending} onClick={watch}>
