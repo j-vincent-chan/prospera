@@ -81,9 +81,10 @@ describe("who can reach a private answer", () => {
   });
 
   it("an investigator's search is sent in a request's body, and “I’m interested” is the only thing it can write to the office", () => {
-    const screen = sources.find((f) => f.path === "src/components/orbit/investigator/search-screen.tsx")!.text;
-    // The words never go into an address: no router, no search parameters, no link carrying them.
-    expect(screen).not.toMatch(/useRouter|useSearchParams|\?q=|encodeURIComponent/);
+    // The words never go into an address: no router, no search parameters, no link carrying them. Nor into the browser's own storage.
+    for (const path of ["src/components/orbit/investigator/search-screen.tsx", "src/components/orbit/investigator/me-opportunities-screen.tsx"]) {
+      expect(sources.find((f) => f.path === path)!.text, path).not.toMatch(/useRouter|useSearchParams|\?q=|encodeURIComponent|history\.|localStorage|sessionStorage/);
+    }
     expect(naming("recordSearchInterest")).toEqual(["src/app/actions/orbit-investigator-actions.ts", "src/lib/orbit/investigator/interest.ts"]);
     expect(naming("changeAskedAnswer")).toEqual(["src/app/actions/orbit-investigator-actions.ts", "src/lib/orbit/investigator/interest.ts"]);
   });
@@ -132,7 +133,7 @@ describe("who can reach a private answer", () => {
 
   it("the redesigned view adds no reader, and a personal link does not ask for it", () => {
     expect(naming("investigatorV2On")).toEqual(["src/app/(orbit-me)/layout.tsx", "src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/app/actions/orbit-investigator-actions.ts", "src/lib/orbit/investigator/redesign-on.ts"]);
-    expect(naming("buildMeToday")).toEqual(["src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/components/orbit/investigator/me-today-screen.tsx", "src/lib/orbit/investigator/today.ts"]);
+    expect(naming("buildMeToday")).toEqual(["src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/components/orbit/investigator/me-today-screen.tsx", "src/lib/orbit/investigator/opportunities.ts", "src/lib/orbit/investigator/today.ts"]);
     // Step 2: the opportunity page, and the one reader of a notice's text for it.
     expect(naming("buildMeOpportunity")).toEqual(["src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/components/orbit/investigator/me-opportunity-screen.tsx", "src/lib/orbit/investigator/opportunity-load.ts", "src/lib/orbit/investigator/opportunity.ts"]);
     expect(naming("loadNoticeDetail")).toEqual(["src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/lib/orbit/fixtures/investigator.ts", "src/lib/orbit/investigator/opportunity-load.ts"]);
@@ -148,8 +149,13 @@ describe("who can reach a private answer", () => {
     expect(text("src/lib/orbit/investigator/opportunity-load.ts")).toContain('.from("limited_submission_checks").select("state")');
   });
 
+  it("the Opportunities list is built from the person's own cards and the open catalog, and nothing from the assessment", () => {
+    for (const path of ["src/lib/orbit/investigator/opportunities.ts", "src/lib/orbit/investigator/opp-order.ts", "src/components/orbit/investigator/me-opportunities-screen.tsx"]) expect(sources.find((f) => f.path === path)!.text, path).not.toMatch(/supabase|@\/lib\/fit|orbit\/tiers|opportunity\/load"|decision-view"|\.from\(/);
+    expect(naming("searchMyOpportunities")).toEqual(["src/app/actions/orbit-investigator-actions.ts", "src/lib/orbit/fixtures/investigator.ts", "src/lib/orbit/investigator/opportunities.ts"]);
+  });
+
   it("nothing logs on the investigator's side", () => {
-    for (const path of ["src/lib/orbit/investigator/opportunity.ts", "src/lib/orbit/investigator/opportunity-load.ts", "src/components/orbit/investigator/me-opportunity-screen.tsx", "src/lib/orbit/investigator/today.ts", "src/lib/orbit/investigator/me-words.ts", "src/components/orbit/investigator/me-today-screen.tsx", "src/components/orbit/investigator/me-nav.tsx", "src/components/orbit/investigator/me-shell.tsx", "src/app/(orbit-me)/layout.tsx", "src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/lib/orbit/links/account.ts", "src/lib/orbit/investigator/directions.ts", "src/lib/orbit/investigator/interest.ts", "src/lib/orbit/investigator/research.ts", "src/lib/orbit/investigator/search.ts", "src/lib/orbit/investigator/open-page.ts", "src/app/(orbit-public)/i/[token]/pursuits/page.tsx", "src/app/(orbit-public)/i/[token]/search/page.tsx", "src/app/(orbit-public)/i/[token]/research/page.tsx", "src/lib/orbit/investigator/private.ts", "src/lib/orbit/investigator/load.ts", "src/lib/orbit/links/store.ts", "src/lib/orbit/links/open.ts", "src/app/actions/orbit-investigator-actions.ts", "src/app/(orbit-public)/i/[token]/page.tsx"]) {
+    for (const path of ["src/lib/orbit/investigator/opportunities.ts", "src/lib/orbit/investigator/opp-order.ts", "src/components/orbit/investigator/me-opportunities-screen.tsx", "src/lib/orbit/investigator/opportunity.ts", "src/lib/orbit/investigator/opportunity-load.ts", "src/components/orbit/investigator/me-opportunity-screen.tsx", "src/lib/orbit/investigator/today.ts", "src/lib/orbit/investigator/me-words.ts", "src/components/orbit/investigator/me-today-screen.tsx", "src/components/orbit/investigator/me-nav.tsx", "src/components/orbit/investigator/me-shell.tsx", "src/app/(orbit-me)/layout.tsx", "src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/lib/orbit/links/account.ts", "src/lib/orbit/investigator/directions.ts", "src/lib/orbit/investigator/interest.ts", "src/lib/orbit/investigator/research.ts", "src/lib/orbit/investigator/search.ts", "src/lib/orbit/investigator/open-page.ts", "src/app/(orbit-public)/i/[token]/pursuits/page.tsx", "src/app/(orbit-public)/i/[token]/search/page.tsx", "src/app/(orbit-public)/i/[token]/research/page.tsx", "src/lib/orbit/investigator/private.ts", "src/lib/orbit/investigator/load.ts", "src/lib/orbit/links/store.ts", "src/lib/orbit/links/open.ts", "src/app/actions/orbit-investigator-actions.ts", "src/app/(orbit-public)/i/[token]/page.tsx"]) {
       expect(sources.find((f) => f.path === path)!.text, path).not.toMatch(/console\.(log|warn|error|info|debug)/);
     }
   });

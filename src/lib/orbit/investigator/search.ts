@@ -88,13 +88,20 @@ function notNowLine(n: CatalogNotice, today: string): string | null {
   return standing.actionability === "verify" ? `The sponsor lists this as open. Its dates are being checked${why}.` : `The sponsor lists this as open, and nothing can be sent in now${why}.`;
 }
 
+export type SearchInput = { index: CatalogIndex; today: string; /** Notices the campus lists as one per institution. */ limited: ReadonlySet<string>; cards: readonly CardFacts[]; office: string; /** What the page with their cards is called: "Today" in the redesigned view. */ home?: string };
+
 /** Pure. */
-export function searchOpen(
-  rawQuery: string,
-  input: { index: CatalogIndex; today: string; /** Notices the campus lists as one per institution. */ limited: ReadonlySet<string>; cards: readonly CardFacts[]; office: string; /** What the page with their cards is called: "Today" in the redesigned view. */ home?: string },
-): SearchResult {
+export const searchOpen = (rawQuery: string, input: SearchInput): SearchResult => runOpenSearch(rawQuery, input).result;
+
+/**
+ * Pure. The search itself, with what was understood as a filter beside it.
+ * `narrow` takes the notices that match, in order, and gives back those to
+ * show: the Opportunities page narrows and reorders all of them there, before
+ * the list is cut to `SEARCH_SHOWN`. Without it the order is the search's own.
+ */
+export function runOpenSearch(rawQuery: string, input: SearchInput, narrow?: (notices: CatalogNotice[]) => CatalogNotice[]): { result: SearchResult; filters: SearchFilter[] } {
   const query = rawQuery.replace(/\s+/g, " ").trim().slice(0, QUERY_MAX);
-  if (!query) return { query, ...EMPTY };
+  if (!query) return { result: { query, ...EMPTY }, filters: [] };
   const { index, today } = input;
 
   // No directory: nobody can be named from this page.
@@ -117,10 +124,10 @@ export function searchOpen(
   });
   // What can be applied to comes first, then what the sponsor lists as open and cannot be applied to now, then forecasts.
   const actionable = (e: CatalogEntry) => noticeStanding(e.notice).actionability === "actionable";
-  const ordered = [...listed.filter(actionable), ...listed.filter((e) => !actionable(e)), ...forecasts];
+  const matched = [...listed.filter(actionable), ...listed.filter((e) => !actionable(e)), ...forecasts].map((e) => e.notice);
+  const ordered = narrow ? narrow(matched) : matched;
 
-  const rows: SearchRow[] = ordered.slice(0, SEARCH_SHOWN).map((e) => {
-    const n = e.notice;
+  const rows: SearchRow[] = ordered.slice(0, SEARCH_SHOWN).map((n) => {
     const facts = [factsLine(n, { limited: input.limited.has(n.id), today }), n.ceiling != null ? `Up to ${money(n.ceiling)}` : null, n.due ? `Due ${shortDate(n.due, today)}` : n.dueNote].filter(Boolean).join(" · ");
     const relation = relationOf(byId.get(n.id), today, input.office, input.home ?? "For you");
     const notNow = notNowLine(n, today);
@@ -129,7 +136,7 @@ export function searchOpen(
   });
 
   const total = ordered.length;
-  const close = ordered.filter((e) => { const c = byId.get(e.notice.id); return c && (c.invitation || !c.asked); }).length;
+  const close = ordered.filter((n) => { const c = byId.get(n.id); return c && (c.invitation || !c.asked); }).length;
   const count = `${total.toLocaleString("en-US")} ${total === 1 ? "opportunity" : "opportunities"}`;
   const headline = total === 0 ? "Nothing open or forecast matches that." : `${count}, ${close === 0 ? "none matched to your record" : `${close.toLocaleString("en-US")} close to your record`}.`;
 
@@ -138,5 +145,5 @@ export function searchOpen(
   for (const c of run.corrected) notes.push(`Nothing open uses “${c.from}”. Searched for “${c.to}” instead.`);
   if (run.partial) notes.push("Nothing open holds every word. These come closest.");
 
-  return { query, headline, notes, rows, more: Math.max(0, total - rows.length), keep: parsed.words.length ? parsed.words.join(" ") : null };
+  return { result: { query, headline, notes, rows, more: Math.max(0, total - rows.length), keep: parsed.words.length ? parsed.words.join(" ") : null }, filters };
 }

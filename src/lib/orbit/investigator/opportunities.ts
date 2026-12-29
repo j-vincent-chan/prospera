@@ -1,0 +1,144 @@
+/**
+ * An investigator's Opportunities (investigator plan, step 3): what fits
+ * them and what they search for, as rows of one list. Pure.
+ *
+ *   - **Matches** are the cards of Today, no more and no fewer, in Today's
+ *     order: what waits on them, what was found, what they answered.
+ *   - **Results** are `search.ts`'s own. The same words find the same
+ *     notices in the same order as the older Search page, and a notice that
+ *     cannot be applied to now says why in the same sentence.
+ *
+ * A date, the working days to it and what one usually takes come from the
+ * rules the opportunity's own page uses, so the list and the page agree.
+ * As everywhere on the investigator's side: no tier, no score, no gap, and
+ * no reason why something is not a match.
+ */
+import { shortDate, type HolidayCalendar } from "@/lib/orbit/dates";
+import { buildInvestigatorPage, type Card, type CardFacts, type InvestigatorFacts } from "@/lib/orbit/investigator/model";
+import { narrowAndOrder, type OppFacts, type Order, type Quick } from "@/lib/orbit/investigator/opp-order";
+import { runOpenSearch, type SearchInput, type SearchResult, type SearchRow } from "@/lib/orbit/investigator/search";
+import { buildMeToday } from "@/lib/orbit/investigator/today";
+import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
+import { money } from "@/lib/orbit/opportunities/model";
+import { timingOf } from "@/lib/orbit/opportunity/model";
+import { RUNUP_DAYS } from "@/lib/orbit/runup";
+
+export type OppRow = {
+  id: string;
+  title: string;
+  marks: SearchRow["marks"];
+  source: string;
+  /** "Due Feb 16", "Campus deadline Jan 8", or why there is no date. */
+  date: string;
+  /** Working days to that date, and what one like it usually takes. Null where there is nothing to count to. */
+  days: number | null;
+  usual: number | null;
+  award: string | null;
+  early: boolean;
+  /** Where it came from, and what they said to it. */
+  why: string;
+  tone: "sent" | "found" | "none";
+  /** Why it cannot be applied to now. */
+  notNow: string | null;
+  facts: OppFacts;
+  noticeUrl: string | null;
+  /** "I'm interested" is offered: nothing connects it with them yet. */
+  canAsk: boolean;
+  /** Their own card, where they have one: it can be opened and answered. */
+  card: Card | null;
+  /** How many of their records it was connected with. */
+  cited: number;
+};
+
+export type MeOpportunities = { office: string; rows: OppRow[]; empty: string | null };
+
+export type OppSearch = Pick<SearchResult, "query" | "headline" | "notes" | "more" | "keep"> & {
+  /** What was read as a filter. Taking one away takes its words out of the search. */
+  filters: Array<{ label: string; raw: string }>;
+  rows: OppRow[];
+};
+
+type Seen = { today: string; calendar: HolidayCalendar };
+
+/** Pure. The date worked to, and the time there is, by the opportunity page's own rule. */
+function timeOf(n: CatalogNotice, internalDue: string | null, { today, calendar }: Seen) {
+  const t = timingOf(n, internalDue?.slice(0, 10) ?? null, today, calendar);
+  // A date behind us is not counted to.
+  const on = t.control && t.control.slice(0, 10) >= today ? t.control.slice(0, 10) : null;
+  return { on, internal: on != null && t.internal, letter: t.size === "letter", days: on ? t.working : null, usual: on && t.working != null ? RUNUP_DAYS[t.size] : null, spare: on ? t.slack : null };
+}
+
+const factsOf = (n: CatalogNotice, limited: boolean, time: Pick<ReturnType<typeof timeOf>, "on" | "spare">): OppFacts => ({ on: time.on, spare: time.spare, ceiling: n.ceiling, trial: n.trial ?? "unknown", limited });
+
+function rowOf(n: CatalogNotice, c: CardFacts | null, card: Card | null, limited: boolean, seen: Seen): OppRow {
+  const time = timeOf(n, c?.limited?.internalDue ?? null, seen);
+  const cited = card ? (c?.cited.length ?? 0) : 0;
+  const base = !card
+    ? "Not matched to your record."
+    : c?.asked
+      ? "You found this by searching."
+      : card.invited
+        ? card.from
+        : cited
+          ? `Connected with ${cited === 1 ? "one record" : `${cited} records`} of yours`
+          : "Found for you";
+  return {
+    id: n.id,
+    title: n.title,
+    marks: [],
+    source: [n.funder, ...n.ics, n.code ?? n.mechanism].filter(Boolean).join(" · "),
+    date: time.on ? `${time.internal ? "Campus deadline" : time.letter ? "Letter of intent" : "Due"} ${shortDate(time.on, seen.today)}` : n.bucket === "forecasted" && n.opens ? `Expected to open ${shortDate(n.opens, seen.today)}` : (n.dueNote ?? "No date on file"),
+    days: time.days,
+    usual: time.usual,
+    award: n.ceiling != null ? `Up to ${money(n.ceiling)}` : null,
+    early: n.early,
+    why: base,
+    tone: !card ? "none" : card.invited ? "sent" : "found",
+    notNow: null,
+    facts: factsOf(n, limited, time),
+    noticeUrl: card?.noticeUrl ?? null,
+    canAsk: false,
+    // Where the date is the letter's, the opened row calls it that too, as the row does.
+    card: card && n.loi != null && n.loi === n.due ? { ...card, takes: card.takes.map((t) => t.replace(/^Applications are due /, "A letter of intent is due ")) } : card,
+    cited,
+  };
+}
+
+/** Pure. The person's own matches. */
+export function buildMeOpportunities(facts: InvestigatorFacts, calendar: HolidayCalendar): MeOpportunities {
+  const today = buildMeToday(facts, calendar);
+  const byId = new Map(facts.cards.map((c) => [c.opportunityId, c]));
+  const rows = [...today.rows.waiting, ...today.rows.found, ...today.rows.answered].map((r) => {
+    const c = byId.get(r.id)!;
+    return rowOf(c.notice, c, r.card, Boolean(c.limited), { today: facts.today, calendar });
+  });
+  return { office: facts.office, rows, empty: today.empty };
+}
+
+/** Pure. A search, narrowed and ordered over everything that matched and not only over the rows shown. */
+export function searchMyOpportunities(query: string, input: Omit<SearchInput, "cards" | "office" | "today"> & { facts: InvestigatorFacts; calendar: HolidayCalendar; quick: readonly Quick[]; order: Order }): OppSearch {
+  const { facts, index, limited } = input;
+  const seen: Seen = { today: facts.today, calendar: input.calendar };
+  const byId = new Map(facts.cards.map((c) => [c.opportunityId, c]));
+  const cards = new Map(buildInvestigatorPage(facts).cards.map((c) => [c.id, c]));
+  const isLimited = (id: string) => limited.has(id) || Boolean(byId.get(id)?.limited);
+  const narrow = (notices: CatalogNotice[]) => narrowAndOrder(notices, (n) => factsOf(n, isLimited(n.id), timeOf(n, byId.get(n.id)?.limited?.internalDue ?? null, seen)), input.quick, input.order);
+
+  const { result, filters } = runOpenSearch(query, { index, limited, today: facts.today, cards: facts.cards, office: facts.office, home: input.home }, narrow);
+  const rows = result.rows.map((r): OppRow => {
+    const row = rowOf(index.byId.get(r.id)!.notice, byId.get(r.id) ?? null, cards.get(r.id) ?? null, isLimited(r.id), seen);
+    // Without a card to open, the search's sentence stands: how it relates to them, or why it cannot be applied to now.
+    const said = row.card ? {} : r.canAsk || r.relation !== "none" ? { why: r.relationLine } : { notNow: r.relationLine };
+    return { ...row, marks: r.marks, canAsk: r.canAsk, ...said };
+  });
+  return {
+    query: result.query,
+    headline: result.headline,
+    // What was understood is shown as filters that can be taken away, so it is not said twice.
+    notes: result.notes.filter((n) => !n.startsWith("Understood: ")),
+    more: result.more,
+    keep: result.keep,
+    filters: filters.map((f) => ({ label: f.label, raw: f.raw })),
+    rows,
+  };
+}
