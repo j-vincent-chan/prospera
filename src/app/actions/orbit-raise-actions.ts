@@ -5,8 +5,11 @@
  * what is missing, who else is in range, what the notice insists on and the
  * records the answer cites.
  *
- * It is a read. Nothing here writes, sends, or calls a model, so in
- * fixtures mode it answers from the invented data instead of refusing. It
+ * It also answers who else is in range for a person's listed notices, for
+ * the short list under their Connections map.
+ *
+ * Each is a read. Nothing here writes, sends, or calls a model, so in
+ * fixtures mode they answer from the invented data instead of refusing. Each
  * passes the same gate as an Orbit page (`getOrbitContext`): signed in, on
  * a team, and the team has Orbit. The decisions a row offers go through the
  * existing actions in `orbit-match-actions.ts`.
@@ -14,7 +17,9 @@
 import { z } from "zod";
 import { getOrbitContext } from "@/lib/orbit/context";
 import { chosenCommunity } from "@/lib/orbit/paths";
-import { loadRaiseDetail } from "@/lib/orbit/people/profile-load";
+import type { AlsoFacts } from "@/lib/orbit/people/also";
+import { loadAlsoInRange, loadRaiseDetail } from "@/lib/orbit/people/profile-load";
+import { ALSO_NOTICES } from "@/lib/orbit/people/profile-rules";
 import type { RaiseDetail } from "@/lib/orbit/people/raise-facts";
 
 type Result<T> = ({ ok: true } & T) | { ok: false; error: string };
@@ -32,4 +37,15 @@ export async function loadRaiseDetailAction(raw: z.input<typeof input>): Promise
   } catch {
     return { ok: false, error: "The evidence could not be read just now." };
   }
+}
+
+const alsoInput = z.object({ investigatorId: z.string().uuid(), notices: z.array(z.string().uuid()).max(ALSO_NOTICES) });
+
+/** Who else is in range for some of a person's listed notices. Read only. */
+export async function loadAlsoInRangeAction(raw: z.input<typeof alsoInput>): Promise<Result<{ facts: AlsoFacts }>> {
+  const parsed = alsoInput.safeParse(raw);
+  if (!parsed.success) return { ok: false, error: "That is not a list of notices." };
+  const context = await getOrbitContext();
+  const facts = await loadAlsoInRange(context, parsed.data).catch(() => null);
+  return facts ? { ok: true, facts } : { ok: false, error: "Who else is in range could not be read just now." };
 }

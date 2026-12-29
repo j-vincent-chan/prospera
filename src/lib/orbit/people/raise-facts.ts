@@ -209,6 +209,21 @@ export const NO_HELPERS = "No one else in Atlas is in range for this notice.";
 const IN_RANGE: ReadonlySet<OrbitTier> = new Set<OrbitTier>(["close_fit", "worth_checking"]);
 
 /**
+ * Pure. The other people a notice's own page lists in range, in its order.
+ * It is the one reading of "also in range": an opened row's "Who could help"
+ * and the list under the Connections map both take it from here, so neither
+ * can name someone the notice's page does not.
+ */
+export function othersInRange(page: Pick<OpportunityPage, "people">, personId: string): Array<{ id: string; name: string; tier: OrbitTier }> {
+  return page.people.rows.filter((r) => r.id !== personId && IN_RANGE.has(r.tier)).map((r) => ({ id: r.id, name: r.name, tier: r.tier }));
+}
+
+/** Pure. Papers two people share, as it is said beside a name. Null where Atlas cannot say. */
+export function papersTogetherLine(n: number | null | undefined, firstName: string): string | null {
+  return n == null ? null : n === 0 ? `No papers with ${firstName} in Atlas.` : `${n} ${n === 1 ? "paper" : "papers"} with ${firstName} in Atlas.`;
+}
+
+/**
  * Pure. What an opened row shows, from the notice's page. `together` is how
  * many papers the person has with each other person Atlas holds, by
  * Prospera's ids; null where Atlas cannot say for this person at all.
@@ -227,11 +242,8 @@ export function raiseDetailOf(input: { page: OpportunityPage; facts: Pick<PageFa
         ? [{ head: sentence(me.gap), text: null }]
         : [];
 
-  const others = page.people.rows.filter((r) => r.id !== personId && IN_RANGE.has(r.tier)).slice(0, RAISE_HELPERS);
-  const helpers: RaiseHelper[] = others.map((r) => {
-    const n = input.together?.get(r.id);
-    return { id: r.id, name: r.name, href: personHref(r.id, input.slug), tier: r.tier, papers: n == null ? null : n === 0 ? `No papers with ${firstName} in Atlas.` : `${n} ${n === 1 ? "paper" : "papers"} with ${firstName} in Atlas.` };
-  });
+  const others = othersInRange(page, personId).slice(0, RAISE_HELPERS);
+  const helpers: RaiseHelper[] = others.map((r) => ({ id: r.id, name: r.name, href: personHref(r.id, input.slug), tier: r.tier, papers: papersTogetherLine(input.together?.get(r.id), firstName) }));
 
   const turned = facts.reading?.turnedAway ?? [];
   const insists = [...(page.rule ? [sentence(page.rule)] : []), ...turned.slice(0, RAISE_INSISTS).map(sentence)];

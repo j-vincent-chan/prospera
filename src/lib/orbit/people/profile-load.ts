@@ -24,7 +24,8 @@ import { currentReading } from "@/lib/fit/v3/readings";
 import type { OrbitContext } from "@/lib/orbit/context";
 import { fixturePageFacts } from "@/lib/orbit/fixtures/opportunity";
 import type { PersonPage } from "@/lib/orbit/people/model";
-import { MOST_READINGS } from "@/lib/orbit/people/profile-rules";
+import type { AlsoFacts } from "@/lib/orbit/people/also";
+import { ALSO_NOTICES, MOST_READINGS } from "@/lib/orbit/people/profile-rules";
 import { createClient } from "@/lib/supabase/server";
 import { loadPapersTogether } from "@/lib/orbit/connections/load";
 import { fixtureRaiseNotice, fixtureReadResults, fixtureStoredDetails } from "@/lib/orbit/fixtures/raise";
@@ -32,7 +33,7 @@ import { loadOpportunityFacts } from "@/lib/orbit/opportunity/load";
 import { buildOpportunityPage } from "@/lib/orbit/opportunity/model";
 import { getCatalogIndex } from "@/lib/orbit/opportunities/cached-catalog";
 import { listMade, type ReadResult } from "@/lib/orbit/people/raise";
-import { citedAwardsAndTrials, citedOf, citedPmids, detailIds, generalOf, leftOutRows, raiseDetailOf, raiseFactsOf, type RaiseDetail, type RaiseFacts, type StoredDetail } from "@/lib/orbit/people/raise-facts";
+import { citedAwardsAndTrials, citedOf, citedPmids, detailIds, generalOf, leftOutRows, othersInRange, raiseDetailOf, raiseFactsOf, type RaiseDetail, type RaiseFacts, type StoredDetail } from "@/lib/orbit/people/raise-facts";
 import type { StoredTier } from "@/lib/orbit/state";
 
 export { profileV2On } from "@/lib/orbit/people/profile-on";
@@ -201,4 +202,48 @@ export async function loadRaiseDetail(context: OrbitContext, input: { investigat
   const others = page.people.rows.filter((r) => r.id !== input.investigatorId).map((r) => r.id);
   const together = others.length ? await loadPapersTogether(context, input.investigatorId, others).catch(() => null) : null;
   return raiseDetailOf({ page, facts, personId: input.investigatorId, firstName: input.firstName, slug: input.communitySlug, together, today: context.today });
+}
+
+/** How many notices are read at once for the list under the Connections map. Each is a notice's whole page, so they go a few at a time. */
+const ALSO_AT_ONCE = 2;
+
+/**
+ * Who else is in range for some of a person's listed notices, for the list
+ * under their Connections map. Each notice is read the way its own page
+ * reads it, everyone on the team and not only the chosen community, so the
+ * people named here are exactly the people that page lists in range, with
+ * the same fit word. Read only. Null where it could not be read.
+ *
+ * A notice whose assessments could not be read is left out of the answer
+ * rather than answered as "nobody": if none could be read, the answer is
+ * null.
+ */
+export async function loadAlsoInRange(context: OrbitContext, input: { investigatorId: string; notices: readonly string[] }): Promise<AlsoFacts | null> {
+  const ids = Array.from(new Set(input.notices)).slice(0, ALSO_NOTICES);
+  if (!ids.length) return { notices: [], together: null };
+  const notices: AlsoFacts["notices"] = [];
+  let unread = 0;
+  try {
+    for (let i = 0; i < ids.length; i += ALSO_AT_ONCE) {
+      const read = await Promise.all(
+        ids.slice(i, i + ALSO_AT_ONCE).map(async (id) => {
+          const facts = await loadOpportunityFacts(context, id, null);
+          if (!facts) return null;
+          if (facts.matching === "unavailable") return "unread" as const;
+          return { opportunityId: id, people: othersInRange(buildOpportunityPage(facts), input.investigatorId) };
+        }),
+      );
+      for (const n of read) {
+        if (n === "unread") unread += 1;
+        else if (n) notices.push(n);
+      }
+    }
+  } catch (e) {
+    warn("also in range", e instanceof Error ? e.message : String(e));
+    return null;
+  }
+  if (unread && !notices.length) return null;
+  const others = Array.from(new Set(notices.flatMap((n) => n.people.map((p) => p.id))));
+  const together = others.length ? await loadPapersTogether(context, input.investigatorId, others).catch(() => null) : null;
+  return { notices, together: together ? Object.fromEntries(together) : null };
 }

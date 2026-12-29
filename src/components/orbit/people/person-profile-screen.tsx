@@ -10,6 +10,7 @@ import { PersonBackground, PersonCareer, PersonDirection } from "@/components/or
 import { PersonFunding } from "@/components/orbit/people/person-funding";
 import { PersonPhotoControl } from "@/components/orbit/people/person-photo";
 import type { LeftOut, MadeView, RaiseView } from "@/lib/orbit/people/raise";
+import { PersonAlso } from "@/components/orbit/people/person-also";
 import { PersonRaise } from "@/components/orbit/people/person-raise";
 import { PersonResearch } from "@/components/orbit/people/person-research";
 import { PersonScreen } from "@/components/orbit/people/person-screen";
@@ -350,7 +351,13 @@ export function PersonProfileScreen({
             noRecord
           )
         ) : null}
-        {tab === "connections" ? research ? <Connections research={research} map={map} firstName={page.firstName} fingerprint={mapFingerprint} /> : noRecord : null}
+        {tab === "connections" ? (
+          <>
+            {research ? <Connections research={research} map={map} firstName={page.firstName} fingerprint={mapFingerprint} /> : noRecord}
+            {/* Who else the person's listed notices were matched to. It does not need the person to be in Atlas, and it is left out where matching has nothing to read. */}
+            {page.matching === "ready" ? <PersonAlso personId={page.id} firstName={page.firstName} community={community} raise={raise} /> : null}
+          </>
+        ) : null}
       </div>
 
       {page.classicHref ? (

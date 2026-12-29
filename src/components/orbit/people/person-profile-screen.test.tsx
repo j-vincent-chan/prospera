@@ -10,7 +10,7 @@ import { createRoot } from "react-dom/client";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 const stand = vi.hoisted(() => () => async () => ({ ok: true }));
-const asks = vi.hoisted(() => ({ composer: [] as Array<{ opportunityId: string; people: string[] }>, maps: [] as unknown[] }));
+const asks = vi.hoisted(() => ({ composer: [] as Array<{ opportunityId: string; people: string[] }>, maps: [] as unknown[], also: [] as Array<{ investigatorId: string; notices: string[] }> }));
 vi.mock("@/app/actions/orbit-people-actions", () => ({ addPersonNoteAction: stand(), removePersonNoteAction: stand(), restorePersonNoteAction: stand(), logPersonCallAction: stand() }));
 vi.mock("@/app/actions/orbit-photo-actions", () => ({ uploadPersonPhotoAction: stand(), removePersonPhotoAction: stand() }));
 vi.mock("@/app/actions/orbit-write-actions", () => ({
@@ -30,7 +30,13 @@ vi.mock("@/app/actions/orbit-connections-actions", () => ({
   loadPairEvidenceAction: stand(),
 }));
 vi.mock("@/app/actions/orbit-match-actions", () => ({ shortlistMatchAction: stand(), snoozeMatchAction: stand(), setAsideMatchAction: stand(), bringBackMatchAction: stand() }));
-vi.mock("@/app/actions/orbit-raise-actions", () => ({ loadRaiseDetailAction: async () => ({ ok: false, error: "Not read in this test." }) }));
+vi.mock("@/app/actions/orbit-raise-actions", () => ({
+  loadRaiseDetailAction: async () => ({ ok: false, error: "Not read in this test." }),
+  loadAlsoInRangeAction: async (input: { investigatorId: string; notices: string[] }) => {
+    asks.also.push(input);
+    return { ok: true, facts: { notices: input.notices.slice(0, 1).map((opportunityId) => ({ opportunityId, people: [{ id: "00000000-0000-4000-8000-000000000002", name: "Eli Navarro", tier: "worth_checking" }] })), together: null } };
+  },
+}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 
 import type { ReactElement } from "react";
@@ -93,6 +99,7 @@ async function mount(child: ReactElement) {
     window.history.replaceState(null, "", "/");
     asks.composer.length = 0;
     asks.maps.length = 0;
+    asks.also.length = 0;
   });
   await act(async () =>
     root.render(
@@ -161,7 +168,22 @@ describe("the redesigned profile", () => {
     await act(async () => undefined);
     // The map was not read by the server here, so the screen asks once, and says so when it cannot be read.
     expect(asks.maps).toHaveLength(1);
-    expect(text(panel(host))).toBe(MAP_UNREAD);
+    expect(text(panel(host).querySelector("[data-map]"))).toBe(MAP_UNREAD);
+  });
+
+  it("lists who else is in range under the Connections map, asked for once when the section is opened", async () => {
+    const host = await mount(one("maya"));
+    expect(asks.also).toHaveLength(0);
+    await click(tabs(host)[4]);
+    await act(async () => undefined);
+    expect(asks.also).toHaveLength(1);
+    expect(asks.also[0]!.investigatorId).toBe(person("maya").id);
+    // The map comes first and the list after it.
+    const also = panel(host).querySelector("[data-also]")!;
+    expect(also.getAttribute("data-also")).toBe("ready");
+    expect(panel(host).querySelector("[data-map]")!.compareDocumentPosition(also) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(text(also.querySelector("h2"))).toBe("Also in range for what you might raise");
+    expect(Array.from(also.querySelectorAll("[data-also-person]")).map((p) => text(p.querySelector("a")))).toEqual(["Eli Navarro"]);
   });
 
   it("shows a smaller header with one line of the most important fact on every section but Overview", async () => {
@@ -281,10 +303,15 @@ describe("the redesigned profile", () => {
     await click(tabs(host)[1]);
     expect(text(panel(host))).toContain("What to raise with Theo");
     expect(host.querySelector('[data-testid="own-link"]')).not.toBeNull();
-    for (const i of [2, 3, 4]) {
+    for (const i of [2, 3]) {
       await click(tabs(host)[i]);
       expect(text(panel(host))).toBe(NO_RECORD.not_in_atlas("Theo Shah"));
     }
+    // Connections has no map to draw, and still says who else Theo's notices were matched to.
+    await click(tabs(host)[4]);
+    await act(async () => undefined);
+    expect(text(panel(host).querySelector("[data-no-record]"))).toBe(NO_RECORD.not_in_atlas("Theo Shah"));
+    expect(panel(host).querySelector("[data-also]")!.getAttribute("data-also")).toBe("ready");
     expect(asks.maps).toHaveLength(0);
   });
 
