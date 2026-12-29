@@ -8,6 +8,7 @@
  * said to be "Not listed" where its absence matters (the amount, who may
  * apply, the next date) and left out where it does not.
  */
+import { isPlaceholderDate } from "@/lib/funding-opportunities/receipt-cycles";
 import { noticeStanding } from "@/lib/funding-opportunities/source-status";
 import { countOf, calendarDaysBetween, shortDate } from "@/lib/orbit/dates";
 import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
@@ -89,7 +90,7 @@ export function aboutStatus(n: CatalogNotice, a: AboutFacts, today: string): Abo
       const why = standing.reason ? `: ${standing.reason}` : "";
       return { word: "Closed", tone: "closed", note: standing.actionability === "verify" ? `The sponsor lists this notice as open, but its dates need checking${why}. Nothing can be planned against it until they are settled.` : `The sponsor lists this notice as open, but nothing can be sent in now${why}.` };
     }
-    const when = day(a.closeDate, today) ?? day(a.expirationDate, today);
+    const when = day(isPlaceholderDate(a.closeDate, today) ? null : a.closeDate, today) ?? day(a.expirationDate, today);
     const said = n.dueNote && /\d/.test(n.dueNote) ? `${n.dueNote}.` : when ? `Closed ${when}.` : "This notice is closed.";
     return { word: "Closed", tone: "closed", note: `${said} Applications are no longer accepted, and closed notices are not read against anyone.` };
   }
@@ -140,7 +141,7 @@ export function aboutOf(n: CatalogNotice, summary: string | null, lead: string |
     ["Posted", day(facts.postedDate, today)],
     [forecast ? "Expected to open" : facts.openDate && facts.openDate.slice(0, 10) > today ? "Opens" : "Opened", day(forecast ? (n.opens ?? facts.openDate) : facts.openDate, today)],
     ["Letter of intent", n.loi ? [day(n.loi, today), facts.loiNote?.trim()].filter(Boolean).join(" · ") : facts.loiNote?.trim() || null],
-    [closed ? "Closed" : letter ? "Full application" : "Next due", closed ? (day(facts.closeDate, today) ?? n.dueNote) : letter ? null : n.due ? `${day(n.due, today)} · ${dueIn === 0 ? "today" : `in ${countOf(dueIn ?? 0, "day")}`}` : forecast ? "None until it opens" : (n.dueNote ?? "Not listed")],
+    [closed ? "Closed" : letter ? "Full application" : "Next due", closed ? (day(isPlaceholderDate(facts.closeDate, today) ? null : facts.closeDate, today) ?? n.dueNote) : letter ? null : n.due ? `${day(n.due, today)} · ${dueIn === 0 ? "today" : `in ${countOf(dueIn ?? 0, "day")}`}` : forecast ? "None until it opens" : (n.dueNote ?? "Not listed")],
     ["Earliest start", day(facts.earliestStart, today)],
     [closed ? "Expired" : "Expires", day(facts.expirationDate, today)],
   ]);

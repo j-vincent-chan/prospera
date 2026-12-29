@@ -30,7 +30,7 @@ export const NEAR_DAYS = 10;
 
 export type MeRow = {
   id: string;
-  /** Null where the notice has no date to count to. */
+  /** A count, or "Rolling" where applications are taken at any time. Null where the notice has no date to count to. */
   figure: { value: string; label: string; warn: boolean } | null;
   /** Who sent it, or that nobody did. */
   over: string;
@@ -82,6 +82,8 @@ function rowOf(c: CardFacts, card: Card, group: MeGroup, today: string, calendar
   const first = inv?.senderName?.trim().split(/\s+/)[0] || null;
   const short = near ? !near.campus && slackOf(near.left, runupSizeOf(c.notice)) < 0 : false;
   const dated = near ? { value: String(near.left), label: `working ${near.left === 1 ? "day" : "days"} ${near.campus ? "to the campus deadline" : "left"}`, warn: short || near.left <= NEAR_DAYS } : null;
+  // Where applications are taken at any time, the place of the count says so.
+  const found = dated ?? (c.notice.rolling ? { value: "Rolling", label: "no deadline", warn: false } : null);
   const base = { id: c.opportunityId, over: card.from.replace(/\.$/, ""), facts: factsOf(c, card, near, today), card };
 
   if (group === "waiting" && inv) {
@@ -89,7 +91,7 @@ function rowOf(c: CardFacts, card: Card, group: MeGroup, today: string, calendar
     const waited = Math.max(0, calendarDaysBetween(day(inv.sentAt), today));
     return { ...base, figure: { value: String(waited), label: waited === 1 ? "day waiting" : "days waiting", warn: false }, why: `Here because ${first ?? card.from.split(" sent you")[0]} is waiting for your answer.` };
   }
-  if (group === "found") return { ...base, figure: dated, why: card.later };
+  if (group === "found") return { ...base, figure: found, why: card.later };
   return { ...base, figure: null, why: null };
 }
 

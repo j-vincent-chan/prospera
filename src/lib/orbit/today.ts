@@ -490,7 +490,7 @@ export function buildToday(facts: TodayFacts): TodayPage {
         name: v.title,
         // The figure takes the date color only once the sponsor's date is inside the longest usual run-up.
         // Calendar days lead, since that is how a deadline is read; working days follow, since that is what the run-up is counted in.
-        figure: sponsorWorking == null ? { value: "–", label: "No sponsor date listed", warn: false } : { value: String(calendarDaysBetween(today, n.due!)), label: `Calendar ${calendarDaysBetween(today, n.due!) === 1 ? "day" : "days"} to the sponsor date · ${sponsorWorking} working`, warn: sponsorWorking <= RUNUP_DAYS.large },
+        figure: sponsorWorking == null ? { value: "–", label: n.rolling ? "Rolling submissions" : "No sponsor date listed", warn: false } : { value: String(calendarDaysBetween(today, n.due!)), label: `Calendar ${calendarDaysBetween(today, n.due!) === 1 ? "day" : "days"} to the sponsor date · ${sponsorWorking} working`, warn: sponsorWorking <= RUNUP_DAYS.large },
         over: block.eyebrow,
         overWarn: true,
         headline: `Is campus running a selection for ${v.title}?`,

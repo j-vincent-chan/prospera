@@ -119,6 +119,19 @@ describe("open, forecast or closed", () => {
   });
 });
 
+describe("a notice that takes applications at any time", () => {
+  // As NSF 26-518 is stored: a closing date fifty years out, which the sponsor's form asks for.
+  const far = { agency_code: "NSF", opportunity_number: "26-518", close_date: "2076-10-05", next_due: "2076-10-05", current_due: null, receipt_cycles: [], cycles_source: "simpler" } as const;
+  it("says it is rolling and gives no date", () => {
+    const n = toCatalogNotice(row({ ...far, availability: "open", window_reason: "Rolling applications" }), TODAY);
+    expect(n).toMatchObject({ bucket: "open", due: null, rolling: true, dueNote: "Rolling submissions, no deadline" });
+  });
+  it("does not call a notice rolling on its distant date alone", () => {
+    const n = toCatalogNotice(row({ ...far, availability: "review", window_reason: "Verify distant deadline" }), TODAY);
+    expect([n.due, n.rolling, n.dueNote]).toEqual([null, undefined, "No sponsor date listed"]);
+  });
+});
+
 describe("the sponsor's short name", () => {
   it("names NIH by the classic rule, and other agencies from their code", () => {
     expect(sponsorName({ agency: "National Institutes of Health", agency_code: "HHS-NIH11" })).toBe("NIH");

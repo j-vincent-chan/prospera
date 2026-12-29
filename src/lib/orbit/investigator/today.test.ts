@@ -82,6 +82,13 @@ describe("dates", () => {
     expect(t.rows.found[1]!.facts).toContain("Standard NIH due dates");
   });
 
+  it("says rolling where applications are taken at any time, and counts nothing", () => {
+    const r = today([card("a", {}, { due: null, dueNote: "Rolling submissions, no deadline", rolling: true })]).rows.found[0]!;
+    expect(r.figure).toEqual({ value: "Rolling", label: "no deadline", warn: false });
+    expect(r.facts).toEqual(["NIH · NIDDK · R01", "Up to $500,000", "Rolling submissions, no deadline"]);
+    expect(r.card.takes).toContain("Applications are accepted at any time. There is no deadline.");
+  });
+
   it("ignores a campus deadline that has passed", () => {
     expect(today([card("a", { limited: { cap: 1, internalDue: "2026-12-01" } })]).rows.found[0]!.figure!.label).toBe("working days left");
   });

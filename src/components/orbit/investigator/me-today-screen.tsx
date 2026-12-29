@@ -106,7 +106,7 @@ export function MeTodayScreen({ token, page }: { token: string; page: MeToday })
         <div className="flex flex-col gap-2 max-[900px]:flex-row max-[900px]:items-baseline max-[900px]:gap-3">
           {r.figure ? (
             <>
-              <p className={cn("font-orbit-serif text-[46px] font-[450] leading-[0.95] tracking-[-0.03em] max-[900px]:text-[34px]", r.figure.warn ? "text-orbit-amber" : "text-orbit-ink")}>{r.figure.value}</p>
+              <p className={cn("font-orbit-serif font-[450] leading-[0.95] tracking-[-0.03em]", /^\d/.test(r.figure.value) ? "text-[46px] max-[900px]:text-[34px]" : "text-[34px] max-[900px]:text-[28px]", r.figure.warn ? "text-orbit-amber" : "text-orbit-ink")}>{r.figure.value}</p>
               <p className={label}>{r.figure.label}</p>
             </>
           ) : card.answer ? (

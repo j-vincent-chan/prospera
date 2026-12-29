@@ -98,6 +98,8 @@ export type CatalogNotice = {
   due: string | null;
   /** What stands in for a date when there is none ahead: "Due dates not yet published", "Closed Sep 3". */
   dueNote: string | null;
+  /** True where the sponsor takes applications at any time, so there is no deadline. `due` is then null. */
+  rolling?: boolean;
   /** A forecast's expected opening day, where the sponsor gives one. */
   opens?: string | null;
   /** The notice's award ceiling. The catalog does not say whether it is for a year or for the whole award. */
@@ -151,6 +153,11 @@ export function bucketOf(row: Pick<CatalogRow, "status" | "forecasted" | "next_d
   return last == null || last.slice(0, 10) >= today ? "open" : "closed";
 }
 
+/** The server's word for a notice that takes applications at any time. */
+const ROLLING_REASON = "Rolling applications";
+/** What Orbit says where a date would be. */
+export const ROLLING_NOTE = "Rolling submissions, no deadline";
+
 /** Pure. One stored notice as the list reads it, seen from `today`. */
 export function toCatalogNotice(row: CatalogRow, today: string): CatalogNotice {
   const bucket = bucketOf(row, today);
@@ -158,12 +165,16 @@ export function toCatalogNotice(row: CatalogRow, today: string): CatalogNotice {
   // A row that did not come from the catalog view has no reading of its window: the stored dates decide, as they do for the bucket.
   const standing: Standing = !row.availability && read.actionability === "actionable" && bucket === "closed" ? { ...read, actionability: "not_actionable", reason: "Its application deadline has passed" } : read;
   // With the server's reading on the row, its date is the next date, as on the classic list.
-  const shown = dueDisplay(cycleFactsFromRow(row.availability ? { ...row, next_due: row.current_due ?? null } : row), today);
+  const rolling = row.availability === "open" && row.window_reason === ROLLING_REASON;
+  // A rolling notice's stored close date is not a deadline, whatever it says.
+  const shown = dueDisplay(cycleFactsFromRow(rolling ? { ...row, close_date: null, receipt_cycles: null } : row.availability ? { ...row, next_due: row.current_due ?? null } : row), today);
   const ahead = shown.tone === "urgent" || shown.tone === "normal";
   const ceiling = row.award_ceiling == null ? null : Number(row.award_ceiling);
   const instrument = row.funding_instrument?.trim().toLowerCase().replace(/[\s-]+/g, "_") ?? "";
   const opens = /^\d{4}-\d{2}-\d{2}/.test(row.opens ?? "") ? row.opens!.slice(0, 10) : null;
-  const dueNote = ahead
+  const dueNote = rolling
+    ? ROLLING_NOTE
+    : ahead
     ? null
     : shown.tone === "forecast"
       ? shown.date
@@ -192,6 +203,7 @@ export function toCatalogNotice(row: CatalogRow, today: string): CatalogNotice {
     reason: standing.reason,
     due: ahead || shown.tone === "forecast" ? shown.date : null,
     dueNote,
+    ...(rolling ? { rolling } : {}),
     ...(bucket === "forecasted" ? { opens } : {}),
     ceiling: ceiling != null && Number.isFinite(ceiling) && ceiling > 0 ? ceiling : null,
     loi: row.loi_due ?? null,

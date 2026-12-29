@@ -109,6 +109,10 @@ describe("narrowing and ordering", () => {
 
   it("a fact that is not on file never passes a filter", () => {
     expect(ids({ none: f({}), short: f({ spare: -1 }), exact: f({ spare: 0 }) }, ["time"])).toEqual(["exact"]);
+    // With no deadline there is always time, and more of it than any date leaves.
+    const open = { none: f({}), some: f({ spare: 9 }), rolling: f({ rolling: true }) };
+    expect(ids(open, ["time"])).toEqual(["some", "rolling"]);
+    expect(ids(open, [], "spare")).toEqual(["rolling", "some", "none"]);
     expect(ids({ none: f({}), needed: f({ trial: "required" }), may: f({ trial: "allowed" }), not: f({ trial: "not_allowed" }) }, ["no_trial"])).toEqual(["may", "not"]);
     expect(ids({ none: f({}), less: f({ ceiling: 249_999 }), enough: f({ ceiling: 250_000 }) }, ["amount"])).toEqual(["enough"]);
     expect(ids({ yes: f({ limited: true }), no: f({}) }, ["no_limit"])).toEqual(["no"]);

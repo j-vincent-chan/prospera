@@ -68,7 +68,7 @@ function timeOf(n: CatalogNotice, internalDue: string | null, { today, calendar 
   return { on, internal: on != null && t.internal, letter: t.size === "letter", days: on ? t.working : null, usual: on && t.working != null ? RUNUP_DAYS[t.size] : null, spare: on ? t.slack : null };
 }
 
-const factsOf = (n: CatalogNotice, limited: boolean, time: Pick<ReturnType<typeof timeOf>, "on" | "spare">): OppFacts => ({ on: time.on, spare: time.spare, ceiling: n.ceiling, trial: n.trial ?? "unknown", limited });
+const factsOf = (n: CatalogNotice, limited: boolean, time: Pick<ReturnType<typeof timeOf>, "on" | "spare">): OppFacts => ({ on: time.on, spare: time.spare, ...(n.rolling && !time.on ? { rolling: true } : {}), ceiling: n.ceiling, trial: n.trial ?? "unknown", limited });
 
 function rowOf(n: CatalogNotice, c: CardFacts | null, card: Card | null, limited: boolean, seen: Seen): OppRow {
   const time = timeOf(n, c?.limited?.internalDue ?? null, seen);

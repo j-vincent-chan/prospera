@@ -65,6 +65,18 @@ function utc(iso: string): Date {
   return new Date(`${iso}T00:00:00Z`);
 }
 
+/** Days ahead beyond which a date is no deadline. The database's own reading (`funding_window`) uses the same figure. */
+const PLACEHOLDER_DAYS = 3650;
+
+/**
+ * Pure. Whether a date is a stand-in for "no deadline". A sponsor's form asks
+ * for a closing date even where proposals are taken at any time, so NSF gives
+ * one fifty years out and the State Department gives January 1, 2099.
+ */
+export function isPlaceholderDate(iso: string | null | undefined, today: string = isoToday()): boolean {
+  return iso != null && daysBetween(today, iso.slice(0, 10)) > PLACEHOLDER_DAYS;
+}
+
 /** "Sep 25" — or "Sep 25, 2027" when the date is in a different year than `today`. */
 export function fmtMonD(iso: string, today: string = isoToday()): string {
   const d = utc(iso);
@@ -119,7 +131,9 @@ function listDates(cycles: ReceiptCycle[], today: string): string {
 }
 
 /** The two-line "Next due" cell / header line. */
-export function dueDisplay(facts: CycleFacts, today: string = isoToday()): DueDisplay {
+export function dueDisplay(given: CycleFacts, today: string = isoToday()): DueDisplay {
+  // A stand-in for "no deadline" is not a date to count to.
+  const facts: CycleFacts = isPlaceholderDate(given.closeDate, today) ? { ...given, closeDate: null } : given;
   // A notice with no parsed cycles but a close date is a single-receipt notice.
   const applicable = applicableCycles(facts.cycles, facts.expirationDate);
   const cycles: ReceiptCycle[] =

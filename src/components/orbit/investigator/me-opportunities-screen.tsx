@@ -175,9 +175,9 @@ function Opened({ row, office, token, said, onAnswered, onSaid }: { row: OppRow;
 
 const COMPARED: ReadonlyArray<[string, (r: OppRow) => string]> = [
   ["Date", (r) => r.date],
-  ["Working days left", (r) => (r.days == null ? "No date to count to" : String(r.days))],
+  ["Working days left", (r) => (r.facts.rolling ? "No deadline" : r.days == null ? "No date to count to" : String(r.days))],
   ["Writing usually takes", (r) => (r.usual ? `${r.usual} working days` : "Not known")],
-  ["Days to spare", (r) => (r.facts.spare == null ? "Not known" : r.facts.spare < 0 ? `${-r.facts.spare} short` : String(r.facts.spare))],
+  ["Days to spare", (r) => (r.facts.rolling ? "No deadline" : r.facts.spare == null ? "Not known" : r.facts.spare < 0 ? `${-r.facts.spare} short` : String(r.facts.spare))],
   ["Award", (r) => r.award ?? "Not listed"],
   ["Clinical trial", (r) => TRIAL_WORD[r.facts.trial]],
   ["Career stage", (r) => (r.early ? "For early-career investigators" : "None on file")],
