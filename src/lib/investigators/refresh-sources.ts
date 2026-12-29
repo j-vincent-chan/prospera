@@ -4,7 +4,8 @@
  * Each connector writes one `investigator_sources` row (state, count,
  * freshness, identity method, error) and the evidence caches. UCSF Profiles
  * and ORCID run first because they can supply the ORCID iD, the email and
- * PMIDs that turn name-only PubMed hits into verified ones.
+ * PMIDs that turn name-only PubMed hits into verified ones. A paper listed on
+ * Profiles does that only when something else vouches for it: profiles-listing.ts.
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -13,6 +14,7 @@ import { refreshInvestigatorPubMed } from "@/lib/community/pubmed-ingest";
 import { refreshInvestigatorReporter } from "@/lib/community/reporter-ingest";
 import { fetchOrcidEmployments, fetchOrcidWorks, normalizeOrcid, pickConfidentOrcid, searchOrcidByName, UCSF_ORG_RE, type OrcidWork } from "@/lib/ingestion/orcid/client";
 import { fetchUcsfProfile, guessProfilesUrlName, profileMatchesPerson, ProfilesNotFoundError, type ProfilesPublication } from "@/lib/ingestion/ucsf-profiles/client";
+import { listedFromMeta, listedIdentity, vouchedPapers } from "@/lib/investigators/profiles-listing";
 import type { IdentityMethod, SourceKey, SourceState } from "@/lib/investigators/sources";
 
 export type RefreshableSource = "profiles" | "orcid" | "reporter" | "pubmed" | "trials";
@@ -122,6 +124,7 @@ export async function refreshProfilesSource(db: SupabaseClient, investigatorId: 
         photo_url: profile.photoUrl,
         narrative: profile.narrative?.slice(0, 1200) ?? null,
         pmids,
+        claimed_pmids: profile.publications.filter((p) => p.pmid && p.claimed).map((p) => p.pmid),
         funding: profile.funding.slice(0, 40),
       },
     });
@@ -152,10 +155,15 @@ export async function refreshProfilesSource(db: SupabaseClient, investigatorId: 
   }
 }
 
-/** PMIDs listed on the person's Profiles page verify name-only PubMed rows and add missing ones. */
+/**
+ * Papers listed on the person's Profiles page: the missing ones are added, and
+ * name-only rows are verified where something besides the listing vouches for
+ * them. A row already verified, or reviewed by someone, is left as it is.
+ */
 async function applyProfilesPublications(db: SupabaseClient, investigatorId: string, pubs: ProfilesPublication[], profileUrl: string): Promise<void> {
-  const withPmid = pubs.filter((p) => p.pmid);
+  const withPmid = pubs.filter((p): p is ProfilesPublication & { pmid: string } => Boolean(p.pmid));
   if (!withPmid.length) return;
+  const vouched = await vouchedPapers(db, investigatorId, withPmid);
   const { data: existing } = await db
     .from("investigator_publications")
     .select("pmid, identity_method, identity_status, reviewed_at")
@@ -165,9 +173,9 @@ async function applyProfilesPublications(db: SupabaseClient, investigatorId: str
   const toVerify: string[] = [];
   const toInsert: Array<Record<string, unknown>> = [];
   for (const p of withPmid) {
-    const row = byPmid.get(p.pmid!);
+    const row = byPmid.get(p.pmid);
     if (row) {
-      if (row.identity_status === "unverified" && row.reviewed_at == null) toVerify.push(p.pmid!);
+      if (row.identity_status === "unverified" && row.reviewed_at == null && vouched.has(p.pmid)) toVerify.push(p.pmid);
       continue;
     }
     toInsert.push({
@@ -178,10 +186,7 @@ async function applyProfilesPublications(db: SupabaseClient, investigatorId: str
       publication_date: p.date ?? (p.year ? `${p.year}-01-01` : null),
       source: "ucsf_profiles",
       raw_json: { profiles_url: profileUrl, claimed: p.claimed },
-      match_confidence: "high",
-      provenance_note: `Listed on ${profileUrl}`,
-      identity_method: "profiles",
-      identity_status: "verified",
+      ...listedIdentity(profileUrl, vouched.get(p.pmid)),
     });
   }
   for (let i = 0; i < toVerify.length; i += 100) {
@@ -404,9 +409,12 @@ export async function refreshInvestigatorSources(
   if (wanted.has("pubmed")) {
     const { data: rows } = await db.from("investigator_sources").select("source, meta").eq("investigator_id", investigatorId).in("source", ["orcid", "profiles"]);
     for (const r of rows ?? []) {
-      const pmids = ((r.meta as { pmids?: string[] } | null)?.pmids ?? []).filter(Boolean);
-      if (!pmids.length) continue;
       const method = r.source === "orcid" ? "orcid" : "profiles";
+      const pmids =
+        method === "orcid"
+          ? ((r.meta as { pmids?: string[] } | null)?.pmids ?? []).filter(Boolean)
+          : Array.from((await vouchedPapers(db, investigatorId, listedFromMeta(r.meta))).keys());
+      if (!pmids.length) continue;
       for (let i = 0; i < pmids.length; i += 100) {
         await db
           .from("investigator_publications")
