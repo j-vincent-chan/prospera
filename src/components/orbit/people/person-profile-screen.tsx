@@ -331,14 +331,14 @@ export function PersonProfileScreen({
             <ReadingPanel reading={profile.reading} />
             <KeyFacts facts={profile.facts} go={go} />
             <CorrectionsNote applied={corrected} firstName={page.firstName} go={go} />
-            {research && career && papers ? <PersonCareer career={career} papers={papers} raise={raise} personId={page.id} firstName={page.firstName} community={community} notice={notice} onNotice={readAgainst} onCompare={() => go("opportunities")} /> : null}
+            {research && career && papers ? <PersonCareer career={career} papers={papers} raise={raise} personId={page.id} personName={page.name} firstName={page.firstName} community={community} notice={notice} onNotice={readAgainst} onCompare={() => go("opportunities")} /> : null}
             {direction ? <PersonDirection direction={direction} /> : null}
             {research ? <PersonBackground research={research} /> : null}
           </div>
         ) : null}
         {tab === "opportunities" ? (
           <>
-            <PersonRaise page={page} raise={raise} made={made} leftOut={leftOut} leftOutMore={leftOutMore} community={community} />
+            <PersonRaise page={page} raise={raise} made={made} leftOut={leftOut} leftOutMore={leftOutMore} />
             <PersonScreen page={page} community={community} part="history" />
             {children}
           </>

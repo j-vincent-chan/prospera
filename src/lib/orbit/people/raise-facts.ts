@@ -13,7 +13,7 @@
  * who else is in range and whether the two have papers together.
  */
 import { shortDate, type HolidayCalendar } from "@/lib/orbit/dates";
-import { citedKind, dateFact, timingOf, type CitedInput, type OpportunityPage, type PageFacts } from "@/lib/orbit/opportunity/model";
+import { citedKind, dateFact, timingOf, type CitedInput, type OpportunityPage, type PageFacts, type PersonRow, type SetAsideReason } from "@/lib/orbit/opportunity/model";
 import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
 import { opportunityHref, personHref } from "@/lib/orbit/paths";
 import { LEFT_OUT_LISTED, RAISE_HELPERS, RAISE_INSISTS } from "@/lib/orbit/people/profile-rules";
@@ -203,6 +203,15 @@ export type RaiseDetail = {
   /** The date after the one the row works to, where the notice has one. */
   nextDate: string | null;
 };
+
+/** What the evidence panel shows for one person and one notice, taken from the notice's own page as Orbit builds it. */
+export type MatchEvidence = { row: PersonRow; title: string; noticeUrl: string | null; reasons: SetAsideReason[] };
+
+/** Pure. One person's evidence from a notice's page: in range, set aside or snoozed. Null when the page lists them in neither. */
+export function matchEvidenceOf(page: OpportunityPage, investigatorId: string): MatchEvidence | null {
+  const row = [...page.people.rows, ...page.put].find((r) => r.id === investigatorId);
+  return row ? { row, title: page.title, noticeUrl: page.links.notice, reasons: page.reasons } : null;
+}
 
 export const NO_HELPERS = "No one else in Atlas is in range for this notice.";
 

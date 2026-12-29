@@ -29,11 +29,11 @@ import { ALSO_NOTICES, MOST_READINGS } from "@/lib/orbit/people/profile-rules";
 import { createClient } from "@/lib/supabase/server";
 import { loadPapersTogether } from "@/lib/orbit/connections/load";
 import { fixtureRaiseNotice, fixtureReadResults, fixtureStoredDetails } from "@/lib/orbit/fixtures/raise";
-import { loadOpportunityFacts } from "@/lib/orbit/opportunity/load";
+import { loadOpportunity, loadOpportunityFacts } from "@/lib/orbit/opportunity/load";
 import { buildOpportunityPage } from "@/lib/orbit/opportunity/model";
 import { getCatalogIndex } from "@/lib/orbit/opportunities/cached-catalog";
 import { listMade, type ReadResult } from "@/lib/orbit/people/raise";
-import { citedAwardsAndTrials, citedOf, citedPmids, detailIds, generalOf, leftOutRows, othersInRange, raiseDetailOf, raiseFactsOf, type RaiseDetail, type RaiseFacts, type StoredDetail } from "@/lib/orbit/people/raise-facts";
+import { citedAwardsAndTrials, citedOf, citedPmids, detailIds, generalOf, leftOutRows, matchEvidenceOf, othersInRange, raiseDetailOf, raiseFactsOf, type MatchEvidence, type RaiseDetail, type RaiseFacts, type StoredDetail } from "@/lib/orbit/people/raise-facts";
 import type { StoredTier } from "@/lib/orbit/state";
 
 export { profileV2On } from "@/lib/orbit/people/profile-on";
@@ -202,6 +202,19 @@ export async function loadRaiseDetail(context: OrbitContext, input: { investigat
   const others = page.people.rows.filter((r) => r.id !== input.investigatorId).map((r) => r.id);
   const together = others.length ? await loadPapersTogether(context, input.investigatorId, others).catch(() => null) : null;
   return raiseDetailOf({ page, facts, personId: input.investigatorId, firstName: input.firstName, slug: input.communitySlug, together, today: context.today });
+}
+
+/**
+ * The evidence panel for one person and one notice, opened over the person's
+ * page. It is the row the notice's own page would open the panel with, so
+ * the two say the same thing and offer the same decisions. Read for everyone
+ * and not only the chosen community, because the person is already chosen.
+ * "gone": no such notice. "unlisted": the notice's page does not list them.
+ */
+export async function loadMatchEvidence(context: OrbitContext, input: { investigatorId: string; opportunityId: string }): Promise<MatchEvidence | "gone" | "unlisted"> {
+  const page = await loadOpportunity(context, input.opportunityId, null);
+  if (!page) return "gone";
+  return matchEvidenceOf(page, input.investigatorId) ?? "unlisted";
 }
 
 /** How many notices are read at once for the list under the Connections map. Each is a notice's whole page, so they go a few at a time. */

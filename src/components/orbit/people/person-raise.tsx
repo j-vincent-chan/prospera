@@ -3,24 +3,21 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useId, useState } from "react";
-import { bringBackMatchAction, setAsideMatchAction, shortlistMatchAction } from "@/app/actions/orbit-match-actions";
+import { bringBackMatchAction, shortlistMatchAction } from "@/app/actions/orbit-match-actions";
 import { loadRaiseDetailAction } from "@/app/actions/orbit-raise-actions";
 import { button, fold, foldSummary, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
 import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
 import { TierMark } from "@/components/orbit/tier-mark";
+import { PersonEvidence, type EvidenceOf } from "@/components/orbit/people/person-evidence";
 import { WriteComposer, type WriteRequest } from "@/components/orbit/write/composer";
 import type { PersonPage } from "@/lib/orbit/people/model";
 import { MADE_WORDS, dateLine, type LeftOut, type MadePart, type MadeView, type RaiseGroup, type RaiseRecord, type RaiseRow, type RaiseView, type RenewalRow } from "@/lib/orbit/people/raise";
 import type { RaiseDetail } from "@/lib/orbit/people/raise-facts";
 import type { OrbitState } from "@/lib/orbit/state";
-import { REVIEW_REASONS } from "@/lib/review/reasons";
 import { cn } from "@/lib/utils/cn";
 
 /** A conversation where the next move is the office's. The word says so too, so the color is not the only sign. */
 const NEEDS_OFFICE: ReadonlySet<OrbitState> = new Set<OrbitState>(["question", "interested", "address_failed"]);
-
-/** The reasons a pair can be set aside for from here: the ones about this person and this notice. A reason about the whole notice, or about the person in general, is decided on its own page. */
-const PAIR_REASONS = REVIEW_REASONS.filter((r) => r.scope === "pair").map((r) => ({ id: r.id, label: r.label }));
 
 const h2 = "font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink";
 const h3 = "text-[17px] font-semibold text-orbit-ink";
@@ -88,9 +85,9 @@ function Records({ records }: { records: readonly RaiseRecord[] }) {
 /**
  * The evidence behind one notice of the list: what is missing, who else is
  * in range, what the notice insists on and the records the stored answer
- * cites. A general NIH notice carries its own; any other row's is read when
- * it is asked for. The opened row shows it, and so does the career line on
- * Overview when a notice is chosen, so the two say the same thing.
+ * cites. A general NIH notice carries its own, which its row unfolds; any
+ * other notice's is read when it is asked for. The career line on Overview
+ * shows it when a notice is chosen, beside what the drawing lights.
  */
 export function RaiseEvidence({ row, loaded }: { row: RaiseRow; loaded: Loaded | undefined }) {
   const detail = loaded?.state === "ready" ? loaded.detail : null;
@@ -176,38 +173,23 @@ export function RaiseEvidence({ row, loaded }: { row: RaiseRow; loaded: Loaded |
   );
 }
 
-/** What an opened row shows: the evidence, the way to the notice, and for a pair nobody has decided on, setting it aside. */
-function Opened({ row, firstName, loaded, pending, onSetAside }: { row: RaiseRow; firstName: string; loaded: Loaded | undefined; pending: boolean; onSetAside: (row: RaiseRow, reason: { id: string; label: string }) => void }) {
+/** What an opened general NIH notice shows: the evidence it carries, and the way to the notice. Its own page lists nobody, so there is no panel to open for it. */
+function Opened({ row }: { row: RaiseRow }) {
   return (
     <div className="flex flex-col gap-5 border-l-2 border-orbit-line py-1 pl-5">
-      <RaiseEvidence row={row} loaded={loaded} />
+      <RaiseEvidence row={row} loaded={undefined} />
 
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-        <Link href={row.general ? row.href : row.evidenceHref} className={cn(quiet, "-ml-1")}>
-          {row.general ? "Open the notice" : "Full evidence"}
+        <Link href={row.href} className={cn(quiet, "-ml-1")}>
+          Open the notice
           <span className="sr-only"> for {row.title}</span>
         </Link>
       </div>
-
-      {row.undecided && !row.general ? (
-        <div className="flex flex-col gap-2">
-          <h4 className={partHead}>Not for {firstName}?</h4>
-          <p className="text-[14px] text-orbit-text">Set it aside with a reason. It moves to the list below, and shows as set aside in Discover and Outreach too.</p>
-          <div className="flex flex-wrap gap-2">
-            {PAIR_REASONS.map((reason) => (
-              <button key={reason.id} type="button" className={chip} disabled={pending} onClick={() => onSetAside(row, reason)}>
-                {reason.label}
-                <span className="sr-only">: set aside {row.title}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : null}
     </div>
   );
 }
 
-function Row({ row, firstName, open, loaded, pending, tagGeneral, onToggle, onShortlist, onSetAside, onWrite }: { row: RaiseRow; firstName: string; open: boolean; loaded: Loaded | undefined; pending: boolean; /** Say on the row that it is a general NIH notice: the one list has no group heading to say it. */ tagGeneral: boolean; onToggle: (row: RaiseRow) => void; onShortlist: (row: RaiseRow) => void; onSetAside: (row: RaiseRow, reason: { id: string; label: string }) => void; onWrite: (row: RaiseRow) => void }) {
+function Row({ row, firstName, open, pending, tagGeneral, onEvidence, onShortlist, onWrite }: { row: RaiseRow; firstName: string; /** A general NIH notice whose evidence is unfolded under it. */ open: boolean; pending: boolean; /** Say on the row that it is a general NIH notice: the one list has no group heading to say it. */ tagGeneral: boolean; onEvidence: (row: RaiseRow) => void; onShortlist: (row: RaiseRow) => void; onWrite: (row: RaiseRow) => void }) {
   const panelId = useId();
   return (
     <li data-notice={row.opportunityId} className="flex flex-col gap-3 border-t border-orbit-rule py-4">
@@ -238,15 +220,17 @@ function Row({ row, firstName, open, loaded, pending, tagGeneral, onToggle, onSh
               <span className="sr-only"> about {row.title}</span>
             </button>
           ) : null}
-          <button type="button" className={cn(quiet, "-ml-1")} aria-expanded={open} aria-controls={panelId} onClick={() => onToggle(row)}>
-            {open ? "Hide evidence" : "Evidence"}
+          <button type="button" className={button} {...(row.general ? { "aria-expanded": open, "aria-controls": panelId } : {})} onClick={() => onEvidence(row)}>
+            {open ? "Hide evidence" : "Read evidence"}
             <span className="sr-only"> for {row.title}</span>
           </button>
         </div>
       </div>
-      <div id={panelId} hidden={!open}>
-        {open ? <Opened row={row} firstName={firstName} loaded={loaded} pending={pending} onSetAside={onSetAside} /> : null}
-      </div>
+      {row.general ? (
+        <div id={panelId} hidden={!open}>
+          {open ? <Opened row={row} /> : null}
+        </div>
+      ) : null}
     </li>
   );
 }
@@ -370,49 +354,33 @@ function Made({ made, leftOut, more, firstName, leads }: { made: MadeView; leftO
  *
  * The server decides the groups, the order and every word (`groupToRaise`,
  * `listMade`). This screen draws them and does four things of its own: it
- * switches between the groups and one list by date, opens a row and asks
- * the server for its evidence, records a decision through the same actions
- * the notice's own page uses, and opens the composer for a row whose next
- * move is a message.
+ * switches between the groups and one list by date, opens a row's evidence
+ * in the panel the notice's own page uses (`PersonEvidence`), shortlists
+ * through the same action, and opens the composer for a row whose next move
+ * is a message. Any other decision is made in the panel.
  *
  * Nothing is sent from here. A decision made here is the one record every
  * other screen reads, and each has Undo.
  */
-export function PersonRaise({ page, raise, made, leftOut, leftOutMore, community }: { page: PersonPage; raise: RaiseView; made: MadeView | null; leftOut: readonly LeftOut[]; leftOutMore: number; community: string | null }) {
+export function PersonRaise({ page, raise, made, leftOut, leftOutMore }: { page: PersonPage; raise: RaiseView; made: MadeView | null; leftOut: readonly LeftOut[]; leftOutMore: number }) {
   const router = useRouter();
   const { pending, write } = useOrbitWrite();
   const [order, setOrder] = useState<"need" | "soonest">("need");
   const [openId, setOpenId] = useState<string | null>(null);
-  const { details, ask } = useRaiseDetails(page.id, page.firstName, community);
+  const [reading, setReading] = useState<EvidenceOf | null>(null);
   const [composing, setComposing] = useState<WriteRequest | null>(null);
   const headingId = useId();
   const first = page.firstName;
 
-  const toggle = useCallback(
-    (row: RaiseRow) => {
-      const opening = openId !== row.opportunityId;
-      setOpenId(opening ? row.opportunityId : null);
-      // A general notice carries its evidence. Any other row's is read once, the first time it is opened.
-      if (opening) ask(row);
-    },
-    [openId, ask],
-  );
+  // A general notice carries its evidence, which unfolds under it. Any other row's opens in the panel.
+  const evidence = (row: RaiseRow) => (row.general ? setOpenId((id) => (id === row.opportunityId ? null : row.opportunityId)) : setReading({ opportunityId: row.opportunityId, title: row.title, href: row.href }));
 
   const pair = (row: RaiseRow) => ({ opportunityId: row.opportunityId, investigatorId: page.id });
   const back = (row: RaiseRow) => write(() => bringBackMatchAction(pair(row)), () => ({ message: `${row.title} is back under New for ${first}.` }));
   const shortlist = (row: RaiseRow) => write(() => shortlistMatchAction({ ...pair(row), label: row.label }), () => ({ message: `Shortlisted ${first} for ${row.title}. Nothing has been sent.`, undo: () => back(row) }));
-  const setAside = (row: RaiseRow, reason: { id: string; label: string }) =>
-    write(
-      () => setAsideMatchAction({ ...pair(row), reason: reason.id, label: row.label }),
-      () => {
-        setOpenId(null);
-        return { message: `Set aside for ${first}: ${reason.label.toLowerCase()}. It is listed under “Snoozed, set aside or closed”.`, undo: () => back(row) };
-      },
-    );
-
   const rowsOf = (rows: RaiseRow[], tagGeneral: boolean) =>
     rows.map((row) => (
-      <Row key={row.opportunityId} row={row} firstName={first} open={openId === row.opportunityId} loaded={details[row.opportunityId]} pending={pending} tagGeneral={tagGeneral && row.general} onToggle={toggle} onShortlist={shortlist} onSetAside={setAside} onWrite={(r) => setComposing({ opportunityId: r.opportunityId, people: [page.id] })} />
+      <Row key={row.opportunityId} row={row} firstName={first} open={row.general && openId === row.opportunityId} pending={pending} tagGeneral={tagGeneral && row.general} onEvidence={evidence} onShortlist={shortlist} onWrite={(r) => setComposing({ opportunityId: r.opportunityId, people: [page.id] })} />
     ));
 
   return (
@@ -457,6 +425,7 @@ export function PersonRaise({ page, raise, made, leftOut, leftOutMore, community
 
       {made ? <Made made={made} leftOut={leftOut} more={leftOutMore} firstName={first} leads={raise.soonest.some((r) => r.tier === "possible_lead")} /> : null}
 
+      <PersonEvidence of={reading} personId={page.id} personName={page.name} onClose={() => setReading(null)} />
       <WriteComposer
         request={composing}
         onClose={() => setComposing(null)}

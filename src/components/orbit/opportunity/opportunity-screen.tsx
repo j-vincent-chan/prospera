@@ -2,20 +2,17 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { bringBackMatchAction, setAsideMatchAction, shortlistMatchAction, snoozeMatchAction } from "@/app/actions/orbit-match-actions";
 import { watchOpportunityAction } from "@/app/actions/orbit-opportunity-actions";
-import { recordAnswerAction } from "@/app/actions/orbit-write-actions";
-import { ANSWER_WORD, type AnswerKind } from "@/components/orbit/opportunity/answers";
 import { CampusBlock } from "@/components/orbit/opportunity/campus-block";
 import { CallPanel, ChecksSection, DetailsSection, FitPanel, panel, ProsperaMark, SharePanel, VoiceKey } from "@/components/orbit/opportunity/decision-view";
 import { DatesSection, FactStrip, WantsSection } from "@/components/orbit/opportunity/notice-view";
 import { EvidencePanel } from "@/components/orbit/opportunity/evidence-panel";
-import { button, dayWord, fold, foldSummary, labelled, overline, primary, quiet, STATUS_LOOK, td, th } from "@/components/orbit/opportunity/styles";
+import { button, fold, foldSummary, labelled, overline, primary, quiet, STATUS_LOOK, td, th } from "@/components/orbit/opportunity/styles";
 import { useOrbitToast } from "@/components/orbit/orbit-toast";
-import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
+import { useMatchDecisions } from "@/components/orbit/opportunity/use-match-decisions";
 import { TierMark } from "@/components/orbit/tier-mark";
 import { WriteComposer } from "@/components/orbit/write/composer";
-import type { OpportunityPage, PersonRow, SetAsideReason } from "@/lib/orbit/opportunity/model";
+import type { OpportunityPage, PersonRow } from "@/lib/orbit/opportunity/model";
 import { EVIDENCE_PARAM, ORBIT_LABELS, opportunityHref, personHref } from "@/lib/orbit/paths";
 import { cn } from "@/lib/utils/cn";
 
@@ -66,7 +63,7 @@ export function OpportunityScreen({ page, listHref, initialEvidence, community =
   const [sharing, setSharing] = useState(false);
   const toast = useOrbitToast();
   const [ticked, setTicked] = useState<string[]>([]);
-  const { pending, write } = useOrbitWrite();
+  const { pending, write, back, shortlist, snooze, setAside, recordAnswer } = useMatchDecisions(page.id);
   const everyone = [...page.people.rows, ...page.put];
   const open = everyone.find((r) => r.id === evidenceId) ?? null;
   // Falls away by itself when the person leaves the list: set aside, or outside the community now shown.
@@ -91,16 +88,6 @@ export function OpportunityScreen({ page, listHref, initialEvidence, community =
     window.history.replaceState(null, "", `${url.pathname}${url.search}`);
   }, [open?.id]);
 
-  const pair = (row: PersonRow) => ({ opportunityId: page.id, investigatorId: row.id });
-  const back = (row: PersonRow) => write(() => bringBackMatchAction(pair(row)), () => ({ message: `${row.name} is back under New.` }));
-  const shortlist = (row: PersonRow) => write(() => shortlistMatchAction({ ...pair(row), label: row.label }), () => ({ message: `Shortlisted ${row.name}. Nothing has been sent.`, undo: () => back(row) }));
-  const snooze = (row: PersonRow) =>
-    write(
-      () => snoozeMatchAction({ ...pair(row), label: row.label }),
-      (r) => ({ message: r.resurfaceOn ? `Snoozed ${row.name}. It comes back ${dayWord(r.resurfaceOn)}.` : `Snoozed ${row.name}, until someone brings it back.`, undo: () => back(row) }),
-    );
-  const setAside = (row: PersonRow, reason: SetAsideReason) => write(() => setAsideMatchAction({ ...pair(row), reason: reason.id, label: row.label }), () => ({ message: `Set aside ${row.name}: ${reason.label.toLowerCase()}.`, undo: () => back(row) }));
-  const recordAnswer = (row: PersonRow, answer: AnswerKind, note: string) => write(() => recordAnswerAction({ ...pair(row), answer, note: note.trim() || null }), () => ({ message: `Recorded for ${row.name}: ${ANSWER_WORD[answer].toLowerCase()}.` }));
   const watch = () => write(() => watchOpportunityAction({ opportunityId: page.id, watching: !page.watched }), () => ({ message: page.watched ? "Stopped watching this opportunity." : "Watching this opportunity." }));
 
   /** A person's one main action, the same wherever it is offered. */

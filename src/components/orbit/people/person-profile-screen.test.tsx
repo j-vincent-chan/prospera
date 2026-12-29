@@ -32,6 +32,7 @@ vi.mock("@/app/actions/orbit-connections-actions", () => ({
 vi.mock("@/app/actions/orbit-match-actions", () => ({ shortlistMatchAction: stand(), snoozeMatchAction: stand(), setAsideMatchAction: stand(), bringBackMatchAction: stand() }));
 vi.mock("@/app/actions/orbit-raise-actions", () => ({
   loadRaiseDetailAction: async () => ({ ok: false, error: "Not read in this test." }),
+  loadMatchEvidenceAction: async () => ({ ok: false, error: "Not read in this test." }),
   loadAlsoInRangeAction: async (input: { investigatorId: string; notices: string[] }) => {
     asks.also.push(input);
     return { ok: true, facts: { notices: input.notices.slice(0, 1).map((opportunityId) => ({ opportunityId, people: [{ id: "00000000-0000-4000-8000-000000000002", name: "Eli Navarro", tier: "worth_checking" }] })), together: null } };
