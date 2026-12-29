@@ -7,7 +7,7 @@ import { ARCS, DatesSection, FactStrip, heading, WantsSection } from "@/componen
 import { button, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
 import type { Answer, Card } from "@/lib/orbit/investigator/model";
 import type { MeCheck, MeCheckStatus, MeOpportunity } from "@/lib/orbit/investigator/opportunity";
-import { OWN_OPPORTUNITIES_HREF, OWN_PAGES_HREF } from "@/lib/orbit/links/paths";
+import { type FROM_LIST, type FROM_PURSUITS, OWN_ACCOUNT, investigatorPath, OWN_OPPORTUNITIES_HREF, OWN_PAGES_HREF } from "@/lib/orbit/links/paths";
 import { cn } from "@/lib/utils/cn";
 
 /**
@@ -152,13 +152,14 @@ function AnswerPanel({ card, token, picked }: { card: Card; token: string; picke
   );
 }
 
-export function MeOpportunityScreen({ token, page, picked = null, fromList = false }: { token: string; page: MeOpportunity; picked?: Answer | null; /** Opened from the Opportunities list. */ fromList?: boolean }) {
+export function MeOpportunityScreen({ token, page, picked = null, from = null }: { token: string; page: MeOpportunity; picked?: Answer | null; /** The page it was opened from, where that was not Today. */ from?: typeof FROM_LIST | typeof FROM_PURSUITS | null }) {
+  const back = from === "list" ? { href: OWN_OPPORTUNITIES_HREF, word: "Opportunities" } : from === "pursuits" ? { href: investigatorPath(OWN_ACCOUNT, "pursuits"), word: "Pursuits" } : { href: OWN_PAGES_HREF, word: "Today" };
   const { card } = page;
   return (
     <article aria-labelledby="me-title" className="flex flex-col pt-[clamp(10px,1.4vw,20px)]">
       <div className="flex flex-wrap items-center justify-between gap-x-6">
-        <Link href={fromList ? OWN_OPPORTUNITIES_HREF : OWN_PAGES_HREF} className={quiet}>
-          <span aria-hidden="true">←</span> {fromList ? "Opportunities" : "Today"}
+        <Link href={back.href} className={quiet}>
+          <span aria-hidden="true">←</span> {back.word}
         </Link>
         {card.noticeUrl ? (
           <a href={card.noticeUrl} target="_blank" rel="noopener noreferrer" className={quiet}>

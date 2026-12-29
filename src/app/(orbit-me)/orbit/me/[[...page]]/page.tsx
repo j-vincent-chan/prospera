@@ -4,16 +4,18 @@ import { DecisionScreen, type DecisionStart } from "@/components/orbit/investiga
 import { InvestigatorNav } from "@/components/orbit/investigator/investigator-nav";
 import { MeOpportunitiesScreen } from "@/components/orbit/investigator/me-opportunities-screen";
 import { MeOpportunityScreen } from "@/components/orbit/investigator/me-opportunity-screen";
+import { MePursuitsScreen } from "@/components/orbit/investigator/me-pursuits-screen";
 import { MeTodayScreen } from "@/components/orbit/investigator/me-today-screen";
 import { PursuitsScreen } from "@/components/orbit/investigator/pursuits-screen";
 import { RecordScreen } from "@/components/orbit/investigator/record-screen";
 import { ResearchScreen } from "@/components/orbit/investigator/research-screen";
 import { SearchScreen } from "@/components/orbit/investigator/search-screen";
 import { getOrbitContext } from "@/lib/orbit/context";
-import { fixtureInvestigatorFacts, fixtureNoticeDetail, fixtureResearchFacts } from "@/lib/orbit/fixtures/investigator";
+import { fixtureInvestigatorFacts, fixtureNoticeDetail, fixturePursuitFacts, fixtureResearchFacts } from "@/lib/orbit/fixtures/investigator";
 import { FIXTURES_BANNER } from "@/lib/orbit/fixtures/mode";
 import { fixtureRecordFacts } from "@/lib/orbit/fixtures/record";
 import { loadInvestigatorFacts } from "@/lib/orbit/investigator/load";
+import { buildMePursuits } from "@/lib/orbit/investigator/me-pursuits";
 import { buildInvestigatorPage, isAnswer } from "@/lib/orbit/investigator/model";
 import { buildMeOpportunities } from "@/lib/orbit/investigator/opportunities";
 import { buildMeOpportunity, NO_DETAIL } from "@/lib/orbit/investigator/opportunity";
@@ -23,7 +25,7 @@ import { investigatorV2On } from "@/lib/orbit/investigator/redesign-on";
 import { buildResearch, loadMyResearch } from "@/lib/orbit/investigator/research";
 import { buildMeToday } from "@/lib/orbit/investigator/today";
 import { openAccountPages } from "@/lib/orbit/links/account";
-import { FROM_LIST, INVESTIGATOR_PAGES, OPPORTUNITY_PAGES, OWN_ACCOUNT, OWN_OPPORTUNITIES_HREF, ownOpportunityPath, RECORD_PAGE, type InvestigatorNavKey } from "@/lib/orbit/links/paths";
+import { FROM_LIST, FROM_PURSUITS, INVESTIGATOR_PAGES, OPPORTUNITY_PAGES, OWN_ACCOUNT, OWN_OPPORTUNITIES_HREF, ownOpportunityPath, PURSUIT_PARAM, RECORD_PAGE, type InvestigatorNavKey } from "@/lib/orbit/links/paths";
 import { loadRecordFacts } from "@/lib/orbit/record/load";
 import { buildRecordPage } from "@/lib/orbit/record/model";
 import { recordOn } from "@/lib/orbit/record/on";
@@ -103,6 +105,14 @@ export default async function OwnPages({ params, searchParams }: { params: { pag
     );
   }
 
+  if (active === "pursuits" && investigatorV2On()) {
+    // `kept`: also what they answered on notices that have closed since. No other page asks for those.
+    const facts = opened ? await loadInvestigatorFacts(opened.admin, opened.link, context.today, { kept: true }) : fixturePursuitFacts();
+    if (!facts) notFound();
+    const p = searchParams?.[PURSUIT_PARAM];
+    return <MePursuitsScreen page={buildMePursuits(facts, context.calendar)} start={typeof p === "string" ? p : null} />;
+  }
+
   const chosen = typeof searchParams?.a === "string" && isAnswer(searchParams.a) ? searchParams.a : null;
   // Fixtures mode refuses every write, so `?answered=` is how an answered card is looked at there, as on a personal link.
   const answered = typeof searchParams?.answered === "string" && isAnswer(searchParams.answered) ? searchParams.answered : null;
@@ -116,7 +126,7 @@ export default async function OwnPages({ params, searchParams }: { params: { pag
     // Null for anything not on this person's own pages: the notice's text was read, and is not shown.
     const page = buildMeOpportunity({ facts, id: one, detail: detail ? await detail : fixtureNoticeDetail(one), calendar: context.calendar, routing: routingFor(facts, one, context.routing) });
     if (!page) notFound();
-    return <MeOpportunityScreen key={`${one}:${chosen ?? ""}`} token={OWN_ACCOUNT} page={page} picked={chosen} fromList={searchParams?.from === FROM_LIST} />;
+    return <MeOpportunityScreen key={`${one}:${chosen ?? ""}`} token={OWN_ACCOUNT} page={page} picked={chosen} from={searchParams?.from === FROM_LIST ? FROM_LIST : searchParams?.from === FROM_PURSUITS ? FROM_PURSUITS : null} />;
   }
 
   if (active === "pursuits") {

@@ -7,7 +7,7 @@ import { button, overline, primary, quiet } from "@/components/orbit/opportunity
 import { ME_GROUP_WORD, ME_GROUPS, meLead, type MeGroup } from "@/lib/orbit/investigator/me-words";
 import type { Card } from "@/lib/orbit/investigator/model";
 import type { MeRow, MeToday } from "@/lib/orbit/investigator/today";
-import { investigatorPath, ownOpportunityPath } from "@/lib/orbit/links/paths";
+import { ownPursuitPath, ownOpportunityPath } from "@/lib/orbit/links/paths";
 import { keepPlaces } from "@/lib/orbit/today-settle";
 import { headlineOf } from "@/lib/orbit/today-words";
 import { cn } from "@/lib/utils/cn";
@@ -198,7 +198,7 @@ export function MeTodayScreen({ token, page }: { token: string; page: MeToday })
               <li key={m.id} className="grid items-baseline gap-x-6 gap-y-0.5 border-t border-orbit-rule py-3 min-[901px]:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto]">
                 <span className="text-[15px] font-semibold text-orbit-ink">{m.title}</span>
                 <span className="text-[15px] text-orbit-text">{m.text}</span>
-                <Link href={investigatorPath(token, "pursuits")} prefetch={false} className={quiet}>
+                <Link href={ownPursuitPath(m.id)} prefetch={false} className={quiet}>
                   Open Pursuits<span className="sr-only">: {m.title}</span>
                 </Link>
               </li>
