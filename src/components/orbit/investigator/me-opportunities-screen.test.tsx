@@ -1,0 +1,192 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * The Opportunities page as it is used: what a search sends and does not
+ * leave behind, filters that come off, comparing, and answering in a row.
+ * Everyone here is invented.
+ */
+import { act, isValidElement, type ReactElement } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+
+const server = vi.hoisted(() => ({ searches: [] as Array<Record<string, unknown>>, sent: [] as unknown[], interested: [] as unknown[], hold: null as null | Promise<void> }));
+vi.mock("@/lib/orbit/record/load", () => ({ loadRecordFacts: async () => null }));
+// The page is run outside a server here, where React has no per-request cache.
+vi.mock("react", async (original) => ({ ...(await original<typeof import("react")>()), cache: (fn: unknown) => fn }));
+vi.mock("@/app/actions/orbit-investigator-actions", async () => {
+  const { fixtureListSearch } = await import("@/lib/orbit/fixtures/investigator");
+  return {
+    searchListAction: async (input: { query: string; quick: []; order: "first"; calendar: "ucsf" }) => {
+      server.searches.push(input);
+      const hold = server.hold;
+      server.hold = null;
+      if (hold) await hold;
+      return { ok: true, result: fixtureListSearch(input.query, input) };
+    },
+    answerCardAction: async (input: unknown) => (server.sent.push(input), { ok: true }),
+    interestedAction: async (input: unknown) => (server.interested.push(input), { ok: true }),
+    addDirectionAction: async () => ({ ok: true }),
+    notMyLinkAction: async () => ({ ok: true }),
+  };
+});
+vi.mock("@/app/actions/auth", () => ({ signOut: async () => {} }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: () => {} }),
+  usePathname: () => "/orbit/me/opportunities",
+  notFound: () => {
+    throw new Error("NOT_FOUND");
+  },
+  redirect: (to: string) => {
+    throw new Error(`REDIRECT ${to}`);
+  },
+}));
+
+import OwnPages from "@/app/(orbit-me)/orbit/me/[[...page]]/page";
+import { MeShell } from "@/components/orbit/investigator/me-shell";
+
+const open = (page: string[]) => OwnPages({ params: { page }, searchParams: {} });
+beforeEach(() => {
+  vi.stubEnv("ORBIT_FIXTURES", "1");
+  vi.stubEnv("ORBIT_FIXTURES_INTERFACE", "orbit");
+  vi.stubEnv("ORBIT_INVESTIGATOR_V2", "me");
+});
+afterEach(() => vi.unstubAllEnvs());
+
+async function mount() {
+  const child = (await open(["opportunities"])) as ReactElement;
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  onTestFinished(async () => {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+    server.searches.length = server.sent.length = server.interested.length = 0;
+    server.hold = null;
+  });
+  await act(async () =>
+    root.render(
+      <MeShell fontVariables="font-a" fixtures={false} record={false}>
+        {child}
+      </MeShell>,
+    ),
+  );
+  return host;
+}
+const press = async (el: Element | null | undefined) => {
+  if (!el) throw new Error("nothing to press");
+  await act(async () => (el as HTMLElement).click());
+  await act(async () => {});
+};
+const button = (host: Element, word: string | RegExp) => Array.from(host.querySelectorAll("button")).find((b) => (typeof word === "string" ? b.textContent!.replace(/[✓+]/g, "").trim() === word : word.test(b.getAttribute("aria-label") ?? b.textContent!)));
+const ids = (host: Element) => Array.from(host.querySelectorAll("[data-row]")).map((r) => r.getAttribute("data-row")!);
+async function search(host: Element, words: string) {
+  const field = host.querySelector<HTMLInputElement>('input[type="search"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, words);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await press(button(host, "Search"));
+}
+
+describe("the addresses", () => {
+  it("the old Search address leads here, and with the setting off nothing has moved", async () => {
+    await expect(open(["search"])).rejects.toThrow("REDIRECT /orbit/me/opportunities");
+    vi.stubEnv("ORBIT_INVESTIGATOR_V2", "0");
+    expect(isValidElement(await open(["search"]))).toBe(true);
+    await expect(open(["opportunities"])).rejects.toThrow("NOT_FOUND");
+  });
+});
+
+describe("searching", () => {
+  it("sends the words in the request, and leaves them out of the address", async () => {
+    const host = await mount();
+    const before = window.location.href;
+    await search(host, "diabetes");
+    expect(server.searches).toEqual([{ token: "me", query: "diabetes", quick: [], order: "first", calendar: "ucsf" }]);
+    expect(window.location.href).toBe(before);
+    expect(host.innerHTML).not.toMatch(/href="[^"]*diabetes/);
+    expect(ids(host).length).toBeGreaterThan(0);
+  });
+
+  it("a filter that was understood comes off with its words, and clearing brings the matches back", async () => {
+    const host = await mount();
+    const mine = ids(host);
+    await search(host, "R01 due before March");
+    await press(button(host, /^Remove R01$/));
+    expect(server.searches.at(-1)!.query).toBe("due before March");
+    await press(button(host, "Clear, and show what fits you"));
+    expect(ids(host)).toEqual(mine);
+    expect(host.querySelector<HTMLInputElement>('input[type="search"]')!.value).toBe("");
+  });
+
+  it("a filter or an order asks the server again, over everything that matched", async () => {
+    const host = await mount();
+    await search(host, "diabetes");
+    await press(button(host, "$250,000 or more"));
+    expect(server.searches.at(-1)).toMatchObject({ query: "diabetes", quick: ["amount"] });
+  });
+
+  it("shows the latest search, even when an earlier one answers after it", async () => {
+    const host = await mount();
+    let release = () => {};
+    server.hold = new Promise((done) => (release = done));
+    // Two of the suggestions, one after the other, with the first held back.
+    const [first, second] = [button(host, "R01 due before March")!, button(host, "foundations")!];
+    await press(first);
+    await press(second);
+    const shown = ids(host);
+    await act(async () => release());
+    expect(ids(host)).toEqual(shown);
+    expect(button(host, /^Remove Foundations/)).toBeTruthy();
+  });
+
+  it("“I'm interested” is sent only when pressed, and only offered where nothing connects it", async () => {
+    const host = await mount();
+    const mine = new Set(ids(host));
+    await search(host, "rural");
+    const row = Array.from(host.querySelectorAll("[data-row]")).find((r) => !mine.has(r.getAttribute("data-row")!) && !r.textContent!.includes("not open yet") && !r.textContent!.includes("The sponsor lists"))!;
+    await press(button(row, /^Open /));
+    expect(server.interested).toEqual([]);
+    await press(button(row, /^I’m interested/));
+    expect(server.interested).toEqual([{ token: "me", opportunityId: row.getAttribute("data-row") }]);
+    expect(row.textContent).toContain("was told");
+  });
+});
+
+describe("the list", () => {
+  it("opens a row in place, and answers there in two presses", async () => {
+    const host = await mount();
+    const row = host.querySelector("[data-row]")!;
+    await press(button(row, /^Open /));
+    expect(row.textContent).toContain("What it would take");
+    await press(button(row, "Interested"));
+    expect(server.sent).toEqual([]);
+    await press(button(row, "Send my answer"));
+    expect(server.sent).toEqual([expect.objectContaining({ opportunityId: row.getAttribute("data-row"), answer: "interested" })]);
+  });
+
+  it("leads to the opportunity's own page, and marks Opportunities", async () => {
+    const host = await mount();
+    const row = host.querySelector("[data-row]")!;
+    expect(row.querySelector("h3 a")!.getAttribute("href")).toBe(`/orbit/me/opportunities/${row.getAttribute("data-row")}?from=list`);
+    expect(host.querySelector('nav[aria-label="Primary"] a[aria-current="page"]')!.textContent).toBe("Opportunities");
+  });
+
+  it("compares two or three, and no more", async () => {
+    const host = await mount();
+    await search(host, "NIH");
+    const boxes = () => Array.from(host.querySelectorAll<HTMLInputElement>('input[aria-label^="Compare"]'));
+    expect(boxes().length).toBeGreaterThan(3);
+    await press(boxes()[0]);
+    expect(button(host, "Compare them")!.disabled).toBe(true);
+    await press(boxes()[1]);
+    await press(boxes()[2]);
+    expect(boxes()[3]!.disabled).toBe(true);
+    await press(button(host, "Compare them"));
+    const panel = document.querySelector('[role="dialog"]')!;
+    expect(panel.querySelectorAll("thead th")).toHaveLength(3);
+    expect(panel.textContent).toContain("Prospera does not rank them for you.");
+  });
+});

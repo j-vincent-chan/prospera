@@ -127,7 +127,7 @@ describe("the frame", () => {
   it("has the pages, the way back and what is private, and My record only where it is on", async () => {
     const { host } = await mount(<MeTodayScreen token={OWN_ACCOUNT} page={built()} />);
     const nav = host.querySelector('nav[aria-label="Primary"]')!;
-    expect(Array.from(nav.querySelectorAll("a")).map((a) => [a.textContent, a.getAttribute("href"), a.getAttribute("aria-current")])).toEqual([["Today", "/orbit/me", "page"], ["Pursuits", "/orbit/me/pursuits", null], ["My research", "/orbit/me/research", null]]);
+    expect(Array.from(nav.querySelectorAll("a")).map((a) => [a.textContent, a.getAttribute("href"), a.getAttribute("aria-current")])).toEqual([["Today", "/orbit/me", "page"], ["Opportunities", "/orbit/me/opportunities", null], ["Pursuits", "/orbit/me/pursuits", null], ["My research", "/orbit/me/research", null]]);
     await press(button(host, "More"));
     expect(Array.from(host.querySelectorAll('nav[aria-label="More of Prospera"] a')).map((a) => a.getAttribute("href"))).toEqual(["/orbit"]);
     await press(button(host.querySelector('nav[aria-label="More of Prospera"]')!, "Who sees what"));

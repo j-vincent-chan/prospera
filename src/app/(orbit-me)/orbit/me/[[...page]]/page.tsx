@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { DecisionScreen, type DecisionStart } from "@/components/orbit/investigator/decision-screen";
 import { InvestigatorNav } from "@/components/orbit/investigator/investigator-nav";
+import { MeOpportunitiesScreen } from "@/components/orbit/investigator/me-opportunities-screen";
 import { MeOpportunityScreen } from "@/components/orbit/investigator/me-opportunity-screen";
 import { MeTodayScreen } from "@/components/orbit/investigator/me-today-screen";
 import { PursuitsScreen } from "@/components/orbit/investigator/pursuits-screen";
@@ -14,6 +15,7 @@ import { FIXTURES_BANNER } from "@/lib/orbit/fixtures/mode";
 import { fixtureRecordFacts } from "@/lib/orbit/fixtures/record";
 import { loadInvestigatorFacts } from "@/lib/orbit/investigator/load";
 import { buildInvestigatorPage, isAnswer } from "@/lib/orbit/investigator/model";
+import { buildMeOpportunities } from "@/lib/orbit/investigator/opportunities";
 import { buildMeOpportunity, NO_DETAIL } from "@/lib/orbit/investigator/opportunity";
 import { loadNoticeDetail, routingFor } from "@/lib/orbit/investigator/opportunity-load";
 import { buildPursuits } from "@/lib/orbit/investigator/pursuits";
@@ -21,7 +23,7 @@ import { investigatorV2On } from "@/lib/orbit/investigator/redesign-on";
 import { buildResearch, loadMyResearch } from "@/lib/orbit/investigator/research";
 import { buildMeToday } from "@/lib/orbit/investigator/today";
 import { openAccountPages } from "@/lib/orbit/links/account";
-import { INVESTIGATOR_PAGES, OPPORTUNITY_PAGES, OWN_ACCOUNT, ownOpportunityPath, RECORD_PAGE, type InvestigatorNavKey } from "@/lib/orbit/links/paths";
+import { FROM_LIST, INVESTIGATOR_PAGES, OPPORTUNITY_PAGES, OWN_ACCOUNT, OWN_OPPORTUNITIES_HREF, ownOpportunityPath, RECORD_PAGE, type InvestigatorNavKey } from "@/lib/orbit/links/paths";
 import { loadRecordFacts } from "@/lib/orbit/record/load";
 import { buildRecordPage } from "@/lib/orbit/record/model";
 import { recordOn } from "@/lib/orbit/record/on";
@@ -39,6 +41,9 @@ function pageOf(parts: string[] | undefined): InvestigatorNavKey | null {
 
 /** `/orbit/me/opportunities/<id>`, in the redesigned view only. */
 const opportunityOf = (parts: string[] | undefined): string | null => (investigatorV2On() && parts?.length === 2 && parts[0] === OPPORTUNITY_PAGES ? parts[1]! : null);
+
+/** `/orbit/me/opportunities`: matches and search, in the redesigned view only. */
+const isList = (parts: string[] | undefined): boolean => investigatorV2On() && parts?.length === 1 && parts[0] === OPPORTUNITY_PAGES;
 
 /** The page's own navigation, or, in the redesigned view, only the space under the frame's header: the frame has the navigation. */
 function Framed({ active, note, children }: { active: InvestigatorNavKey; note: string | null; children: ReactNode }) {
@@ -61,7 +66,8 @@ function Framed({ active, note, children }: { active: InvestigatorNavKey; note: 
 export default async function OwnPages({ params, searchParams }: { params: { page?: string[] }; searchParams?: Record<string, string | string[] | undefined> }) {
   const one = opportunityOf(params.page);
   const active = pageOf(params.page);
-  if (!active && !one) notFound();
+  const list = isList(params.page);
+  if (!active && !one && !list) notFound();
   const context = await getOrbitContext();
   const opened = await openAccountPages(context);
   if (!opened && !context.fixtures) notFound();
@@ -88,9 +94,11 @@ export default async function OwnPages({ params, searchParams }: { params: { pag
   }
 
   if (active === "search") {
+    // Search is part of Opportunities in the redesigned view.
+    if (investigatorV2On()) redirect(OWN_OPPORTUNITIES_HREF);
     return (
       <Framed active="search" note={note}>
-        <SearchScreen token={OWN_ACCOUNT} office={context.team.name} home={investigatorV2On() ? "Today" : undefined} />
+        <SearchScreen token={OWN_ACCOUNT} office={context.team.name} />
       </Framed>
     );
   }
@@ -102,11 +110,13 @@ export default async function OwnPages({ params, searchParams }: { params: { pag
   const facts = opened ? await loadInvestigatorFacts(opened.admin, opened.link, context.today) : fixtureInvestigatorFacts({ answered: active === "pursuits" ? "interested" : answered });
   if (!facts) notFound();
 
+  if (list) return <MeOpportunitiesScreen token={OWN_ACCOUNT} page={buildMeOpportunities(facts, context.calendar)} calendar={context.calendar} />;
+
   if (one) {
     // Null for anything not on this person's own pages: the notice's text was read, and is not shown.
     const page = buildMeOpportunity({ facts, id: one, detail: detail ? await detail : fixtureNoticeDetail(one), calendar: context.calendar, routing: routingFor(facts, one, context.routing) });
     if (!page) notFound();
-    return <MeOpportunityScreen key={`${one}:${chosen ?? ""}`} token={OWN_ACCOUNT} page={page} picked={chosen} />;
+    return <MeOpportunityScreen key={`${one}:${chosen ?? ""}`} token={OWN_ACCOUNT} page={page} picked={chosen} fromList={searchParams?.from === FROM_LIST} />;
   }
 
   if (active === "pursuits") {
