@@ -18,9 +18,9 @@
  * `atlas-map.ts` shapes the rows; this file only fetches them.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { readAtlasPeopleList, readAtlasPerson } from "@/lib/atlas-share/people";
-import { listFromAtlas, recordFromAtlas } from "@/lib/orbit/people/atlas-map";
-import type { ListResearch, ResearchRecord } from "@/lib/orbit/people/research";
+import { readAtlasPeopleList, readAtlasPerson, readAtlasPersonGrants } from "@/lib/atlas-share/people";
+import { grantRowsFromAtlas, listFromAtlas, recordFromAtlas } from "@/lib/orbit/people/atlas-map";
+import type { GrantRow, ListResearch, ResearchRecord } from "@/lib/orbit/people/research";
 import { fetchAllRows } from "@/lib/supabase/fetch-all-rows";
 
 const warn = (what: string, e: unknown) => console.warn(`[orbit:people] ${what}: ${e instanceof Error ? e.message : String(e)}`);
@@ -50,6 +50,21 @@ export async function readAtlasRecord(db: SupabaseClient, investigatorId: string
     return { state: "ready", name: person.person.summary.name, record: recordFromAtlas(person.person, person.asOf) };
   } catch (e) {
     warn("atlas person", e);
+    return { state: "unavailable" };
+  }
+}
+
+export type GrantsAnswer = { state: "unavailable" } | { state: "not_in_atlas" } | { state: "ready"; /** Null: not loaded yet, which is not the same as none. */ grants: GrantRow[] | null };
+
+/** One person's awards alone, the same rows `readAtlasRecord` gives, for a page that shows no more than those. */
+export async function readAtlasGrants(db: SupabaseClient, investigatorId: string): Promise<GrantsAnswer> {
+  try {
+    const answer = await readAtlasPersonGrants(db, investigatorId);
+    if (answer.state === "not_copied") return { state: "unavailable" };
+    if (answer.state === "not_in_atlas") return answer;
+    return { state: "ready", grants: grantRowsFromAtlas(answer.checkedOn, answer.grants) };
+  } catch (e) {
+    warn("atlas grants", e);
     return { state: "unavailable" };
   }
 }

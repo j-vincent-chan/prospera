@@ -127,3 +127,12 @@ describe("the setting", () => {
     expect([undefined, "0", "me"].map((v) => investigatorV2On({ ORBIT_INVESTIGATOR_V2: v }, true))).toEqual([true, false, true]);
   });
 });
+
+describe("a letter of intent", () => {
+  it("is counted as a letter and called one, as the strategists' pages and the chart have it", () => {
+    const [row] = today([card("l", {}, { due: "2027-01-19", loi: "2027-01-19" })]).rows.found;
+    expect(row!.facts).toContain("Letter of intent Jan 19");
+    expect(row!.facts).toContain(slackLine(workingDaysBetween(TODAY, "2027-01-19", "ucsf"), "letter"));
+    expect(row!.figure!.warn).toBe(false);
+  });
+});

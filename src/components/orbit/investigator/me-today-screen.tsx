@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Choices } from "@/components/orbit/investigator/decision-screen";
 import { button, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
 import { ME_GROUP_WORD, ME_GROUPS, meLead, type MeGroup } from "@/lib/orbit/investigator/me-words";
@@ -34,7 +34,8 @@ const EMPTY: Record<MeGroup, string> = {
 
 type Rows = Record<MeGroup, MeRow[]>;
 
-export function MeTodayScreen({ token, page }: { token: string; page: MeToday }) {
+/** `chart` is the person's time and money, which the server may still be finishing when the list is already here. */
+export function MeTodayScreen({ token, page, chart = null }: { token: string; page: MeToday; chart?: ReactNode }) {
   const [group, setGroup] = useState<MeGroup>(() => ME_GROUPS.find((g) => page.rows[g].length) ?? "waiting");
   const [answering, setAnswering] = useState<string | null>(null);
   const [done, setDone] = useState<ReadonlySet<string>>(() => new Set());
@@ -166,6 +167,8 @@ export function MeTodayScreen({ token, page }: { token: string; page: MeToday })
         </h1>
         <p className="max-w-[900px] text-orbit-lead text-orbit-text">{page.empty ?? meLead(counts, page.office)}</p>
       </header>
+
+      {chart}
 
       {page.empty ? null : (
         <>

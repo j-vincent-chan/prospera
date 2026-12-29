@@ -12,6 +12,8 @@ import { FIXTURE_NOTICES, FIXTURE_PEOPLE, FIXTURE_TEAM, FIXTURE_TODAY, FIXTURE_V
 import { fixtureCatalog } from "@/lib/orbit/fixtures/catalog";
 import { fixturePageFacts } from "@/lib/orbit/fixtures/opportunity";
 import { fixturePublications } from "@/lib/orbit/fixtures/people";
+import { fixtureResearch } from "@/lib/orbit/fixtures/research";
+import type { GrantsAnswer } from "@/lib/orbit/people/atlas-source";
 import type { ResearchFacts } from "@/lib/orbit/investigator/research";
 import type { HolidayCalendar } from "@/lib/orbit/dates";
 import type { Order, Quick } from "@/lib/orbit/investigator/opp-order";
@@ -134,4 +136,18 @@ export function fixtureResearchFacts(opts: { learned?: boolean } = {}): Research
     index: fixtureIndex(),
     limited: new Set(Array.from(fixtureCatalog().limited.keys())),
   };
+}
+
+/**
+ * The invented grants for the chart on Today. `look` is a looking aid
+ * (`?grants=`): someone Atlas does not hold, a copy that cannot be read,
+ * grants not loaded, and a second of waiting for them.
+ */
+export async function fixtureGrants(look?: string | string[]): Promise<GrantsAnswer> {
+  if (look === "none") return { state: "not_in_atlas" };
+  if (look === "unread") return { state: "unavailable" };
+  if (look === "unloaded") return { state: "ready", grants: null };
+  if (look === "slow") await new Promise((done) => setTimeout(done, 3000));
+  const maya = FIXTURE_PEOPLE.find((p) => p.key === "maya")!;
+  return { state: "ready", grants: fixtureResearch(maya.id)?.grants ?? null };
 }

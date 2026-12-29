@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
 import { ANA, BO, CY, rawShare } from "@/lib/atlas-share/__fixtures__/share";
 import { ATLAS_VIEW_NAMES, parseVersionRow, parseViewRows, type AtlasConnection, type AtlasViewName } from "@/lib/atlas-share/contract";
-import { chunksOf, correctionsByPaper, isLed, pairFor, PMID_CHUNK, readAtlasNetworkRows, readAtlasPair, readAtlasPeopleList, readAtlasPerson, shownPapers, sortGrantYears, sortGrants, sortPapers, sortPeople, sortTrials } from "@/lib/atlas-share/people";
+import { chunksOf, correctionsByPaper, isLed, pairFor, PMID_CHUNK, readAtlasNetworkRows, readAtlasPair, readAtlasPeopleList, readAtlasPerson, readAtlasPersonGrants, shownPapers, sortGrantYears, sortGrants, sortPapers, sortPeople, sortTrials } from "@/lib/atlas-share/people";
 
 type Row = Record<string, unknown>;
 
@@ -319,5 +319,24 @@ describe("the counting view", () => {
     expect(sql).toContain("author_role in ('first', 'last', 'sole')");
     expect(sql).toContain("max(project_end) filter (where status = 'active') as latest_active_project_end");
     expect(sql).toMatch(/revoke all on public\.atlas_people_summary from public, anon;/);
+  });
+});
+
+describe("one person's awards alone", () => {
+  it("are the rows the whole record holds, from three small reads", async () => {
+    for (const id of ["inv-ana", "inv-bo"]) {
+      const whole = await readAtlasPerson(fakeDb(copyOf()).db, id);
+      if (whole.state !== "ready") throw new Error(whole.state);
+      const { db, reads } = fakeDb(copyOf());
+      expect(await readAtlasPersonGrants(db, id)).toEqual({ state: "ready", checkedOn: whole.person.summary.grants_checked_on, grants: whole.person.grants });
+      expect([...reads].sort()).toEqual(["atlas_grants", "atlas_people_summary", "atlas_version"]);
+    }
+  });
+
+  it("tells someone Atlas does not hold from a copy that is not there or cannot be read", async () => {
+    expect(await readAtlasPersonGrants(fakeDb(copyOf()).db, "inv-someone-else")).toEqual({ state: "not_in_atlas" });
+    expect(await readAtlasPersonGrants(fakeDb({ ...copyOf(), atlas_version: [] }).db, "inv-ana")).toEqual({ state: "not_copied" });
+    expect(await readAtlasPersonGrants(fakeDb(copyOf(), { missing: ["atlas_grants"] }).db, "inv-ana")).toEqual({ state: "not_copied" });
+    await expect(readAtlasPersonGrants(fakeDb(copyOf(), { fail: "atlas_grants" }).db, "inv-ana")).rejects.toThrow(/reading atlas_grants/);
   });
 });

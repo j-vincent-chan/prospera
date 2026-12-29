@@ -29,6 +29,24 @@ function firstSet<T extends { community: string; is_primary: boolean }>(rows: re
 
 const reporterHref = (applId: number | string | null | undefined): string | null => (applId != null && /^\d+$/.test(String(applId)) ? `https://reporter.nih.gov/project-details/${applId}` : null);
 
+/** A person's awards, as every page shows them. Null: not loaded yet, which is not the same as none. Atlas says which by the day it last checked. */
+export function grantRowsFromAtlas(checkedOn: string | null, grants: AtlasPersonCopy["grants"]): GrantRow[] | null {
+  if (!checkedOn) return null;
+  return grants.map((g) => ({
+    key: g.award_key,
+    title: text(g.title) ?? g.core_projects[0] ?? g.award_key,
+    // A family can hold more than one number (a UG3 that became a UH3). Atlas lists them in no order of time, so none is singled out.
+    number: text(g.core_projects.join(" / ")),
+    years: text(g.years),
+    status: g.status ?? "unknown",
+    end: g.project_end,
+    lastYear: g.last_funded_year,
+    roles: g.roles,
+    organization: text(g.organization),
+    href: reporterHref(g.reporter_appl_id),
+  }));
+}
+
 /**
  * One person's research record, from everything the copy holds about them.
  * Their connections are not part of it: the Connections maps are worked out
@@ -47,22 +65,7 @@ export function recordFromAtlas(person: AtlasPersonCopy, asOf: AtlasAsOf): Resea
     return { pmid: p.pmid, title: text(p.title) ?? "Title not on file", journal: text(p.journal), year: p.year, k: mine ? (place.get(mine.theme_index) ?? -1) : -1, led: isLed(p), decision: "accept", role: roleWord(p.author_role), tags: mine?.theme_subjects ?? [] };
   });
 
-  // Not loaded yet is not the same as none: Atlas says which by the day it last checked.
-  const grants: GrantRow[] | null = summary.grants_checked_on
-    ? person.grants.map((g) => ({
-        key: g.award_key,
-        title: text(g.title) ?? g.core_projects[0] ?? g.award_key,
-        // A family can hold more than one number (a UG3 that became a UH3). Atlas lists them in no order of time, so none is singled out.
-        number: text(g.core_projects.join(" / ")),
-        years: text(g.years),
-        status: g.status ?? "unknown",
-        end: g.project_end,
-        lastYear: g.last_funded_year,
-        roles: g.roles,
-        organization: text(g.organization),
-        href: reporterHref(g.reporter_appl_id),
-      }))
-    : null;
+  const grants = grantRowsFromAtlas(summary.grants_checked_on, person.grants);
   const trials: TrialRow[] | null = summary.trials_checked_on
     ? person.trials.map((t) => ({ nct: t.nct, title: text(t.title) ?? t.nct, status: text(t.status), phases: t.phases, start: t.start_date, end: t.end_date, role: text(t.role), sponsor: text(t.sponsor), conditions: t.conditions.slice(0, 3) }))
     : null;
