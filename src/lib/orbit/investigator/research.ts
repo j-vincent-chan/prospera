@@ -14,7 +14,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { countOf } from "@/lib/orbit/dates";
 import { DEFAULT_CADENCE, type Cadence } from "@/lib/orbit/brief/model";
 import { readCadence } from "@/lib/orbit/brief/store";
-import { MAX_DIRECTIONS, readOwnDirections, type Direction } from "@/lib/orbit/investigator/directions";
+import { MAX_DIRECTIONS, readOwnDirections, readSharedDirections, type Direction } from "@/lib/orbit/investigator/directions";
 import { loadInvestigatorFacts } from "@/lib/orbit/investigator/load";
 import { learnedFrom, type InvestigatorFacts, type Learned } from "@/lib/orbit/investigator/model";
 import { readOutside } from "@/lib/orbit/investigator/private";
@@ -114,15 +114,18 @@ export async function loadOpenCatalog(admin: SupabaseClient, today: string): Pro
   return { index, limited: new Set(Array.from(overlays.keys())) };
 }
 
-export async function loadMyResearch(admin: SupabaseClient, link: Pick<ResolvedLink, "investigatorId" | "teamId">, today: string): Promise<ResearchFacts | null> {
+/** The directions the person chose to share, in the shape of their own. */
+const sharedOnly = async (admin: SupabaseClient, link: Pick<ResolvedLink, "investigatorId" | "teamId">): Promise<Direction[]> => (await readSharedDirections(admin, link.teamId, link.investigatorId)).map((d, i) => ({ id: `shared-${i}`, body: d.body, shared: true, createdAt: d.on }));
+
+export async function loadMyResearch(admin: SupabaseClient, link: Pick<ResolvedLink, "investigatorId" | "teamId">, today: string, opts: { /** False leaves what the person keeps private unread, for someone else looking (`view-as.ts`). */ own?: boolean } = {}): Promise<ResearchFacts | null> {
   const [facts, publications, awards, trials, directions, cadence, outside, catalog] = await Promise.all([
-    loadInvestigatorFacts(admin, link, today),
+    loadInvestigatorFacts(admin, link, today, { own: opts.own }),
     readPublications(admin, link.investigatorId).catch(() => null),
     readAwards(admin, link.investigatorId).catch(() => null),
     readTrials(admin, link.investigatorId).catch(() => null),
-    readOwnDirections(admin, link.investigatorId),
+    opts.own === false ? sharedOnly(admin, link) : readOwnDirections(admin, link.investigatorId),
     readCadence(admin, link.teamId, link.investigatorId).catch(() => DEFAULT_CADENCE),
-    readOutside(admin, link.investigatorId),
+    opts.own === false ? Promise.resolve([]) : readOutside(admin, link.investigatorId),
     loadOpenCatalog(admin, today),
   ]);
   if (!facts) return null;

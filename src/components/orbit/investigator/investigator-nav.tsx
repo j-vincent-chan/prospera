@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { investigatorPath, RECORD_PAGE, type InvestigatorNavKey } from "@/lib/orbit/links/paths";
+import { investigatorPath, isViewAs, RECORD_PAGE, VIEW_AS_PAGES, type InvestigatorNavKey } from "@/lib/orbit/links/paths";
 import { recordOn } from "@/lib/orbit/record/on";
 import { cn } from "@/lib/utils/cn";
 
@@ -16,7 +16,7 @@ const ORDER: readonly InvestigatorNavKey[] = ["for-you", "pursuits", "search", "
  * on (`record/on.ts`). `record` is a parameter only so a test can set it.
  */
 export function InvestigatorNav({ token, active, fixturesNote, record = recordOn() }: { token: string; active: InvestigatorNavKey; fixturesNote: string | null; record?: boolean }) {
-  const pages: readonly InvestigatorNavKey[] = record ? [...ORDER, RECORD_PAGE] : ORDER;
+  const pages: readonly InvestigatorNavKey[] = isViewAs(token) ? VIEW_AS_PAGES : record ? [...ORDER, RECORD_PAGE] : ORDER;
   return (
     <div className="mb-[clamp(18px,2.6vw,30px)]">
       {fixturesNote ? (
@@ -24,7 +24,7 @@ export function InvestigatorNav({ token, active, fixturesNote, record = recordOn
           {fixturesNote}
         </p>
       ) : null}
-      <nav aria-label="Your pages" className="-mx-1 flex flex-wrap gap-x-1 border-b border-orbit-rule">
+      <nav aria-label={isViewAs(token) ? "Their pages" : "Your pages"} className="-mx-1 flex flex-wrap gap-x-1 border-b border-orbit-rule">
         {pages.map((key) => {
           const on = key === active;
           return (

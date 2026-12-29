@@ -14,8 +14,16 @@ export const OWN_ACCOUNT = "me";
 /** Where an account that is also an investigator finds its own pages. */
 export const OWN_PAGES_HREF = "/orbit/me";
 
-/** The address a token opens, or the signed-in person's own pages. */
-export const linkPath = (token: string): string => (token === OWN_ACCOUNT ? OWN_PAGES_HREF : `/i/${token}`);
+/** Where an account allowed to looks at any investigator's pages (`investigator/view-as.ts`). */
+export const VIEW_AS_HREF = "/orbit/as";
+/** What stands in a token's place there. It opens nothing: no action accepts this shape, so nothing can be answered from those pages. */
+const VIEW_AS_PREFIX = "as/";
+export const viewAsToken = (investigatorId: string): string => `${VIEW_AS_PREFIX}${investigatorId}`;
+export const isViewAs = (token: string): boolean => token.startsWith(VIEW_AS_PREFIX);
+export const VIEW_AS_PAGES = ["for-you", "pursuits", "research"] as const;
+
+/** The address a token opens, or the signed-in person's own pages, or the pages of the person being looked at. */
+export const linkPath = (token: string): string => (token === OWN_ACCOUNT ? OWN_PAGES_HREF : isViewAs(token) ? `/orbit/${token}` : `/i/${token}`);
 
 /** The investigator's pages behind a link. "for-you" is the link's own address. */
 export const INVESTIGATOR_PAGES = ["for-you", "pursuits", "search", "research"] as const;

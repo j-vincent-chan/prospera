@@ -7,12 +7,23 @@ import { sectionTitle } from "@/components/orbit/investigator/investigator-nav";
 import { button } from "@/components/orbit/opportunity/styles";
 import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
 import { CADENCES, CADENCE_WORD, type Cadence } from "@/lib/orbit/brief/model";
+import { isViewAs } from "@/lib/orbit/links/paths";
 import { cn } from "@/lib/utils/cn";
 
 export function BriefCadence({ token, cadence, office }: { token: string; cadence: Cadence; office: string }) {
   const { pending, write } = useOrbitWrite();
   const [saved, setSaved] = useState<Cadence>(cadence);
   const [choice, setChoice] = useState<Cadence>(cadence);
+  if (isViewAs(token)) {
+    return (
+      <section aria-labelledby="brief-heading" className="max-w-[760px]">
+        <h2 id="brief-heading" className={sectionTitle}>
+          How often the brief comes
+        </h2>
+        <p className="mb-0 mt-2 text-[15px] leading-normal text-orbit-text">Set to: {CADENCE_WORD[cadence].toLowerCase()}. Only they can change it.</p>
+      </section>
+    );
+  }
   return (
     <section aria-labelledby="brief-heading" className="max-w-[760px]">
       <h2 id="brief-heading" className={sectionTitle}>

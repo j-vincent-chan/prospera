@@ -74,6 +74,8 @@ export function memoryDb(seed: Record<string, Row[]> = {}): MemoryDb {
       gte: (col: string, v: string) => (filters.push((r) => String(r[col] ?? "") >= v), q),
       order: () => q,
       limit: () => q,
+      /** Every row at once, as `limit`: a seed is smaller than any page. */
+      range: () => q,
       single: async () => {
         const out = run();
         return out.length ? { data: out[0], error: null } : { data: null, error: { message: "no rows" } };
