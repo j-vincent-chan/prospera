@@ -15,6 +15,11 @@ function facts(over: Partial<CycleFacts>): CycleFacts {
 }
 
 describe("dueDisplay", () => {
+  it("does not count to a closing date that stands in for no deadline", () => {
+    expect(dueDisplay(facts({ isNih: false, cyclesSource: "simpler", cycles: [], expirationDate: null, closeDate: "2076-10-05" }), today)).toMatchObject({ primary: "No deadline listed", date: null, tone: "muted" });
+    expect(dueDisplay(facts({ isNih: false, cyclesSource: "simpler", cycles: [], expirationDate: null, closeDate: "2031-08-19" }), today).date).toBe("2031-08-19");
+  });
+
   it("multi-cycle NIH notice: next due, following dates, count left", () => {
     const f = facts({
       cycles: [

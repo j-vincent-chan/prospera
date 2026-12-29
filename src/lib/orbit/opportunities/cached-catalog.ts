@@ -61,7 +61,7 @@ const cachedPage = unstable_cache(
     if (!db) throw new Error("SUPABASE_SERVICE_ROLE_KEY is not configured");
     return readPage(db, scope, today, page);
   },
-  ["orbit-catalog-page-v2"],
+  ["orbit-catalog-page-v3"],
   { revalidate: TTL_SECONDS, tags: [FUNDING_CATALOG_CACHE_TAG] },
 );
 

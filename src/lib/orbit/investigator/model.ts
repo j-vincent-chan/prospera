@@ -158,6 +158,8 @@ export function takesOf(c: Pick<CardFacts, "notice" | "limited">, today: string)
     out.push(`Applications are due ${shortDate(n.due, today)}, ${days === 0 ? "today" : `${countOf(days, "day")} from now`}.`);
   } else if (n.bucket === "forecasted") {
     out.push(n.opens ? `The sponsor expects to open this on ${shortDate(n.opens, today)}. No due date is published yet.` : "This is a forecast. No due date is published yet.");
+  } else if (n.rolling) {
+    out.push("Applications are accepted at any time. There is no deadline.");
   } else if (n.dueNote) {
     out.push(`${n.dueNote}.`);
   }

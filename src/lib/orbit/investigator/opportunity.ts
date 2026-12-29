@@ -129,7 +129,8 @@ export function buildMeOpportunity({ facts, id, detail, calendar, routing }: One
           : check("campus", "Campus", "unknown", detail.read ? "The listing does not say who may apply." : unread);
 
   let time: MeCheck;
-  if (timing.slack == null || !timing.control) time = check("time", "Time to write", "unknown", "There is no date to count from yet.");
+  if (n.rolling && !timing.control) time = check("time", "Time to write", "settled", "Applications are accepted at any time, so there is no deadline to meet.");
+  else if (timing.slack == null || !timing.control) time = check("time", "Time to write", "unknown", "There is no date to count from yet.");
   else {
     const left = `${countOf(timing.working ?? 0, "working day")} to ${timing.internal ? "the campus deadline, " : ""}${shortDate(timing.control, today)}.`;
     const usual = `${timing.size === "letter" ? "A letter" : "One like this"} usually takes ${RUNUP_DAYS[timing.size]}`;

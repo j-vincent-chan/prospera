@@ -178,7 +178,7 @@ function stripOf(input: NoticeInput, large: boolean): StripFact[] {
 
   const then = newDates(input).filter((c) => !n.due || c.due > n.due).slice(0, 2).map((c) => shortDate(c.due, today));
   if (n.bucket === "closed") out.push({ label: "Next due date", value: "Closed", note: n.dueNote, tone: "check" });
-  else if (!timing.control) out.push({ label: "Next due date", value: n.bucket === "forecasted" ? "Not open yet" : "Not listed", note: n.dueNote, tone: "plain" });
+  else if (!timing.control) out.push({ label: "Next due date", value: n.bucket === "forecasted" ? "Not open yet" : n.rolling ? "Rolling" : "Not listed", note: n.rolling ? "Applications are accepted at any time. There is no deadline." : n.dueNote, tone: "plain" });
   else {
     const days = calendarDaysBetween(today, timing.control);
     out.push({
