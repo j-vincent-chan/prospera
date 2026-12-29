@@ -1,9 +1,10 @@
 "use server";
 
 /**
- * What a row under "What to raise" asks the server for when it is opened:
- * what is missing, who else is in range, what the notice insists on and the
- * records the answer cites.
+ * What a person's page asks the server for about one of their notices: the
+ * evidence panel, opened with "Read evidence", and the short summary under
+ * the career line (what is missing, who else is in range, what the notice
+ * insists on and the records the answer cites).
  *
  * It also answers who else is in range for a person's listed notices, for
  * the short list under their Connections map.
@@ -18,9 +19,9 @@ import { z } from "zod";
 import { getOrbitContext } from "@/lib/orbit/context";
 import { chosenCommunity } from "@/lib/orbit/paths";
 import type { AlsoFacts } from "@/lib/orbit/people/also";
-import { loadAlsoInRange, loadRaiseDetail } from "@/lib/orbit/people/profile-load";
+import { loadAlsoInRange, loadMatchEvidence, loadRaiseDetail } from "@/lib/orbit/people/profile-load";
 import { ALSO_NOTICES } from "@/lib/orbit/people/profile-rules";
-import type { RaiseDetail } from "@/lib/orbit/people/raise-facts";
+import type { MatchEvidence, RaiseDetail } from "@/lib/orbit/people/raise-facts";
 
 type Result<T> = ({ ok: true } & T) | { ok: false; error: string };
 
@@ -34,6 +35,23 @@ export async function loadRaiseDetailAction(raw: z.input<typeof input>): Promise
   try {
     const detail = await loadRaiseDetail(context, { investigatorId: parsed.data.investigatorId, opportunityId: parsed.data.opportunityId, firstName: parsed.data.firstName, communitySlug: community?.slug ?? null });
     return detail ? { ok: true, detail } : { ok: false, error: "That notice is no longer in the catalog." };
+  } catch {
+    return { ok: false, error: "The evidence could not be read just now." };
+  }
+}
+
+const matchInput = z.object({ investigatorId: z.string().uuid(), opportunityId: z.string().uuid() });
+
+/** The evidence panel for one person and one notice, for a person's page. Read only. */
+export async function loadMatchEvidenceAction(raw: z.input<typeof matchInput>): Promise<Result<{ match: MatchEvidence }>> {
+  const parsed = matchInput.safeParse(raw);
+  if (!parsed.success) return { ok: false, error: "That is not a notice." };
+  const context = await getOrbitContext();
+  try {
+    const match = await loadMatchEvidence(context, parsed.data);
+    if (match === "gone") return { ok: false, error: "That notice is no longer in the catalog." };
+    if (match === "unlisted") return { ok: false, error: "The notice’s page no longer lists this person, so there is no evidence to show here." };
+    return { ok: true, match };
   } catch {
     return { ok: false, error: "The evidence could not be read just now." };
   }

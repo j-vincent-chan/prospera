@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type SyntheticEvent } from "react";
 import { button, quiet } from "@/components/orbit/opportunity/styles";
+import { PersonEvidence, type EvidenceOf } from "@/components/orbit/people/person-evidence";
 import { partHead, RaiseEvidence, useRaiseDetails } from "@/components/orbit/people/person-raise";
 import { body, cellLabel, columnHead, h2, small } from "@/components/orbit/people/profile-parts";
 import { TierMark } from "@/components/orbit/tier-mark";
@@ -110,15 +111,16 @@ function CareerList({ list, alone }: { list: CareerView["list"]; alone: boolean 
  * keys (the drawing is one stop for the Tab key, not six hundred), and when a
  * notice is chosen dims everything its stored answer does not cite.
  *
- * The panel under the drawing is the evidence the notice's row shows under
- * Opportunities, read by the same action. Nothing is decided or sent from
- * here.
+ * The block under the drawing is a short summary of the stored answer. "Read
+ * evidence" opens the whole of it in the panel the notice's own page uses,
+ * and that is the only place here where anything is decided or written.
  */
 export function PersonCareer({
   career,
   papers,
   raise,
   personId,
+  personName,
   firstName,
   community,
   notice,
@@ -130,6 +132,7 @@ export function PersonCareer({
   papers: PapersView;
   raise: RaiseView;
   personId: string;
+  personName: string;
   firstName: string;
   community: string | null;
   /** The notice the record is read against. Null: everything. */
@@ -145,6 +148,7 @@ export function PersonCareer({
   const [shown, setShown] = useState<number | null>(null);
   const [current, setCurrent] = useState(0);
   const { details, ask } = useRaiseDetails(personId, firstName, community);
+  const [reading, setReading] = useState<EvidenceOf | null>(null);
 
   const chosen = notice != null && career.offered.some((o) => o.opportunityId === notice) ? notice : null;
   const lit = useMemo(() => (chosen ? new Set(career.lit[chosen] ?? []) : null), [chosen, career.lit]);
@@ -436,13 +440,20 @@ export function PersonCareer({
             <button type="button" className={button} onClick={onCompare}>
               Compare with other notices
             </button>
-            <Link href={row.general ? row.href : row.evidenceHref} className={quiet}>
-              {row.general ? "Open the notice" : "Full evidence"}
-              <span className="sr-only"> for {row.title}</span>
-            </Link>
+            {row.general ? (
+              <Link href={row.href} className={quiet}>
+                Open the notice
+                <span className="sr-only"> for {row.title}</span>
+              </Link>
+            ) : (
+              <button type="button" className={button} onClick={() => setReading({ opportunityId: row.opportunityId, title: row.title, href: row.href })}>
+                Read evidence<span className="sr-only"> for {row.title}</span>
+              </button>
+            )}
           </div>
         </section>
       ) : null}
+      <PersonEvidence of={reading} personId={personId} personName={personName} onClose={() => setReading(null)} />
 
       {drawing ? (
         <details data-career-list className="border-y border-orbit-rule">
