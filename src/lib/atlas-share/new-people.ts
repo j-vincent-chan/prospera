@@ -25,6 +25,7 @@ import { nameParts, normalizeOrcid, profileKey, type ProsperaPerson, type Unsett
 export const ATLAS_COMMUNITY_SLUGS: Readonly<Record<string, string>> = {
   dc: "diabetes_center",
   "bakar-immunox-initiative": "immunox",
+  "institute-for-health-and-aging": "iha",
 };
 
 /** The most records one run makes. More than this at once is not an ordinary day; the rest wait for the next run. */
