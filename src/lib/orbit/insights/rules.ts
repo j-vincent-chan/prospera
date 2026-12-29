@@ -140,3 +140,15 @@ export const START_THREE_MONTHS = 93;
 
 /** A start is amber with this many working days left, or fewer. */
 export const START_AMBER_WORKING_DAYS = 15;
+
+/** Marks on the strip are kept this far apart, as a share of its width. One that would touch another goes to the next lane. */
+export const STRIP_GAP = 0.03;
+
+/** The strip has at most this many lanes. Past that, a count stands for the rest. */
+export const STRIP_LANES = 8;
+
+/** The strip and the bars begin this share of the window before today, so a run-up that has already begun can be seen. */
+export const AXIS_BEFORE = 0.12;
+
+/** Rows a group shows at first. */
+export const AHEAD_ROWS_SHOWN = 25;

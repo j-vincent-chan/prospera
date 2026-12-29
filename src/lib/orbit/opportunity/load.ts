@@ -85,7 +85,7 @@ const warn = (what: string, message: string) => {
  * a reading that no longer fits gives nothing, and the panel shows the
  * assessment as it did before readings existed.
  */
-async function loadReadings(db: SupabaseClient, opportunityId: string, ids: readonly string[], engine: FitEngine): Promise<Map<string, Reading>> {
+export async function loadReadings(db: SupabaseClient, opportunityId: string, ids: readonly string[], engine: FitEngine): Promise<Map<string, Reading>> {
   const out = new Map<string, Reading>();
   if (engine !== "fit-v3" || !ids.length) return out;
   try {

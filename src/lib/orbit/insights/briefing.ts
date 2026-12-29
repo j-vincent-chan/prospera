@@ -43,8 +43,10 @@ import { isParentAnnouncement } from "@/lib/orbit/opportunities/parent";
 import { DEFAULT_REQUEST } from "@/lib/orbit/opportunities/request";
 import { ORBIT_ROOT, opportunityHref, personHref, withCommunity } from "@/lib/orbit/paths";
 import { matchHref } from "@/lib/orbit/pipeline/model";
-import { RUNUP_DAYS, startByOf } from "@/lib/orbit/runup";
+import { campusBlock, type CampusCheck, type PublishedOverlay } from "@/lib/orbit/opportunity/campus";
+import { RUNUP_DAYS, startByOf, type RunupSize } from "@/lib/orbit/runup";
 import { STATE_WORD, type OrbitState } from "@/lib/orbit/state";
+import type { StripStage } from "@/lib/orbit/today";
 import { numberWord } from "@/lib/orbit/today-words";
 import { matchKey } from "@/lib/review/decisions";
 
@@ -104,6 +106,9 @@ export type BriefingCommunity = { slug: string; label: string; /** Null when the
 export type BriefingPair = { opportunityId: string; personId: string; tier: "strong" | "moderate"; state: OrbitState };
 export type SentAsk = { personId: string; itemId: string; noticeId: string | null; day: string };
 
+/** Where outreach on a notice stands, by Today's own rule, and whether anyone was put on it at all. */
+export type NoticeMotion = { stage: StripStage; standing: string; /** Someone is on the Outreach board for it, whether or not they have been written to. */ queued: boolean };
+
 export type BriefingFacts = {
   today: string;
   calendar: HolidayCalendar;
@@ -120,9 +125,11 @@ export type BriefingFacts = {
   cutShort: boolean;
   /** Whether everyone's place on every notice was read. Without it nobody can be called not asked. */
   standingRead: boolean;
+  /** By notice, for each one with someone in range. Null when the Outreach records could not be read. */
+  motion: ReadonlyMap<string, NoticeMotion> | null;
   /** The catalog's current notices, less the ones this team dismissed. Null when it could not be read. */
   notices: ReadonlyMap<string, CatalogNotice> | null;
-  /** Internal deadlines from the campus program. Null when they could not be read. */
+  /** The notices the campus program limits, with the internal deadline Today works to: the published one, or the one this team recorded. Null when they could not be read. */
   internal: ReadonlyMap<string, string | null> | null;
   /** Null when messages could not be read. */
   messages: { written: ReadonlySet<string>; sends: readonly SentAsk[] } | null;
@@ -133,6 +140,8 @@ export type BriefingFacts = {
   /** People who hold a record matching can read. Null when that could not be read. */
   withRecord: ReadonlySet<string> | null;
   watched: { total: number; nobody: ReadonlyArray<{ id: string; title: string; date: string }>; unassessed: number; unknown: number } | null;
+  /** The forecasts this team watches. Null when that could not be read. */
+  watching: ReadonlySet<string> | null;
   /** The day Atlas was last copied. */
   atlasAsOf: string | null;
   /** Whether a link to a classic screen can work. */
@@ -204,6 +213,8 @@ export type BriefingView = {
   view: "briefing";
   headline: string;
   lead: string | null;
+  /** What passes if nothing changes, in Ahead's own words, and the way there. */
+  ahead: { text: string; href: string } | null;
   readFrom: string | null;
   /** What could not be read, and what that takes away. */
   unread: string[];
@@ -235,9 +246,9 @@ export const UNREAD = {
 // ---------------------------------------------------------------------------
 
 /** Pure. "Twelve", and digits past twelve. Zero is "None", for the start of a sentence about people or fits. */
-const Word = (n: number): string => (n === 0 ? "None" : numberWord(n));
+export const Word = (n: number): string => (n === 0 ? "None" : numberWord(n));
 /** Pure. The same inside a sentence. */
-const word = (n: number): string => Word(n).toLowerCase();
+export const word = (n: number): string => Word(n).toLowerCase();
 const have = (n: number): string => (n <= 1 ? "has" : "have");
 /** Pure. "A", "A and B", "A, B and C". */
 const listOf = (parts: readonly string[]): string => (parts.length < 2 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`);
@@ -264,20 +275,47 @@ export function shareWords(share: number): string {
 // Unasked fits (3.2)
 // ---------------------------------------------------------------------------
 
-const slugOf = (facts: BriefingFacts): string | null => facts.community?.slug || null;
-const peopleById = (facts: BriefingFacts): Map<string, BriefingPerson> => new Map((facts.people ?? []).map((p) => [p.id, p]));
-const hrefOf = (p: BriefingPerson, slug: string | null): string | null => (p.page === false ? null : personHref(p.id, slug));
+export const slugOf = (facts: BriefingFacts): string | null => facts.community?.slug || null;
+export const peopleById = (facts: BriefingFacts): Map<string, BriefingPerson> => new Map((facts.people ?? []).map((p) => [p.id, p]));
+export const hrefOf = (p: BriefingPerson, slug: string | null): string | null => (p.page === false ? null : personHref(p.id, slug));
 
 /** Pure. A person's department, then the communities in scope they belong to. */
-function roleOf(p: BriefingPerson, facts: BriefingFacts): string {
+export function roleOf(p: BriefingPerson, facts: BriefingFacts): string {
   const where = facts.communities.filter((c) => c.members?.has(p.id)).map((c) => c.label);
   return [p.role?.trim() || "Department not on file", ...where].join(" · ");
+}
+
+/**
+ * Pure. The notices the campus program limits, each with the internal
+ * deadline Today and the notice's page work to (`campusBlock`): the published
+ * one, or else the one this team recorded. Null where neither gives one that
+ * is still ahead.
+ */
+export function campusDates(input: { overlays: ReadonlyMap<string, PublishedOverlay>; checks: ReadonlyMap<string, CampusCheck>; noticeOf: (id: string) => CatalogNotice | undefined; today: string; calendar: BriefingFacts["calendar"] }): Map<string, string | null> {
+  const out = new Map<string, string | null>();
+  for (const id of Array.from(new Set([...Array.from(input.overlays.keys()), ...Array.from(input.checks.keys())]))) {
+    const n = input.noticeOf(id);
+    const { block } = campusBlock({ overlay: input.overlays.get(id) ?? null, check: input.checks.get(id) ?? null, finding: null, sponsor: { date: n?.due ?? null, letter: n?.loi != null && n.loi === n.due }, peopleAsked: false, viewerId: null, today: input.today, calendar: input.calendar });
+    if (block) out.set(id, block.step === "known" ? block.internalDue : null);
+  }
+  return out;
+}
+
+/** A notice's date, and the day its usual run-up begins. */
+export type NoticeTime = { date: string; internal: boolean; size: RunupSize; working: number; usual: number; slack: number; start: string };
+
+/** Pure. A notice that is open with a date from today to `until`, by the date the office works to. Null for anything else. A parent announcement is matched to nobody, so it is never one. */
+export function timeOf(notice: CatalogNotice, facts: Pick<BriefingFacts, "today" | "calendar" | "internal">, until: string): NoticeTime | null {
+  if (notice.bucket === "closed" || notice.bucket === "forecasted" || isParentAnnouncement(notice.title, notice.scope)) return null;
+  const t = timingOf(notice, facts.internal?.get(notice.id) ?? null, facts.today, facts.calendar);
+  if (!t.control || t.working == null || t.slack == null || t.control < facts.today || t.control > until) return null;
+  return { date: t.control, internal: t.internal, size: t.size, working: t.working, usual: RUNUP_DAYS[t.size], slack: t.slack, start: startByOf(t.control, t.size, facts.calendar) };
 }
 
 type Fit = { pair: BriefingPair; person: BriefingPerson; notice: CatalogNotice; date: string; working: number; usual: number; slack: number; start: string };
 
 /** Pure. The close fits nobody has asked about, on notices open with a date in the period. The nearest date first. */
-export function unaskedFits(facts: BriefingFacts, request: Pick<BriefingRequest, "funder" | "months">): Fit[] {
+export function unaskedFits(facts: BriefingFacts, request: { funder: string | null; months: number }): Fit[] {
   if (!facts.notices || !facts.standingRead || facts.matching !== "ready") return [];
   const people = peopleById(facts);
   const until = monthsOn(facts.today, request.months);
@@ -286,11 +324,10 @@ export function unaskedFits(facts: BriefingFacts, request: Pick<BriefingRequest,
     if (pair.tier !== "strong" || pair.state !== "new") continue;
     const person = people.get(pair.personId);
     const notice = facts.notices.get(pair.opportunityId);
-    if (!person || !notice || notice.bucket === "closed" || notice.bucket === "forecasted" || isParentAnnouncement(notice.title, notice.scope)) continue;
+    if (!person || !notice) continue;
     if (request.funder && notice.funder !== request.funder) continue;
-    const t = timingOf(notice, facts.internal?.get(notice.id) ?? null, facts.today, facts.calendar);
-    if (!t.control || t.working == null || t.slack == null || t.control < facts.today || t.control > until) continue;
-    out.push({ pair, person, notice, date: t.control, working: t.working, usual: RUNUP_DAYS[t.size], slack: t.slack, start: startByOf(t.control, t.size, facts.calendar) });
+    const time = timeOf(notice, facts, until);
+    if (time) out.push({ pair, person, notice, date: time.date, working: time.working, usual: time.usual, slack: time.slack, start: time.start });
   }
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.person.name.localeCompare(b.person.name) || a.notice.title.localeCompare(b.notice.title));
 }
@@ -643,7 +680,7 @@ export function buildBlindSpots(facts: BriefingFacts): BlindSpot[] {
 // ---------------------------------------------------------------------------
 
 /** Pure. The Briefing, for one request. */
-export function buildBriefing(facts: BriefingFacts, asked: BriefingRequest): BriefingView {
+export function buildBriefing(facts: BriefingFacts, asked: BriefingRequest, ahead: BriefingView["ahead"] = null): BriefingView {
   const slug = slugOf(facts);
   const open = openNotices(facts);
   const funders = Array.from(new Set((open ?? []).map((n) => n.funder))).sort((a, b) => a.localeCompare(b));
@@ -677,6 +714,7 @@ export function buildBriefing(facts: BriefingFacts, asked: BriefingRequest): Bri
     view: "briefing",
     headline: !findings.length && blind ? NOT_READ_IN_FULL : briefingHeadline(findings.length),
     lead: briefingLead(findings, facts.today),
+    ahead,
     readFrom: readFromLine(facts),
     unread,
     lenses: [null, ...LENSES].map((lens) => ({ lens, word: lens ? LENS_WORD[lens] : "Everything", count: countUnder(lens), href: briefingHref({ ...request, lens }, slug), current: lens === request.lens })),

@@ -21,7 +21,7 @@ const range = (from: number, to: number) => Array.from({ length: to - from + 1 }
 function world(over: Partial<BriefingFacts> = {}): BriefingFacts {
   return {
     today: TODAY, calendar: "ucsf", community: null, people: people(20), communities: [], matching: "ready", pairs: [], cutShort: false, standingRead: true,
-    notices: new Map(range(1, 40).map((i) => [`n${i}`, notice(`n${i}`)])), internal: new Map(), messages: { written: new Set(people(20).map((p) => p.id)), sends: [] }, stands: new Map(), coverage: null, withRecord: null, watched: null, atlasAsOf: null, classic: true, ...over,
+    notices: new Map(range(1, 40).map((i) => [`n${i}`, notice(`n${i}`)])), internal: new Map(), motion: new Map(), watching: null, messages: { written: new Set(people(20).map((p) => p.id)), sends: [] }, stands: new Map(), coverage: null, withRecord: null, watched: null, atlasAsOf: null, classic: true, ...over,
   };
 }
 const community = (slug: string, label: string, members: ReadonlySet<string> | null, since: string | null = "2020-01-01") => ({ slug, label, members, since });

@@ -14,10 +14,15 @@
  */
 import { fixtureOthers } from "@/lib/orbit/fixtures/connections";
 import { FIXTURE_COMMUNITIES, FIXTURE_MATCHES, FIXTURE_PEOPLE, FIXTURE_TODAY } from "@/lib/orbit/fixtures/data";
-import { fixtureAssessed, fixtureCatalogIndex, fixtureOpportunityFacts } from "@/lib/orbit/fixtures/opportunities";
-import { fixtureCatalog } from "@/lib/orbit/fixtures/catalog";
-import type { BriefingFacts, BriefingPair, SentAsk } from "@/lib/orbit/insights/briefing";
+import { fixtureAssessed, fixtureCatalogIndex, FIXTURE_WATCHED } from "@/lib/orbit/fixtures/opportunities";
+import { FIXTURE_EXTRAS, fixtureCatalog } from "@/lib/orbit/fixtures/catalog";
+import { fixtureTodayFacts } from "@/lib/orbit/fixtures/today";
+import { motionsOf } from "@/lib/orbit/insights/ahead";
+import { campusDates, type BriefingFacts, type BriefingPair, type SentAsk } from "@/lib/orbit/insights/briefing";
+import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
+import type { CampusCheck, PublishedOverlay } from "@/lib/orbit/opportunity/campus";
 import { OPEN_STATES, type OrbitState } from "@/lib/orbit/state";
+import type { TodayPair } from "@/lib/orbit/today";
 import { matchKey } from "@/lib/review/decisions";
 
 /** The day and the community a fixtures view is about. */
@@ -94,8 +99,11 @@ function world(): Omit<BriefingFacts, "community" | "watched" | "classic"> {
     return id;
   };
 
+  // The story as Today tells it, with the date too near to start and the forecast its strip shows.
+  const story = fixtureTodayFacts({ community: null, includeLeads: false, extras: true });
+  const extras: CatalogNotice[] = [FIXTURE_EXTRAS.short, FIXTURE_EXTRAS.forecast];
   const pairs: BriefingPair[] = [];
-  for (const [opportunityId, inRange] of Array.from(fixtureOpportunityFacts({ community: null, includeLeads: false }).pairs)) for (const p of inRange) if (p.tier !== "exploratory") pairs.push({ opportunityId, personId: p.personId, tier: p.tier, state: p.state });
+  for (const p of story.pairs) if (p.tier !== "exploratory") pairs.push({ opportunityId: p.opportunityId, personId: p.investigatorId, tier: p.tier, state: p.state });
   for (const [person, title] of UNASKED) pairs.push({ opportunityId: need(noticeOf, title), personId: need(idOf, person), tier: "strong", state: "new" });
   for (const [person, title] of WORTH) pairs.push({ opportunityId: need(noticeOf, title), personId: need(idOf, person), tier: "moderate", state: "new" });
 
@@ -124,6 +132,14 @@ function world(): Omit<BriefingFacts, "community" | "watched" | "classic"> {
   const people = [...FIXTURE_PEOPLE.map((p) => ({ id: p.id, name: p.name, role: p.role, open: open.get(p.id) ?? 0 })), ...others.map((p) => ({ id: p.id, name: p.name, role: p.role, open: open.get(p.id) ?? 0, page: false as const }))];
   const membersOf = (slug: string) => new Set([...FIXTURE_PEOPLE, ...others].filter((p) => p.communities.includes(slug)).map((p) => p.id));
   const written = new Set([...sends.map((s) => s.personId), ...FIXTURE_MATCHES.filter((m) => m.records.recipient && IN_TOUCH.has(m.records.recipient.status)).map((m) => m.personId)]);
+  const overlays = new Map<string, PublishedOverlay>();
+  const checks = new Map<string, CampusCheck>();
+  for (const [id, n] of Array.from(story.notices)) {
+    if (n.overlay) overlays.set(id, n.overlay);
+    if (n.check) checks.set(id, n.check);
+  }
+  const named = new Map(people.map((p) => [p.id, p.name]));
+  const motion = motionsOf({ today: FIXTURE_TODAY, matches: story.matches, pairs: pairs.map((p) => ({ opportunityId: p.opportunityId, investigatorId: p.personId, name: named.get(p.personId)!, tier: p.tier, state: p.state, eligibility: null }) as TodayPair) });
   const ids = index.entries.map((e) => e.notice.id);
   const assessed = fixtureAssessed(ids);
 
@@ -136,8 +152,10 @@ function world(): Omit<BriefingFacts, "community" | "watched" | "classic"> {
     pairs,
     cutShort: false,
     standingRead: true,
-    notices: new Map(index.entries.map((e) => [e.notice.id, e.notice])),
-    internal: fixtureCatalog().limited,
+    notices: new Map([...index.entries.map((e) => e.notice), ...extras].map((n) => [n.id, n])),
+    internal: new Map([...Array.from(fixtureCatalog().limited), ...Array.from(campusDates({ overlays, checks, noticeOf: (id) => story.notices.get(id)?.notice, today: FIXTURE_TODAY, calendar: "ucsf" }))]),
+    motion,
+    watching: FIXTURE_WATCHED,
     messages: { written, sends },
     stands,
     coverage: { assessments: FIXTURE_MATCHES.length + UNASKED.length + WORTH.length, waiting: new Set(ids.filter((id) => !assessed.has(id))) },
@@ -158,9 +176,9 @@ const CASES: Record<InsightsCase, (f: BriefingFacts) => BriefingFacts> = {
   "no-matching": (f) => ({ ...f, matching: "not_set_up", pairs: [], coverage: null, withRecord: null, people: f.people!.map((p) => ({ ...p, open: null })) }),
   "fit-unread": (f) => ({ ...f, matching: "unavailable", pairs: [], people: f.people!.map((p) => ({ ...p, open: null })) }),
   "no-messages": (f) => ({ ...f, messages: null }),
-  "no-standing": (f) => ({ ...f, standingRead: false, messages: null, stands: new Map(), people: f.people!.map((p) => ({ ...p, open: null })) }),
+  "no-standing": (f) => ({ ...f, standingRead: false, motion: null, messages: null, stands: new Map(), people: f.people!.map((p) => ({ ...p, open: null })) }),
   "no-coverage": (f) => ({ ...f, coverage: null }),
-  "no-catalog": (f) => ({ ...f, notices: null, watched: null, people: f.people!.map((p) => ({ ...p, open: null })) }),
+  "no-catalog": (f) => ({ ...f, notices: null, watched: null, watching: null, people: f.people!.map((p) => ({ ...p, open: null })) }),
   "no-people": (f) => ({ ...f, people: null }),
   "no-internal": (f) => ({ ...f, internal: null }),
   empty: (f) => ({ ...f, people: [], communities: f.communities.map((c) => ({ ...c, members: new Set<string>(), since: null })) }),

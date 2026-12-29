@@ -196,20 +196,30 @@ export function eligibilityNotices(pairs: readonly TodayPair[], noticeOf: (id: s
 
 /** The published campus records, by notice. The filter is the Opportunities list's own. */
 export async function loadOverlays(db: SupabaseClient): Promise<Map<string, PublishedOverlay>> {
+  return (await readOverlays(db)) ?? new Map();
+}
+
+/** The same, for a caller that must tell "none" from "could not be read", which is null. */
+export async function readOverlays(db: SupabaseClient): Promise<Map<string, PublishedOverlay> | null> {
   const { data, error } = await db.from("limited_submission_overlays").select("opportunity_id, internal_due, cap, infoready_url").eq("status", "published").is("deleted_at", null).not("opportunity_id", "is", null);
   if (error) {
     warn("limited_submission_overlays", error.message);
-    return new Map();
+    return MISSING.test(error.message) ? new Map() : null;
   }
   return new Map(((data ?? []) as Array<{ opportunity_id: string; internal_due: string | null; cap: number | null; infoready_url: string | null }>).map((r) => [r.opportunity_id, { internalDue: r.internal_due ? r.internal_due.slice(0, 10) : null, cap: r.cap ?? null, listUrl: r.infoready_url ?? null }]));
 }
 
 /** The team's own records of the campus process, by notice. Empty for a database without the table. */
 export async function loadChecks(db: SupabaseClient, teamId: string): Promise<Map<string, CampusCheck>> {
+  return (await readChecks(db, teamId)) ?? new Map();
+}
+
+/** The same, for a caller that must tell "none" from "could not be read", which is null. */
+export async function readChecks(db: SupabaseClient, teamId: string): Promise<Map<string, CampusCheck> | null> {
   const { data, error } = await db.from("limited_submission_checks").select("opportunity_id, state, reported_due, note, updated_by, updated_at").eq("team_id", teamId).limit(1000);
   if (error) {
     warn("limited_submission_checks", error.message);
-    return new Map();
+    return MISSING.test(error.message) ? new Map() : null;
   }
   const out = new Map<string, CampusCheck>();
   for (const r of (data ?? []) as Array<{ opportunity_id: string; state?: unknown; reported_due?: string | null; note?: string | null; updated_by?: string | null; updated_at?: string }>) {

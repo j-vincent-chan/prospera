@@ -17,6 +17,7 @@ const world = vi.hoisted(() => ({
   matching: "ready",
   source: "atlas",
   catalogFails: false,
+  board: { rows: [] } as unknown,
 }));
 
 function fakeDb(by: string) {
@@ -58,15 +59,18 @@ vi.mock("@/lib/investigators/cached-directory", () => ({ DIRECTORY_TAG: "d", get
 vi.mock("@/lib/orbit/opportunities/load", async (orig) => ({
   ...(await orig<typeof import("@/lib/orbit/opportunities/load")>()),
   loadMatching: async () => ({ engine: world.engine, showLeads: true, queue: world.queue, matching: world.matching }),
-  loadOpportunities: async () => ({ result: { rows: [] } }),
+  loadOpportunities: async () => ({ result: { rows: [], forecasts: [{ id: "f1", watched: true }] } }),
 }));
+
+vi.mock("@/lib/home/cached", async (orig) => ({ ...(await orig<Row>()), getMatchBoard: async () => { if (!world.board) throw new Error("board"); return world.board; } }));
 
 import type { OrbitContext } from "@/lib/orbit/context";
 import { FIXTURE_COMMUNITIES, FIXTURE_NOTICES, FIXTURE_PEOPLE, FIXTURE_TEAM, FIXTURE_TODAY } from "@/lib/orbit/fixtures/data";
 import { buildUnasked } from "@/lib/orbit/insights/briefing";
 import { coverageOf, loadBriefingFacts } from "@/lib/orbit/insights/briefing-load";
 import { loadSentSince } from "@/lib/orbit/landscape/load";
-import { loadRecipients, rangeFrom, readLimited, readMembers } from "@/lib/orbit/opportunities/load";
+import { loadRecipients, rangeFrom, readMembers } from "@/lib/orbit/opportunities/load";
+import { readChecks, readOverlays } from "@/lib/orbit/today-load";
 import { standsLine } from "@/lib/orbit/opportunities/model";
 import { matchKey } from "@/lib/review/decisions";
 
@@ -92,6 +96,11 @@ beforeEach(() => {
   };
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
 });
+
+const without = async (table: string) => {
+  world.failing.add(table);
+  return loadBriefingFacts(live, null);
+};
 
 describe("a live team", () => {
   it("joins what the other screens read", async () => {
@@ -147,10 +156,6 @@ describe("one record of a decision", () => {
 });
 
 describe("a read that failed is not known, and never empty", () => {
-  const without = async (table: string) => {
-    world.failing.add(table);
-    return loadBriefingFacts(live, null);
-  };
   it("messages", async () => expect((await without("outreach_message_recipients")).messages).toBeNull());
   it("where people stand, and with it who has a message", async () => {
     for (const table of ["outreach_recipients", "outreach_items"]) {
@@ -184,6 +189,33 @@ describe("a read that failed is not known, and never empty", () => {
   });
 });
 
+describe("what Ahead needs", () => {
+  const board = (key: string, who: string, over: Row = {}) => ({ opportunityId: notice(key), investigatorId: person(who), view: { state: "ready", group: "progress" }, name: "x", thread: [], ...over });
+  beforeEach(() => {
+    world.board = { rows: [] };
+  });
+  it("where outreach on each notice stands, by the board and the people in range", async () => {
+    const f = await loadBriefingFacts(live, null);
+    expect(f.motion!.get(notice("early"))).toMatchObject({ stage: "asked", queued: false });
+    expect(f.motion!.get(notice("tolerance"))).toEqual({ stage: "none", standing: "2 in range · nobody asked", queued: false });
+    world.board = { rows: [board("tolerance", "eli")] };
+    expect((await loadBriefingFacts(live, null)).motion!.get(notice("tolerance"))!.queued).toBe(true);
+    // Eli is in the other community, so a chosen one does not hear of it.
+    expect((await loadBriefingFacts(live, IMMUNOX.slug)).motion!.get(notice("tolerance"))!.queued).toBe(false);
+  });
+  it("is not known when the board or the recipients cannot be read", async () => {
+    world.board = null;
+    expect((await loadBriefingFacts(live, null)).motion).toBeNull();
+    world.board = { rows: [] };
+    expect((await without("outreach_recipients")).motion).toBeNull();
+  });
+  it("works to the date this team recorded where no campus date is published", async () => {
+    world.tables.limited_submission_checks = [{ team_id: FIXTURE_TEAM.id, opportunity_id: notice("tolerance"), state: "known", reported_due: "2027-01-20", note: null, updated_at: "2026-12-10T00:00:00Z", updated_by: null }];
+    expect((await loadBriefingFacts(live, null)).internal!.get(notice("tolerance"))).toBe("2027-01-20");
+    expect((await without("limited_submission_checks")).internal).toBeNull();
+  });
+});
+
 describe("the coverage view", () => {
   it("counts a notice as waiting only before its first assessment", () => {
     const row = (id: string, coverage: string, assessed: number, availability = "open") => ({ id, coverage: coverage as never, assessed, availability });
@@ -194,11 +226,13 @@ describe("the coverage view", () => {
 describe("the shared readers", () => {
   const db = () => fakeDb("test") as never;
   it("tell none from not read, and leave what other screens are given as it was", async () => {
-    expect(await readLimited(db())).toEqual(new Map());
+    expect(await readOverlays(db())).toEqual(new Map());
     expect(await readMembers(db(), "nobody")).toEqual({ ids: new Set(), since: null });
     expect(await loadSentSince(db(), "team", "2027-01-01")).toEqual([]);
     for (const t of ["limited_submission_overlays", "community_members", "outreach_message_recipients", "outreach_items"]) world.failing.add(t);
-    expect([await readLimited(db()), await readMembers(db(), "nobody"), await loadSentSince(db(), "team", "2026-01-01")]).toEqual([null, null, null]);
+    expect([await readOverlays(db()), await readMembers(db(), "nobody"), await loadSentSince(db(), "team", "2026-01-01")]).toEqual([null, null, null]);
+    world.failing.add("limited_submission_checks");
+    expect(await readChecks(db(), "team")).toBeNull();
     expect(await loadRecipients(db(), "team")).toEqual(new Map());
   });
 });

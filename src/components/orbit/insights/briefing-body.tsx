@@ -23,11 +23,11 @@ import { cn } from "@/lib/utils/cn";
  */
 const name = "-mb-2 inline-flex min-h-[44px] items-center text-[16px] font-semibold text-orbit-ink hover:text-orbit-ink hover:underline hover:underline-offset-4";
 /** A quiet action flush with the text around it. `quiet` carries its own padding, and `cn` settles nothing between two. */
-const action = "inline-flex min-h-[44px] items-center text-[14px] font-[580] text-orbit-blue hover:text-orbit-blue hover:underline hover:underline-offset-4 disabled:cursor-not-allowed disabled:opacity-45";
-const small = "text-[13px] text-orbit-muted";
-const label = "font-orbit-mono text-orbit-label font-medium uppercase";
-const subhead = "text-[15px] font-semibold text-orbit-ink";
-const field = "min-h-[44px] min-w-0 max-w-full cursor-pointer rounded-[7px] border border-orbit-line bg-orbit-ground px-3 py-2 text-[16px] font-medium text-orbit-ink";
+export const action = "inline-flex min-h-[44px] items-center text-[14px] font-[580] text-orbit-blue hover:text-orbit-blue hover:underline hover:underline-offset-4 disabled:cursor-not-allowed disabled:opacity-45";
+export const small = "text-[13px] text-orbit-muted";
+export const label = "font-orbit-mono text-orbit-label font-medium uppercase";
+export const subhead = "text-[15px] font-semibold text-orbit-ink";
+export const field = "min-h-[44px] min-w-0 max-w-full cursor-pointer rounded-[7px] border border-orbit-line bg-orbit-ground px-3 py-2 text-[16px] font-medium text-orbit-ink";
 
 type Shortlisting = { held: ReadonlyMap<string, FitRow>; pending: boolean; add: (row: FitRow) => void; undo: (row: FitRow) => void };
 
@@ -58,9 +58,16 @@ export function BriefingBody({ view }: { view: BriefingView }) {
 
   return (
     <div className="flex flex-col">
-      {view.lead || view.readFrom ? (
+      {view.lead || view.ahead || view.readFrom ? (
         <div className="flex max-w-[860px] flex-col gap-1.5 pt-5">
           {view.lead ? <p className="text-orbit-lead text-orbit-text">{view.lead}</p> : null}
+          {view.ahead ? (
+            <p className="text-[16px] leading-[1.5] text-orbit-text">
+              <Link href={view.ahead.href} className="inline-block py-2.5 text-orbit-text underline decoration-orbit-line underline-offset-4 hover:text-orbit-ink">
+                {view.ahead.text}
+              </Link>
+            </p>
+          ) : null}
           {view.readFrom ? <p className={small}>{view.readFrom}</p> : null}
         </div>
       ) : null}
@@ -291,7 +298,7 @@ function Reach({ lines }: { lines: ReachLine[] }) {
   );
 }
 
-function PersonName({ href, children }: { href: string | null; children: ReactNode }) {
+export function PersonName({ href, children }: { href: string | null; children: ReactNode }) {
   return href ? (
     <Link href={href} className={name}>
       {children}
@@ -319,7 +326,7 @@ function FitRows({ rows, shortlisting: s }: { rows: FitRow[]; shortlisting: Shor
               </p>
             </div>
             <div className="flex flex-col gap-x-5 pb-1 min-[721px]:items-end min-[721px]:pt-2.5">
-              <TierMark tier="close_fit" className="relative after:absolute after:-inset-x-2 after:-inset-y-[13px] after:content-['']" />
+              <TierMark tier="close_fit" edge className="relative after:absolute after:-inset-x-2 after:-inset-y-[13px] after:content-['']" />
               <p className={cn(label, "pt-1.5", r.short ? "text-orbit-amber" : "text-orbit-muted")}>{r.left}</p>
               {done ? (
                 <p className="flex flex-wrap items-center gap-x-3 text-[13.5px] text-orbit-mint min-[721px]:max-w-[260px] min-[721px]:justify-end min-[721px]:text-right">
@@ -432,40 +439,47 @@ function BlindSpots({ spots }: { spots: BlindSpot[] }) {
         <h2 id="blind-spots" className="font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">
           What this briefing cannot see.
         </h2>
-        <ul className="mt-4 border-t border-orbit-rule">
-          {spots.map((s) => (
-            <li key={s.key} className="grid items-baseline gap-x-5 gap-y-1 border-b border-orbit-rule py-3 min-[721px]:grid-cols-[64px_minmax(0,1fr)_auto]">
-              <span className={cn("font-orbit-serif text-[27px] leading-none text-orbit-ink", !s.count && "max-[720px]:hidden")}>{s.count}</span>
-              <div className="min-w-0">
-                <p className="max-w-[760px] text-[15px] leading-[1.5] text-orbit-text">{s.text}</p>
-                {s.list.length ? (
-                  <details className="group">
-                    <summary className={cn(action, "cursor-pointer list-none [&::-webkit-details-marker]:hidden")}>
-                      <span className="group-open:hidden">{s.list.length === 1 ? "Show it" : "Show them"}</span>
-                      <span className="hidden group-open:inline">Hide</span>
-                    </summary>
-                    <ul>
-                      {s.list.map((n) => (
-                        <li key={n.id} className="flex flex-wrap items-center gap-x-4 border-t border-orbit-rule py-1">
-                          <Link href={n.href} className="inline-flex min-h-[44px] items-center text-[14.5px] text-orbit-ink underline decoration-orbit-line underline-offset-4 hover:text-orbit-ink">
-                            {n.title}
-                          </Link>
-                          <span className={small}>{n.date}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                ) : null}
-              </div>
-              {s.link ? (
-                <Link href={s.link.href} className={action}>
-                  {s.link.label}
-                </Link>
-              ) : null}
-            </li>
-          ))}
-        </ul>
+        <BlindSpotList spots={spots} />
       </div>
     </section>
+  );
+}
+
+/** The lines themselves. Ahead shows the same list behind one line. */
+export function BlindSpotList({ spots }: { spots: BlindSpot[] }) {
+  return (
+    <ul className="mt-4 border-t border-orbit-rule">
+      {spots.map((s) => (
+        <li key={s.key} className="grid items-baseline gap-x-5 gap-y-1 border-b border-orbit-rule py-3 min-[721px]:grid-cols-[64px_minmax(0,1fr)_auto]">
+          <span className={cn("font-orbit-serif text-[27px] leading-none text-orbit-ink", !s.count && "max-[720px]:hidden")}>{s.count}</span>
+          <div className="min-w-0">
+            <p className="max-w-[760px] text-[15px] leading-[1.5] text-orbit-text">{s.text}</p>
+            {s.list.length ? (
+              <details className="group">
+                <summary className={cn(action, "cursor-pointer list-none [&::-webkit-details-marker]:hidden")}>
+                  <span className="group-open:hidden">{s.list.length === 1 ? "Show it" : "Show them"}</span>
+                  <span className="hidden group-open:inline">Hide</span>
+                </summary>
+                <ul>
+                  {s.list.map((n) => (
+                    <li key={n.id} className="flex flex-wrap items-center gap-x-4 border-t border-orbit-rule py-1">
+                      <Link href={n.href} className="inline-flex min-h-[44px] items-center text-[14.5px] text-orbit-ink underline decoration-orbit-line underline-offset-4 hover:text-orbit-ink">
+                        {n.title}
+                      </Link>
+                      <span className={small}>{n.date}</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            ) : null}
+          </div>
+          {s.link ? (
+            <Link href={s.link.href} className={action}>
+              {s.link.label}
+            </Link>
+          ) : null}
+        </li>
+      ))}
+    </ul>
   );
 }

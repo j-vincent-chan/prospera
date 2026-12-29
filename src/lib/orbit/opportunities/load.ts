@@ -97,16 +97,10 @@ export async function loadSearchPeople(db: SupabaseClient): Promise<SearchPerson
 
 /** The notices the campus program lists as one per institution, with the internal deadline where it gave one. The filter is `limitedOpportunityIds`'s own. */
 async function loadLimited(db: SupabaseClient): Promise<Map<string, string | null>> {
-  return (await readLimited(db)) ?? new Map();
-}
-
-/** The same, for a caller that must tell "none listed" from "could not be read", which is null. */
-export async function readLimited(db: SupabaseClient): Promise<Map<string, string | null> | null> {
   const { data, error } = await db.from("limited_submission_overlays").select("opportunity_id, internal_due").eq("status", "published").is("deleted_at", null).not("opportunity_id", "is", null);
   if (error) {
-    if (MISSING.test(error.message)) return new Map();
-    console.warn(`[orbit] limited_submission_overlays: ${error.message}`);
-    return null;
+    if (!MISSING.test(error.message)) console.warn(`[orbit] limited_submission_overlays: ${error.message}`);
+    return new Map();
   }
   return new Map(((data ?? []) as Array<{ opportunity_id: string; internal_due: string | null }>).map((r) => [r.opportunity_id, r.internal_due ? r.internal_due.slice(0, 10) : null]));
 }

@@ -12,6 +12,8 @@ vi.mock("server-only", () => ({}));
 // `cache` is only in the server build of React.
 vi.mock("react", async (original) => ({ ...(await original<typeof import("react")>()), cache: (fn: unknown) => fn }));
 vi.mock("@/app/actions/orbit-match-actions", () => ({ shortlistMatchAction: vi.fn(), bringBackMatchAction: vi.fn() }));
+vi.mock("@/app/actions/orbit-opportunity-actions", () => ({ watchOpportunityAction: vi.fn() }));
+vi.mock("@/app/actions/orbit-insights-actions", () => ({ loadAheadReadingsAction: vi.fn() }));
 vi.mock("@/app/actions/orbit-connections-actions", () => ({ loadPersonConnectionsAction: vi.fn(), loadPairEvidenceAction: vi.fn() }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: () => undefined, push: () => undefined }),
@@ -59,14 +61,16 @@ afterEach(() => {
 describe("with the setting on", () => {
   beforeEach(() => vi.stubEnv("ORBIT_INSIGHTS_V2", "1"));
 
-  it("opens the three addresses, with nothing but a headline in the one that is not built", async () => {
+  it("opens the three addresses", async () => {
     const briefing = await open();
     expect(tabs(briefing)).toEqual(["Briefing", "Ahead", "Connections"]);
     expect([current(briefing), headline(briefing)]).toEqual(["Briefing", "Two things you may be missing."]);
     expect(under(briefing)).toContain("What this briefing cannot see.");
     const ahead = await open({ view: "ahead" });
-    expect([current(ahead), headline(ahead)]).toEqual(["Ahead", "Nothing needs starting in this view."]);
-    expect(under(ahead)).not.toMatch(/<(p|ul|table|section|h2)\b/);
+    expect([current(ahead), headline(ahead)]).toEqual(["Ahead", "Three things should start this week, and two more in the next month."]);
+    expect(under(ahead)).toContain("Start this week");
+    expect(under(ahead)).not.toContain("Already in motion");
+    expect(under(await open({ view: "ahead", motion: "1" }))).toContain("Already in motion");
     expect(current(await open({ view: "connections" }))).toBe("Connections");
   });
 
