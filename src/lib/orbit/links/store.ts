@@ -45,10 +45,12 @@ export async function listLinks(admin: SupabaseClient, teamId: string, investiga
   return ((data ?? []) as LinkRow[]).filter((r) => live(r, now)).map((r) => ({ id: r.id, createdAt: r.created_at ?? "", expiresAt: r.expires_at, createdBy: r.created_by ?? null }));
 }
 
-/** Whether this team has ever made a link for this person. What a person shares through a link is shown only to a team that gave them one. */
+/** Whether this person answers to this team: it has made them a link, or they are one of its own accounts. What a person shares is shown only to such a team. */
 export async function teamHasLinked(admin: SupabaseClient, teamId: string, investigatorId: string): Promise<boolean> {
   const { data, error } = await admin.from(LINKS_TABLE).select("id").eq("team_id", teamId).eq("investigator_id", investigatorId).limit(1);
-  return !error && (data ?? []).length > 0;
+  if (!error && (data ?? []).length > 0) return true;
+  const account = await admin.from("investigator_accounts").select("user_id").eq("team_id", teamId).eq("investigator_id", investigatorId).limit(1);
+  return !account.error && (account.data ?? []).length > 0;
 }
 
 export type CreateLinkResult = { ok: true; token: string; linkId: string; expiresAt: string } | { ok: false; error: string };

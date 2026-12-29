@@ -3,8 +3,10 @@
 /**
  * What an investigator's own page writes (spec section 10, plan PR 8).
  *
- * These actions are public: the caller has no Prospera account. The token is
- * the only credential, and it is all the caller is trusted with:
+ * These actions are public: the caller usually has no Prospera account. The
+ * token is then the only credential, and it is all the caller is trusted
+ * with. An account that is also an investigator sends `OWN_ACCOUNT` instead,
+ * and the person is taken from its session (`links/account.ts`):
  *
  *   - the investigator and the office are taken from the link the token
  *     resolves to, never from the request;
@@ -49,7 +51,7 @@ import { isoToday } from "@/lib/funding-opportunities/receipt-cycles";
 import { orbitAction, type FixturesResult } from "@/lib/orbit/fixtures/action";
 import { CADENCES } from "@/lib/orbit/brief/model";
 import { setCadence } from "@/lib/orbit/brief/store";
-import { fixtureSearch } from "@/lib/orbit/fixtures/investigator";
+import { FIXTURE_LINK_TOKEN, fixtureSearch } from "@/lib/orbit/fixtures/investigator";
 import { orbitFixtures } from "@/lib/orbit/fixtures/mode";
 import { addDirection, DIRECTION_MAX, removeDirection, setDirectionShared } from "@/lib/orbit/investigator/directions";
 import { changeAskedAnswer, recordSearchInterest } from "@/lib/orbit/investigator/interest";
@@ -59,7 +61,8 @@ import { clearOutside, writeOwnAnswer } from "@/lib/orbit/investigator/private";
 import { loadOpenCatalog } from "@/lib/orbit/investigator/research";
 import { searchOpen, type SearchResult } from "@/lib/orbit/investigator/search";
 import { QUERY_MAX } from "@/lib/orbit/search/query";
-import { openLink } from "@/lib/orbit/links/open";
+import { openLink, openPages } from "@/lib/orbit/links/open";
+import { OWN_ACCOUNT } from "@/lib/orbit/links/paths";
 import { revokeOwnLink } from "@/lib/orbit/links/store";
 import { TOKEN_SHAPE } from "@/lib/orbit/links/token";
 import { recordResponse } from "@/lib/outreach/response";
@@ -71,8 +74,11 @@ const INVALID = "This link is not valid any more. Nothing was saved.";
 const NOT_SAVED = "Your answer could not be saved. Please try again.";
 const NEEDS_MIGRATION = /check constraint/i;
 
+/** Whose pages: a personal link's token, or the signed-in person's own. Withdrawing a link takes a token only. */
+const pagesKey = z.union([z.literal(OWN_ACCOUNT), z.string().regex(TOKEN_SHAPE)]);
+
 const answerInput = z.object({
-  token: z.string().regex(TOKEN_SHAPE),
+  token: pagesKey,
   opportunityId: z.string().uuid(),
   answer: z.enum(ANSWERS),
   reason: z.string().max(REASON_MAX).nullable(),
@@ -90,7 +96,7 @@ const answer = orbitAction(async (input: z.input<typeof answerInput>): Promise<R
   const parsed = answerInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: INVALID };
   const v = parsed.data;
-  const opened = await openLink(v.token);
+  const opened = await openPages(v.token);
   if (!opened) return { ok: false, error: INVALID };
   const { admin, link } = opened;
 
@@ -189,13 +195,13 @@ export async function answerCardAction(input: z.input<typeof answerInput>): Prom
   return answer(input);
 }
 
-const cadenceInput = z.object({ token: z.string().regex(TOKEN_SHAPE), cadence: z.enum(CADENCES) });
+const cadenceInput = z.object({ token: pagesKey, cadence: z.enum(CADENCES) });
 
 /** The investigator chooses how often the brief comes, or never. The person and the office come from the link. Nobody is notified. */
 const cadence = orbitAction(async (input: z.input<typeof cadenceInput>): Promise<Result> => {
   const parsed = cadenceInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: INVALID };
-  const opened = await openLink(parsed.data.token);
+  const opened = await openPages(parsed.data.token);
   if (!opened) return { ok: false, error: INVALID };
   const saved = await setCadence(opened.admin, { teamId: opened.link.teamId, investigatorId: opened.link.investigatorId, cadence: parsed.data.cadence });
   if (!saved.ok) return { ok: false, error: "That could not be saved. Please try again." };
@@ -215,7 +221,7 @@ export async function notMyLinkAction(input: z.input<typeof tokenInput>): Promis
 // Search, directions and what was learned (plan PR 10)
 // ---------------------------------------------------------------------------
 
-const searchInput = z.object({ token: z.string().regex(TOKEN_SHAPE), query: z.string().max(QUERY_MAX) });
+const searchInput = z.object({ token: pagesKey, query: z.string().max(QUERY_MAX) });
 
 /**
  * A read: everything open that answers the words. The words come in the
@@ -225,10 +231,10 @@ export async function searchOpenAction(input: z.input<typeof searchInput>): Prom
   const parsed = searchInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: "That search could not be read. Try fewer words." };
   if (orbitFixtures()) {
-    const invented = fixtureSearch(parsed.data.token, parsed.data.query);
+    const invented = fixtureSearch(parsed.data.token === OWN_ACCOUNT ? FIXTURE_LINK_TOKEN : parsed.data.token, parsed.data.query);
     return invented ? { ok: true, result: invented } : { ok: false, error: INVALID };
   }
-  const opened = await openLink(parsed.data.token);
+  const opened = await openPages(parsed.data.token);
   if (!opened) return { ok: false, error: INVALID };
   const today = isoToday();
   const [facts, catalog] = await Promise.all([loadInvestigatorFacts(opened.admin, opened.link, today), loadOpenCatalog(opened.admin, today)]);
@@ -244,13 +250,13 @@ export async function searchOpenAction(input: z.input<typeof searchInput>): Prom
   return { ok: true, result };
 }
 
-const interestInput = z.object({ token: z.string().regex(TOKEN_SHAPE), opportunityId: z.string().uuid() });
+const interestInput = z.object({ token: pagesKey, opportunityId: z.string().uuid() });
 
 const interest = orbitAction(async (input: z.input<typeof interestInput>): Promise<Result> => {
   const parsed = interestInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: INVALID };
   const v = parsed.data;
-  const opened = await openLink(v.token);
+  const opened = await openPages(v.token);
   if (!opened) return { ok: false, error: INVALID };
   const { admin, link } = opened;
   const today = isoToday();
@@ -276,8 +282,8 @@ export async function interestedAction(input: z.input<typeof interestInput>): Pr
 }
 
 const DIRECTION_WHY = { empty: "Write a few words first.", full: "That is the most that can be kept. Remove one to add another.", failed: "That could not be saved. Please try again." } as const;
-const directionInput = z.object({ token: z.string().regex(TOKEN_SHAPE), body: z.string().max(DIRECTION_MAX * 2), shared: z.boolean() });
-const directionRow = z.object({ token: z.string().regex(TOKEN_SHAPE), id: z.string().uuid() });
+const directionInput = z.object({ token: pagesKey, body: z.string().max(DIRECTION_MAX * 2), shared: z.boolean() });
+const directionRow = z.object({ token: pagesKey, id: z.string().uuid() });
 
 /** A direction changes what a strategist sees only when it is shared, or was. */
 const afterDirection = (investigatorId: string, touchesShared: boolean): void => {
@@ -287,7 +293,7 @@ const afterDirection = (investigatorId: string, touchesShared: boolean): void =>
 const addOne = orbitAction(async (input: z.input<typeof directionInput>): Promise<Result> => {
   const parsed = directionInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: DIRECTION_WHY.failed };
-  const opened = await openLink(parsed.data.token);
+  const opened = await openPages(parsed.data.token);
   if (!opened) return { ok: false, error: INVALID };
   const done = await addDirection(opened.admin, { investigatorId: opened.link.investigatorId, body: parsed.data.body, shared: parsed.data.shared });
   if (!done.ok) return { ok: false, error: DIRECTION_WHY[done.why] };
@@ -298,7 +304,7 @@ const addOne = orbitAction(async (input: z.input<typeof directionInput>): Promis
 const shareOne = orbitAction(async (input: z.input<typeof directionRow> & { shared: boolean }): Promise<Result> => {
   const parsed = directionRow.extend({ shared: z.boolean() }).safeParse(input);
   if (!parsed.success) return { ok: false, error: DIRECTION_WHY.failed };
-  const opened = await openLink(parsed.data.token);
+  const opened = await openPages(parsed.data.token);
   if (!opened) return { ok: false, error: INVALID };
   if (!(await setDirectionShared(opened.admin, { investigatorId: opened.link.investigatorId, id: parsed.data.id, shared: parsed.data.shared }))) return { ok: false, error: DIRECTION_WHY.failed };
   afterDirection(opened.link.investigatorId, true);
@@ -308,7 +314,7 @@ const shareOne = orbitAction(async (input: z.input<typeof directionRow> & { shar
 const removeOne = orbitAction(async (input: z.input<typeof directionRow>): Promise<Result> => {
   const parsed = directionRow.safeParse(input);
   if (!parsed.success) return { ok: false, error: DIRECTION_WHY.failed };
-  const opened = await openLink(parsed.data.token);
+  const opened = await openPages(parsed.data.token);
   if (!opened) return { ok: false, error: INVALID };
   if (!(await removeDirection(opened.admin, { investigatorId: opened.link.investigatorId, id: parsed.data.id }))) return { ok: false, error: DIRECTION_WHY.failed };
   afterDirection(opened.link.investigatorId, true);
@@ -325,13 +331,13 @@ export async function removeDirectionAction(input: z.input<typeof directionRow>)
   return removeOne(input);
 }
 
-const clearInput = z.object({ token: z.string().regex(TOKEN_SHAPE), opportunityId: z.string().uuid().nullable() });
+const clearInput = z.object({ token: pagesKey, opportunityId: z.string().uuid().nullable() });
 
 /** Takes back "outside my work", on one notice or on all. Private: nobody is told and no strategist's screen changes. */
 const clearOne = orbitAction(async (input: z.input<typeof clearInput>): Promise<Result> => {
   const parsed = clearInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: INVALID };
-  const opened = await openLink(parsed.data.token);
+  const opened = await openPages(parsed.data.token);
   if (!opened) return { ok: false, error: INVALID };
   if (!(await clearOutside(opened.admin, opened.link.investigatorId, parsed.data.opportunityId))) return { ok: false, error: "That could not be cleared. Please try again." };
   return { ok: true };
