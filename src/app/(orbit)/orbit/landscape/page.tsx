@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { InsightsScreen } from "@/components/orbit/insights/insights-screen";
 import { LandscapeScreen } from "@/components/orbit/landscape/landscape-screen";
 import { getOrbitContext } from "@/lib/orbit/context";
+import { readBriefingRequest } from "@/lib/orbit/insights/briefing";
 import { insightsV2On } from "@/lib/orbit/insights/insights-on";
 import { loadInsights } from "@/lib/orbit/insights/load";
 import { insightsViewOf, movedTo } from "@/lib/orbit/insights/model";
@@ -18,7 +19,8 @@ export const metadata: Metadata = { title: ORBIT_LABELS.landscape };
  * `getOrbitContext` answers 404 for a team without the switch before any
  * record is read.
  *
- * Only the view the address names is read. Nothing on this page writes.
+ * Only the view the address names is read. The one thing that writes is a
+ * "Shortlist" in the Briefing, through the action a notice's page uses.
  *
  * With `ORBIT_INSIGHTS_V2` on, the section is the rebuilt Insights, and an
  * address of one of the earlier views leads to the view that took its place.
@@ -30,7 +32,8 @@ export default async function OrbitLandscapePage({ searchParams }: OrbitPageProp
   if (insightsV2On(context)) {
     const moved = movedTo(searchParams?.view, slug);
     if (moved) redirect(moved);
-    return <InsightsScreen page={await loadInsights(context, slug, insightsViewOf(searchParams?.view))} />;
+    const show = searchParams?.show;
+    return <InsightsScreen page={await loadInsights(context, slug, insightsViewOf(searchParams?.view), { request: readBriefingRequest(searchParams), show: typeof show === "string" ? show : null })} />;
   }
   return <LandscapeScreen page={await loadLandscape(context, slug, landscapeViewOf(searchParams?.view))} />;
 }

@@ -10,6 +10,7 @@
  * The section keeps the address `/orbit/landscape`, and every address the
  * earlier five views had still leads somewhere.
  */
+import { buildBriefing, NOTHING_STANDS_OUT, type BriefingFacts, type BriefingRequest, type BriefingView } from "@/lib/orbit/insights/briefing";
 import { CONNECTIONS_HEADLINE, type ConnectionsView } from "@/lib/orbit/landscape/model";
 import { ORBIT_LABELS, ORBIT_ROOT, withCommunity } from "@/lib/orbit/paths";
 import { dateLineOf } from "@/lib/orbit/today";
@@ -47,28 +48,29 @@ export function movedTo(param: string | string[] | null | undefined, slug: strin
 
 /** The headline of a view that has nothing to list. */
 export const EMPTY_HEADLINE = {
-  briefing: "Nothing stands out in this view.",
+  briefing: NOTHING_STANDS_OUT,
   ahead: "Nothing needs starting in this view.",
 } as const;
 
 type Scope = { today: string; community: { label: string; slug: string } | null };
 
-export type InsightsFacts = Scope & ({ view: "briefing" } | { view: "ahead" } | { view: "connections"; connections: ConnectionsView });
+export type InsightsFacts = Scope & ({ view: "briefing"; briefing: BriefingFacts; request: BriefingRequest } | { view: "ahead" } | { view: "connections"; connections: ConnectionsView });
 
 export type InsightsPage = {
   overline: string;
   headline: string;
   tabs: Array<{ view: InsightsView; word: string; href: string; current: boolean }>;
-  body: { view: "briefing" } | { view: "ahead" } | ConnectionsView;
+  body: BriefingView | { view: "ahead" } | ConnectionsView;
 };
 
 /** Pure. Insights, for the view the facts were read for. */
 export function buildInsights(facts: InsightsFacts): InsightsPage {
-  const slug = facts.community?.slug ?? null;
+  const slug = facts.community?.slug || null;
+  const body = facts.view === "connections" ? facts.connections : facts.view === "briefing" ? buildBriefing(facts.briefing, facts.request) : { view: facts.view };
   return {
     overline: `${ORBIT_LABELS.landscape} · ${dateLineOf(facts.today, facts.community?.label ?? null)}`,
-    headline: facts.view === "connections" ? CONNECTIONS_HEADLINE : EMPTY_HEADLINE[facts.view],
+    headline: body.view === "connections" ? CONNECTIONS_HEADLINE : body.view === "briefing" ? body.headline : EMPTY_HEADLINE.ahead,
     tabs: INSIGHTS_VIEWS.map((view) => ({ view, word: INSIGHTS_VIEW_WORD[view], href: insightsHref(view, slug), current: view === facts.view })),
-    body: facts.view === "connections" ? facts.connections : { view: facts.view },
+    body,
   };
 }

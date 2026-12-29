@@ -49,7 +49,7 @@ import { createClient } from "@/lib/supabase/server";
 
 type Directory = Awaited<ReturnType<typeof loadDirectory>>;
 
-async function readDirectory(db: SupabaseClient): Promise<Directory | null> {
+export async function readDirectory(db: SupabaseClient): Promise<Directory | null> {
   return getDirectory(() => loadDirectory(db)).catch((e: unknown) => {
     console.warn(`[orbit:landscape] directory: ${e instanceof Error ? e.message : String(e)}`);
     return null;
@@ -70,6 +70,32 @@ export async function loadSentTo(db: SupabaseClient, teamId: string): Promise<Se
     return null;
   }
   return new Set(res.data.map((r) => r.investigator_id).filter((x): x is string => Boolean(x)));
+}
+
+/** One message sent to one person: who, which outreach item, and the day. */
+export type SentMessage = { personId: string; itemId: string; day: string };
+
+/**
+ * Each message this team has sent since a day: ids and the day only, never an
+ * address, a subject or a body. Null when it could not be read, or could not
+ * be read whole.
+ */
+export async function loadSentSince(db: SupabaseClient, teamId: string, since: string): Promise<SentMessage[] | null> {
+  type Row = { investigator_id: string | null; sent_at: string | null; outreach_messages: { item_id: string } | { item_id: string }[] | null };
+  const res = await fetchAllRows<Row>(
+    async (from, to) => (await db.from("outreach_message_recipients").select("investigator_id, sent_at, outreach_messages!inner(team_id, item_id)").eq("outreach_messages.team_id", teamId).eq("status", "sent").gte("sent_at", since).order("id", { ascending: true }).range(from, to)) as unknown as { data: Row[] | null; error: { message: string } | null },
+    { maxRows: 50_000 },
+  );
+  if (res.error || res.truncated) {
+    console.warn(`[orbit:insights] outreach_message_recipients: ${res.error ?? "more rows than one read holds"}`);
+    return null;
+  }
+  const out: SentMessage[] = [];
+  for (const r of res.data) {
+    const message = Array.isArray(r.outreach_messages) ? r.outreach_messages[0] : r.outreach_messages;
+    if (r.investigator_id && r.sent_at && message) out.push({ personId: r.investigator_id, itemId: message.item_id, day: r.sent_at.slice(0, 10) });
+  }
+  return out;
 }
 
 /** A recipient row that shows the office and the person have been in touch: anything past the shortlist. */

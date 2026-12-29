@@ -68,6 +68,8 @@ export const LEAN_MIN_SHARE = 0.2;
 
 /** A share of the asks as words, never a percentage: the first line whose floor it reaches. */
 export const SHARE_WORDS: ReadonlyArray<{ from: number; words: string }> = [
+  // Not in the spec, which stops at "Nearly half": above a half those words would be untrue.
+  { from: 0.505, words: "More than half" },
   { from: 0.45, words: "Nearly half" },
   { from: 0.36, words: "More than a third" },
   { from: 0.29, words: "A third" },

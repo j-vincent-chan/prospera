@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { BriefingBody } from "@/components/orbit/insights/briefing-body";
 import { chip, ConnectionsBody } from "@/components/orbit/landscape/landscape-screen";
 import { overline } from "@/components/orbit/opportunity/styles";
 import type { InsightsPage } from "@/lib/orbit/insights/model";
@@ -9,8 +10,8 @@ import { cn } from "@/lib/utils/cn";
 
 /**
  * Insights, rebuilt (Insights spec, section 1): the frame. Each view is an
- * address of its own. Nothing here writes. The Briefing and Ahead have their
- * headline and nothing under it until steps 2 and 3.
+ * address of its own. Ahead has its headline and nothing under it until
+ * step 3.
  */
 export function InsightsScreen({ page }: { page: InsightsPage }) {
   return (
@@ -28,6 +29,8 @@ export function InsightsScreen({ page }: { page: InsightsPage }) {
         ))}
       </nav>
 
+      {/* Keyed by its address, so a row held after "Shortlist" never shows under another community or filter. */}
+      {page.body.view === "briefing" ? <BriefingBody key={page.body.lenses.find((l) => l.current)!.href} view={page.body} /> : null}
       {page.body.view === "connections" ? <ConnectionsBody body={page.body} /> : null}
     </div>
   );

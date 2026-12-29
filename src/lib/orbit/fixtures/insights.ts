@@ -3,14 +3,183 @@
  * here is invented. No real investigator or notice belongs in this file: the
  * repository is public.
  *
- * The frame needs only the day and the scope. Step 2 adds the people, pairs
- * and messages its findings need, since the six people the other screens
- * share are too few to reach any threshold in `insights/rules.ts`.
+ * The six people the other screens share are too few to reach any threshold
+ * in `insights/rules.ts`, so the Briefing adds the rest of the invented
+ * network the Connections map draws. What is on record for the six is the
+ * story every screen tells. The others have assessments and messages here
+ * only, and no page of their own, so they are named and not linked.
+ *
+ * `?show=` opens the Briefing as it reads when a source is missing or there
+ * is little to say (`INSIGHTS_CASES`). It is read in fixtures mode only.
  */
-import { FIXTURE_COMMUNITIES, FIXTURE_TODAY } from "@/lib/orbit/fixtures/data";
+import { fixtureOthers } from "@/lib/orbit/fixtures/connections";
+import { FIXTURE_COMMUNITIES, FIXTURE_MATCHES, FIXTURE_PEOPLE, FIXTURE_TODAY } from "@/lib/orbit/fixtures/data";
+import { fixtureAssessed, fixtureCatalogIndex, fixtureOpportunityFacts } from "@/lib/orbit/fixtures/opportunities";
+import { fixtureCatalog } from "@/lib/orbit/fixtures/catalog";
+import type { BriefingFacts, BriefingPair, SentAsk } from "@/lib/orbit/insights/briefing";
+import { OPEN_STATES, type OrbitState } from "@/lib/orbit/state";
+import { matchKey } from "@/lib/review/decisions";
 
 /** The day and the community a fixtures view is about. */
 export function fixtureInsightsScope(slug: string | null): { today: string; community: { label: string; slug: string } | null } {
   const community = FIXTURE_COMMUNITIES.find((c) => c.slug === slug);
   return { today: FIXTURE_TODAY, community: community ? { label: community.label, slug: community.slug } : null };
+}
+
+/** What `?show=` can ask for, and what each one shows. */
+export const INSIGHTS_CASES = {
+  quiet: "Nothing stands out",
+  "no-lean": "The asking leans on nobody, and many people have no message on record",
+  spread: "Unasked fits with no community standing out",
+  late: "Unasked fits with no run-up left",
+  "cut-short": "More assessments than one read holds",
+  "no-matching": "A team without matching",
+  "fit-unread": "Fit results could not be read",
+  "no-messages": "Messages could not be read",
+  "no-standing": "Where people stand could not be read",
+  "no-coverage": "The coverage view could not be read",
+  "no-catalog": "The catalog could not be read",
+  "no-people": "The directory could not be read",
+  "no-internal": "Internal deadlines could not be read",
+  empty: "A community with nobody in it",
+} as const;
+export type InsightsCase = keyof typeof INSIGHTS_CASES;
+
+/** Close fits nobody has asked about, on notices of the invented catalog. */
+const UNASKED: ReadonlyArray<readonly [person: string, title: string]> = [
+  ["Dmitri Eriksen", "Digital tools for stroke recovery"],
+  ["Dmitri Eriksen", "Biomarkers of preterm birth"],
+  ["Dmitri Eriksen", "Biomarkers of sleep apnea"],
+  ["Elena Bergstrom", "Mechanisms of influenza"],
+  ["Elena Bergstrom", "Biomarkers of preterm birth"],
+  ["Elena Bergstrom", "New approaches to antibiotic resistance"],
+  ["Hana Petrov", "Biomarkers of heart failure"],
+  ["Arjun Tanaka", "Mechanisms of tuberculosis"],
+  ["Naomi Yilmaz", "Biomarkers of malaria vaccines"],
+];
+
+/** Worth checking, and nobody has asked. */
+const WORTH: ReadonlyArray<readonly [person: string, title: string]> = [
+  ["Freya Underhill", "Mechanisms of influenza"],
+  ["Freya Underhill", "Mechanisms of tuberculosis"],
+  ["Tariq Varga", "Mechanisms of tuberculosis"],
+  ["Zara Ashdown", "Mechanisms of influenza"],
+  ["Mira Chen", "Biomarkers of HIV prevention"],
+  ["Clara Rasmus", "Biomarkers of heart failure"],
+  ["Priya Anand", "Biomarkers of heart failure"],
+];
+
+/** Open notices the most-asked people were written to about. Their other asks were about notices that have since closed. */
+const ASKED_ABOUT = ["Mechanisms of influenza", "Mechanisms of tuberculosis", "Biomarkers of HIV prevention", "Biomarkers of heart failure"];
+
+/** How many notices each person was written to about in the last twelve months. The six have what the story gives them. */
+const ASKS: Readonly<Record<string, number>> = {
+  "Ada Lindqvist": 5, "Jonah Reyes": 5, "Kai Okafor": 4, "Lena Brandt": 4, "Noor Vance": 4,
+  "Mira Chen": 2, "Henrik Marchetti": 1, "Amara Sato": 3, "Kwame Novak": 2, "Yuki Castellan": 2, "Wei Zhao": 3, "Priya Anand": 1,
+  "Ravi Bell": 2, "Clara Rasmus": 3, "Tomas Okoro": 3, "Arjun Tanaka": 1, "Luca Zamora": 2, "Freya Underhill": 1,
+};
+const ASK_DAYS_SENT = ["2026-02-11", "2026-04-23", "2026-07-08", "2026-09-17", "2026-11-19"];
+
+/** The office has been in touch once a place on a notice is past the shortlist. */
+const IN_TOUCH: ReadonlySet<string> = new Set(["contacted", "replied_interested", "replied_maybe", "replied_not_now", "declined", "bounced"]);
+
+function world(): Omit<BriefingFacts, "community" | "watched" | "classic"> {
+  const others = fixtureOthers();
+  const idOf = new Map(others.map((p) => [p.name, p.id]));
+  const index = fixtureCatalogIndex();
+  const noticeOf = new Map(index.entries.map((e) => [e.notice.title, e.notice.id]));
+  const need = (map: ReadonlyMap<string, string>, name: string): string => {
+    const id = map.get(name);
+    if (!id) throw new Error(`fixtures/insights: nothing is called "${name}"`);
+    return id;
+  };
+
+  const pairs: BriefingPair[] = [];
+  for (const [opportunityId, inRange] of Array.from(fixtureOpportunityFacts({ community: null, includeLeads: false }).pairs)) for (const p of inRange) if (p.tier !== "exploratory") pairs.push({ opportunityId, personId: p.personId, tier: p.tier, state: p.state });
+  for (const [person, title] of UNASKED) pairs.push({ opportunityId: need(noticeOf, title), personId: need(idOf, person), tier: "strong", state: "new" });
+  for (const [person, title] of WORTH) pairs.push({ opportunityId: need(noticeOf, title), personId: need(idOf, person), tier: "moderate", state: "new" });
+
+  const sends: SentAsk[] = FIXTURE_MATCHES.filter((m) => m.contactedAt).map((m) => ({ personId: m.personId, itemId: `item-${m.noticeKey}`, noticeId: m.noticeId, day: m.contactedAt! }));
+  Object.entries(ASKS).forEach(([name, asks], k) => {
+    const personId = need(idOf, name);
+    for (let i = 0; i < asks; i++) {
+      // The most recent asks of the most-asked are about notices still open.
+      const title = asks >= 4 && i >= asks - 2 ? ASKED_ABOUT[(k + i) % ASKED_ABOUT.length]! : null;
+      const day = ASK_DAYS_SENT[(ASK_DAYS_SENT.length - asks + i + ASK_DAYS_SENT.length) % ASK_DAYS_SENT.length]!;
+      const itemId = title ? `item-${title}` : `item-closed-${name}-${i}`;
+      const noticeId = title ? need(noticeOf, title) : null;
+      sends.push({ personId, itemId, noticeId, day });
+      // A follow-up a week on, which is not a second ask.
+      if (i === 0) sends.push({ personId, itemId, noticeId, day: `${day.slice(0, 8)}${String(Number(day.slice(8)) + 7).padStart(2, "0")}` });
+      if (title) pairs.push({ opportunityId: noticeId!, personId, tier: "moderate", state: name === "Kai Okafor" ? "developing" : "asked" });
+    }
+  });
+
+  const open = new Map<string, number>();
+  const stands = new Map<string, OrbitState>();
+  for (const p of pairs) {
+    stands.set(matchKey(p.opportunityId, p.personId), p.state);
+    if (OPEN_STATES.has(p.state)) open.set(p.personId, (open.get(p.personId) ?? 0) + 1);
+  }
+  const people = [...FIXTURE_PEOPLE.map((p) => ({ id: p.id, name: p.name, role: p.role, open: open.get(p.id) ?? 0 })), ...others.map((p) => ({ id: p.id, name: p.name, role: p.role, open: open.get(p.id) ?? 0, page: false as const }))];
+  const membersOf = (slug: string) => new Set([...FIXTURE_PEOPLE, ...others].filter((p) => p.communities.includes(slug)).map((p) => p.id));
+  const written = new Set([...sends.map((s) => s.personId), ...FIXTURE_MATCHES.filter((m) => m.records.recipient && IN_TOUCH.has(m.records.recipient.status)).map((m) => m.personId)]);
+  const ids = index.entries.map((e) => e.notice.id);
+  const assessed = fixtureAssessed(ids);
+
+  return {
+    today: FIXTURE_TODAY,
+    calendar: "ucsf",
+    people,
+    communities: FIXTURE_COMMUNITIES.map((c) => ({ slug: c.slug, label: c.label, members: membersOf(c.slug), since: c.slug === "immunox" ? "2026-03-02" : "2026-10-05" })),
+    matching: "ready",
+    pairs,
+    cutShort: false,
+    standingRead: true,
+    notices: new Map(index.entries.map((e) => [e.notice.id, e.notice])),
+    internal: fixtureCatalog().limited,
+    messages: { written, sends },
+    stands,
+    coverage: { assessments: FIXTURE_MATCHES.length + UNASKED.length + WORTH.length, waiting: new Set(ids.filter((id) => !assessed.has(id))) },
+    withRecord: new Set(people.filter((p) => p.name !== "Nils Delacroix").map((p) => p.id)),
+    atlasAsOf: "2026-12-19",
+  };
+}
+
+const CASES: Record<InsightsCase, (f: BriefingFacts) => BriefingFacts> = {
+  quiet: (f) => ({ ...f, pairs: f.pairs.filter((p) => p.state !== "new"), messages: { written: new Set(f.people!.map((p) => p.id)), sends: [] } }),
+  "no-lean": (f) => ({ ...f, messages: { ...f.messages!, sends: [] } }),
+  spread: (f) => {
+    const kept = new Set(["Naomi Yilmaz", "Arjun Tanaka", "Hana Petrov"].map((name) => f.people!.find((p) => p.name === name)?.id));
+    return { ...f, pairs: f.pairs.filter((p) => p.state !== "new" || kept.has(p.personId)) };
+  },
+  late: (f) => ({ ...f, notices: new Map(Array.from(f.notices!).map(([id, n]) => [id, f.pairs.some((p) => p.opportunityId === id) ? { ...n, due: "2027-01-08", loi: null } : n])) }),
+  "cut-short": (f) => ({ ...f, cutShort: true }),
+  "no-matching": (f) => ({ ...f, matching: "not_set_up", pairs: [], coverage: null, withRecord: null, people: f.people!.map((p) => ({ ...p, open: null })) }),
+  "fit-unread": (f) => ({ ...f, matching: "unavailable", pairs: [], people: f.people!.map((p) => ({ ...p, open: null })) }),
+  "no-messages": (f) => ({ ...f, messages: null }),
+  "no-standing": (f) => ({ ...f, standingRead: false, messages: null, stands: new Map(), people: f.people!.map((p) => ({ ...p, open: null })) }),
+  "no-coverage": (f) => ({ ...f, coverage: null }),
+  "no-catalog": (f) => ({ ...f, notices: null, watched: null, people: f.people!.map((p) => ({ ...p, open: null })) }),
+  "no-people": (f) => ({ ...f, people: null }),
+  "no-internal": (f) => ({ ...f, internal: null }),
+  empty: (f) => ({ ...f, people: [], communities: f.communities.map((c) => ({ ...c, members: new Set<string>(), since: null })) }),
+};
+
+/** The Briefing's facts in the invented world, for everyone or one community. */
+export function fixtureBriefingFacts(opts: { community: string | null; show?: string | null; watched: BriefingFacts["watched"]; classic?: boolean }): BriefingFacts {
+  const all = world();
+  const { community } = fixtureInsightsScope(opts.community);
+  const chosen = community ? all.communities.filter((c) => c.slug === community.slug) : all.communities;
+  const members = community ? chosen[0]!.members! : null;
+  const facts: BriefingFacts = {
+    ...all,
+    community,
+    communities: chosen,
+    people: all.people!.filter((p) => !members || members.has(p.id)),
+    pairs: all.pairs.filter((p) => !members || members.has(p.personId)),
+    watched: opts.watched,
+    classic: opts.classic ?? false,
+  };
+  return opts.show && Object.hasOwn(CASES, opts.show) ? CASES[opts.show as InsightsCase](facts) : facts;
 }

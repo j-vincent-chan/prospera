@@ -11,6 +11,7 @@ const at = vi.hoisted(() => ({ order: [] as string[] }));
 vi.mock("server-only", () => ({}));
 // `cache` is only in the server build of React.
 vi.mock("react", async (original) => ({ ...(await original<typeof import("react")>()), cache: (fn: unknown) => fn }));
+vi.mock("@/app/actions/orbit-match-actions", () => ({ shortlistMatchAction: vi.fn(), bringBackMatchAction: vi.fn() }));
 vi.mock("@/app/actions/orbit-connections-actions", () => ({ loadPersonConnectionsAction: vi.fn(), loadPairEvidenceAction: vi.fn() }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: () => undefined, push: () => undefined }),
@@ -58,15 +59,22 @@ afterEach(() => {
 describe("with the setting on", () => {
   beforeEach(() => vi.stubEnv("ORBIT_INSIGHTS_V2", "1"));
 
-  it("opens the three addresses, with the headline and nothing else in the two that are not built", async () => {
-    for (const [query, word, says] of [[{}, "Briefing", "Nothing stands out in this view."], [{ view: "ahead" }, "Ahead", "Nothing needs starting in this view."]] as Array<[Query, string, string]>) {
-      const doc = await open(query);
-      expect(tabs(doc)).toEqual(["Briefing", "Ahead", "Connections"]);
-      expect(current(doc)).toBe(word);
-      expect(headline(doc)).toBe(says);
-      expect(under(doc)).not.toMatch(/<(p|ul|table|section|h2)\b/);
-    }
+  it("opens the three addresses, with nothing but a headline in the one that is not built", async () => {
+    const briefing = await open();
+    expect(tabs(briefing)).toEqual(["Briefing", "Ahead", "Connections"]);
+    expect([current(briefing), headline(briefing)]).toEqual(["Briefing", "Two things you may be missing."]);
+    expect(under(briefing)).toContain("What this briefing cannot see.");
+    const ahead = await open({ view: "ahead" });
+    expect([current(ahead), headline(ahead)]).toEqual(["Ahead", "Nothing needs starting in this view."]);
+    expect(under(ahead)).not.toMatch(/<(p|ul|table|section|h2)\b/);
     expect(current(await open({ view: "connections" }))).toBe("Connections");
+  });
+
+  it("reads the filters and the invented case from the address", async () => {
+    const doc = await open({ lens: "attention", months: "12", community: "immunox" });
+    expect(headline(doc)).toBe("One thing you may be missing.");
+    expect(under(doc)).toContain('href="/orbit/landscape?lens=unasked&amp;months=12&amp;community=immunox"');
+    expect(headline(await open({ show: "quiet" }))).toBe("Nothing stands out in this view.");
   });
 
   it.each([
