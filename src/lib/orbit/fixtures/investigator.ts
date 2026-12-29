@@ -68,10 +68,10 @@ let index: CatalogIndex | null = null;
 const fixtureIndex = (): CatalogIndex => (index ??= buildCatalogIndex(fixtureCatalog().notices));
 
 /** The invented catalog, searched as the investigator's page searches. Null for any token but the fixtures one. */
-export function fixtureSearch(token: string, query: string): SearchResult | null {
+export function fixtureSearch(token: string, query: string, home?: string): SearchResult | null {
   if (token !== FIXTURE_LINK_TOKEN) return null;
   const facts = fixtureInvestigatorFacts();
-  return searchOpen(query, { index: fixtureIndex(), today: FIXTURE_TODAY, limited: new Set(Array.from(fixtureCatalog().limited.keys())), cards: facts.cards, office: facts.office });
+  return searchOpen(query, { index: fixtureIndex(), today: FIXTURE_TODAY, limited: new Set(Array.from(fixtureCatalog().limited.keys())), cards: facts.cards, office: facts.office, home });
 }
 
 /**

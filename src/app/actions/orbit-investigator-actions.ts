@@ -58,6 +58,7 @@ import { changeAskedAnswer, recordSearchInterest } from "@/lib/orbit/investigato
 import { loadInvestigatorFacts } from "@/lib/orbit/investigator/load";
 import { ANSWERS, cardFor, REASON_MAX, toResponse } from "@/lib/orbit/investigator/model";
 import { clearOutside, writeOwnAnswer } from "@/lib/orbit/investigator/private";
+import { investigatorV2On } from "@/lib/orbit/investigator/redesign-on";
 import { loadOpenCatalog } from "@/lib/orbit/investigator/research";
 import { searchOpen, type SearchResult } from "@/lib/orbit/investigator/search";
 import { QUERY_MAX } from "@/lib/orbit/search/query";
@@ -221,6 +222,9 @@ export async function notMyLinkAction(input: z.input<typeof tokenInput>): Promis
 // Search, directions and what was learned (plan PR 10)
 // ---------------------------------------------------------------------------
 
+/** What the page with a person's cards is called: "Today" on an account's own pages once they are redesigned. */
+const homeWord = (token: string): string => (token === OWN_ACCOUNT && investigatorV2On() ? "Today" : "For you");
+
 const searchInput = z.object({ token: pagesKey, query: z.string().max(QUERY_MAX) });
 
 /**
@@ -231,7 +235,7 @@ export async function searchOpenAction(input: z.input<typeof searchInput>): Prom
   const parsed = searchInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: "That search could not be read. Try fewer words." };
   if (orbitFixtures()) {
-    const invented = fixtureSearch(parsed.data.token === OWN_ACCOUNT ? FIXTURE_LINK_TOKEN : parsed.data.token, parsed.data.query);
+    const invented = fixtureSearch(parsed.data.token === OWN_ACCOUNT ? FIXTURE_LINK_TOKEN : parsed.data.token, parsed.data.query, homeWord(parsed.data.token));
     return invented ? { ok: true, result: invented } : { ok: false, error: INVALID };
   }
   const opened = await openPages(parsed.data.token);
@@ -240,7 +244,7 @@ export async function searchOpenAction(input: z.input<typeof searchInput>): Prom
   const [facts, catalog] = await Promise.all([loadInvestigatorFacts(opened.admin, opened.link, today), loadOpenCatalog(opened.admin, today)]);
   if (!facts) return { ok: false, error: INVALID };
   if (!catalog.index) return { ok: false, error: "The list of opportunities could not be read just now. Please try again." };
-  const result = searchOpen(parsed.data.query, { index: catalog.index, today, limited: catalog.limited, cards: facts.cards, office: facts.office });
+  const result = searchOpen(parsed.data.query, { index: catalog.index, today, limited: catalog.limited, cards: facts.cards, office: facts.office, home: homeWord(parsed.data.token) });
   // The sponsor's page for each notice shown, by the rule every other screen uses.
   if (result.rows.length) {
     const { data } = await opened.admin.from("funding_opportunities").select("id, guide_url, guide_fetch_status, source_system, source_opportunity_id, raw_payload_json").in("id", result.rows.map((r) => r.id));
@@ -268,7 +272,7 @@ const interest = orbitAction(async (input: z.input<typeof interestInput>): Promi
   if (!notice || notice.bucket !== "open") return { ok: false, error: "That opportunity is not open any more. Nothing was saved." };
   const card = facts.cards.find((c) => c.opportunityId === v.opportunityId);
   if (card?.asked?.answer === "interested") return { ok: true };
-  if (card && !card.asked) return { ok: false, error: "This one is already on your For you page. Please answer it there." };
+  if (card && !card.asked) return { ok: false, error: `This one is already on your ${homeWord(v.token)} page. Please answer it there.` };
 
   const done = await recordSearchInterest(admin, { teamId: link.teamId, investigatorId: link.investigatorId, opportunityId: v.opportunityId, personName: facts.person.name, noticeTitle: notice.title });
   if (!done.ok) return { ok: false, error: NEEDS_MIGRATION.test(done.error) ? "That cannot be saved yet. Please tell the person who sent you this link." : NOT_SAVED };

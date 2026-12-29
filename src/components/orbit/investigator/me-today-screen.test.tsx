@@ -1,0 +1,147 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * The investigator's Today as it is used: nothing is sent by opening a row
+ * or choosing an answer, what is sent is what was chosen, and an answered
+ * row keeps its place. Everyone here is invented.
+ */
+import { act, type ReactElement } from "react";
+import { createRoot } from "react-dom/client";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+
+const server = vi.hoisted(() => ({ sent: [] as unknown[], answer: { ok: true } as unknown, path: "/orbit/me" }));
+vi.mock("@/app/actions/orbit-investigator-actions", () => ({ answerCardAction: async (input: unknown) => (server.sent.push(input), server.answer), notMyLinkAction: async () => ({ ok: true }) }));
+vi.mock("@/app/actions/auth", () => ({ signOut: async () => {} }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }), usePathname: () => server.path }));
+
+import { MeShell } from "@/components/orbit/investigator/me-shell";
+import { MeTodayScreen } from "@/components/orbit/investigator/me-today-screen";
+import { fixtureInvestigatorFacts } from "@/lib/orbit/fixtures/investigator";
+import type { InvestigatorFacts } from "@/lib/orbit/investigator/model";
+import { buildMeToday } from "@/lib/orbit/investigator/today";
+import { OWN_ACCOUNT } from "@/lib/orbit/links/paths";
+
+const facts = (): InvestigatorFacts => structuredClone(fixtureInvestigatorFacts());
+const built = (f = facts()) => buildMeToday(f, "ucsf");
+const shell = (child: ReactElement, record = false) => (
+  <MeShell fontVariables="font-a" fixtures={false} record={record}>
+    {child}
+  </MeShell>
+);
+
+async function mount(child: ReactElement, record = false) {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  onTestFinished(async () => {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+    server.sent.length = 0;
+    server.answer = { ok: true };
+    server.path = "/orbit/me";
+  });
+  const show = (c: ReactElement) => act(async () => root.render(shell(c, record)));
+  await show(child);
+  return { host, show };
+}
+const press = async (el: Element | null | undefined) => {
+  if (!el) throw new Error("nothing to press");
+  await act(async () => (el as HTMLElement).click());
+  await act(async () => {});
+};
+const rowOf = (host: Element, id: string) => host.querySelector(`[data-row="${id}"]`)!;
+const button = (within: Element, word: string) => Array.from(within.querySelectorAll("button")).find((b) => b.textContent!.replace(/:.*$/, "").replace("✓", "").trim() === word);
+
+describe("answering in the row", () => {
+  it("sends nothing until the second press, then exactly what was chosen", async () => {
+    const page = built();
+    const id = page.rows.waiting[0]!.id;
+    const { host } = await mount(<MeTodayScreen token={OWN_ACCOUNT} page={page} />);
+    await press(button(rowOf(host, id), "See details"));
+    await press(button(rowOf(host, id), "Answer"));
+    await press(button(rowOf(host, id), "Not now"));
+    expect(server.sent).toEqual([]);
+    await press(button(rowOf(host, id), "Send my answer"));
+    expect(server.sent).toEqual([{ token: OWN_ACCOUNT, opportunityId: id, answer: "not_now", reason: null, outside: false }]);
+  });
+
+  it("keeps the answered row in its place as one line, counts one fewer, and can be changed", async () => {
+    const f = facts();
+    const page = built(f);
+    const before = page.rows.waiting.map((r) => r.id);
+    const id = before[0]!;
+    const { host, show } = await mount(<MeTodayScreen token={OWN_ACCOUNT} page={page} />);
+    const title = host.querySelector("h1")!.textContent;
+    await press(button(rowOf(host, id), "Answer"));
+    await press(button(rowOf(host, id), "Interested"));
+    await press(button(rowOf(host, id), "Send my answer"));
+    expect(host.querySelector("h1")!.textContent).not.toBe(title);
+    // The server answers again without the row among those that wait.
+    const c = f.cards.find((x) => x.opportunityId === id)!;
+    c.invitation = { ...c.invitation!, answer: "interested", answeredAt: `${f.today}T18:00:00Z` };
+    await show(<MeTodayScreen token={OWN_ACCOUNT} page={built(f)} />);
+    expect(Array.from(host.querySelectorAll("[data-row]")).map((el) => el.getAttribute("data-row"))).toEqual(before);
+    expect(rowOf(host, id).textContent).toContain("You answered Interested");
+    await press(button(rowOf(host, id), "Change my answer"));
+    expect(button(rowOf(host, id), "Send my answer")).toBeTruthy();
+  });
+
+  it("leaves the row as it was when the answer is refused", async () => {
+    const page = built();
+    const id = page.rows.waiting[0]!.id;
+    server.answer = { ok: false, error: "Your answer could not be saved. Please try again." };
+    const { host } = await mount(<MeTodayScreen token={OWN_ACCOUNT} page={page} />);
+    await press(button(rowOf(host, id), "Answer"));
+    await press(button(rowOf(host, id), "Interested"));
+    await press(button(rowOf(host, id), "Send my answer"));
+    expect(rowOf(host, id).textContent).not.toContain("✓ Answered");
+    expect(document.body.textContent).toContain("could not be saved");
+  });
+
+  it("says a found one is kept for the person alone", async () => {
+    const page = built();
+    const { host } = await mount(<MeTodayScreen token={OWN_ACCOUNT} page={page} />);
+    await press(button(host, `Found for you ${page.rows.found.length}`));
+    const id = page.rows.found[0]!.id;
+    await press(button(rowOf(host, id), "Answer"));
+    await press(button(rowOf(host, id), "Not for me"));
+    expect(rowOf(host, id).textContent).toContain("Kept for you. No one is told.");
+    expect(rowOf(host, id).textContent).toContain("It is outside my work.");
+    expect(button(rowOf(host, id), "Save my answer")).toBeTruthy();
+  });
+});
+
+describe("a link that names a card", () => {
+  it("opens it in its own group with the answer chosen, and sends nothing", async () => {
+    const page = built();
+    const id = page.rows.found[1]!.id;
+    const { host } = await mount(<MeTodayScreen token={OWN_ACCOUNT} page={page} start={{ cardId: id, answer: "interested" }} />);
+    expect(rowOf(host, id).textContent).toContain("You chose Interested in the email. It is not sent yet");
+    expect(server.sent).toEqual([]);
+  });
+});
+
+describe("the frame", () => {
+  it("has the pages, the way back and what is private, and My record only where it is on", async () => {
+    const { host } = await mount(<MeTodayScreen token={OWN_ACCOUNT} page={built()} />);
+    const nav = host.querySelector('nav[aria-label="Primary"]')!;
+    expect(Array.from(nav.querySelectorAll("a")).map((a) => [a.textContent, a.getAttribute("href"), a.getAttribute("aria-current")])).toEqual([["Today", "/orbit/me", "page"], ["Pursuits", "/orbit/me/pursuits", null], ["My research", "/orbit/me/research", null]]);
+    await press(button(host, "More"));
+    expect(Array.from(host.querySelectorAll('nav[aria-label="More of Prospera"] a')).map((a) => a.getAttribute("href"))).toEqual(["/orbit"]);
+    await press(button(host.querySelector('nav[aria-label="More of Prospera"]')!, "Who sees what"));
+    expect(document.querySelector('[role="dialog"]')!.textContent).toContain("Only you");
+    expect(document.querySelector('[role="dialog"]')!.textContent).not.toContain("Atlas");
+    expect(host.textContent).not.toContain("My record");
+  });
+
+  it("offers My record where it is on, and marks the page that is open", async () => {
+    server.path = "/orbit/me/record";
+    const { host } = await mount(<p>page</p>, true);
+    expect(host.querySelector('nav[aria-label="Primary"] a[aria-current="page"]')!.textContent).toBe("My record");
+    // A correction goes to the Atlas team as well, and the panel has to say so.
+    await press(button(host.querySelector("footer")!, "Who sees what"));
+    expect(document.querySelector('[role="dialog"]')!.textContent).toContain("Your office and the Atlas team");
+  });
+});

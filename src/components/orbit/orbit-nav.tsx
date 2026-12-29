@@ -14,9 +14,10 @@ function useSections() {
   return ORBIT_SECTIONS.map((s) => ({ ...s, href: withCommunity(s.href, community), current: s.id === current }));
 }
 
+export type NavLink = { id: string; label: string; href: string; current: boolean };
+
 /** The header's navigation, above 900px. The current section is brighter and sits on a blue line drawn over the header's rule. */
-export function OrbitTopNav() {
-  const sections = useSections();
+export function TopNavLinks({ links: sections }: { links: readonly NavLink[] }) {
   return (
     <nav aria-label="Primary" className="hidden gap-[clamp(14px,2vw,30px)] self-stretch min-[901px]:flex">
       {sections.map((s) => (
@@ -36,9 +37,12 @@ export function OrbitTopNav() {
   );
 }
 
-/** The same five links as a bar fixed to the bottom of a phone, at 900px and below. Words, not icons; each target is 56px tall. */
-export function OrbitTabBar() {
-  const sections = useSections();
+export function OrbitTopNav() {
+  return <TopNavLinks links={useSections()} />;
+}
+
+/** The same links as a bar fixed to the bottom of a phone, at 900px and below. Words, not icons; each target is 56px tall. */
+export function TabBarLinks({ links: sections }: { links: readonly NavLink[] }) {
   return (
     <nav aria-label="Primary, phone" className="fixed inset-x-0 bottom-0 z-30 flex border-t border-orbit-line bg-orbit-ground pb-[env(safe-area-inset-bottom)] min-[901px]:hidden">
       {sections.map((s) => (
@@ -56,6 +60,10 @@ export function OrbitTabBar() {
       ))}
     </nav>
   );
+}
+
+export function OrbitTabBar() {
+  return <TabBarLinks links={useSections()} />;
 }
 
 /**
