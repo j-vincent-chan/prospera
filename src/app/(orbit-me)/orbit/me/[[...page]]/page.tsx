@@ -5,6 +5,7 @@ import { InvestigatorNav } from "@/components/orbit/investigator/investigator-na
 import { MeOpportunitiesScreen } from "@/components/orbit/investigator/me-opportunities-screen";
 import { MeOpportunityScreen } from "@/components/orbit/investigator/me-opportunity-screen";
 import { MePursuitsScreen } from "@/components/orbit/investigator/me-pursuits-screen";
+import { MeRecordScreen } from "@/components/orbit/investigator/me-record-screen";
 import { MeResearchScreen } from "@/components/orbit/investigator/me-research-screen";
 import { MeTimeChart } from "@/components/orbit/investigator/me-time-chart";
 import { MeTodayScreen } from "@/components/orbit/investigator/me-today-screen";
@@ -18,6 +19,7 @@ import { FIXTURES_BANNER } from "@/lib/orbit/fixtures/mode";
 import { fixtureRecordFacts } from "@/lib/orbit/fixtures/record";
 import { loadInvestigatorFacts } from "@/lib/orbit/investigator/load";
 import { buildMePursuits } from "@/lib/orbit/investigator/me-pursuits";
+import { buildMeRecord } from "@/lib/orbit/investigator/me-record";
 import { buildMeResearch } from "@/lib/orbit/investigator/me-research";
 import { loadMeRecord } from "@/lib/orbit/investigator/me-research-load";
 import { buildInvestigatorPage, isAnswer } from "@/lib/orbit/investigator/model";
@@ -69,7 +71,7 @@ function Framed({ active, note, children }: { active: InvestigatorNavKey; note: 
 
 /** The chart once the grants are read. Today's list does not wait for them. */
 async function TimeWithGrants({ time, grants, calendar }: { time: TimeOpen; grants: Promise<GrantsAnswer>; calendar: HolidayCalendar }) {
-  return <MeTimeChart time={time} funding={buildMeFunding(await grants, time.today, calendar)} />;
+  return <MeTimeChart time={time} funding={buildMeFunding(await grants, time.today, calendar)} fix={recordOn()} />;
 }
 
 /**
@@ -89,9 +91,13 @@ export default async function OwnPages({ params, searchParams }: { params: { pag
   if (!opened && !context.fixtures) notFound();
   const note = context.fixtures ? FIXTURES_BANNER : null;
 
+  // Fixtures mode refuses every write, so `?changes=1` is how a person's own corrections are looked at there, on every page they reach.
+  const changes = searchParams?.changes === "1";
+
   if (active === RECORD_PAGE) {
-    const facts = opened ? await loadRecordFacts(opened.admin, opened.link, context.today).catch(() => null) : fixtureRecordFacts({ changes: searchParams?.changes === "1" });
+    const facts = opened ? await loadRecordFacts(opened.admin, opened.link, context.today).catch(() => null) : fixtureRecordFacts({ changes, look: searchParams?.record });
     if (!facts) notFound();
+    if (investigatorV2On()) return <MeRecordScreen token={OWN_ACCOUNT} page={buildMeRecord(facts, context.calendar)} />;
     return (
       <Framed active={RECORD_PAGE} note={note}>
         <RecordScreen token={OWN_ACCOUNT} page={buildRecordPage(facts)} />
@@ -100,7 +106,7 @@ export default async function OwnPages({ params, searchParams }: { params: { pag
   }
 
   if (active === "research" && investigatorV2On()) {
-    const [facts, answer] = opened ? await Promise.all([loadMyResearch(opened.admin, opened.link, context.today, { tables: false }), loadMeRecord(opened.admin, opened.link, context.today)]) : [fixtureResearchFacts({ learned: searchParams?.learned === "1" }), fixtureMeRecord(searchParams?.record, searchParams?.papers)];
+    const [facts, answer] = opened ? await Promise.all([loadMyResearch(opened.admin, opened.link, context.today, { tables: false }), loadMeRecord(opened.admin, opened.link, context.today)]) : [fixtureResearchFacts({ learned: searchParams?.learned === "1" }), fixtureMeRecord(searchParams?.record, searchParams?.papers, changes)];
     if (!facts) notFound();
     return <MeResearchScreen token={OWN_ACCOUNT} page={buildMeResearch({ facts, answer })} record={recordOn()} />;
   }
@@ -166,9 +172,9 @@ export default async function OwnPages({ params, searchParams }: { params: { pag
     const today = buildMeToday(facts, context.calendar);
     const time = buildMeTime(facts, today, context.calendar);
     // Read once the list is ready, and streamed in after it.
-    const grants = opened ? loadMeGrants(opened.admin, opened.link, context.today) : fixtureGrants(searchParams?.grants);
+    const grants = opened ? loadMeGrants(opened.admin, opened.link, context.today) : fixtureGrants(searchParams?.grants, changes);
     const chart = (
-      <Suspense fallback={<MeTimeChart time={time} funding={null} />}>
+      <Suspense fallback={<MeTimeChart time={time} funding={null} fix={recordOn()} />}>
         <TimeWithGrants time={time} grants={grants} calendar={context.calendar} />
       </Suspense>
     );

@@ -103,6 +103,8 @@ export function buildMeFunding(answer: GrantsAnswer, today: string, calendar: Ho
     const words = wordsFor("Due", due, "large", workingDaysBetween(today, due, calendar), "A renewal", today, calendar);
     items.push({ id: "renewal", lane: "funding", kind: "renewal", title: `Next renewal date for your ${listOf(types)}${types.length === 1 && own.renewable.length > 1 ? "s" : ""}`, href: null, ...words, said: `${words.said} A renewal already in review is not on record here.` });
   }
+  // A date the person changed is said to be theirs.
+  const changed = new Map((answer.grants ?? []).flatMap((g) => (g.corrected ? [[g.key, ` ${g.corrected}.`] as const] : [])));
   const renews = new Set(own.renewable.map((g) => g.key));
   for (const g of own.running) {
     const kind = g.types.join(" and ");
@@ -118,7 +120,7 @@ export function buildMeFunding(answer: GrantsAnswer, today: string, calendar: Ho
       short: calendarDaysBetween(today, g.end) < SOON_DAYS,
       sub: `ends ${shortDate(g.end)}, ${g.end.slice(0, 4)}`,
       head: `Ends ${fullDate(g.end)}`,
-      said: other ? `No renewal date is given: ${kind ? `${kind} awards follow` : "this kind of award may follow"} another NIH cycle.` : "Your own grant.",
+      said: `${other ? `No renewal date is given: ${kind ? `${kind} awards follow` : "this kind of award may follow"} another NIH cycle.` : "Your own grant."}${changed.get(g.key) ?? ""}`,
     });
   }
   const typesOf = new Map((answer.grants ?? []).map((g) => [g.key, awardTypesOf(g.number).join(" and ")]));
@@ -134,7 +136,7 @@ export function buildMeFunding(answer: GrantsAnswer, today: string, calendar: Ho
       short: false,
       sub: g.end ? `ends ${shortDate(g.end)}, ${g.end.slice(0, 4)}` : "no end date on record",
       head: g.end ? `Ends ${fullDate(g.end)}` : "No end date on record",
-      said: "A center, training or campus program, shown apart from your own grants.",
+      said: `A center, training or campus program, shown apart from your own grants.${changed.get(g.key) ?? ""}`,
     });
   }
   return { items, note: own.running.length ? null : "No grant of your own is running with an end date on record." };
