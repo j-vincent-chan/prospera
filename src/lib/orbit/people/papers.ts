@@ -33,6 +33,8 @@ export type PaperRow = {
   led: boolean;
   /** "Not counted" on a correction notice or a retracted paper. */
   note: string | null;
+  /** "Corrected by Maya, Dec 28", where the person changed it on their own record page. */
+  corrected?: string;
   /** The listed notices whose stored answer cites this paper, at most `SUPPORTS_SHOWN`. */
   supports: Support[];
   /** How many more there are than are named. */
@@ -142,7 +144,7 @@ export function buildPapers(input: { research: Pick<ResearchView, "papers" | "re
   const rows: PaperRow[] = input.research.papers.rows.map((p) => {
     const all = by.get(p.pmid) ?? [];
     if (all.length) cited.set(p.pmid, all.length);
-    return { pmid: p.pmid, year: p.year, title: p.title, journal: p.journal, theme: p.theme, themeK: p.themeK, part: partWord(p.role), led: p.led, note: p.note, supports: all.slice(0, SUPPORTS_SHOWN), supportsMore: Math.max(0, all.length - SUPPORTS_SHOWN), recent: false };
+    return { pmid: p.pmid, year: p.year, title: p.title, journal: p.journal, theme: p.theme, themeK: p.themeK, part: partWord(p.role), led: p.led, note: p.note, ...(p.corrected ? { corrected: p.corrected } : {}), supports: all.slice(0, SUPPORTS_SHOWN), supportsMore: Math.max(0, all.length - SUPPORTS_SHOWN), recent: false };
   });
 
   const counted = rows.filter((r) => !r.note);

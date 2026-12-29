@@ -39,3 +39,15 @@ export function isSharedProgram(number: string | null | undefined): boolean {
   const types = (number ?? "").split("/").map((n) => n.trim()).filter(Boolean).map(typeOf);
   return types.length > 0 && types.every((t) => t != null && SHARED_PROGRAM_TYPES.has(t));
 }
+
+/**
+ * Pure. Whether one award on a person's record is a shared program. The
+ * award's type decides (`isSharedProgram`), unless the person has said how
+ * it should be counted on their own record page: `counted` is then their
+ * answer, kept on the row. Everything that sorts a person's awards asks
+ * here, so the two never disagree.
+ */
+export function sharedAward(award: { number?: string | null; counted?: "own" | "shared" | null }): boolean {
+  return award.counted ? award.counted === "shared" : isSharedProgram(award.number);
+}
+

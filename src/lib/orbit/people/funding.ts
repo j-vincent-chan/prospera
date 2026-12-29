@@ -18,7 +18,7 @@
  * Every sentence is fixed words around a stored title, date or count.
  */
 import { addDays, calendarDaysBetween } from "@/lib/orbit/dates";
-import { isSharedProgram } from "@/lib/orbit/people/award-kind";
+import { sharedAward } from "@/lib/orbit/people/award-kind";
 import { nextRenewal, type RenewalCycle } from "@/lib/orbit/people/nih-dates";
 import { supportsBy, type ListedNotice, type Support } from "@/lib/orbit/people/papers";
 import { ownFunding, ownFundingWords, wholeMonths, type OwnFunding } from "@/lib/orbit/people/profile";
@@ -164,6 +164,8 @@ export type AwardRow = {
   ends: string;
   /** How the end date is set: gold for their own grant ending within a year, running for any other still running. */
   tone: "gold" | "running" | "ended";
+  /** "Corrected by Maya, Dec 28", where the person changed it on their own record page. */
+  corrected?: string;
   supports: Support[];
   supportsMore: number;
 };
@@ -178,6 +180,8 @@ export type StudyRow = {
   years: string | null;
   status: string;
   running: boolean;
+  /** "Corrected by Maya, Dec 28". See `AwardRow.corrected`. */
+  corrected?: string;
   supports: Support[];
   supportsMore: number;
 };
@@ -319,11 +323,12 @@ export function buildFunding(input: { research: Pick<ResearchView, "grants" | "t
             title: g.title,
             number: g.number,
             href: g.href && /^https:\/\//i.test(g.href) ? g.href : null,
-            shared: isSharedProgram(g.number),
+            shared: sharedAward(g),
             part: g.roles.length ? g.roles.map(awardPartWord).join(", ") : "Not on record",
             years: g.years?.replace("–", " to ") ?? null,
             ends: running ? (end ? `Ends ${fullDay(end)}` : "Running, no end date on record") : end ? `Ended ${monthYear(end)}` : g.status === "ended" ? "Ended" : g.status === "active" ? "Active, no end date on record" : "Not on record",
             tone: running ? (runningOwn.has(g.key) && end != null && calendarDaysBetween(today, end) < SOON_DAYS ? "gold" : "running") : "ended",
+            ...(g.corrected ? { corrected: g.corrected } : {}),
             ...supportsOf(awardSupports, numbersOf(g)),
           } satisfies AwardRow;
         })
@@ -347,6 +352,7 @@ export function buildFunding(input: { research: Pick<ResearchView, "grants" | "t
           years: trialYears(t.start, t.end),
           status: trialStatusWord(t.status),
           running: isRunning(t),
+          ...(t.corrected ? { corrected: t.corrected } : {}),
           ...supportsOf(trialSupports, [t.nct.trim().toUpperCase()]),
         }))
     : null;

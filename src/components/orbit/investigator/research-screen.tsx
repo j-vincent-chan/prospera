@@ -27,7 +27,7 @@ import { cn } from "@/lib/utils/cn";
 const THEMES_ID = "my-ring-themes";
 const rule = "border-t border-orbit-rule";
 
-function Record({ page }: { page: ResearchPage }) {
+function Record({ page, recordHref }: { page: ResearchPage; recordHref: string | null }) {
   const { ring, label, words, lines, omissions } = page.ring;
   return (
     <div className="grid gap-x-12 gap-y-6 min-[1000px]:grid-cols-2">
@@ -35,7 +35,20 @@ function Record({ page }: { page: ResearchPage }) {
         <p className={cn(overline, "m-0 tracking-[0.07em] text-orbit-blue")}>My research</p>
         <h1 className={cn(pageTitle, "mt-2")}>What Prospera knows about you.</h1>
         {page.counts ? <p className="mb-0 mt-4 text-[15px] text-orbit-text">{page.counts}</p> : null}
-        <p className="mb-0 mt-2 max-w-[560px] text-[14px] leading-normal text-orbit-muted">Papers are counted only where it has been checked that they are yours. If something here is wrong, tell {page.office}.</p>
+        <p className="mb-0 mt-2 max-w-[560px] text-[14px] leading-normal text-orbit-muted">
+          Papers are counted only where it has been checked that they are yours.{" "}
+          {recordHref ? (
+            <>
+              If something here is wrong,{" "}
+              <Link href={recordHref} prefetch={false} className="text-orbit-blue underline underline-offset-4">
+                fix it in Your record
+              </Link>
+              .
+            </>
+          ) : (
+            <>If something here is wrong, tell {page.office}.</>
+          )}
+        </p>
         {words.map((w) => (
           <p key={w} className="mb-0 mt-3 max-w-[560px] text-[15px] leading-relaxed text-orbit-text">
             {w}
@@ -163,13 +176,14 @@ function Directions({ token, page, after }: { token: string; page: ResearchPage;
   );
 }
 
-export function ResearchScreen({ token, page }: { token: string; page: ResearchPage }) {
+/** `record` is true where "Your record" is a page here (`record/on.ts`); the line about a wrong record then links to it. */
+export function ResearchScreen({ token, page, record = false }: { token: string; page: ResearchPage; record?: boolean }) {
   const router = useRouter();
   const { pending, write } = useOrbitWrite();
   const after = () => router.refresh();
   return (
     <div>
-      <Record page={page} />
+      <Record page={page} recordHref={record ? investigatorPath(token, "record") : null} />
       <Directions token={token} page={page} after={after} />
 
       <section aria-labelledby="learned-heading" className="mt-12">

@@ -21,7 +21,7 @@
  */
 import { fill, type Reading } from "@/lib/fit/v3/reader";
 import { calendarDaysBetween, workingDaysBetween, type HolidayCalendar } from "@/lib/orbit/dates";
-import { awardTypesOf, isSharedProgram } from "@/lib/orbit/people/award-kind";
+import { awardTypesOf, sharedAward } from "@/lib/orbit/people/award-kind";
 import type { PersonPage } from "@/lib/orbit/people/model";
 import { nextRenewalDate } from "@/lib/orbit/people/nih-dates";
 import { BRIEF_SENTENCES, CLOSE_FIT_WORKING_DAYS, FACT_MONTHS, RENEWABLE_TYPES, RENEWAL_WINDOW_MONTHS, SOON_DAYS } from "@/lib/orbit/people/profile-rules";
@@ -164,13 +164,13 @@ export type OwnFunding = {
 export function ownFunding(grants: readonly GrantRow[] | null, today: string): OwnFunding {
   const runway = fundingRunway(grants, today);
   if (grants == null) return { loaded: false, running: [], renewable: [], last: null, anyOwn: false, shared: [], runway, ending: false, none: false };
-  const own = grants.filter((g) => !isSharedProgram(g.number));
+  const own = grants.filter((g) => !sharedAward(g));
   const award = (g: GrantRow): OwnAward => ({ key: g.key, title: g.title, types: awardTypesOf(g.number), end: g.end!.slice(0, 10) });
   const dated = own.filter((g) => isDay(g.end));
   const running = dated.filter((g) => g.status !== "ended" && g.end!.slice(0, 10) >= today).map(award).sort((a, b) => a.end.localeCompare(b.end) || a.title.localeCompare(b.title));
   const ended = dated.map(award).sort((a, b) => b.end.localeCompare(a.end))[0];
   const shared = grants
-    .filter((g) => isSharedProgram(g.number) && g.status !== "ended" && (g.end == null ? g.status === "active" : g.end.slice(0, 10) >= today))
+    .filter((g) => sharedAward(g) && g.status !== "ended" && (g.end == null ? g.status === "active" : g.end.slice(0, 10) >= today))
     .map((g) => ({ key: g.key, title: g.title, end: isDay(g.end) ? g.end.slice(0, 10) : null }))
     .sort((a, b) => (a.end ?? "9999").localeCompare(b.end ?? "9999") || a.title.localeCompare(b.title));
   const ending = runway.months != null && runway.months <= RENEWAL_WINDOW_MONTHS && running.length > 0;

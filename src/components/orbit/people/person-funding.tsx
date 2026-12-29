@@ -221,6 +221,11 @@ export function PersonFunding({ funding, firstName }: { funding: FundingView; fi
                         <span className="text-[15px] text-orbit-ink">{r.title}</span>
                       )}
                       {r.number || r.shared ? <span className="font-orbit-mono text-[13px] text-orbit-muted">{[r.number, r.shared ? "Shared program" : null].filter(Boolean).join(" · ")}</span> : null}
+                      {r.corrected ? (
+                        <span data-corrected className="text-[13px] font-[560] text-orbit-violet">
+                          {r.corrected}
+                        </span>
+                      ) : null}
                       <SupportsLine row={r} />
                     </span>
                   </td>
@@ -272,6 +277,11 @@ export function PersonFunding({ funding, firstName }: { funding: FundingView; fi
                         <span className="font-orbit-mono">{r.nct}</span>
                         {r.part ? ` · ${r.part}` : ""}
                       </span>
+                      {r.corrected ? (
+                        <span data-corrected className="text-[13px] font-[560] text-orbit-violet">
+                          {r.corrected}
+                        </span>
+                      ) : null}
                       <SupportsLine row={r} />
                     </span>
                   </td>

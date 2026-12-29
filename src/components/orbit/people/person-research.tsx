@@ -261,6 +261,11 @@ function Papers({ research, papers, firstName, theme, setTheme }: { research: Re
                         )}
                         {r.journal ? <span className="text-[13px] text-orbit-muted">{r.journal}</span> : null}
                         {r.note ? <span className="text-[13px] text-orbit-amber">{r.note}</span> : null}
+                        {r.corrected ? (
+                          <span data-corrected className="text-[13px] font-[560] text-orbit-violet">
+                            {r.corrected}
+                          </span>
+                        ) : null}
                         <SupportsLine row={r} />
                         {r.recent ? (
                           <span data-recent className="text-[13px] text-orbit-muted">

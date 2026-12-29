@@ -13,11 +13,16 @@
 import "server-only";
 import type { OrbitContext } from "@/lib/orbit/context";
 import { FIXTURE_COMMUNITIES, FIXTURE_PEOPLE } from "@/lib/orbit/fixtures/data";
+import { fixtureCorrections } from "@/lib/orbit/fixtures/record";
 import { fixtureResearch } from "@/lib/orbit/fixtures/research";
 import { readAtlasList, readAtlasRecord } from "@/lib/orbit/people/atlas-source";
 import type { FingerprintPerson } from "@/lib/orbit/atlas/geometry";
 import { withProfileColors } from "@/lib/orbit/people/profile-colors";
 import { buildResearch, listResearch, type ListResearch, type ResearchRecord, type ResearchView } from "@/lib/orbit/people/research";
+import { recordOn } from "@/lib/orbit/record/on";
+import { applyCorrections, type Applied } from "@/lib/orbit/record/rules";
+import { readTeamCorrections } from "@/lib/orbit/record/store";
+import { createServiceRoleClient } from "@/lib/supabase/admin-service";
 import { createClient } from "@/lib/supabase/server";
 
 export { peopleAtlasOn } from "@/lib/orbit/people/atlas-on";
@@ -28,7 +33,10 @@ export { peopleAtlasOn } from "@/lib/orbit/people/atlas-on";
  *   - "not_in_atlas": Atlas does not, so there is no research record to show.
  *   - "unavailable": Prospera's copy of Atlas could not be read just now.
  */
-export type ResearchAnswer = { state: "ready"; view: ResearchView; /** The person's ring in Atlas's own colours, where `view` is in the profile's. */ atlasFingerprint?: FingerprintPerson } | { state: "not_in_atlas" } | { state: "unavailable" };
+export type ResearchAnswer =
+  | { state: "ready"; view: ResearchView; /** The person's ring in Atlas's colours, where `view` is in the profile's. */ atlasFingerprint?: FingerprintPerson; /** What the person changed on their own record page and Atlas has not taken in yet, laid over `view`. */ corrected?: Applied[] }
+  | { state: "not_in_atlas" }
+  | { state: "unavailable" };
 
 /**
  * One person's research pages. The caller has already passed the gate and
@@ -40,8 +48,14 @@ export type ResearchAnswer = { state: "ready"; view: ResearchView; /** The perso
  * the four theme colours of their own page (`profile-colors.ts`). The ring
  * in Atlas's colours comes back beside it for the Connections map, where
  * people are compared and each field keeps Atlas's colour.
+ *
+ * `correctedBy` is the person's first name. Where it is given and "Your
+ * record" is on (`record/on.ts`), the corrections that person made under
+ * this office's link are laid over the record, each one marked with that
+ * name, and come back as `corrected`. Only this office's are read. Matching
+ * is not involved: this changes what the profile shows, and nothing stored.
  */
-export async function loadResearch(context: OrbitContext, id: string, name: string, opts: { colors?: "atlas" | "profile"; /** Fixtures mode only: how many invented papers the record holds. */ papers?: number | null } = {}): Promise<ResearchAnswer> {
+export async function loadResearch(context: OrbitContext, id: string, name: string, opts: { colors?: "atlas" | "profile"; /** Fixtures mode only: how many invented papers the record holds. */ papers?: number | null; correctedBy?: string | null; /** Fixtures mode only: lay the invented changes over the invented record, so the marks can be looked at. */ changes?: boolean } = {}): Promise<ResearchAnswer> {
   let record: ResearchRecord;
   if (context.fixtures) {
     const invented = fixtureResearch(id, { papers: opts.papers ?? null });
@@ -52,8 +66,16 @@ export async function loadResearch(context: OrbitContext, id: string, name: stri
     if (atlas.state !== "ready") return atlas;
     record = atlas.record;
   }
-  if (opts.colors !== "profile") return { state: "ready", view: buildResearch({ id, name, today: context.today, record }) };
-  return { state: "ready", view: buildResearch({ id, name, today: context.today, record: withProfileColors(record) }), atlasFingerprint: buildResearch({ id, name, today: context.today, record }).fingerprint };
+  let corrected: Applied[] | undefined;
+  if (opts.correctedBy && recordOn()) {
+    const admin = context.fixtures ? null : createServiceRoleClient();
+    const made = context.fixtures ? (opts.changes ? fixtureCorrections(id) : []) : admin ? await readTeamCorrections(admin, context.team.id, id) : [];
+    const laid = applyCorrections(record, made, { who: opts.correctedBy, today: context.today });
+    record = laid.record;
+    corrected = laid.applied;
+  }
+  if (opts.colors !== "profile") return { state: "ready", view: buildResearch({ id, name, today: context.today, record }), corrected };
+  return { state: "ready", view: buildResearch({ id, name, today: context.today, record: withProfileColors(record) }), atlasFingerprint: buildResearch({ id, name, today: context.today, record }).fingerprint, corrected };
 }
 
 /**

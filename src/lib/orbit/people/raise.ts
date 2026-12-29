@@ -17,7 +17,7 @@
  * Every sentence is fixed words around a stored title, date or count. None
  * says anything about the person that the records do not hold.
  */
-import { isSharedProgram, isSharedType } from "@/lib/orbit/people/award-kind";
+import { isSharedType, sharedAward } from "@/lib/orbit/people/award-kind";
 import type { OpenRow } from "@/lib/orbit/people/model";
 import { nextRenewalDate } from "@/lib/orbit/people/nih-dates";
 import { RAISE_GROUP_SHOWN, RENEWABLE_TYPES, RENEWAL_WINDOW_MONTHS } from "@/lib/orbit/people/profile-rules";
@@ -152,7 +152,7 @@ export function keepLine(funding: OwnFunding, first: string): string | null {
 /** Pure. A shared program of theirs that ended in the last year, said under "Training and programs". The one that ended last, where there are several. */
 export function endedProgramLine(grants: readonly GrantRow[] | null, today: string): string | null {
   const since = addYears(today, -1);
-  const ended = (grants ?? []).filter((g) => isSharedProgram(g.number) && g.end != null && g.end < today && g.end >= since).sort((a, b) => b.end!.localeCompare(a.end!));
+  const ended = (grants ?? []).filter((g) => sharedAward(g) && g.end != null && g.end < today && g.end >= since).sort((a, b) => b.end!.localeCompare(a.end!));
   const last = ended[0];
   return last ? `A program on record ended in ${monthYear(last.end!)}: ${last.title}.` : null;
 }
