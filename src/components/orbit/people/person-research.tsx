@@ -194,7 +194,7 @@ function Papers({ research, papers, firstName, theme, setTheme }: { research: Re
             </label>
             <label className="flex flex-col gap-1.5 text-[13px] text-orbit-muted">
               Theme
-              <select data-filter="theme" value={theme == null ? "all" : String(theme)} onChange={(e) => setTheme(e.target.value === "all" ? null : Number(e.target.value))} className={cn(field, "pr-8")}>
+              <select data-filter="theme" value={theme == null ? "all" : String(theme)} onChange={(e) => setTheme(e.target.value === "all" ? null : Number(e.target.value))} className={field}>
                 <option value="all">All themes</option>
                 {papers.themes.map((t) => (
                   <option key={t.k} value={t.k}>
@@ -205,7 +205,7 @@ function Papers({ research, papers, firstName, theme, setTheme }: { research: Re
             </label>
             <label className="flex flex-col gap-1.5 text-[13px] text-orbit-muted">
               Their part
-              <select data-filter="part" value={part} onChange={(e) => setPart(e.target.value)} className={cn(field, "pr-8")}>
+              <select data-filter="part" value={part} onChange={(e) => setPart(e.target.value)} className={field}>
                 <option value="all">Any part</option>
                 {papers.parts.map((p) => (
                   <option key={p} value={p}>
