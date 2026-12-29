@@ -13,7 +13,7 @@
  *     the brief can be finished and does not refill as it is worked;
  *   - a notice with a reminder ahead is out of the brief from the day after
  *     the reminder was set until the day it falls, unless someone on it
- *     answers in between;
+ *     answers in between or a deadline turns out to come first;
  *   - a call the program closed, or gave to another team, is out.
  *
  * Notes, actions and reminders never move a notice up or down.
@@ -21,11 +21,12 @@
  * The campus reply is the team's. The note, the actions, the questions and
  * the reminder belong to the person, and the caller passes only theirs.
  */
-import { internalRoutingDate, isoToday, type RoutingRule } from "@/lib/funding-opportunities/receipt-cycles";
+import { isoToday, type RoutingRule } from "@/lib/funding-opportunities/receipt-cycles";
 import { calendarDaysBetween, countOf, shortDate } from "@/lib/orbit/dates";
-import { campusBlock, LSP, type CampusStep } from "@/lib/orbit/opportunity/campus";
+import { LSP, type CampusStep } from "@/lib/orbit/opportunity/campus";
 import { opportunityHref } from "@/lib/orbit/paths";
-import { morningHeadline, reminderCutoff, type ReminderCutoff } from "@/lib/orbit/morning/words";
+import { morningLimits } from "@/lib/orbit/morning/limits";
+import { morningHeadline, type ReminderCutoff } from "@/lib/orbit/morning/words";
 import { OPEN_STATES, type OrbitState } from "@/lib/orbit/state";
 import { orbitTier, TIER_LOOK, type OrbitTier } from "@/lib/orbit/tiers";
 import { ASK_FLOOR_DAYS, buildToday, type TodayAction, type TodayFacts, type TodayNotice, type TodayRow, type TodaySub } from "@/lib/orbit/today";
@@ -241,18 +242,13 @@ export function buildMorning(facts: MorningFacts): MorningPage {
   for (const a of facts.actions) actionsOf.set(a.opportunityId, [...(actionsOf.get(a.opportunityId) ?? []), a]);
   for (const list of Array.from(actionsOf.values())) list.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
 
-  const campusOf = (entry: TodayNotice) =>
-    campusBlock({ overlay: entry.overlay, check: entry.check, finding: entry.finding, sponsor: { date: entry.notice.due, letter: entry.notice.loi != null && entry.notice.loi === entry.notice.due }, peopleAsked: false, viewerId: base.viewer.id, today, calendar: base.calendar }).block;
+  const limitsOf = (entry: TodayNotice) => morningLimits(entry, { routing, today, calendar: base.calendar, viewerId: base.viewer.id });
+  const campusOf = (entry: TodayNotice) => limitsOf(entry).block;
 
   /** This person recorded the campus reply today. */
   const repliedToday = (entry: TodayNotice | undefined): boolean => Boolean(entry?.check && entry.check.updatedBy === base.viewer.id && isToday(entry.check.updatedAt));
 
-  /** The call is closed or has its team, by a recorded reply. A deadline that merely went by holds outreach and stays, since the program can extend it. */
-  const isGone = (id: string): boolean => {
-    const entry = base.notices.get(id);
-    const step = entry ? campusOf(entry)?.step : undefined;
-    return step === "selected" || (step === "passed" && entry?.check?.state === "passed");
-  };
+  const isGone = (id: string): boolean => Boolean(base.notices.get(id) && limitsOf(base.notices.get(id)!).gone);
 
   // The order as it stood before today's campus replies: a call answered this morning still has its row, and so its place.
   const asOpened = new Map(base.notices);
@@ -273,11 +269,18 @@ export function buildMorning(facts: MorningFacts): MorningPage {
     return !on ? "none" : on <= today ? "due" : "ahead";
   };
 
+  /** A reminder set for a day that is now too late: a deadline was given, or moved, since. */
+  const isLate = (id: string): boolean => {
+    const entry = base.notices.get(id);
+    const cutoff = entry ? limitsOf(entry).cutoff : null;
+    return Boolean(cutoff && reminderState(id) === "ahead" && recordOf.get(id)!.remindOn! > cutoff.date);
+  };
+
   /** Whether a notice, through this row, belongs in the brief today. */
   const belongs = (id: string, row: TodayRow | null): boolean => {
     if (isGone(id)) return repliedToday(base.notices.get(id));
     const record = recordOf.get(id);
-    if (reminderState(id) !== "ahead" || record!.remindSetOn == null || record!.remindSetOn >= today) return true;
+    if (reminderState(id) !== "ahead" || record!.remindSetOn == null || record!.remindSetOn >= today || isLate(id)) return true;
     // Scheduled on an earlier day, for a later one. Only an answer that came after it was set brings it back early.
     const repliedAt = row?.kind === "reply" ? matchOf.get(row.id.slice("reply:".length))?.repliedAt : null;
     return Boolean(repliedAt && dayOf(repliedAt) > record!.remindSetOn);
@@ -286,7 +289,8 @@ export function buildMorning(facts: MorningFacts): MorningPage {
   const noticeOf = (id: string, rows: TodayRow[], sub: TodaySub | null): MorningNotice => {
     const entry = base.notices.get(id);
     const n = entry?.notice;
-    const block = entry ? campusOf(entry) : null;
+    const limits = entry ? limitsOf(entry) : null;
+    const block = limits?.block ?? null;
     const step = block?.step ?? null;
     const record = recordOf.get(id) ?? null;
     const gone = isGone(id);
@@ -295,8 +299,9 @@ export function buildMorning(facts: MorningFacts): MorningPage {
     const short = (iso: string) => shortDate(iso, today);
 
     // Four dates, each from its own record.
-    const internalDue = block?.internalDue ?? null;
-    const routed = routing && n?.due && n.bucket === "open" ? internalRoutingDate(n.due, routing) : null;
+    const internalDue = limits?.internal ?? null;
+    const routed = limits?.routing ?? null;
+    const late = isLate(id) && !gone;
     const internal: MorningDates["internal"] = !block
       ? null
       : gone
@@ -358,7 +363,7 @@ export function buildMorning(facts: MorningFacts): MorningPage {
       limited: block != null,
       campus: block ? { step: block.step, word: CAMPUS_WORD[block.step], teamNote: block.note } : null,
       dates,
-      cutoff: reminderCutoff({ internal: internalDue, routing: routed, sponsor: n?.due ?? null }, today),
+      cutoff: limits?.cutoff ?? null,
       people,
       who: whoOf(people),
       tally: tallyOf(people),
@@ -367,12 +372,14 @@ export function buildMorning(facts: MorningFacts): MorningPage {
       why: rows[0]?.why ?? null,
       main,
       review: { allowed: hold == null && people.length > 0, hold, flags },
-      handled: touched || remind === "ahead",
+      handled: touched || (remind === "ahead" && !late),
       left: gone ? `Left Today: ${CAMPUS_WORD[step!].toLowerCase()}. No new outreach. Your record stays in Activity.` : null,
       back:
         remind === "due"
           ? `Back in Today because your reminder for ${short(remindOn!)} is due.${block ? ` The record still reads “${CAMPUS_WORD[block.step]}”. Nothing here means the program has replied.` : ""}${unfinished ? ` ${countOf(unfinished, "action")} still open.` : ""}`
-          : null,
+          : late
+            ? `Your reminder for ${short(remindOn!)} falls after the ${limits!.cutoff!.whose} (${short(limits!.cutoff!.date)}), so this did not wait for it. Choose an earlier day or clear it.`
+            : null,
       note: record?.note?.trim() || null,
       actions: open.map((a) => ({
         id: a.id,
@@ -476,6 +483,7 @@ export function buildMorning(facts: MorningFacts): MorningPage {
     const n = base.notices.get(id)!.notice;
     const line = { id, title: n.title, href: opportunityHref(id, slug) };
     const day = shortDate(r.remindOn!, today);
+    if (isLate(id) && !isGone(id) && !closed(id)) return [{ ...line, tag: "returned", why: `Your reminder for ${day} falls after the ${limitsOf(base.notices.get(id)!).cutoff!.whose}, so it did not wait for it.` }];
     if (r.remindOn! > today) return isGone(id) || closed(id) || r.remindSetOn === today ? [] : [{ ...line, tag: "not_yet", why: `Your reminder is set for ${day}, so it waits outside Today until then.` }];
     if (isGone(id)) return [{ ...line, tag: "not_returned", why: `${CAMPUS_WORD[campusOf(base.notices.get(id)!)!.step]}, so it stays out of Today. Your record is kept in Activity.` }];
     if (closed(id)) return [{ ...line, tag: "not_returned", why: "The sponsor no longer takes applications, so it stays out of Today. Your record is kept in Activity." }];

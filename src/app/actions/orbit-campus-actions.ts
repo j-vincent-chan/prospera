@@ -34,7 +34,8 @@ export type CampusSnapshot = { state: CheckState; reportedDue: string | null; no
 type Written = { previous: CampusSnapshot; stamp: string | null };
 
 const NOT_APPLIED = "This needs a database change that has not been applied yet (limited_submission_checks). Nothing was saved.";
-const MISSING = /could not find the table|schema cache|relation .* does not exist/i;
+/** Without the table, or without the migration that lets it hold "open" and "selected". */
+const MISSING = /could not find the table|schema cache|relation .* does not exist|limited_submission_checks_state_check/i;
 const CHANGED = "Someone has changed this record since. Nothing was undone.";
 const TABLE = "limited_submission_checks";
 const COLUMNS = "state, reported_due, note, updated_at";
@@ -147,7 +148,7 @@ const undo = orbitAction(async (input: z.input<typeof undoInput>): Promise<Resul
   return { ok: true };
 });
 
-/** Record where the campus process stands: asked, a deadline the program gave, passed, no selection planned, or not a limited submission. */
+/** Record where the campus process stands: asked, open with no deadline given yet, a deadline the program gave, passed, a team already selected, no selection planned, or not a limited submission. */
 export async function recordCampusAction(input: z.input<typeof recordInput>): Promise<Result<Written> | FixturesResult> {
   return record(input);
 }
