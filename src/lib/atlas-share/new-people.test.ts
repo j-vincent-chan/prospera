@@ -7,6 +7,7 @@ const COMMUNITIES: ProsperaCommunity[] = [
   { id: "c-dc", slug: "diabetes_center" },
   { id: "c-ix", slug: "immunox" },
   { id: "c-other", slug: "ighs" },
+  { id: "c-iha", slug: "iha" },
 ];
 const unmatched = (over: Partial<Unsettled> & { person_id: string; name: string | null }): Unsettled => ({ orcid: null, profile_url: null, reason: "No Prospera investigator has this ORCID iD, Profiles page or name.", candidates: [], ...over });
 const detail = (over: Partial<NewPersonDetail> = {}): NewPersonDetail => ({ degrees: null, title: null, department: null, communities: [], ...over });
@@ -52,6 +53,12 @@ describe("planNewPeople", () => {
     expect(made.investigator.research_community_id).toBe("c-ix");
     expect(made.otherCommunityIds).toEqual(["c-dc"]);
     expect(made.unmappedCommunities).toEqual(["a-new-atlas-community"]);
+  });
+
+  it("files someone from the Institute for Health and Aging under IHA", () => {
+    const plan = planNewPeople([unmatched({ person_id: "x:1", name: "Bo Chen" })], new Map([["x:1", detail({ communities: ["institute-for-health-and-aging"] })]]), COMMUNITIES, []);
+    expect(plan.create[0]!.investigator.research_community_id).toBe("c-iha");
+    expect(plan.create[0]!.unmappedCommunities).toEqual([]);
   });
 
   it("makes a record with no community when Atlas lists none they still belong to", () => {
