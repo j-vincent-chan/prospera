@@ -78,12 +78,21 @@ export type AskedFact = {
 export type PursuitStage = "pursuing" | "submitted" | "outcome" | "parked" | "closed";
 export const isPursuitStage = (v: unknown): v is PursuitStage => v === "pursuing" || v === "submitted" || v === "outcome" || v === "parked" || v === "closed";
 
+/**
+ * The numbers of the person's own records a match cites: papers by PubMed
+ * number, awards by NIH number, studies by registry number. They light up
+ * those records on My research and stay on the server otherwise: no card
+ * carries them.
+ */
+export type CitedNumbers = { pmids: string[]; awards: string[]; trials: string[] };
+
 export type CardFacts = {
   opportunityId: string;
   notice: CatalogNotice;
   noticeUrl: string | null;
   invitation: InvitationFact | null;
   cited: CitedFact[];
+  numbers?: CitedNumbers;
   /** A published campus record that limits applications from the institution. */
   limited: { cap: number | null; internalDue: string | null } | null;
   /** What the person answered for themselves, when nobody had written to them about it. */
