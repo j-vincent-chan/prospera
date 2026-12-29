@@ -16,7 +16,7 @@ export const GAP_STEP = 40;
 /** Themes shown at first. */
 export const THEME_STEP = 16;
 
-const chip = "inline-flex min-h-[44px] items-center gap-2 rounded-[30px] border px-3.5 text-[14px] font-[560] hover:bg-orbit-raised";
+export const chip = "inline-flex min-h-[44px] items-center gap-2 rounded-[30px] border px-3.5 text-[14px] font-[560] hover:bg-orbit-raised";
 const nameLink = "text-[16px] font-semibold text-orbit-ink hover:text-orbit-ink hover:underline hover:underline-offset-4";
 const rowLink = "text-orbit-ink hover:text-orbit-ink hover:underline hover:underline-offset-4 max-[900px]:inline-flex max-[900px]:min-h-[44px] max-[900px]:items-center";
 const lead = "max-w-[980px] pt-4 text-[15px] text-orbit-text";
@@ -308,7 +308,7 @@ function GapsBody({ body }: { body: GapsView }) {
  * The map of everyone, as Atlas draws it. Its lists say everything the
  * picture does. Where it cannot be drawn, one sentence says why.
  */
-function ConnectionsBody({ body }: { body: ConnectionsView }) {
+export function ConnectionsBody({ body }: { body: ConnectionsView }) {
   if (body.pack === null)
     return (
       <p data-empty="connections" className={lead}>

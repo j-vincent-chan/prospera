@@ -284,7 +284,8 @@ const REPLY_WORD: Record<"replied_interested" | "replied_maybe" | "replied_not_n
   replied_not_now: { over: "Not now", verb: "said not now about" },
 };
 
-function dateLineOf(today: string, community: string | null): string {
+/** Pure. Today in words, and the scope: "Monday, December 21 · All communities". */
+export function dateLineOf(today: string, community: string | null): string {
   const day = new Date(`${today}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
   return `${day} · ${community ?? "All communities"}`;
 }
