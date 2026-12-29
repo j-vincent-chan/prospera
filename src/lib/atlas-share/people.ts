@@ -317,7 +317,7 @@ export async function readAtlasPersonGrants(db: SupabaseClient, investigatorId: 
 }
 
 /** Everything the copy holds about one investigator, by Prospera's id for them. */
-export async function readAtlasPerson(db: SupabaseClient, investigatorId: string): Promise<AtlasPersonAnswer> {
+export async function readAtlasPerson(db: SupabaseClient, investigatorId: string, opts: { /** Leaves who they are connected with unread: no other person is asked for. */ alone?: boolean } = {}): Promise<AtlasPersonAnswer> {
   const asOf = await readAtlasAsOf(db);
   if (!asOf) return { state: "not_copied" };
 
@@ -348,11 +348,11 @@ export async function readAtlasPerson(db: SupabaseClient, investigatorId: string
     mine<AtlasGrant>("atlas_grants", ["award_key"]),
     mine<AtlasGrantYear>("atlas_grant_years", ["fiscal_year", "project_number"]),
     mine<AtlasTrial>("atlas_trials", ["nct"]),
-    all<AtlasConnection>("atlas_connections", (from, to) => db.from("atlas_connections").select("*").eq("person_id_a", id).order("person_id_b", { ascending: true }).range(from, to)),
-    all<AtlasConnection>("atlas_connections", (from, to) => db.from("atlas_connections").select("*").eq("person_id_b", id).order("person_id_a", { ascending: true }).range(from, to)),
-    mine<AtlasSharedPaper>("atlas_shared_papers", ["pmid", "other_person_id"]),
+    opts.alone ? null : all<AtlasConnection>("atlas_connections", (from, to) => db.from("atlas_connections").select("*").eq("person_id_a", id).order("person_id_b", { ascending: true }).range(from, to)),
+    opts.alone ? null : all<AtlasConnection>("atlas_connections", (from, to) => db.from("atlas_connections").select("*").eq("person_id_b", id).order("person_id_a", { ascending: true }).range(from, to)),
+    opts.alone ? null : mine<AtlasSharedPaper>("atlas_shared_papers", ["pmid", "other_person_id"]),
     // Everyone's name and Prospera id, so a pair can name its other person and link to their page. One small read of the view.
-    all<AtlasPartner>("atlas_people_summary", (from, to) => db.from("atlas_people_summary").select("person_id, case_id, name, investigator_id, accepted_papers").order("person_id", { ascending: true }).range(from, to)),
+    opts.alone ? null : all<AtlasPartner>("atlas_people_summary", (from, to) => db.from("atlas_people_summary").select("person_id, case_id, name, investigator_id, accepted_papers").order("person_id", { ascending: true }).range(from, to)),
   ]);
 
   const connections = [...(asA ?? []), ...(asB ?? [])];

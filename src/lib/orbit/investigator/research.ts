@@ -117,12 +117,12 @@ export async function loadOpenCatalog(admin: SupabaseClient, today: string): Pro
 /** The directions the person chose to share, in the shape of their own. */
 const sharedOnly = async (admin: SupabaseClient, link: Pick<ResolvedLink, "investigatorId" | "teamId">): Promise<Direction[]> => (await readSharedDirections(admin, link.teamId, link.investigatorId)).map((d, i) => ({ id: `shared-${i}`, body: d.body, shared: true, createdAt: d.on }));
 
-export async function loadMyResearch(admin: SupabaseClient, link: Pick<ResolvedLink, "investigatorId" | "teamId">, today: string, opts: { /** False leaves what the person keeps private unread, for someone else looking (`view-as.ts`). */ own?: boolean } = {}): Promise<ResearchFacts | null> {
+export async function loadMyResearch(admin: SupabaseClient, link: Pick<ResolvedLink, "investigatorId" | "teamId">, today: string, opts: { /** False leaves what the person keeps private unread, for someone else looking (`view-as.ts`). */ own?: boolean; /** False leaves the older publication, award and trial tables unread: the redesigned page shows the Atlas record. */ tables?: boolean } = {}): Promise<ResearchFacts | null> {
   const [facts, publications, awards, trials, directions, cadence, outside, catalog] = await Promise.all([
     loadInvestigatorFacts(admin, link, today, { own: opts.own }),
-    readPublications(admin, link.investigatorId).catch(() => null),
-    readAwards(admin, link.investigatorId).catch(() => null),
-    readTrials(admin, link.investigatorId).catch(() => null),
+    opts.tables === false ? null : readPublications(admin, link.investigatorId).catch(() => null),
+    opts.tables === false ? null : readAwards(admin, link.investigatorId).catch(() => null),
+    opts.tables === false ? null : readTrials(admin, link.investigatorId).catch(() => null),
     opts.own === false ? sharedOnly(admin, link) : readOwnDirections(admin, link.investigatorId),
     readCadence(admin, link.teamId, link.investigatorId).catch(() => DEFAULT_CADENCE),
     opts.own === false ? Promise.resolve([]) : readOutside(admin, link.investigatorId),

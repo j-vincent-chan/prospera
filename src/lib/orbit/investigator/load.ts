@@ -13,8 +13,8 @@
  *     Outreach sender wrote, and the person's place on each notice;
  *   - what Prospera found for them: the profile's own reader
  *     (`loadInvestigatorFitSurface`) asked as an investigator, which leaves
- *     out possible leads. From each row this file takes the titles of the
- *     person's cited records and nothing else: not the reason, the gap, the
+ *     out possible leads. From each row this file takes the titles and the
+ *     numbers of the person's cited records and nothing else: not the reason, the gap, the
  *     tier or the score;
  *   - their own earlier answers;
  *   - the notices themselves, from the catalog the lists read.
@@ -26,11 +26,12 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadTeamFitEngine } from "@/lib/fit/flag";
 import { loadInvestigatorFitSurface } from "@/lib/fit/investigator-fits";
 import { resolveNoticeLinks } from "@/lib/funding-opportunities/notice-links";
-import { fromResponse, isPursuitStage, MAX_CARDS, type Answer, type AskedFact, type CardFacts, type CitedFact, type InvestigatorFacts, type InvitationFact, type PursuitStage } from "@/lib/orbit/investigator/model";
+import { fromResponse, isPursuitStage, MAX_CARDS, type Answer, type AskedFact, type CardFacts, type CitedFact, type CitedNumbers, type InvestigatorFacts, type InvitationFact, type PursuitStage } from "@/lib/orbit/investigator/model";
 import { readOwnAnswers } from "@/lib/orbit/investigator/private";
 import type { ResolvedLink } from "@/lib/orbit/links/store";
 import { CATALOG_COLUMNS, CATALOG_SOURCE, toCatalogNotice, type CatalogRow } from "@/lib/orbit/opportunities/catalog";
 import { citedKind } from "@/lib/orbit/opportunity/model";
+import { citedAwardsAndTrials, citedPmids } from "@/lib/orbit/people/raise-facts";
 import { loadOverlays } from "@/lib/orbit/today-load";
 import { matchKey } from "@/lib/review/decisions";
 import { loadTeamDecisions } from "@/lib/review/queries";
@@ -42,6 +43,13 @@ const READ_AT_ONCE = 100;
 const KIND_WORD = { paper: "Paper", award: "Award", trial: "Trial", record: "Record" } as const;
 
 const one = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? (v[0] ?? null) : (v ?? null));
+
+/** The records' own numbers, read from the titles stored with the match by the rule the office's profile uses. Nothing is matched by title. */
+function numbersOf(items: ReadonlyArray<{ id: string; title: string }>): CitedNumbers {
+  const ids = items.map((i) => i.id);
+  const titles = Object.fromEntries(items.map((i) => [i.id, i.title]));
+  return { pmids: citedPmids(ids, titles), ...citedAwardsAndTrials(ids, titles) };
+}
 
 type SentRow = {
   id: string;
@@ -104,6 +112,7 @@ export async function loadInvestigatorFacts(admin: SupabaseClient, link: Pick<Re
 
   // What Prospera found: the profile's own reader, asked as an investigator.
   const cited = new Map<string, CitedFact[]>();
+  const numbers = new Map<string, CitedNumbers>();
   const found: string[] = [];
   if (engine === "fit-v1" || engine === "fit-v3") {
     const [surface, decisions] = await Promise.all([
@@ -111,7 +120,8 @@ export async function loadInvestigatorFacts(admin: SupabaseClient, link: Pick<Re
       loadTeamDecisions(admin, teamId).catch(() => ({ available: false, byKey: new Map() })),
     ]);
     for (const row of surface?.recommended ?? []) {
-      // Only the titles of the person's own cited records are taken from the row.
+      // Only the titles and numbers of the person's own cited records are taken from the row.
+      numbers.set(row.opportunityId, numbersOf(row.disclosure.items));
       cited.set(row.opportunityId, row.disclosure.items.map((item) => ({ title: item.title, meta: item.meta?.trim() || null, kindWord: KIND_WORD[citedKind(item)] })));
       if (invitations.has(row.opportunityId)) continue;
       const decision = decisions.byKey.get(matchKey(row.opportunityId, investigatorId));
@@ -146,6 +156,7 @@ export async function loadInvestigatorFacts(admin: SupabaseClient, link: Pick<Re
       noticeUrl: resolveNoticeLinks(row).primary?.url ?? null,
       invitation: invitations.get(row.id) ?? null,
       cited: cited.get(row.id) ?? [],
+      ...(numbers.has(row.id) ? { numbers: numbers.get(row.id) } : {}),
       limited: overlay ? { cap: overlay.cap, internalDue: overlay.internalDue } : null,
       own: own.get(row.id) ?? null,
       asked: asked.get(row.id) ?? null,

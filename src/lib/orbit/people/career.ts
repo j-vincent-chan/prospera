@@ -13,6 +13,10 @@
  *     title. Which records an answer cites was decided when the notice was
  *     read against the record, and is stored. Nothing here judges one.
  *
+ * The same line is drawn on the person's own My research, spoken to them
+ * (`you`). Only words change with it: what is drawn, where, and every count
+ * are the same.
+ *
  * Which awards are the person's own is `isSharedProgram`'s call, and which
  * are still running is `ownFunding`'s, as on Funding and trials.
  *
@@ -238,8 +242,8 @@ const awardNumbers = (g: Pick<GrantRow, "number" | "key">): string[] => [...(g.n
  * `chosen` is the notice the address names. It is offered even where it is
  * not among the first few, as long as it is in the person's list.
  */
-export function buildCareer(input: { research: Pick<ResearchView, "papers" | "research" | "grants" | "trials">; listed: readonly ListedNotice[]; offered: readonly string[]; chosen?: string | null; firstName: string; today: string; funding?: OwnFunding }): CareerView {
-  const { research, today } = input;
+export function buildCareer(input: { research: Pick<ResearchView, "papers" | "research" | "grants" | "trials">; listed: readonly ListedNotice[]; offered: readonly string[]; chosen?: string | null; firstName: string; today: string; funding?: OwnFunding; /** The page is the person's own: the words speak to them, and `firstName` is not used. */ you?: boolean }): CareerView {
+  const { research, today, you } = input;
   const first = input.firstName;
   const grants = research.grants.rows;
   const trials = research.trials.rows;
@@ -326,8 +330,8 @@ export function buildCareer(input: { research: Pick<ResearchView, "papers" | "re
 
   // ---- Lanes: bars packed into rows. What is still running is placed first, then the most recent.
   const words: Record<CareerLaneId, [label: string, sub: string]> = {
-    own: [`${first}’s own grants`, "Money for their own research"],
-    programs: ["Programs", `Shared: ${first} helps run them`],
+    own: you ? ["Your own grants", "Money for your own research"] : [`${first}’s own grants`, "Money for their own research"],
+    programs: ["Programs", you ? "Shared: you help run them" : `Shared: ${first} helps run them`],
     studies: ["Studies", "From the public registry"],
   };
   const lanes: CareerLane[] = [];
@@ -387,20 +391,22 @@ export function buildCareer(input: { research: Pick<ResearchView, "papers" | "re
   if (undatedPapers) notes.push(`${count(undatedPapers, "paper has", "papers have")} no year on record and ${undatedPapers === 1 ? "is" : "are"} not drawn.`);
   const undatedBars = raw.filter((r) => !r.span).length;
   if (undatedBars) notes.push(`${count(undatedBars, "award or study has", "awards and studies have")} no date on record. ${undatedBars === 1 ? "It is" : "They are"} in the list below.`);
-  if (grants == null) notes.push("NIH awards are not loaded yet for this person, so no grant is drawn. That is not the same as having none.");
-  if (trials == null) notes.push("Clinical trials are not loaded yet for this person, so no study is drawn.");
+  if (grants == null) notes.push(`NIH awards are not loaded yet for ${you ? "you" : "this person"}, so no grant is drawn. That is not the same as having none.`);
+  if (trials == null) notes.push(`Clinical trials are not loaded yet for ${you ? "you" : "this person"}, so no study is drawn.`);
 
   const hasBars = lanes.length > 0;
   const sentence =
     mode === "list"
       ? dated
-        ? `${first} has ${count(dated, "dated record")} in Atlas, which is too few to draw. ${dated === 1 ? "It is" : "They are"} listed here.`
-        : `No dated paper, award or study is on record for ${first} in Atlas.`
-      : `${datedPapers.length ? `Each dash is a paper, and the bright ones ${first} led.` : `No dated paper is on record for ${first}.`}${hasBars ? ` ${datedPapers.length ? "Below them are" : "These are"} the grants and studies from the same years.` : ""}${offered.length ? " Choose a notice to outline the records its stored answer cites." : ""}`;
+        ? `${you ? "You have" : `${first} has`} ${count(dated, "dated record")} ${you ? "on file" : "in Atlas"}, which is too few to draw. ${dated === 1 ? "It is" : "They are"} listed here.`
+        : you
+          ? "No dated paper, award or study of yours is on file."
+          : `No dated paper, award or study is on record for ${first} in Atlas.`
+      : `${datedPapers.length ? `Each dash is a paper, and the bright ones ${you ? "you" : first} led.` : `No dated paper is on record for ${you ? "you" : first}.`}${hasBars ? ` ${datedPapers.length ? "Below them are" : "These are"} the grants and studies from the same years.` : ""}${offered.length ? (you ? " Choose an opportunity to light up the records that connected you with it." : " Choose a notice to outline the records its stored answer cites.") : ""}`;
 
   return {
     mode,
-    heading: `${first}’s career on one line`,
+    heading: you ? "Your career so far" : `${first}’s career on one line`,
     sentence,
     axis: firstYear != null && lastYear != null ? { first: firstYear, last: lastYear, ticks, today: { x: at(today), label: `Today, ${shortDay(today)}` } } : null,
     papers: { label: "Papers", sub: `${datedPapers.length.toLocaleString("en-US")}, by year`, dashes, max },

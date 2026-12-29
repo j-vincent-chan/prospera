@@ -12,8 +12,10 @@ import { FIXTURE_NOTICES, FIXTURE_PEOPLE, FIXTURE_TEAM, FIXTURE_TODAY, FIXTURE_V
 import { fixtureCatalog } from "@/lib/orbit/fixtures/catalog";
 import { fixturePageFacts } from "@/lib/orbit/fixtures/opportunity";
 import { fixturePublications } from "@/lib/orbit/fixtures/people";
+import { fixtureStoredDetails } from "@/lib/orbit/fixtures/raise";
 import { fixtureResearch } from "@/lib/orbit/fixtures/research";
 import type { GrantsAnswer } from "@/lib/orbit/people/atlas-source";
+import type { RecordAnswer } from "@/lib/orbit/investigator/me-research";
 import type { ResearchFacts } from "@/lib/orbit/investigator/research";
 import type { HolidayCalendar } from "@/lib/orbit/dates";
 import type { Order, Quick } from "@/lib/orbit/investigator/opp-order";
@@ -39,6 +41,7 @@ const SENT = new Set(["contacted", "replied_interested", "replied_not_now", "rep
 export function fixtureInvestigatorFacts(opts: { answered?: Answer | null; person?: FixturePersonKey; /** A looking aid: the first found card is marked outside the person's work. */ learned?: boolean } = {}): InvestigatorFacts {
   const maya = FIXTURE_PEOPLE.find((p) => p.key === (opts.person ?? "maya"))!;
   const cards: CardFacts[] = [];
+  const stored = fixtureStoredDetails(maya.id);
   for (const n of FIXTURE_NOTICES) {
     const facts = fixturePageFacts(n.id, { community: null, includeLeads: false });
     const me = facts?.people.find((p) => p.id === maya.id);
@@ -55,6 +58,7 @@ export function fixtureInvestigatorFacts(opts: { answered?: Answer | null; perso
         ? { messageRecipientId: `fixture-message-${n.key}`, recipientId: me.recipient!.id, itemId: `fixture-item-${n.key}`, senderName: FIXTURE_VIEWER.name, sentAt: me.recipient!.contactedAt ?? `${FIXTURE_TODAY}T17:00:00Z`, line: first ? "Your single-cell work on regulatory T cells is close to what this asks for." : null, answer: first ? (opts.answered ?? null) : null, answeredAt: first && opts.answered ? `${FIXTURE_TODAY}T18:00:00Z` : null, note: null }
         : null,
       cited: me.cited.map((c) => ({ title: c.title, meta: c.meta?.trim() || null, kindWord: KIND_WORD[citedKind(c)] })),
+      ...(stored.has(n.id) ? { numbers: { pmids: stored.get(n.id)!.pmids, awards: stored.get(n.id)!.awards, trials: stored.get(n.id)!.trials } } : {}),
       limited: facts.overlay ? { cap: facts.overlay.cap, internalDue: facts.overlay.internalDue } : null,
       own: null,
     });
@@ -150,4 +154,17 @@ export async function fixtureGrants(look?: string | string[]): Promise<GrantsAns
   if (look === "slow") await new Promise((done) => setTimeout(done, 3000));
   const maya = FIXTURE_PEOPLE.find((p) => p.key === "maya")!;
   return { state: "ready", grants: fixtureResearch(maya.id)?.grants ?? null };
+}
+
+/**
+ * The invented record for My research. `look` is a looking aid (`?record=`):
+ * someone Atlas does not hold, a copy that cannot be read, and someone with
+ * too few records to draw. `papers` makes the record hold that many papers.
+ */
+export function fixtureMeRecord(look?: string | string[], papers?: string | string[]): RecordAnswer {
+  if (look === "none") return { state: "not_in_atlas" };
+  if (look === "unread") return { state: "unavailable" };
+  const want = look === "few" ? 2 : typeof papers === "string" && /^\d{1,3}$/.test(papers) ? Number(papers) : null;
+  const record = fixtureResearch(FIXTURE_PEOPLE.find((p) => p.key === "maya")!.id, { papers: want })!;
+  return { state: "ready", record: look === "few" ? { ...record, grants: null, trials: [] } : record };
 }

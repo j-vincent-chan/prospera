@@ -7,8 +7,9 @@ import { bringBackMatchAction, shortlistMatchAction } from "@/app/actions/orbit-
 import { loadRaiseDetailAction } from "@/app/actions/orbit-raise-actions";
 import { button, fold, foldSummary, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
 import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
-import { TierMark } from "@/components/orbit/tier-mark";
 import { PersonEvidence, type EvidenceOf } from "@/components/orbit/people/person-evidence";
+import { partHead } from "@/components/orbit/people/profile-parts";
+import { TierMark } from "@/components/orbit/tier-mark";
 import { WriteComposer, type WriteRequest } from "@/components/orbit/write/composer";
 import type { PersonPage } from "@/lib/orbit/people/model";
 import { MADE_WORDS, dateLine, type LeftOut, type MadePart, type MadeView, type RaiseGroup, type RaiseRecord, type RaiseRow, type RaiseView, type RenewalRow } from "@/lib/orbit/people/raise";
@@ -23,8 +24,6 @@ const h2 = "font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink";
 const h3 = "text-[17px] font-semibold text-orbit-ink";
 const titleLink = "inline-flex min-h-[28px] items-center text-[16px] font-semibold text-orbit-ink hover:text-orbit-ink hover:underline hover:underline-offset-4 max-[900px]:min-h-[44px]";
 const part = "flex flex-col gap-1.5";
-/** The small label over each part of the evidence, at the smallest size the profile sets text in. */
-export const partHead = "font-orbit-mono text-[13px] font-medium uppercase leading-[1.45] tracking-[0.05em] text-orbit-muted";
 const chip = "inline-flex min-h-[44px] items-center rounded-[7px] border border-orbit-line px-3 text-[14px] font-[580] text-orbit-ink hover:bg-orbit-raised hover:text-orbit-ink disabled:cursor-not-allowed disabled:opacity-45";
 
 /** The color of each part of the bar. The count and the name stand beside it in words, so the color is never the only sign. */

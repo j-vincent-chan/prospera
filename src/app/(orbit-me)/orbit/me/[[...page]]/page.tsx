@@ -5,6 +5,7 @@ import { InvestigatorNav } from "@/components/orbit/investigator/investigator-na
 import { MeOpportunitiesScreen } from "@/components/orbit/investigator/me-opportunities-screen";
 import { MeOpportunityScreen } from "@/components/orbit/investigator/me-opportunity-screen";
 import { MePursuitsScreen } from "@/components/orbit/investigator/me-pursuits-screen";
+import { MeResearchScreen } from "@/components/orbit/investigator/me-research-screen";
 import { MeTimeChart } from "@/components/orbit/investigator/me-time-chart";
 import { MeTodayScreen } from "@/components/orbit/investigator/me-today-screen";
 import { PursuitsScreen } from "@/components/orbit/investigator/pursuits-screen";
@@ -12,11 +13,13 @@ import { RecordScreen } from "@/components/orbit/investigator/record-screen";
 import { ResearchScreen } from "@/components/orbit/investigator/research-screen";
 import { SearchScreen } from "@/components/orbit/investigator/search-screen";
 import { getOrbitContext } from "@/lib/orbit/context";
-import { fixtureGrants, fixtureInvestigatorFacts, fixtureNoticeDetail, fixturePursuitFacts, fixtureResearchFacts } from "@/lib/orbit/fixtures/investigator";
+import { fixtureGrants, fixtureInvestigatorFacts, fixtureMeRecord, fixtureNoticeDetail, fixturePursuitFacts, fixtureResearchFacts } from "@/lib/orbit/fixtures/investigator";
 import { FIXTURES_BANNER } from "@/lib/orbit/fixtures/mode";
 import { fixtureRecordFacts } from "@/lib/orbit/fixtures/record";
 import { loadInvestigatorFacts } from "@/lib/orbit/investigator/load";
 import { buildMePursuits } from "@/lib/orbit/investigator/me-pursuits";
+import { buildMeResearch } from "@/lib/orbit/investigator/me-research";
+import { loadMeRecord } from "@/lib/orbit/investigator/me-research-load";
 import { buildInvestigatorPage, isAnswer } from "@/lib/orbit/investigator/model";
 import { buildMeOpportunities } from "@/lib/orbit/investigator/opportunities";
 import { buildMeOpportunity, NO_DETAIL } from "@/lib/orbit/investigator/opportunity";
@@ -94,6 +97,12 @@ export default async function OwnPages({ params, searchParams }: { params: { pag
         <RecordScreen token={OWN_ACCOUNT} page={buildRecordPage(facts)} />
       </Framed>
     );
+  }
+
+  if (active === "research" && investigatorV2On()) {
+    const [facts, answer] = opened ? await Promise.all([loadMyResearch(opened.admin, opened.link, context.today, { tables: false }), loadMeRecord(opened.admin, opened.link, context.today)]) : [fixtureResearchFacts({ learned: searchParams?.learned === "1" }), fixtureMeRecord(searchParams?.record, searchParams?.papers)];
+    if (!facts) notFound();
+    return <MeResearchScreen token={OWN_ACCOUNT} page={buildMeResearch({ facts, answer })} record={recordOn()} />;
   }
 
   if (active === "research") {

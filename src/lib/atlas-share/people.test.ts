@@ -151,6 +151,16 @@ describe("reading one person from the copy", () => {
     expect(reads.every((t) => t.startsWith("atlas_"))).toBe(true);
   });
 
+  it("asks for no other person where the page is the person's own, and gives the same record", async () => {
+    const whole = await readAtlasPerson(fakeDb(copyOf()).db, "inv-ana");
+    const { db, reads } = fakeDb(copyOf());
+    const own = await readAtlasPerson(db, "inv-ana", { alone: true });
+    if (own.state !== "ready" || whole.state !== "ready") throw new Error("not read");
+    expect(own.person).toEqual({ ...whole.person, connections: [], sharedPapers: [], partners: new Map() });
+    expect(reads.filter((t) => t === "atlas_connections" || t === "atlas_shared_papers")).toEqual([]);
+    expect(reads.filter((t) => t === "atlas_people_summary")).toHaveLength(1);
+  });
+
   it("finds the pairs a person is the second side of", async () => {
     const { db } = fakeDb(copyOf());
     const answer = await readAtlasPerson(db, "inv-bo");
