@@ -90,3 +90,15 @@ export const HEADING_SHARE_POINTS = 10;
 
 /** How many themes "Where the work is heading" shows: the ones that moved most. */
 export const HEADING_THEMES = 3;
+
+// ---------------------------------------------------------------------------
+// Connections: also in range (spec section 11)
+// ---------------------------------------------------------------------------
+
+/** At most this many people are listed as also in range for what might be raised. */
+export const ALSO_PEOPLE = 6;
+/** The list is read from at most this many of the person's listed notices, the ones "What to raise" shows first. Each is read the way its own page reads it, so the number is kept small. */
+export const ALSO_NOTICES = 7;
+/** A person in the list names at most this many notices; the rest are counted. */
+export const ALSO_NOTICES_NAMED = 2;
+
