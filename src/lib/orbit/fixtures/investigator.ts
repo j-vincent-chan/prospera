@@ -13,8 +13,11 @@ import { fixtureCatalog } from "@/lib/orbit/fixtures/catalog";
 import { fixturePageFacts } from "@/lib/orbit/fixtures/opportunity";
 import { fixturePublications } from "@/lib/orbit/fixtures/people";
 import { fixtureStoredDetails } from "@/lib/orbit/fixtures/raise";
+import { fixtureCorrections } from "@/lib/orbit/fixtures/record";
 import { fixtureResearch } from "@/lib/orbit/fixtures/research";
 import type { GrantsAnswer } from "@/lib/orbit/people/atlas-source";
+import type { ResearchRecord } from "@/lib/orbit/people/research";
+import { applyCorrections } from "@/lib/orbit/record/rules";
 import type { RecordAnswer } from "@/lib/orbit/investigator/me-research";
 import type { ResearchFacts } from "@/lib/orbit/investigator/research";
 import type { HolidayCalendar } from "@/lib/orbit/dates";
@@ -142,18 +145,22 @@ export function fixtureResearchFacts(opts: { learned?: boolean } = {}): Research
   };
 }
 
+/** The invented record with the invented person's own corrections over it, as the live loaders lay them. */
+const corrected = (id: string, record: ResearchRecord): ResearchRecord => applyCorrections(record, fixtureCorrections(id), { who: null, today: FIXTURE_TODAY }).record;
+
 /**
  * The invented grants for the chart on Today. `look` is a looking aid
  * (`?grants=`): someone Atlas does not hold, a copy that cannot be read,
  * grants not loaded, and a second of waiting for them.
  */
-export async function fixtureGrants(look?: string | string[]): Promise<GrantsAnswer> {
+export async function fixtureGrants(look?: string | string[], changes = false): Promise<GrantsAnswer> {
   if (look === "none") return { state: "not_in_atlas" };
   if (look === "unread") return { state: "unavailable" };
   if (look === "unloaded") return { state: "ready", grants: null };
   if (look === "slow") await new Promise((done) => setTimeout(done, 3000));
   const maya = FIXTURE_PEOPLE.find((p) => p.key === "maya")!;
-  return { state: "ready", grants: fixtureResearch(maya.id)?.grants ?? null };
+  const record = fixtureResearch(maya.id)!;
+  return { state: "ready", grants: (changes ? corrected(maya.id, record) : record).grants };
 }
 
 /**
@@ -161,10 +168,12 @@ export async function fixtureGrants(look?: string | string[]): Promise<GrantsAns
  * someone Atlas does not hold, a copy that cannot be read, and someone with
  * too few records to draw. `papers` makes the record hold that many papers.
  */
-export function fixtureMeRecord(look?: string | string[], papers?: string | string[]): RecordAnswer {
+export function fixtureMeRecord(look?: string | string[], papers?: string | string[], changes = false): RecordAnswer {
   if (look === "none") return { state: "not_in_atlas" };
   if (look === "unread") return { state: "unavailable" };
   const want = look === "few" ? 2 : typeof papers === "string" && /^\d{1,3}$/.test(papers) ? Number(papers) : null;
-  const record = fixtureResearch(FIXTURE_PEOPLE.find((p) => p.key === "maya")!.id, { papers: want })!;
+  const maya = FIXTURE_PEOPLE.find((p) => p.key === "maya")!.id;
+  const held = fixtureResearch(maya, { papers: want })!;
+  const record = changes ? corrected(maya, held) : held;
   return { state: "ready", record: look === "few" ? { ...record, grants: null, trials: [] } : record };
 }

@@ -198,6 +198,19 @@ describe("who can reach a private answer", () => {
     for (const path of ["src/components/orbit/investigator/me-research-screen.tsx", "src/components/orbit/investigator/me-ring.tsx", "src/components/orbit/people/career-drawing.tsx", "src/components/orbit/people/paper-list.tsx", "src/components/orbit/people/profile-parts.tsx"]) expect(text(path), path).not.toMatch(/person-raise|tier-mark|orbit\/tiers|TIER_|@\/lib\/fit|supabase|Action\(|localStorage|sessionStorage|document\.cookie/);
   });
 
+  it("My record writes through the two correction actions alone, reads one person's own record, and never touches a fit", () => {
+    const text = (path: string) => sources.find((f) => f.path === path)!.text;
+    expect(naming("loadRecordFacts").filter((p) => p.includes("(orbit-me)"))).toEqual(["src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx"]);
+    expect(text("src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx")).toContain("loadRecordFacts(opened.admin, opened.link, context.today)");
+    expect(text("src/lib/orbit/record/load.ts")).toContain("readAtlasRecord(admin, link.investigatorId, { alone: true })");
+    const screen = text("src/components/orbit/investigator/me-record-screen.tsx");
+    expect(Array.from(new Set(screen.match(/\b\w+Action\b/g)))).toEqual(["saveCorrectionAction", "undoCorrectionAction"]);
+    expect(screen).not.toMatch(/@\/lib\/fit|tier|supabase|console\.|localStorage|sessionStorage|document\.cookie/i);
+    expect(text("src/lib/orbit/investigator/me-record.ts")).not.toMatch(/@\/lib\/fit|supabase|console\.|(?<!Array)\.from\(/);
+    // A correction never reaches matching: nothing that grades or lists matches reads one.
+    expect(sources.filter((f) => !isTest(f.path) && /record_corrections|record\/(store|rules)"/.test(f.text) && /^src\/lib\/(fit|review|outreach)\//.test(f.path)).map((f) => f.path)).toEqual([]);
+  });
+
   it("the numbers of cited records are read for My research alone", () => {
     expect(sources.filter((f) => !isTest(f.path) && /\.numbers\b/.test(f.text) && /^src\/(lib|components)\/orbit\/(investigator|brief)\//.test(f.path)).map((f) => f.path)).toEqual(["src/lib/orbit/investigator/me-research.ts"]);
   });
