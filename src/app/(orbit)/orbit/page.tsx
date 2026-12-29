@@ -2,12 +2,12 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { TodayScreen } from "@/components/orbit/today/today-screen";
 import { getOrbitContext } from "@/lib/orbit/context";
-import { chosenCommunity, COMMUNITY_PARAM } from "@/lib/orbit/paths";
+import { COMMUNITY_PARAM, ORBIT_LABELS, chosenCommunity } from "@/lib/orbit/paths";
 import { loadToday } from "@/lib/orbit/today-load";
 import { STRIP_VIEW_COOKIE, stripViewOf } from "@/lib/orbit/today-strip";
 import type { OrbitPageProps } from "./section-page";
 
-export const metadata: Metadata = { title: "Today" };
+export const metadata: Metadata = { title: ORBIT_LABELS.today };
 
 /** Fixtures mode only: `?dates=25` draws the strip with that many invented dates, to look at it with none, one or many (`?dates=160` for a day that holds dozens). */
 function stripDatesOf(value: string | string[] | undefined): number | null {

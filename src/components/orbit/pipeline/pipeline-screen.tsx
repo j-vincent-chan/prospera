@@ -8,7 +8,7 @@ import { button, field, fold, foldSummary, labelled, lines as linesField, overli
 import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
 import { OrbitPanel } from "@/components/orbit/orbit-panel";
 import { countOf } from "@/lib/orbit/dates";
-import { ORBIT_ROOT } from "@/lib/orbit/paths";
+import { ORBIT_LABELS, ORBIT_ROOT } from "@/lib/orbit/paths";
 import { LOG_ON_NOTICE_MAX, LOG_ON_PERSON_MAX, suggestPerson, type DateRow, type Move, type PipelineColumn, type PipelinePage, type PipelineRow, type Tone } from "@/lib/orbit/pipeline/model";
 import { cn } from "@/lib/utils/cn";
 
@@ -257,7 +257,7 @@ function LogPanel({ open, people, pending, onClose, onFile }: { open: boolean; p
     <OrbitPanel open onClose={onClose} label="Log a conversation">
       <div className="flex items-start gap-3">
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <p className={cn(overline, "text-orbit-blue")}>Pipeline</p>
+          <p className={cn(overline, "text-orbit-blue")}>{ORBIT_LABELS.pipeline}</p>
           <h2 className="font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">Log a conversation</h2>
         </div>
         <CloseButton onClose={onClose} />
@@ -324,7 +324,7 @@ function LogPanel({ open, people, pending, onClose, onFile }: { open: boolean; p
           <p>
             A note about anyone can be added on their page, under{" "}
             <Link href={`${ORBIT_ROOT}/people`} className={link}>
-              People
+              {ORBIT_LABELS.people}
             </Link>
             .
           </p>
@@ -390,7 +390,7 @@ export function PipelineScreen({ page }: { page: PipelinePage }) {
       </div>
 
       <div className="mt-3.5 flex flex-wrap items-center gap-2.5">
-        <nav aria-label="Pipeline views" className="flex flex-wrap gap-2.5">
+        <nav aria-label={`${ORBIT_LABELS.pipeline} views`} className="flex flex-wrap gap-2.5">
           <Link href={page.hrefs.stage} aria-current={page.view === "stage" ? "page" : undefined} className={cn(chip, page.view === "stage" ? "border-orbit-blue text-orbit-ink hover:text-orbit-ink" : "border-orbit-line text-orbit-text hover:text-orbit-text")}>
             By stage
           </Link>

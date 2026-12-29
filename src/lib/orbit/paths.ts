@@ -13,17 +13,26 @@ export function isOrbitPath(path: string): boolean {
   return path === ORBIT_ROOT || path.startsWith(`${ORBIT_ROOT}/`);
 }
 
-export type OrbitSectionId = "today" | "opportunities" | "people" | "pipeline" | "landscape";
+/** Strategist navigation, page titles, and back links share these labels. Section IDs stay stable for existing URLs. */
+export const ORBIT_LABELS = {
+  today: "Today",
+  opportunities: "Funding",
+  people: "Investigators",
+  pipeline: "Outreach",
+  landscape: "Insights",
+} as const;
+
+export type OrbitSectionId = keyof typeof ORBIT_LABELS;
 
 export type OrbitSection = { id: OrbitSectionId; label: string; href: string };
 
 /** The five sections, in the order the header and the phone tab bar show them (Decisions: this replaces N2 inside Orbit only). */
 export const ORBIT_SECTIONS: readonly OrbitSection[] = [
-  { id: "today", label: "Today", href: ORBIT_ROOT },
-  { id: "opportunities", label: "Opportunities", href: `${ORBIT_ROOT}/opportunities` },
-  { id: "people", label: "People", href: `${ORBIT_ROOT}/people` },
-  { id: "pipeline", label: "Pipeline", href: `${ORBIT_ROOT}/pipeline` },
-  { id: "landscape", label: "Landscape", href: `${ORBIT_ROOT}/landscape` },
+  { id: "today", label: ORBIT_LABELS.today, href: ORBIT_ROOT },
+  { id: "opportunities", label: ORBIT_LABELS.opportunities, href: `${ORBIT_ROOT}/opportunities` },
+  { id: "people", label: ORBIT_LABELS.people, href: `${ORBIT_ROOT}/people` },
+  { id: "pipeline", label: ORBIT_LABELS.pipeline, href: `${ORBIT_ROOT}/pipeline` },
+  { id: "landscape", label: ORBIT_LABELS.landscape, href: `${ORBIT_ROOT}/landscape` },
 ];
 
 /** Pure. The section a path belongs to: Today for `/orbit` itself, otherwise the section whose address the path sits under. Null outside Orbit. */

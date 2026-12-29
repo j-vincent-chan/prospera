@@ -130,7 +130,7 @@ describe("by stage, as the server renders it", () => {
     const markup = html(<PipelineScreen page={pageOf("stage", false, { community: { label: "ImmunoX", slug: "immunox" } })} />);
     expect(markup).toMatch(/<a[^>]*aria-current="page"[^>]*href="\/orbit\/pipeline\?community=immunox"|<a[^>]*href="\/orbit\/pipeline\?community=immunox"[^>]*aria-current="page"/);
     expect(markup).toContain('href="/orbit/pipeline?view=dates&amp;community=immunox"');
-    expect(words(markup)).toContain("Pipeline · ImmunoX");
+    expect(words(markup)).toContain("Outreach · ImmunoX");
   });
 
   it("shows the first rows of a long Outcome column, and the rest on request", async () => {
@@ -349,6 +349,6 @@ describe("logging a conversation", () => {
   it("says there is nobody to file under when no one has a place", async () => {
     const { panel } = await open(pageOf("stage", false, { live: [], ended: [] }));
     expect(text(panel)).toContain("Nobody has a place on an opportunity yet, so there is no conversation to file here.");
-    expect(named(panel, "People")!.getAttribute("href")).toBe("/orbit/people");
+    expect(named(panel, "Investigators")!.getAttribute("href")).toBe("/orbit/people");
   });
 });

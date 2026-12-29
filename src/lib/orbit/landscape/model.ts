@@ -33,7 +33,7 @@ import type { MapScope } from "@/lib/orbit/connections/model";
 import type { Pack } from "@/lib/orbit/connections/pack";
 import { DEFAULT_REQUEST } from "@/lib/orbit/opportunities/request";
 import { countOf } from "@/lib/orbit/dates";
-import { ORBIT_ROOT, opportunityHref, personHref, withCommunity } from "@/lib/orbit/paths";
+import { ORBIT_LABELS, ORBIT_ROOT, opportunityHref, personHref, withCommunity } from "@/lib/orbit/paths";
 import { namedThemes, RING_MIN_PAPERS, SMALL_RING_DASHES, THEME_SOURCE, type SmallRing } from "@/lib/orbit/ring";
 
 // ---------------------------------------------------------------------------
@@ -500,7 +500,7 @@ export function buildLandscape(facts: LandscapeFacts): LandscapePage {
   const slug = facts.community?.slug ?? null;
   const body = facts.view === "community" ? buildCommunity(facts) : facts.view === "themes" ? buildThemes(facts) : facts.view === "awards" ? buildAwards(facts) : facts.view === "connections" ? buildConnections(facts) : buildGaps(facts);
   return {
-    overline: `Landscape · ${facts.community?.label ?? "All communities"}`,
+    overline: `${ORBIT_LABELS.landscape} · ${facts.community?.label ?? "All communities"}`,
     headline: facts.view === "connections" ? CONNECTIONS_HEADLINE : "Where the gaps are.",
     tabs: LANDSCAPE_VIEWS.map((view) => ({ view, word: VIEW_WORD[view], href: landscapeHref(view, slug), current: view === facts.view })),
     body,

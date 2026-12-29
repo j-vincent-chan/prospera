@@ -68,7 +68,7 @@ describe("the address", () => {
 
   it("offers every view as a tab, and marks the one that is open", () => {
     const page = buildLandscape(awards({ community: { label: "ImmunoX", slug: "immunox" } }));
-    expect(page.overline).toBe("Landscape · ImmunoX");
+    expect(page.overline).toBe("Insights · ImmunoX");
     expect(page.headline).toBe("Where the gaps are.");
     expect(page.tabs.map((t) => [t.word, t.current, t.href])).toEqual([
       ["The community", false, "/orbit/landscape?community=immunox"],
@@ -77,7 +77,7 @@ describe("the address", () => {
       ["Gaps", false, "/orbit/landscape?view=gaps&community=immunox"],
       ["Connections", false, "/orbit/landscape?view=connections&community=immunox"],
     ]);
-    expect(buildLandscape(awards()).overline).toBe("Landscape · All communities");
+    expect(buildLandscape(awards()).overline).toBe("Insights · All communities");
     for (const facts of [community(), themes(), awards(), gaps(), connections()]) expect(buildLandscape(facts).body.view).toBe(facts.view);
   });
 });
@@ -85,7 +85,7 @@ describe("the address", () => {
 describe("the map of everyone", () => {
   it("hands the screen what the map is drawn from, under a headline of its own", () => {
     const page = buildLandscape(connections({ community: { label: "ImmunoX", slug: "immunox" } }));
-    expect(page.overline).toBe("Landscape · ImmunoX");
+    expect(page.overline).toBe("Insights · ImmunoX");
     expect(page.headline).toBe("Who works with whom.");
     expect(page.tabs.find((t) => t.current)).toMatchObject({ view: "connections", word: "Connections" });
     // The same objects, untouched: the rules that read them are Atlas's, and run in the browser.

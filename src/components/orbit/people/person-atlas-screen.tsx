@@ -13,7 +13,7 @@ import { PersonScreen } from "@/components/orbit/people/person-screen";
 import { RunwayChartView } from "@/components/orbit/people/runway-chart";
 import { fingerprintLabels, fingerprintReadout, geo, glyph, hexOf, PLAIN_GLYPH, type FingerprintPerson } from "@/lib/orbit/atlas/geometry";
 import type { PersonConnections } from "@/lib/orbit/connections/load";
-import { ORBIT_ROOT, withCommunity } from "@/lib/orbit/paths";
+import { ORBIT_LABELS, ORBIT_ROOT, withCommunity } from "@/lib/orbit/paths";
 import type { PersonPage } from "@/lib/orbit/people/model";
 import { grantRoleWord, grantStatusWord, PERSON_TABS, RUNWAY_CAVEAT, type PersonTab, type ResearchView, type Runway } from "@/lib/orbit/people/research";
 import { cn } from "@/lib/utils/cn";
@@ -580,7 +580,7 @@ function NoRecord({ page, missing = "not_in_atlas", community, children }: { pag
     <div className="flex flex-col" data-person="atlas" data-record={missing}>
       <p className="pt-[clamp(14px,2vw,26px)]">
         <Link href={withCommunity(`${ORBIT_ROOT}/people`, community)} className={quiet}>
-          <span aria-hidden="true">←</span> People
+          <span aria-hidden="true">←</span> {ORBIT_LABELS.people}
         </Link>
       </p>
       <header className="flex flex-col gap-3 pb-1 pt-2">
@@ -643,7 +643,7 @@ function WithRecord({ page, research, tab: first, community, connections, childr
     <div className="flex flex-col" data-person="atlas">
       <p className="pt-[clamp(14px,2vw,26px)]">
         <Link href={withCommunity(`${ORBIT_ROOT}/people`, community)} className={quiet}>
-          <span aria-hidden="true">←</span> People
+          <span aria-hidden="true">←</span> {ORBIT_LABELS.people}
         </Link>
       </p>
 

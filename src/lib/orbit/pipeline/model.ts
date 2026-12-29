@@ -25,7 +25,7 @@
  * exactly the cases where the board leaves it out.
  */
 import { calendarDaysBetween, countOf, shortDate } from "@/lib/orbit/dates";
-import { EVIDENCE_PARAM, ORBIT_ROOT, opportunityHref, personHref, withCommunity } from "@/lib/orbit/paths";
+import { EVIDENCE_PARAM, ORBIT_LABELS, ORBIT_ROOT, opportunityHref, personHref, withCommunity } from "@/lib/orbit/paths";
 import { STATE_WORD, type OrbitState } from "@/lib/orbit/state";
 import type { MatchState as BoardState, PursuitStage } from "@/lib/outreach/matches";
 import { OUTCOME_LABEL, type Outcome, type OutreachStage, type RecipientStatus } from "@/lib/outreach/types";
@@ -560,7 +560,7 @@ export function buildPipeline(facts: PipelineFacts): PipelinePage {
 
   return {
     view: facts.view,
-    overline: `Pipeline · ${facts.community?.label ?? "All communities"}`,
+    overline: `${ORBIT_LABELS.pipeline} · ${facts.community?.label ?? "All communities"}`,
     headline: "Where everything stands.",
     hrefs: { stage: pipelineHref("stage", slug), dates: pipelineHref("dates", slug) },
     notes,

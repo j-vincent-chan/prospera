@@ -17,7 +17,7 @@ import { overline, primary, quiet } from "@/components/orbit/opportunity/styles"
 import { OutreachEmailPreview } from "@/components/outreach/email-preview";
 import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
 import { CADENCE_WORD, type BriefAction, type BriefPlan, type BriefRow } from "@/lib/orbit/brief/model";
-import { opportunityHref, personHref } from "@/lib/orbit/paths";
+import { ORBIT_LABELS, opportunityHref, personHref } from "@/lib/orbit/paths";
 import { cn } from "@/lib/utils/cn";
 
 const GROUPS: Array<{ action: BriefAction; title: string; note: string }> = [
@@ -155,7 +155,7 @@ export function BriefScreen({ plan, community }: { plan: BriefPlan; community: s
       )}
       <p className="mb-0 mt-8">
         <Link href="/orbit/people" className={quiet}>
-          ← People
+          ← {ORBIT_LABELS.people}
         </Link>
       </p>
     </div>

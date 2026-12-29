@@ -22,7 +22,7 @@ import type { PersonPhoto } from "@/lib/orbit/photos";
 import { countOf, shortDate, type HolidayCalendar } from "@/lib/orbit/dates";
 import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
 import { dateFact, timingOf } from "@/lib/orbit/opportunity/model";
-import { EVIDENCE_PARAM, opportunityHref, personHref } from "@/lib/orbit/paths";
+import { EVIDENCE_PARAM, ORBIT_LABELS, opportunityHref, personHref } from "@/lib/orbit/paths";
 import { buildRing, miniRing, ringLabel, ringOmissions, ringWords, sectorLine, type MiniRing, type Ring, type RingSource } from "@/lib/orbit/ring";
 import { OPEN_STATES, STATE_WORD, type OrbitState, type StoredTier } from "@/lib/orbit/state";
 import { orbitTier, type OrbitTier } from "@/lib/orbit/tiers";
@@ -163,7 +163,7 @@ export function buildPeople(facts: PeopleFacts): PeoplePage {
   if (facts.matching === "ready" && rows.length) notes.push("Open counts only the notices Prospera has read against a person’s record. None in range does not mean nothing fits.");
 
   return {
-    overline: `People · ${facts.community?.label ?? "All communities"}`,
+    overline: `${ORBIT_LABELS.people} · ${facts.community?.label ?? "All communities"}`,
     headline: "Who needs what.",
     notes,
     rows,

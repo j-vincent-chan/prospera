@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import { PipelineScreen } from "@/components/orbit/pipeline/pipeline-screen";
 import { getOrbitContext } from "@/lib/orbit/context";
-import { chosenCommunity, COMMUNITY_PARAM } from "@/lib/orbit/paths";
+import { COMMUNITY_PARAM, ORBIT_LABELS, chosenCommunity } from "@/lib/orbit/paths";
 import { loadPipeline } from "@/lib/orbit/pipeline/load";
 import { pipelineViewOf } from "@/lib/orbit/pipeline/model";
 import type { OrbitPageProps } from "../section-page";
 
-export const metadata: Metadata = { title: "Pipeline" };
+export const metadata: Metadata = { title: ORBIT_LABELS.pipeline };
 
 /**
  * Pipeline (spec section 9). The gate comes first, as on every Orbit page:

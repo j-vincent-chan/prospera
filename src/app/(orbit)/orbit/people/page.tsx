@@ -3,13 +3,13 @@ import Link from "next/link";
 import { PeopleAtlasScreen } from "@/components/orbit/people/people-atlas-screen";
 import { PeopleScreen } from "@/components/orbit/people/people-screen";
 import { getOrbitContext } from "@/lib/orbit/context";
-import { chosenCommunity, COMMUNITY_PARAM, withCommunity } from "@/lib/orbit/paths";
+import { COMMUNITY_PARAM, ORBIT_LABELS, chosenCommunity, withCommunity } from "@/lib/orbit/paths";
 import { loadPeople } from "@/lib/orbit/people/load";
 import { withResearch } from "@/lib/orbit/people/research";
 import { loadPeopleResearch, peopleAtlasOn } from "@/lib/orbit/people/research-load";
 import type { OrbitPageProps } from "../section-page";
 
-export const metadata: Metadata = { title: "People" };
+export const metadata: Metadata = { title: ORBIT_LABELS.people };
 
 /**
  * People (spec section 7). The gate comes first, as on every Orbit page:

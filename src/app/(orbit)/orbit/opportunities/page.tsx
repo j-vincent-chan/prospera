@@ -3,10 +3,10 @@ import { OpportunitiesScreen } from "@/components/orbit/opportunities/opportunit
 import { getOrbitContext } from "@/lib/orbit/context";
 import { readOppRequest } from "@/lib/orbit/opportunities/address";
 import { loadOpportunities } from "@/lib/orbit/opportunities/load";
-import { chosenCommunity, COMMUNITY_PARAM } from "@/lib/orbit/paths";
+import { COMMUNITY_PARAM, ORBIT_LABELS, chosenCommunity } from "@/lib/orbit/paths";
 import type { OrbitPageProps } from "../section-page";
 
-export const metadata: Metadata = { title: "Opportunities" };
+export const metadata: Metadata = { title: ORBIT_LABELS.opportunities };
 
 /**
  * Orbit's Opportunities (spec §3). The gate comes first, as on every Orbit

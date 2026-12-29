@@ -135,7 +135,7 @@ describe("the stage counts", () => {
 
   it("counts only the chosen community's people, in the columns and in the sentence", () => {
     const page = buildPipeline(facts({ live: rows, members: new Set([uid(1), uid(3), uid(9)]), community: { label: "ImmunoX", slug: "immunox" } }));
-    expect(page.overline).toBe("Pipeline · ImmunoX");
+    expect(page.overline).toBe("Outreach · ImmunoX");
     expect(page.columns.map((c) => c.count)).toEqual([1, 0, 1, 0, 0]);
     expect(page.notAsked).toBe(1);
     expect(page.tally).toContain("the other 2 of the 3 matches");

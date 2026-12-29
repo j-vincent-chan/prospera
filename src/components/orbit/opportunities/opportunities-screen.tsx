@@ -8,7 +8,7 @@ import { useOrbitToast } from "@/components/orbit/orbit-toast";
 import { TierMark } from "@/components/orbit/tier-mark";
 import { useSubmitTransition } from "@/lib/hooks/use-submit-transition";
 import { OPPORTUNITIES_SEARCH_PATH, oppAddress, oppQuery } from "@/lib/orbit/opportunities/address";
-import { opportunityHref } from "@/lib/orbit/paths";
+import { ORBIT_LABELS, opportunityHref } from "@/lib/orbit/paths";
 import type { OpportunitiesPayload } from "@/lib/orbit/opportunities/load";
 import type { ForecastCard, OppRow } from "@/lib/orbit/opportunities/model";
 import { OPP_SORTS, OPP_VIEWS, PAGE_STEP, SORT_WORD, VIEW_WORD, type OppRequest, type OppSort, type OppView } from "@/lib/orbit/opportunities/request";
@@ -275,7 +275,7 @@ export function OpportunitiesScreen({ initial, community, noticeLinks }: Props) 
   return (
     <div className="flex flex-col">
       <div className="flex flex-col gap-4 pb-2.5 pt-[clamp(22px,2.8vw,42px)]">
-        <p className={overline}>Opportunities · {community?.label ?? "All communities"}</p>
+        <p className={overline}>{ORBIT_LABELS.opportunities} · {community?.label ?? "All communities"}</p>
         <h1 className="text-balance font-orbit-serif text-orbit-h1 font-[450] text-orbit-ink">What is out there, and for whom.</h1>
       </div>
 

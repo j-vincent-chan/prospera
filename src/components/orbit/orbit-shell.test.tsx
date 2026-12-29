@@ -63,7 +63,7 @@ describe("Orbit's frame", () => {
     for (const label of ["Primary", "Primary, phone"]) {
       const start = html.indexOf(`aria-label="${label}"`);
       const block = html.slice(start, html.indexOf("</nav>", start));
-      const at = ["Today", "Opportunities", "People", "Pipeline", "Landscape"].map((n) => block.indexOf(`>${n}<`));
+      const at = ["Today", "Funding", "Investigators", "Outreach", "Insights"].map((n) => block.indexOf(`>${n}<`));
       expect(at.every((i) => i > -1), label).toBe(true);
       expect([...at].sort((a, b) => a - b), label).toEqual(at);
     }

@@ -215,7 +215,7 @@ describe("the live board", () => {
     world.tables.outreach_recipients = [place(1, 1), place(2, 1), place(3, 1, { pursuit_stage: "closed" })];
     world.tables.community_members = [{ community_id: "c-1", investigator_id: uid(2) }, { community_id: "c-2", investigator_id: uid(1) }];
     const page = await loadPipeline(context(), "immunox", "stage");
-    expect(page.overline).toBe("Pipeline · ImmunoX");
+    expect(page.overline).toBe("Outreach · ImmunoX");
     expect(page.columns.map((c) => c.count)).toEqual([0, 0, 1, 0, 0]);
     expect((await loadPipeline(context(), "not-a-community", "stage")).columns.map((c) => c.count)).toEqual([1, 0, 1, 0, 1]);
   });

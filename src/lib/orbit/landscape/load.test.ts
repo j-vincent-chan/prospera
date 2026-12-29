@@ -192,14 +192,14 @@ describe("the map of everyone", () => {
   it("draws the invented network in fixtures mode, and starts from the community chosen in the header", async () => {
     const all = await loadLandscape(fixtures, null, "connections");
     const body = all.body as ConnectionsView;
-    expect(all.overline).toBe("Landscape · All communities");
+    expect(all.overline).toBe("Insights · All communities");
     expect(all.headline).toBe("Who works with whom.");
     expect(body.empty).toBeNull();
     expect(body.pack!.people.length).toBeGreaterThan(30);
     expect(body.map!.communities.map((c) => c.id)).toEqual(FIXTURE_COMMUNITIES.map((c) => c.slug));
     expect(body.map!.chosen).toBeNull();
     const one = await loadLandscape(fixtures, IMMUNOX.slug, "connections");
-    expect(one.overline).toBe(`Landscape · ${IMMUNOX.label}`);
+    expect(one.overline).toBe(`Insights · ${IMMUNOX.label}`);
     expect((one.body as ConnectionsView).map!.chosen).toBe(IMMUNOX.slug);
     expect(world.reads).toEqual([]);
   });
@@ -210,7 +210,7 @@ describe("the map of everyone", () => {
     world.map = { state: "ready", data: { pack, scope } };
     const page = await loadLandscape(live, IMMUNOX.slug, "connections");
     expect(world.mapAsks).toEqual([IMMUNOX.slug]);
-    expect(page.overline).toBe(`Landscape · ${IMMUNOX.label}`);
+    expect(page.overline).toBe(`Insights · ${IMMUNOX.label}`);
     expect(page.body).toEqual({ view: "connections", pack, map: scope, empty: null });
     // No ring, no directory, no match and no notice is read for this view.
     expect(world.reads).toEqual([]);

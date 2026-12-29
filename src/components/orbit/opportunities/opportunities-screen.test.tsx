@@ -72,7 +72,7 @@ describe("the first render", () => {
 
   it("carries the community and the order on every link", async () => {
     const page = await html({ sort: "date" }, { community: { slug: "immunox", label: "ImmunoX" } });
-    expect(page).toContain("Opportunities · ImmunoX");
+    expect(page).toContain("Funding · ImmunoX");
     expect(page).toContain('href="/orbit/opportunities?view=all&amp;sort=date&amp;community=immunox"');
   });
 

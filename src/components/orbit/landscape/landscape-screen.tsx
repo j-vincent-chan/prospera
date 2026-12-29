@@ -6,6 +6,7 @@ import { LazyEveryoneMap } from "@/components/orbit/connections/lazy";
 import { fold, foldSummary, labelled, overline, quiet, td, th } from "@/components/orbit/opportunity/styles";
 import { drawRing } from "@/components/orbit/people/ring-canvas";
 import { countOf } from "@/lib/orbit/dates";
+import { ORBIT_LABELS } from "@/lib/orbit/paths";
 import type { AwardsView, CommunityView, ConnectionsView, GapsView, LandscapePage, Placed, ThemesView } from "@/lib/orbit/landscape/model";
 import { expandRing, type SmallRing } from "@/lib/orbit/ring";
 import { cn } from "@/lib/utils/cn";
@@ -332,7 +333,7 @@ export function LandscapeScreen({ page }: { page: LandscapePage }) {
         <h1 className="text-balance font-orbit-serif text-orbit-h1 font-[450] text-orbit-ink">{page.headline}</h1>
       </div>
 
-      <nav aria-label="Landscape views" className="mt-3.5 flex flex-wrap gap-2.5">
+      <nav aria-label={`${ORBIT_LABELS.landscape} views`} className="mt-3.5 flex flex-wrap gap-2.5">
         {page.tabs.map((t) => (
           <Link key={t.view} href={t.href} aria-current={t.current ? "page" : undefined} className={cn(chip, t.current ? "border-orbit-blue text-orbit-ink hover:text-orbit-ink" : "border-orbit-line text-orbit-text hover:text-orbit-text")}>
             {t.word}
