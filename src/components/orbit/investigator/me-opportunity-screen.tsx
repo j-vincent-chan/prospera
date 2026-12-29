@@ -1,0 +1,213 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { Choices } from "@/components/orbit/investigator/decision-screen";
+import { ARCS, DatesSection, FactStrip, heading, WantsSection } from "@/components/orbit/opportunity/notice-view";
+import { button, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
+import type { Answer, Card } from "@/lib/orbit/investigator/model";
+import type { MeCheck, MeCheckStatus, MeOpportunity } from "@/lib/orbit/investigator/opportunity";
+import { OWN_PAGES_HREF } from "@/lib/orbit/links/paths";
+import { cn } from "@/lib/utils/cn";
+
+/**
+ * One opportunity in the Investigator view (investigator plan, step 2): is
+ * it worth your time, on what grounds, and what do you say to it.
+ *
+ * The server decides everything shown (`buildMeOpportunity`). A question
+ * only the person can answer is listed as a question; answering it here
+ * comes later. Opening the page writes nothing, and an answer chosen in the
+ * brief arrives chosen and not sent.
+ */
+const label = cn(overline, "text-orbit-muted");
+const WORD: Record<MeCheckStatus, string> = { settled: "Settled", look: "Look closely", yours: "Yours to settle", unknown: "Not on file" };
+const STROKE: Record<MeCheckStatus, string> = { settled: "stroke-orbit-mint", look: "stroke-orbit-amber", yours: "stroke-orbit-blue", unknown: "stroke-orbit-line" };
+const TEXT: Record<MeCheckStatus, string> = { settled: "text-orbit-mint", look: "text-orbit-amber", yours: "text-orbit-blue", unknown: "text-orbit-muted" };
+const WIDTH: Record<MeCheckStatus, number> = { settled: 9, look: 9, yours: 3, unknown: 3 };
+
+/** Settled is a solid arc, one to look at is a row of dots, and a question is a thin line, so no state is told by its color alone. */
+function Ring({ page }: { page: MeOpportunity }) {
+  return (
+    <section aria-labelledby="me-worth" className="flex flex-col gap-2 rounded-[12px] bg-orbit-raised px-[clamp(18px,2vw,26px)] py-5">
+      <h2 id="me-worth" className="text-center text-[15px] font-semibold text-orbit-ink">
+        Is it worth your time?
+      </h2>
+      <div className="relative w-full max-w-[338px] self-center">
+        <svg role="img" aria-label={`${page.settled} of 6 settled. ${page.checks.map((c) => `${c.label}, ${WORD[c.status].toLowerCase()}`).join(". ")}.`} viewBox="0 0 340 226" fill="none" className="block h-auto w-full">
+          {ARCS.map((a, i) => {
+            const c = page.checks[i]!;
+            return (
+              <g key={c.key}>
+                <path d={a.d} strokeWidth={WIDTH[c.status]} strokeLinecap="round" strokeDasharray={c.status === "look" ? "0.1 13.2" : undefined} className={STROKE[c.status]} />
+                <text x={a.x} y={a.y} textAnchor={a.end ? "end" : "start"} fontSize="13" fontWeight="500" className="fill-orbit-text">
+                  {c.label}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+          <span className="font-orbit-serif text-[29px] font-[450] leading-[1.1] tracking-[-0.02em] text-orbit-ink">{page.settled} of 6</span>
+          <span className="text-[13px] text-orbit-muted">settled</span>
+        </div>
+      </div>
+      <p className="text-center text-[15px] text-orbit-ink">{page.verdict}</p>
+      <a href="#me-answer" className={cn(primary, "mt-2 min-[1101px]:hidden")}>
+        Go to your answer
+      </a>
+    </section>
+  );
+}
+
+function CheckMark({ status }: { status: MeCheckStatus }) {
+  return (
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" className="mt-[5px] flex-none">
+      <circle cx="8" cy="8" r="6" strokeWidth={status === "look" ? 2.6 : 1.5} strokeLinecap="round" strokeDasharray={status === "look" ? "0.1 4.61" : undefined} className={status === "unknown" ? "stroke-orbit-muted" : STROKE[status]} />
+      {status === "settled" ? <circle cx="8" cy="8" r="3" className="fill-orbit-mint" /> : null}
+    </svg>
+  );
+}
+
+function Checks({ checks }: { checks: readonly MeCheck[] }) {
+  return (
+    <section aria-labelledby="me-checks" className="flex flex-col">
+      <h2 id="me-checks" className={heading}>
+        Six checks
+      </h2>
+      <p className="pb-4 pt-1 text-[15px] text-orbit-muted">Prospera fills in what the notice and your record settle. The rest only you know. There is nowhere to answer those here yet.</p>
+      <ul className="flex flex-col border-b border-orbit-rule">
+        {checks.map((c) => (
+          <li key={c.key} data-check={c.key} data-status={c.status} className="flex gap-3.5 border-t border-orbit-rule py-4">
+            <CheckMark status={c.status} />
+            <div className="min-w-0">
+              <h3 className="flex flex-wrap items-baseline gap-x-3.5 text-[16px] font-semibold text-orbit-ink">
+                {c.label}
+                <span className={cn("text-[14px] font-medium", TEXT[c.status])}>{WORD[c.status]}</span>
+              </h3>
+              <p className="mt-0.5 text-[15.5px] leading-[1.5] text-orbit-text">{c.text}</p>
+              {c.quote ? (
+                <blockquote className="mt-2 border-l-2 border-orbit-line pl-4 text-[14.5px] leading-[1.5] text-orbit-text">
+                  “{c.quote}”<span className={cn(label, "mt-1 block")}>The notice’s own words</span>
+                </blockquote>
+              ) : null}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Records({ cited, asks }: { cited: MeOpportunity["cited"]; /** What the sponsor asks for is on the page to compare with. */ asks: boolean }) {
+  return (
+    <section aria-labelledby="me-records" className="flex flex-col">
+      <h2 id="me-records" className={heading}>
+        {cited.length ? "Records of yours it rests on" : "No record of yours is cited"}
+      </h2>
+      {cited.length ? (
+        <>
+          <p className="pb-4 pt-1 text-[15px] text-orbit-muted">Prospera connected this with your work through {cited.length === 1 ? "this one" : "these"}.{asks ? ` Compare ${cited.length === 1 ? "it" : "them"} with what the sponsor asks for, below.` : ""}</p>
+          <ul className="flex flex-col border-b border-orbit-rule">
+            {cited.map((c, i) => (
+              <li key={`${c.title}-${i}`} className="border-t border-orbit-rule py-3">
+                <span className="block text-[16px] font-semibold leading-snug text-orbit-ink">{c.title}</span>
+                <span className="block text-[13.5px] text-orbit-muted">{[c.kindWord, c.meta].filter(Boolean).join(" · ")}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p className="pt-1.5 text-[15px] text-orbit-text">Judge this one by what the sponsor asks for.</p>
+      )}
+    </section>
+  );
+}
+
+function AnswerPanel({ card, token, picked }: { card: Card; token: string; picked: Answer | null }) {
+  // An answer chosen in the brief opens the choices, also over an earlier answer.
+  const [open, setOpen] = useState(!card.answer || Boolean(picked && picked !== card.answer.value));
+  return (
+    <aside id="me-answer" aria-labelledby="me-answer-heading" className="scroll-mt-4 self-start rounded-[12px] border border-orbit-line p-[clamp(18px,1.6vw,22px)] min-[1101px]:sticky min-[1101px]:top-5">
+      <h2 id="me-answer-heading" className="mb-3 text-[17px] font-semibold text-orbit-ink">
+        Your answer
+      </h2>
+      {card.earlier ? <p className="mb-3 text-[15px] text-orbit-text">{card.earlier}</p> : null}
+      {open ? (
+        <Choices card={card} token={token} picked={picked} onDone={() => setOpen(false)} stacked />
+      ) : (
+        <div>
+          <p role="status" className="text-[15.5px] text-orbit-ink">
+            {card.answer?.said ?? "Saved."}
+          </p>
+          {card.answer?.reason ? <p className="mt-1 text-[14.5px] text-orbit-text">Your reason: “{card.answer.reason}”</p> : null}
+          {card.answer ? (
+            <button type="button" onClick={() => setOpen(true)} className={cn(button, "mt-3 w-full")}>
+              Change my answer
+            </button>
+          ) : null}
+        </div>
+      )}
+      <p className="mt-4 border-t border-orbit-rule pt-3 text-[13.5px] text-orbit-muted">Opening this page tells no one.</p>
+    </aside>
+  );
+}
+
+export function MeOpportunityScreen({ token, page, picked = null }: { token: string; page: MeOpportunity; picked?: Answer | null }) {
+  const { card } = page;
+  return (
+    <article aria-labelledby="me-title" className="flex flex-col pt-[clamp(10px,1.4vw,20px)]">
+      <div className="flex flex-wrap items-center justify-between gap-x-6">
+        <Link href={OWN_PAGES_HREF} className={quiet}>
+          <span aria-hidden="true">←</span> Today
+        </Link>
+        {card.noticeUrl ? (
+          <a href={card.noticeUrl} target="_blank" rel="noopener noreferrer" className={quiet}>
+            View the notice<span className="sr-only"> (opens the sponsor’s page in a new tab)</span>
+          </a>
+        ) : null}
+      </div>
+
+      <header className="grid gap-x-12 gap-y-7 pb-7 pt-3 min-[1101px]:grid-cols-[minmax(0,1fr)_minmax(320px,380px)]">
+        <div className="flex min-w-0 flex-col">
+          {card.overline ? <p className={cn(overline, "text-orbit-blue")}>{card.overline}</p> : null}
+          <h1 id="me-title" className="mt-2 text-balance break-words font-orbit-serif text-orbit-h1 font-[450] text-orbit-ink">
+            {card.title}
+          </h1>
+          {page.lead ? <p className="mt-4 max-w-[820px] text-orbit-lead text-orbit-text">{page.lead}</p> : null}
+          {page.standing ? <p className="mt-3 text-[15px] text-orbit-amber">{page.standing}</p> : null}
+          <div className="mt-6 border-t border-orbit-rule pt-4">
+            <p className={cn("text-[15px] font-semibold", card.invited ? "text-orbit-mint" : "text-orbit-text")}>{card.from}</p>
+            {card.later ? <p className="mt-1 text-[14px] text-orbit-text">{card.later}</p> : null}
+            {card.why.line ? (
+              <>
+                <p className="mt-2 max-w-[820px] font-orbit-serif text-[clamp(20px,1.9vw,26px)] leading-[1.3] text-orbit-ink">{card.why.line}</p>
+                <p className={cn(label, "mt-2")}>{card.why.label}</p>
+              </>
+            ) : null}
+          </div>
+        </div>
+        <Ring page={page} />
+      </header>
+
+      <FactStrip strip={page.strip} />
+      {page.unread ? (
+        <p role="status" className="pt-4 text-[15px] text-orbit-amber">
+          The notice’s full text could not be read just now, so some of this is missing. Your answer still works.
+        </p>
+      ) : null}
+
+      <div className="grid gap-x-12 gap-y-12 pt-12 min-[1101px]:grid-cols-[minmax(0,1fr)_minmax(320px,380px)]">
+        <div className="flex min-w-0 flex-col gap-12">
+          <Checks checks={page.checks} />
+          <Records cited={page.cited} asks={page.topics.length > 0 || page.turnedAway.length > 0} />
+          {/* These two are the strategists' own drawings and bring their space above with them. */}
+          <div className="-mt-12 empty:hidden">
+            <WantsSection brief={page} noticeUrl={card.noticeUrl} />
+            <DatesSection brief={{ dates: page.dates, cycles: [] }} />
+          </div>
+        </div>
+        <AnswerPanel card={card} token={token} picked={picked} />
+      </div>
+    </article>
+  );
+}

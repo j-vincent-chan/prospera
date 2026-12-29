@@ -33,8 +33,6 @@ import { fitAccount } from "@/lib/orbit/opportunity/account";
 import { directEvidence } from "@/lib/fit/v3/display";
 import type { Reading } from "@/lib/fit/v3/reader";
 import { currentReading } from "@/lib/fit/v3/readings";
-import { resolveExpectedNumberOfAwards } from "@/lib/funding-opportunities/expected-awards";
-import type { AboutFacts } from "@/lib/orbit/opportunity/about";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadTeamFitEngine, type FitEngine } from "@/lib/fit/flag";
 import { loadFitListForNotice, loadFitVerdictsForNoticeInvestigators } from "@/lib/fit/results";
@@ -44,12 +42,13 @@ import { lookupMechanismTaxonomy } from "@/lib/funding-opportunities/mechanism-t
 import { loadNoticeFit, type NoticeFit } from "@/lib/funding-opportunities/notice-fit";
 import { resolveNoticeLinks } from "@/lib/funding-opportunities/notice-links";
 import { readNotice } from "@/lib/orbit/opportunity/notice-reading";
+import { aboutFactsOf, NOTICE_COLUMNS, type NoticeRow } from "@/lib/orbit/opportunity/notice-row";
 import { internalRoutingDate, parseCycles } from "@/lib/funding-opportunities/receipt-cycles";
 import { getMatchBoard } from "@/lib/home/cached";
 import { overlayForOpportunity } from "@/lib/institution/curated";
 import type { OrbitContext } from "@/lib/orbit/context";
 import { fixturePageFacts } from "@/lib/orbit/fixtures/opportunity";
-import { CATALOG_COLUMNS, CATALOG_SOURCE, codesOf, toCatalogNotice, type CatalogRow } from "@/lib/orbit/opportunities/catalog";
+import { CATALOG_SOURCE, codesOf, toCatalogNotice } from "@/lib/orbit/opportunities/catalog";
 import { loadScopeMembers } from "@/lib/orbit/opportunities/load";
 import { isCheckState, type CampusCheck, type PublishedOverlay } from "@/lib/orbit/opportunity/campus";
 import { detectInstitutionLimit } from "@/lib/orbit/opportunity/limited-detect";
@@ -73,48 +72,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** How many ruled-out pairs the folded list reads. Past this it says there are more. */
 export const RULED_OUT_LIMIT = 100;
-
-const NOTICE_COLUMNS = `${CATALOG_COLUMNS}, description, guide_sections, raw_payload_json, guide_url, guide_fetch_status, source_system, source_opportunity_id, posted_date, open_date, earliest_start, applicant_types, award_floor, loi_note, clinical_trial_note`;
-
-type NoticeRow = CatalogRow & {
-  description?: unknown;
-  guide_sections?: unknown;
-  raw_payload_json?: unknown;
-  guide_url?: string | null;
-  guide_fetch_status?: string | null;
-  source_system?: string | null;
-  source_opportunity_id?: string | null;
-  posted_date?: string | null;
-  open_date?: string | null;
-  earliest_start?: string | null;
-  applicant_types?: unknown;
-  award_floor?: unknown;
-  loi_note?: string | null;
-  clinical_trial_note?: string | null;
-};
-
-const amountOf = (value: unknown): number | null => {
-  if (value == null || value === "") return null;
-  const n = Number(value);
-  return Number.isFinite(n) ? n : null;
-};
-
-/** Pure. The notice's further stored fields, as "About this opportunity" reads them. */
-export function aboutFactsOf(row: NoticeRow): AboutFacts {
-  const types = Array.isArray(row.applicant_types) ? row.applicant_types.map((x) => String(x).trim()).filter(Boolean).join(", ") : typeof row.applicant_types === "string" ? row.applicant_types.trim() : "";
-  return {
-    postedDate: row.posted_date ?? null,
-    openDate: row.open_date ?? null,
-    closeDate: row.close_date ?? null,
-    expirationDate: row.expiration_date ?? null,
-    earliestStart: row.earliest_start ?? null,
-    applicantTypes: types || null,
-    awardFloor: amountOf(row.award_floor),
-    expectedAwards: resolveExpectedNumberOfAwards(row.raw_payload_json),
-    loiNote: row.loi_note?.trim() || null,
-    clinicalTrialNote: row.clinical_trial_note?.trim() || null,
-  };
-}
 
 const warn = (what: string, message: string) => {
   if (!MISSING.test(message)) console.warn(`[orbit] ${what}: ${message}`);

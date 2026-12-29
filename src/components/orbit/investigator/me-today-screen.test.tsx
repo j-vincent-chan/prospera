@@ -59,7 +59,6 @@ describe("answering in the row", () => {
     const page = built();
     const id = page.rows.waiting[0]!.id;
     const { host } = await mount(<MeTodayScreen token={OWN_ACCOUNT} page={page} />);
-    await press(button(rowOf(host, id), "See details"));
     await press(button(rowOf(host, id), "Answer"));
     await press(button(rowOf(host, id), "Not now"));
     expect(server.sent).toEqual([]);
@@ -113,13 +112,14 @@ describe("answering in the row", () => {
   });
 });
 
-describe("a link that names a card", () => {
-  it("opens it in its own group with the answer chosen, and sends nothing", async () => {
+describe("opening an opportunity", () => {
+  it("each row leads to that opportunity's own page", async () => {
     const page = built();
-    const id = page.rows.found[1]!.id;
-    const { host } = await mount(<MeTodayScreen token={OWN_ACCOUNT} page={page} start={{ cardId: id, answer: "interested" }} />);
-    expect(rowOf(host, id).textContent).toContain("You chose Interested in the email. It is not sent yet");
-    expect(server.sent).toEqual([]);
+    const id = page.rows.waiting[0]!.id;
+    const { host } = await mount(<MeTodayScreen token={OWN_ACCOUNT} page={page} />);
+    const hrefs = Array.from(rowOf(host, id).querySelectorAll("a")).map((a) => a.getAttribute("href"));
+    expect(new Set(hrefs)).toEqual(new Set([`/orbit/me/opportunities/${id}`]));
+    expect(rowOf(host, id).textContent).toContain("See if it is worth it");
   });
 });
 

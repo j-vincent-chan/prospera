@@ -1,0 +1,133 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * The opportunity page as it is used, and the address that leads to it: an
+ * answer link from the brief opens the right one with the answer chosen and
+ * not sent. Everyone here is invented.
+ */
+import { act, isValidElement, type ReactElement } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+
+const server = vi.hoisted(() => ({ sent: [] as unknown[], answer: { ok: true } as unknown }));
+vi.mock("@/lib/orbit/record/load", () => ({ loadRecordFacts: async () => null }));
+// The page is run outside a server here, where React has no per-request cache.
+vi.mock("react", async (original) => ({ ...(await original<typeof import("react")>()), cache: (fn: unknown) => fn }));
+vi.mock("@/app/actions/orbit-investigator-actions", () => ({ answerCardAction: async (input: unknown) => (server.sent.push(input), server.answer), notMyLinkAction: async () => ({ ok: true }) }));
+vi.mock("@/app/actions/auth", () => ({ signOut: async () => {} }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: () => {} }),
+  usePathname: () => "/orbit/me/opportunities/x",
+  notFound: () => {
+    throw new Error("NOT_FOUND");
+  },
+  redirect: (to: string) => {
+    throw new Error(`REDIRECT ${to}`);
+  },
+}));
+
+import OwnPages from "@/app/(orbit-me)/orbit/me/[[...page]]/page";
+import { MeShell } from "@/components/orbit/investigator/me-shell";
+import { fixtureInvestigatorFacts } from "@/lib/orbit/fixtures/investigator";
+
+const facts = fixtureInvestigatorFacts();
+const sent = facts.cards.find((c) => c.invitation)!.opportunityId;
+const found = facts.cards.find((c) => !c.invitation)!.opportunityId;
+const open = (page: string[] | undefined, searchParams: Record<string, string> = {}) => OwnPages({ params: { page }, searchParams });
+/** Follows the brief's link the way a browser does. */
+async function follow(searchParams: Record<string, string>): Promise<ReactElement> {
+  const to = await open(undefined, searchParams).then(() => "", (e: Error) => e.message.replace("REDIRECT ", ""));
+  const url = new URL(to, "https://example.org");
+  return (await open(url.pathname.replace("/orbit/me/", "").split("/"), Object.fromEntries(url.searchParams))) as ReactElement;
+}
+
+beforeEach(() => {
+  vi.stubEnv("ORBIT_FIXTURES", "1");
+  vi.stubEnv("ORBIT_FIXTURES_INTERFACE", "orbit");
+  vi.stubEnv("ORBIT_INVESTIGATOR_V2", "me");
+});
+afterEach(() => vi.unstubAllEnvs());
+
+async function mount(child: ReactElement) {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  onTestFinished(async () => {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+    server.sent.length = 0;
+    server.answer = { ok: true };
+  });
+  await act(async () =>
+    root.render(
+      <MeShell fontVariables="font-a" fixtures={false} record={false}>
+        {child}
+      </MeShell>,
+    ),
+  );
+  return host;
+}
+const button = (host: Element, word: string) => Array.from(host.querySelectorAll("button")).find((b) => b.textContent!.replace("✓", "").trim() === word)!;
+const press = async (el: HTMLElement) => {
+  await act(async () => el.click());
+  await act(async () => {});
+};
+
+describe("an answer link from the brief", () => {
+  it("opens the right opportunity with the answer chosen, and sends nothing until it is pressed", async () => {
+    for (const [id, answer, word, send] of [[sent, "interested", "Interested", "Send my answer"], [found, "not_now", "Not now", "Save my answer"]] as const) {
+      const host = await mount(await follow({ o: id, a: answer }));
+      expect(host.querySelector("h1")!.textContent).toBe(facts.cards.find((c) => c.opportunityId === id)!.notice.title);
+      expect(button(host, word).getAttribute("aria-pressed")).toBe("true");
+      expect(host.textContent).toContain(`You chose ${word} in the email. It is not sent yet`);
+      expect(server.sent).toEqual([]);
+      await press(button(host, send));
+      expect(server.sent).toEqual([expect.objectContaining({ token: "me", opportunityId: id, answer })]);
+      server.sent.length = 0;
+    }
+  });
+
+  it("naming something that is not this person's opens Today", async () => {
+    expect(isValidElement(await open(undefined, { o: "00000000-0000-4000-8000-0000000000ff", a: "interested" }))).toBe(true);
+  });
+});
+
+describe("the address", () => {
+  it("is a page only for this person's own opportunities, and only in the redesigned view", async () => {
+    await expect(open(["opportunities", "00000000-0000-4000-8000-0000000000ff"])).rejects.toThrow("NOT_FOUND");
+    await expect(open(["opportunities"])).rejects.toThrow("NOT_FOUND");
+    vi.stubEnv("ORBIT_INVESTIGATOR_V2", "0");
+    await expect(open(["opportunities", sent])).rejects.toThrow("NOT_FOUND");
+    // With the setting off, the brief's link opens the page it always did.
+    expect(isValidElement(await open(undefined, { o: sent, a: "interested" }))).toBe(true);
+  });
+});
+
+describe("the page", () => {
+  it("lists six checks, says which are questions, offers no way to answer them, and marks Today", async () => {
+    const host = await mount((await open(["opportunities", sent])) as ReactElement);
+    expect(host.querySelectorAll("[data-check]")).toHaveLength(6);
+    expect(host.querySelector('[data-check="room"]')!.getAttribute("data-status")).toBe("yours");
+    expect(host.querySelectorAll("[data-check] button")).toHaveLength(0);
+    expect(host.querySelector('nav[aria-label="Primary"] a[aria-current="page"]')!.textContent).toBe("Today");
+    expect(host.textContent).toContain("Opening this page tells no one.");
+  });
+
+  it("keeps the reason and “outside my work” on something nobody sent", async () => {
+    const host = await mount((await open(["opportunities", found])) as ReactElement);
+    await press(button(host, "Not for me"));
+    expect(host.querySelector("textarea")).toBeTruthy();
+    expect(host.textContent).toContain("It is outside my work.");
+    expect(host.textContent).toContain("Kept for you. No one is told.");
+  });
+
+  it("an answer that is refused leaves the choices open", async () => {
+    const host = await mount((await open(["opportunities", sent], { a: "interested" })) as ReactElement);
+    server.answer = { ok: false, error: "Your answer could not be saved. Please try again." };
+    await press(button(host, "Send my answer"));
+    expect(button(host, "Send my answer")).toBeTruthy();
+    expect(document.body.textContent).toContain("could not be saved");
+  });
+});

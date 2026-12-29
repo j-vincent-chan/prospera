@@ -1,24 +1,27 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { DecisionScreen, type DecisionStart } from "@/components/orbit/investigator/decision-screen";
 import { InvestigatorNav } from "@/components/orbit/investigator/investigator-nav";
+import { MeOpportunityScreen } from "@/components/orbit/investigator/me-opportunity-screen";
 import { MeTodayScreen } from "@/components/orbit/investigator/me-today-screen";
 import { PursuitsScreen } from "@/components/orbit/investigator/pursuits-screen";
 import { RecordScreen } from "@/components/orbit/investigator/record-screen";
 import { ResearchScreen } from "@/components/orbit/investigator/research-screen";
 import { SearchScreen } from "@/components/orbit/investigator/search-screen";
 import { getOrbitContext } from "@/lib/orbit/context";
-import { fixtureInvestigatorFacts, fixtureResearchFacts } from "@/lib/orbit/fixtures/investigator";
+import { fixtureInvestigatorFacts, fixtureNoticeDetail, fixtureResearchFacts } from "@/lib/orbit/fixtures/investigator";
 import { FIXTURES_BANNER } from "@/lib/orbit/fixtures/mode";
 import { fixtureRecordFacts } from "@/lib/orbit/fixtures/record";
 import { loadInvestigatorFacts } from "@/lib/orbit/investigator/load";
 import { buildInvestigatorPage, isAnswer } from "@/lib/orbit/investigator/model";
+import { buildMeOpportunity, NO_DETAIL } from "@/lib/orbit/investigator/opportunity";
+import { loadNoticeDetail, routingFor } from "@/lib/orbit/investigator/opportunity-load";
 import { buildPursuits } from "@/lib/orbit/investigator/pursuits";
 import { investigatorV2On } from "@/lib/orbit/investigator/redesign-on";
 import { buildResearch, loadMyResearch } from "@/lib/orbit/investigator/research";
 import { buildMeToday } from "@/lib/orbit/investigator/today";
 import { openAccountPages } from "@/lib/orbit/links/account";
-import { INVESTIGATOR_PAGES, OWN_ACCOUNT, RECORD_PAGE, type InvestigatorNavKey } from "@/lib/orbit/links/paths";
+import { INVESTIGATOR_PAGES, OPPORTUNITY_PAGES, OWN_ACCOUNT, ownOpportunityPath, RECORD_PAGE, type InvestigatorNavKey } from "@/lib/orbit/links/paths";
 import { loadRecordFacts } from "@/lib/orbit/record/load";
 import { buildRecordPage } from "@/lib/orbit/record/model";
 import { recordOn } from "@/lib/orbit/record/on";
@@ -33,6 +36,9 @@ function pageOf(parts: string[] | undefined): InvestigatorNavKey | null {
   const key = INVESTIGATOR_PAGES.find((k) => k !== "for-you" && k === parts[0]);
   return parts.length === 1 && key ? key : null;
 }
+
+/** `/orbit/me/opportunities/<id>`, in the redesigned view only. */
+const opportunityOf = (parts: string[] | undefined): string | null => (investigatorV2On() && parts?.length === 2 && parts[0] === OPPORTUNITY_PAGES ? parts[1]! : null);
 
 /** The page's own navigation, or, in the redesigned view, only the space under the frame's header: the frame has the navigation. */
 function Framed({ active, note, children }: { active: InvestigatorNavKey; note: string | null; children: ReactNode }) {
@@ -53,8 +59,9 @@ function Framed({ active, note, children }: { active: InvestigatorNavKey; note: 
  * without one gets a 404.
  */
 export default async function OwnPages({ params, searchParams }: { params: { page?: string[] }; searchParams?: Record<string, string | string[] | undefined> }) {
+  const one = opportunityOf(params.page);
   const active = pageOf(params.page);
-  if (!active) notFound();
+  if (!active && !one) notFound();
   const context = await getOrbitContext();
   const opened = await openAccountPages(context);
   if (!opened && !context.fixtures) notFound();
@@ -88,10 +95,19 @@ export default async function OwnPages({ params, searchParams }: { params: { pag
     );
   }
 
+  const chosen = typeof searchParams?.a === "string" && isAnswer(searchParams.a) ? searchParams.a : null;
   // Fixtures mode refuses every write, so `?answered=` is how an answered card is looked at there, as on a personal link.
   const answered = typeof searchParams?.answered === "string" && isAnswer(searchParams.answered) ? searchParams.answered : null;
+  const detail = one && opened ? loadNoticeDetail(opened.admin, opened.link.teamId, one).catch(() => NO_DETAIL) : null;
   const facts = opened ? await loadInvestigatorFacts(opened.admin, opened.link, context.today) : fixtureInvestigatorFacts({ answered: active === "pursuits" ? "interested" : answered });
   if (!facts) notFound();
+
+  if (one) {
+    // Null for anything not on this person's own pages: the notice's text was read, and is not shown.
+    const page = buildMeOpportunity({ facts, id: one, detail: detail ? await detail : fixtureNoticeDetail(one), calendar: context.calendar, routing: routingFor(facts, one, context.routing) });
+    if (!page) notFound();
+    return <MeOpportunityScreen key={`${one}:${chosen ?? ""}`} token={OWN_ACCOUNT} page={page} picked={chosen} />;
+  }
 
   if (active === "pursuits") {
     return (
@@ -103,9 +119,11 @@ export default async function OwnPages({ params, searchParams }: { params: { pag
 
   const page = buildInvestigatorPage(facts);
   const o = typeof searchParams?.o === "string" ? searchParams.o : null;
-  const a = typeof searchParams?.a === "string" && isAnswer(searchParams.a) ? searchParams.a : null;
-  const start: DecisionStart | null = o && page.cards.some((c) => c.id === o) ? { cardId: o, answer: a } : null;
-  // The key: a link to another card from inside the view opens that one.
-  if (investigatorV2On()) return <MeTodayScreen key={`${start?.cardId ?? ""}:${start?.answer ?? ""}`} token={OWN_ACCOUNT} page={buildMeToday(facts, context.calendar)} start={start} />;
+  const start: DecisionStart | null = o && page.cards.some((c) => c.id === o) ? { cardId: o, answer: chosen } : null;
+  if (investigatorV2On()) {
+    // An answer link from the brief, or a link from another page here: the opportunity has a page of its own.
+    if (start) redirect(ownOpportunityPath(start.cardId, start.answer));
+    return <MeTodayScreen token={OWN_ACCOUNT} page={buildMeToday(facts, context.calendar)} />;
+  }
   return <DecisionScreen token={OWN_ACCOUNT} page={page} fixturesNote={note} start={start} />;
 }

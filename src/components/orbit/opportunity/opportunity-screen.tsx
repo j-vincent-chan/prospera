@@ -7,7 +7,8 @@ import { watchOpportunityAction } from "@/app/actions/orbit-opportunity-actions"
 import { recordAnswerAction } from "@/app/actions/orbit-write-actions";
 import { ANSWER_WORD, type AnswerKind } from "@/components/orbit/opportunity/answers";
 import { CampusBlock } from "@/components/orbit/opportunity/campus-block";
-import { CallPanel, ChecksSection, DatesSection, DetailsSection, FactStrip, FitPanel, panel, ProsperaMark, SharePanel, VoiceKey, WantsSection } from "@/components/orbit/opportunity/decision-view";
+import { CallPanel, ChecksSection, DetailsSection, FitPanel, panel, ProsperaMark, SharePanel, VoiceKey } from "@/components/orbit/opportunity/decision-view";
+import { DatesSection, FactStrip, WantsSection } from "@/components/orbit/opportunity/notice-view";
 import { EvidencePanel } from "@/components/orbit/opportunity/evidence-panel";
 import { button, dayWord, fold, foldSummary, labelled, overline, primary, quiet, STATUS_LOOK, td, th } from "@/components/orbit/opportunity/styles";
 import { useOrbitToast } from "@/components/orbit/orbit-toast";

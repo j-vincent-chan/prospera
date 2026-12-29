@@ -13,6 +13,8 @@ import { fixtureCatalog } from "@/lib/orbit/fixtures/catalog";
 import { fixturePageFacts } from "@/lib/orbit/fixtures/opportunity";
 import { fixturePublications } from "@/lib/orbit/fixtures/people";
 import type { ResearchFacts } from "@/lib/orbit/investigator/research";
+import { NO_DETAIL, type NoticeDetail } from "@/lib/orbit/investigator/opportunity";
+import { officeWord } from "@/lib/orbit/investigator/opportunity-load";
 import { searchOpen, type SearchResult } from "@/lib/orbit/investigator/search";
 import { buildCatalogIndex, type CatalogIndex } from "@/lib/orbit/opportunities/catalog";
 import type { Answer, CardFacts, InvestigatorFacts } from "@/lib/orbit/investigator/model";
@@ -62,6 +64,13 @@ export function fixtureInvestigatorFacts(opts: { answered?: Answer | null; perso
     }
   }
   return { today: FIXTURE_TODAY, person: { name: maya.name }, office: FIXTURE_TEAM.name, cards };
+}
+
+/** The invented notice's own text, as `loadNoticeDetail` gives a real one. */
+export function fixtureNoticeDetail(id: string): NoticeDetail {
+  const facts = fixturePageFacts(id, { community: null, includeLeads: false });
+  if (!facts) return NO_DETAIL;
+  return { read: true, summary: facts.summary ?? null, about: facts.about ?? null, reading: facts.reading ?? null, cycles: facts.cycles ?? [], finding: facts.finding, office: officeWord(facts.check?.state ?? null) };
 }
 
 let index: CatalogIndex | null = null;

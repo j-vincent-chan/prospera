@@ -6,7 +6,7 @@ import { useState } from "react";
 import { WhoSeesPanel } from "@/components/orbit/investigator/who-sees";
 import { OrbitMoreMenu } from "@/components/orbit/orbit-more-menu";
 import { TabBarLinks, TopNavLinks, type NavLink } from "@/components/orbit/orbit-nav";
-import { OWN_PAGES_HREF, RECORD_PAGE, type InvestigatorNavKey } from "@/lib/orbit/links/paths";
+import { OPPORTUNITY_PAGES, OWN_PAGES_HREF, RECORD_PAGE, type InvestigatorNavKey } from "@/lib/orbit/links/paths";
 import { ORBIT_ROOT } from "@/lib/orbit/paths";
 import { cn } from "@/lib/utils/cn";
 
@@ -19,12 +19,13 @@ import { cn } from "@/lib/utils/cn";
 const SEARCH_HREF = `${OWN_PAGES_HREF}/search`;
 const LABEL: Record<Exclude<InvestigatorNavKey, "search">, string> = { "for-you": "Today", pursuits: "Pursuits", research: "My research", record: "My record" };
 
+/** An opportunity opens from Today, so Today is marked while one is open. */
 function useLinks(record: boolean): NavLink[] {
   const path = (usePathname() ?? "").replace(/\/$/, "");
   const keys = ["for-you", "pursuits", "research", ...(record ? [RECORD_PAGE] : [])] as Array<keyof typeof LABEL>;
   return keys.map((id) => {
     const href = id === "for-you" ? OWN_PAGES_HREF : `${OWN_PAGES_HREF}/${id}`;
-    return { id, label: LABEL[id], href, current: path === href };
+    return { id, label: LABEL[id], href, current: path === href || (id === "for-you" && path.startsWith(`${OWN_PAGES_HREF}/${OPPORTUNITY_PAGES}/`)) };
   });
 }
 
