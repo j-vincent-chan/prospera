@@ -42,8 +42,8 @@ export async function loadNoticeDetail(admin: SupabaseClient, teamId: string, op
   };
 }
 
-/** Pure. "asked", "known" and "passed" all mean the campus chooses. "none" (no selection planned) settles nothing: the sponsor's own limit still stands. */
-export const officeWord = (state: string | null): NoticeDetail["office"] => (state === "asked" || state === "known" || state === "passed" ? "limited" : state === "not_limited" ? "not_limited" : null);
+/** Pure. "asked", "open", "known", "passed" and "selected" all mean the campus chooses. "none" (no selection planned) settles nothing: the sponsor's own limit still stands. */
+export const officeWord = (state: string | null): NoticeDetail["office"] => (state === "asked" || state === "open" || state === "known" || state === "passed" || state === "selected" ? "limited" : state === "not_limited" ? "not_limited" : null);
 
 /** Pure. The day the campus office sends an application on, by the team's own rule. */
 export function routingFor(facts: InvestigatorFacts, opportunityId: string, rule: RoutingRule | null): string | null {

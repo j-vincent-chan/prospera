@@ -39,6 +39,8 @@ const SAID: Record<CheckState, string> = {
   passed: "Recorded that the internal deadline has passed.",
   none: "Recorded that no selection is planned.",
   not_limited: "Marked as not a limited submission.",
+  open: "Recorded that UCSF teams can still apply.",
+  selected: "Recorded that a campus team has already been selected.",
 };
 
 type Quote = NonNullable<NonNullable<Campus["block"]>["quote"]>;

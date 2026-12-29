@@ -12,8 +12,9 @@
  *   1. a published overlay (`limited_submission_overlays`), entered by a
  *      curator. It always wins: its date is the one shown, whatever the team
  *      recorded;
- *   2. the team's own record (`limited_submission_checks`): asked, a date the
- *      program gave, passed, or no selection planned;
+ *   2. the team's own record (`limited_submission_checks`): asked, open with no
+ *      date yet, a date the program gave, passed, a team already selected, or
+ *      no selection planned;
  *   3. the notice's own words (`limited-detect.ts`). That is a suggestion, so
  *      the page quotes the sentence and offers "Not limited".
  *
@@ -32,7 +33,8 @@ export const LSP = {
   list: "https://ucsf.infoready4.com/",
 } as const;
 
-export const CHECK_STATES = ["asked", "known", "passed", "none", "not_limited"] as const;
+/** `open` is "UCSF teams can apply, and no internal deadline was given yet"; `selected` is "a campus team is already chosen". Both need migration 20270113100000 before they can be saved. */
+export const CHECK_STATES = ["asked", "known", "passed", "none", "not_limited", "open", "selected"] as const;
 export type CheckState = (typeof CHECK_STATES)[number];
 export const isCheckState = (v: unknown): v is CheckState => typeof v === "string" && (CHECK_STATES as readonly string[]).includes(v);
 
@@ -50,7 +52,7 @@ export type CampusCheck = {
 /** What a published overlay says about the notice. */
 export type PublishedOverlay = { internalDue: string | null; cap: number | null; listUrl: string | null };
 
-export type CampusStep = "not_asked" | "asked" | "known" | "passed" | "none";
+export type CampusStep = "not_asked" | "asked" | "open" | "known" | "passed" | "none" | "selected";
 
 export type CampusBlock = {
   /** Which record says the notice is limited. */
@@ -139,6 +141,12 @@ export function campusBlock(input: CampusInput): CampusResult {
   } else if (step === "asked") {
     headline = `Waiting to hear from ${LSP.short}.`;
     body = `Asked${check ? `${by(check, input.viewerId)}, ${day}` : ""}. ${LSP.name} runs the selection and sets the internal deadline.${sponsorLine}`;
+  } else if (step === "open") {
+    headline = "UCSF teams can still apply.";
+    body = `The program has not given an internal deadline yet. ${SETS_IT}${sponsorLine}`;
+  } else if (step === "selected") {
+    headline = "A campus team has already been selected.";
+    body = `The program has chosen who goes forward, so nobody new is asked. If that changes, update what they said.${sponsorLine}`;
   } else if (step === "none") {
     headline = "Campus is not planning a selection.";
     body = `The program said no internal selection is planned for this notice.${sponsorLine}`;
@@ -167,7 +175,8 @@ export function campusBlock(input: CampusInput): CampusResult {
       body,
       progress: [
         { label: "Program asked", done: step !== "not_asked" },
-        { label: "Internal deadline known", done: step === "known" || step === "passed" || step === "none" },
+        // Once a team is chosen the date no longer matters, so nothing is said to be missing.
+        ...(step === "selected" ? [] : [{ label: "Internal deadline known", done: step === "known" || step === "passed" || step === "none" }]),
         { label: "People asked", done: input.peopleAsked },
       ],
       quote: basis === "notice" ? finding : null,
