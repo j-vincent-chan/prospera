@@ -18,6 +18,8 @@ const world = vi.hoisted(() => ({
   writes: [] as Array<{ kind: "upsert" | "delete"; team: unknown; notice: unknown; row?: Record<string, unknown> }>,
   paths: [] as string[],
   clock: 0,
+  /** What the database answers an upsert with, where it refuses the row. */
+  refuses: null as string | null,
 }));
 
 vi.mock("react", async (orig) => ({ ...(await orig<Record<string, unknown>>()), cache: <T,>(fn: T) => fn }));
@@ -50,6 +52,7 @@ const admin = {
       if (!world.table) return { data: null, error: missing };
       const key = `${filters.team_id ?? payload?.team_id}|${filters.opportunity_id ?? payload?.opportunity_id}`;
       if (op === "upsert") {
+        if (world.refuses) return { data: null, error: { message: world.refuses } };
         world.writes.push({ kind: "upsert", team: payload!.team_id, notice: payload!.opportunity_id, row: payload! });
         const rest: Record<string, unknown> = { ...payload! };
         delete rest.team_id;
@@ -88,6 +91,7 @@ beforeEach(() => {
   world.table = new Map();
   world.writes = [];
   world.paths = [];
+  world.refuses = null;
   vi.stubEnv("ORBIT_FIXTURES", "");
   vi.useFakeTimers({ now: new Date("2026-12-21T18:00:00Z") });
 });
@@ -156,6 +160,17 @@ describe("recording what the program said", () => {
     expect(stored()).toMatchObject({ state: "passed", reported_due: null });
     await recordCampusAction({ opportunityId: NOTICE, state: "none" });
     expect(stored()).toMatchObject({ state: "none", reported_due: null });
+  });
+  it.each(["open", "selected"] as const)("saves %s without a date, and undoes it", async (state) => {
+    const res = (await recordCampusAction({ opportunityId: NOTICE, state, reportedDue: "2027-01-05" })) as { stamp: string; previous: null };
+    expect(stored()).toMatchObject({ state, reported_due: null });
+    expect(await undoCampusAction({ opportunityId: NOTICE, stamp: res.stamp, previous: res.previous })).toEqual({ ok: true });
+    expect(stored()).toBeNull();
+  });
+  it.each(["open", "selected"] as const)("says so plainly where the database does not hold %s yet", async (state) => {
+    world.refuses = 'new row for relation "limited_submission_checks" violates check constraint "limited_submission_checks_state_check"';
+    expect(await recordCampusAction({ opportunityId: NOTICE, state })).toEqual({ ok: false, error: "This needs a database change that has not been applied yet (limited_submission_checks). Nothing was saved." });
+    expect(stored()).toBeNull();
   });
   it("refuses a state the table does not hold", async () => {
     expect(await recordCampusAction({ opportunityId: NOTICE, state: "chosen" as never })).toEqual({ ok: false, error: "Invalid request." });
