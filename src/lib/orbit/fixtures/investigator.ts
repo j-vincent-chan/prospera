@@ -69,6 +69,33 @@ export function fixtureInvestigatorFacts(opts: { answered?: Answer | null; perso
   return { today: FIXTURE_TODAY, person: { name: maya.name }, office: FIXTURE_TEAM.name, cards };
 }
 
+/**
+ * The invented Pursuits: one at each stage, two of them on notices that have
+ * closed, and two put off. None of it shows on the person's other pages in
+ * fixtures mode, since nothing is ever answered there.
+ */
+export function fixturePursuitFacts(): InvestigatorFacts {
+  const facts = fixtureInvestigatorFacts({ answered: "interested" });
+  const base = facts.cards[0]!;
+  const card = (key: string, title: string, notice: Partial<CardFacts["notice"]>, over: Partial<CardFacts>): CardFacts => ({ opportunityId: `fixture-pursuit-${key}`, notice: { ...base.notice, id: `fixture-pursuit-${key}`, title, code: null, loi: null, standing: undefined, source: undefined, reason: undefined, ...notice }, noticeUrl: base.noticeUrl, invitation: null, cited: [], limited: null, own: null, ...over });
+  const wrote = (key: string, sentAt: string, line: string, answeredAt: string | null, note: string | null): CardFacts["invitation"] => ({ messageRecipientId: `fixture-message-${key}`, recipientId: `fixture-recipient-${key}`, itemId: `fixture-item-${key}`, senderName: FIXTURE_VIEWER.name, sentAt, line, answer: answeredAt ? "interested" : null, answeredAt, note });
+  const closed = { bucket: "closed", due: null } as const;
+  return {
+    ...facts,
+    cards: [
+      ...facts.cards,
+      card("pilot", "Rapid pilots in islet autoimmunity", { funder: "Juniper Foundation", ics: [], mechanism: "Pilot award", ceiling: 50_000, due: "2027-01-08" }, { invitation: wrote("pilot", "2026-12-02T17:00:00Z", "A short one that could seed the R01.", "2026-12-04T17:00:00Z", "Yes. The second aim is ready to write."), stage: "pursuing", stageOn: "2026-12-11T17:00:00Z" }),
+      card("later", "Predicting diabetes onset in children", { funder: "NIH", ics: ["NIDDK"], code: "R21", ceiling: 275_000, due: "2027-02-16" }, { own: { answer: "not_now", reason: "After my renewal goes in", answeredAt: "2026-12-09T17:00:00Z" } }),
+    ],
+    kept: [
+      card("sent", "Beta cell survival under immune attack", { funder: "Alder Research Foundation", ics: [], mechanism: "Discovery award", ceiling: 250_000, dueNote: "Closed Dec 1", ...closed }, { invitation: wrote("sent", "2026-10-06T17:00:00Z", "Your islet stress paper is what they ask for.", "2026-10-08T17:00:00Z", null), stage: "submitted", stageOn: "2026-11-30T17:00:00Z" }),
+      card("outcome", "Early career bridge in immunology", { funder: "Society for Immune Discovery", ics: [], mechanism: "Bridge award", ceiling: 100_000, dueNote: "Closed Jun 15", ...closed }, { invitation: wrote("outcome", "2026-04-20T17:00:00Z", "Worth a look before the R01.", null, null), stage: "outcome", stageOn: "2026-10-20T17:00:00Z" }),
+      card("aside", "Tissue maps of the inflamed pancreas", { funder: "NIH", ics: ["NIAID"], code: "R61", ceiling: 500_000, dueNote: "Closed Nov 5", ...closed }, { asked: { recipientId: "fixture-recipient-aside", itemId: "fixture-item-aside", on: "2026-08-12T17:00:00Z", answer: "interested", note: null }, stage: "parked", stageOn: "2026-09-15T17:00:00Z" }),
+      card("gone", "Family studies of immune tolerance", { funder: "Juniper Foundation", ics: [], mechanism: "Project award", ceiling: 150_000, dueNote: "Closed Nov 20", ...closed }, { invitation: { ...wrote("gone", "2026-09-10T17:00:00Z", "This may suit the cohort.", "2026-09-12T17:00:00Z", null)!, answer: "not_now" } }),
+    ],
+  };
+}
+
 /** The invented notice's own text, as `loadNoticeDetail` gives a real one. */
 export function fixtureNoticeDetail(id: string): NoticeDetail {
   const facts = fixturePageFacts(id, { community: null, includeLeads: false });

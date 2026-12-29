@@ -91,6 +91,8 @@ export type CardFacts = {
   /** Set when they asked about it themselves, after searching. */
   asked?: AskedFact | null;
   stage?: PursuitStage | null;
+  /** When the office last recorded the stage. */
+  stageOn?: string | null;
 };
 
 export type InvestigatorFacts = {
@@ -99,6 +101,12 @@ export type InvestigatorFacts = {
   /** The office that made the link. */
   office: string;
   cards: CardFacts[];
+  /**
+   * Answered, and no longer on the page: the notice has closed, or is not
+   * found for them now. Read for Pursuits alone, and not one of the cards:
+   * nothing here can be answered, counted or searched.
+   */
+  kept?: CardFacts[];
 };
 
 export type CardAnswer = { value: Answer; word: string; said: string; reason: string | null; /** They marked it outside their work. */ outside: boolean };

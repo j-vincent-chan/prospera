@@ -109,6 +109,8 @@ describe("the way back", () => {
     const back = async (searchParams: Record<string, string>) => (await mount((await open(["opportunities", sent], searchParams)) as ReactElement)).querySelector("article a")!;
     expect((await back({})).getAttribute("href")).toBe("/orbit/me");
     expect((await back({ from: "list" })).getAttribute("href")).toBe("/orbit/me/opportunities");
+    expect((await back({ from: "pursuits" })).getAttribute("href")).toBe("/orbit/me/pursuits");
+    expect((await back({ from: "https://example.org" })).getAttribute("href")).toBe("/orbit/me");
   });
 });
 

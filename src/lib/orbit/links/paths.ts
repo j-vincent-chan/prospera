@@ -42,3 +42,9 @@ export const OWN_OPPORTUNITIES_HREF = `${OWN_PAGES_HREF}/${OPPORTUNITY_PAGES}`;
 /** An opportunity opened from that list, so its way back leads there. */
 export const FROM_LIST = "list" as const;
 export const ownOpportunityFromList = (id: string): string => `${ownOpportunityPath(id)}?from=${FROM_LIST}`;
+/** Pursuits, open on one of them. */
+export const PURSUIT_PARAM = "p";
+export const ownPursuitPath = (id: string): string => `${OWN_PAGES_HREF}/pursuits?${PURSUIT_PARAM}=${encodeURIComponent(id)}`;
+/** The redesigned opportunity page, opened from Pursuits. */
+export const FROM_PURSUITS = "pursuits" as const;
+export const ownOpportunityFromPursuits = (id: string): string => `${ownOpportunityPath(id)}?from=${FROM_PURSUITS}`;
