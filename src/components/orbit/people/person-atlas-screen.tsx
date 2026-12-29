@@ -362,7 +362,7 @@ export function Papers({ research }: { research: ResearchView }) {
             </label>
             <label className="flex flex-col gap-1.5 text-[13px] text-orbit-muted">
               Theme
-              <select value={theme} onChange={(e) => (setTheme(e.target.value), reset())} className={cn(field, "pr-8")}>
+              <select value={theme} onChange={(e) => (setTheme(e.target.value), reset())} className={field}>
                 <option value="all">All themes</option>
                 {themes.map(([k, name]) => (
                   <option key={k} value={k}>
@@ -373,7 +373,7 @@ export function Papers({ research }: { research: ResearchView }) {
             </label>
             <label className="flex flex-col gap-1.5 text-[13px] text-orbit-muted">
               Role
-              <select value={role} onChange={(e) => (setRole(e.target.value as typeof role), reset())} className={cn(field, "pr-8")}>
+              <select value={role} onChange={(e) => (setRole(e.target.value as typeof role), reset())} className={field}>
                 <option value="all">All</option>
                 <option value="led">Led</option>
                 <option value="other">Co-authored</option>

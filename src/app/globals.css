@@ -184,16 +184,36 @@ a:hover {
   box-shadow: var(--focus-ring);
 }
 
+/*
+ * Every dropdown draws its own arrow, 12px in from the border: the browser's
+ * sits hard against the right edge and ignores padding. A control with
+ * `appearance-none` supplies its own (the shared Select, Orbit's community
+ * switcher). Two `:not()`s outrank a padding utility and the fit pages'
+ * `background` shorthand. Orbit's lighter arrow is set in orbit.css.
+ */
+:root {
+  --select-arrow: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m6 9 6 6 6-6'/></svg>");
+}
+select:not(.appearance-none):not([multiple]) {
+  appearance: none;
+  padding-right: 36px;
+  background-image: var(--select-arrow);
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 16px 16px;
+  text-overflow: ellipsis;
+}
+
 @layer utilities {
   .text-balance {
     text-wrap: balance;
   }
 
-  /* Native <select> with a Lucide chevron; Tailwind can't take the data URL as an arbitrary value. */
+  /* The shared Select's arrow; Tailwind can't take the data URL as an arbitrary value. */
   .select-chevron {
-    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m6 9 6 6 6-6'/></svg>");
+    background-image: var(--select-arrow);
     background-repeat: no-repeat;
-    background-position: right 8px center;
+    background-position: right 12px center;
     background-size: 16px 16px;
   }
 

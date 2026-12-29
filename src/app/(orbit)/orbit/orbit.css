@@ -37,6 +37,8 @@
   --orbit-theme-3: 183 153 255; /* #b799ff */
   --orbit-theme-4: 255 172 120; /* #ffac78 */
 
+  --select-arrow: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23a3b1ca' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m6 9 6 6 6-6'/></svg>"); /* a dropdown's arrow (globals.css), in the muted color */
+
   color: rgb(var(--orbit-ink));
   font-family: var(--font-orbit-sans), "Helvetica Neue", Arial, sans-serif;
   font-size: 16px;
