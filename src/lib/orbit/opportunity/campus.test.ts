@@ -76,6 +76,24 @@ describe("campusBlock", () => {
     expect(none?.record).toBe("Update what they said");
   });
 
+  it("records that UCSF teams can apply before any date is given", () => {
+    const { block } = campusBlock({ ...base, check: check({ state: "open" }) });
+    expect(block?.step).toBe("open");
+    expect(block?.internalDue).toBeNull();
+    expect(block?.headline).toBe("UCSF teams can still apply.");
+    expect(block?.body).toContain("The program has not given an internal deadline yet.");
+    expect(block?.record).toBe("Update what they said");
+  });
+
+  it("records that a team is already selected, and asks nothing more", () => {
+    const { block } = campusBlock({ ...base, check: check({ state: "selected" }) });
+    expect(block?.step).toBe("selected");
+    expect(block?.headline).toBe("A campus team has already been selected.");
+    expect(block?.canAsk).toBe(false);
+    expect(block?.record).toBe("Update what they said");
+    expect(block?.progress.map((p) => p.label)).toEqual(["Program asked", "People asked"]);
+  });
+
   it("lets a published overlay win over the team's own record", () => {
     const { block } = campusBlock({ ...base, overlay: { internalDue: "2027-01-08", cap: 1, listUrl: "https://ucsf.infoready4.com/#competitionDetail/1" }, check: check({ state: "known", reportedDue: "2027-01-05" }) });
     expect(block?.basis).toBe("published");
@@ -107,7 +125,7 @@ describe("campusBlock", () => {
   });
 
   it("never proposes a date of its own", () => {
-    for (const c of [null, check({}), check({ state: "passed" }), check({ state: "none" })]) {
+    for (const c of [null, check({}), check({ state: "passed" }), check({ state: "none" }), check({ state: "open" }), check({ state: "selected" })]) {
       expect(campusBlock({ ...base, finding, check: c }).block?.internalDue ?? null).toBeNull();
     }
   });

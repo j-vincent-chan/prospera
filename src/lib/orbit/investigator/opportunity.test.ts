@@ -151,7 +151,7 @@ describe("reading the notice", () => {
   });
 
   it("the office's record gives one word, and only its own office's", async () => {
-    expect(["asked", "known", "passed", "none", "not_limited", null].map(officeWord)).toEqual(["limited", "limited", "limited", null, "not_limited", null]);
+    expect(["asked", "open", "known", "passed", "selected", "none", "not_limited", null].map(officeWord)).toEqual(["limited", "limited", "limited", "limited", "limited", null, "not_limited", null]);
     const tables = seed();
     tables.limited_submission_checks = [{ team_id: "another-team", opportunity_id: FOUND, state: "known" }];
     expect((await loadNoticeDetail(memoryDb(tables) as never, TEAM, FOUND)).office).toBeNull();

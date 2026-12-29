@@ -392,6 +392,14 @@ describe("ask about campus", () => {
     expect(asked.motion.find((m) => m.id === `campus:${id("spatial")}`)).toEqual({ id: `campus:${id("spatial")}`, who: "Limited Submission Program", text: "Spatial maps of inflamed tissue. Asked about the internal deadline.", wait: "Waiting on the program, 3 days", href: `/orbit/opportunities/${id("spatial")}`, action: "Record what they said" });
   });
 
+  it("leaves nobody to decide on once a campus team is selected, under Dates or under New", () => {
+    const selected = { state: "selected" as const, reportedDue: null, note: null, updatedBy: "someone", updatedByName: null, updatedAt: "2026-12-18T17:00:00Z" };
+    for (const fresh of [true, false]) {
+      const p2 = page({ notices: withNotice("spatial", { check: selected, fresh }) });
+      expect(p2.rows.some((r) => r.id.endsWith(id("spatial")) || r.subs.some((s) => s.id === id("spatial")))).toBe(false);
+    }
+  });
+
   it("is not raised for a notice with nobody in range", () => {
     const nobody = page({ pairs: base().pairs.filter((x) => x.opportunityId !== id("spatial")) });
     expect(nobody.rows.find((r) => r.kind === "campus")).toBeUndefined();
