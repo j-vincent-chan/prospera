@@ -13,7 +13,9 @@
  * who else is in range and whether the two have papers together.
  */
 import { shortDate, type HolidayCalendar } from "@/lib/orbit/dates";
-import { citedKind, dateFact, timingOf, type CitedInput, type OpportunityPage, type PageFacts, type PersonRow, type SetAsideReason } from "@/lib/orbit/opportunity/model";
+import type { Reading } from "@/lib/fit/v3/reader";
+import type { FitAccount } from "@/lib/orbit/opportunity/account";
+import { citedKind, dateFact, timingOf, type CitedInput, type OpportunityPage, type PageFacts, type PersonFacts, type PersonRow, type SetAsideReason } from "@/lib/orbit/opportunity/model";
 import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
 import { opportunityHref, personHref } from "@/lib/orbit/paths";
 import { LEFT_OUT_LISTED, RAISE_HELPERS, RAISE_INSISTS } from "@/lib/orbit/people/profile-rules";
@@ -211,6 +213,19 @@ export type MatchEvidence = { row: PersonRow; title: string; noticeUrl: string |
 export function matchEvidenceOf(page: OpportunityPage, investigatorId: string): MatchEvidence | null {
   const row = [...page.people.rows, ...page.put].find((r) => r.id === investigatorId);
   return row ? { row, title: page.title, noticeUrl: page.links.notice, reasons: page.reasons } : null;
+}
+
+/** One person's stored answer on a general NIH notice, as it was read. `listed` is their row on the notice's page, where the office put them on it in Outreach. */
+export type GeneralAnswer = { id: string; name: string; doNotContact: boolean; tier: StoredTier; account: FitAccount | null; reading: Reading | null; eligibility: { text: string; settled: boolean } | null; listed: PersonFacts | null };
+
+/**
+ * Pure. A stored answer on a general NIH notice as the facts the evidence
+ * panel is built from. The notice's own page recommends nobody, so its
+ * facts do not hold this person's assessment, and it is put in here.
+ */
+export function generalPerson(a: GeneralAnswer): PersonFacts {
+  const base: PersonFacts = a.listed ?? { id: a.id, name: a.name, role: null, tier: null, cannotAssess: false, label: null, why: null, gap: null, gaps: [], eligibility: null, cited: [], decision: null, recipient: null, doNotContact: a.doNotContact, flag: null, lastFundedYear: null, awardsRead: false, thread: [] };
+  return { ...base, tier: a.tier, label: a.tier, why: a.account?.reason ?? null, gap: a.account?.gap ?? null, eligibility: a.eligibility, cited: (a.account?.records ?? []).map((r) => ({ id: r.id, title: r.title, source: r.source, href: r.href })), account: a.account, reading: a.reading };
 }
 
 export const NO_HELPERS = "No one else in Atlas is in range for this notice.";

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { button, quiet } from "@/components/orbit/opportunity/styles";
+import { button } from "@/components/orbit/opportunity/styles";
 import { CareerDrawing, CareerList, type CareerWords } from "@/components/orbit/people/career-drawing";
 import { PersonEvidence, type EvidenceOf } from "@/components/orbit/people/person-evidence";
 import { RaiseEvidence, useRaiseDetails } from "@/components/orbit/people/person-raise";
@@ -137,16 +137,9 @@ export function PersonCareer({
             <button type="button" className={button} onClick={onCompare}>
               Compare with other notices
             </button>
-            {row.general ? (
-              <Link href={row.href} className={quiet}>
-                Open the notice
-                <span className="sr-only"> for {row.title}</span>
-              </Link>
-            ) : (
-              <button type="button" className={button} onClick={() => setReading({ opportunityId: row.opportunityId, title: row.title, href: row.href })}>
-                Read evidence<span className="sr-only"> for {row.title}</span>
-              </button>
-            )}
+            <button type="button" className={button} onClick={() => setReading({ opportunityId: row.opportunityId, title: row.title, href: row.href })}>
+              Read evidence<span className="sr-only"> for {row.title}</span>
+            </button>
           </div>
         </section>
       ) : null}

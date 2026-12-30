@@ -21,7 +21,9 @@ const evidence = vi.hoisted(() => ({ facts: {} as Record<string, unknown>, refus
 vi.mock("@/app/actions/orbit-raise-actions", async () => {
   const { fixturePageFacts } = await import("@/lib/orbit/fixtures/opportunity");
   const { buildOpportunityPage } = await import("@/lib/orbit/opportunity/model");
-  const { matchEvidenceOf } = await import("@/lib/orbit/people/raise-facts");
+  const { matchEvidenceOf, generalPerson } = await import("@/lib/orbit/people/raise-facts");
+  const { GENERAL_READ_ONLY, readOnlyRow } = await import("@/lib/orbit/opportunity/read-only");
+  const { fixtureGeneralAnswer } = await import("@/lib/orbit/fixtures/raise");
   return {
     loadRaiseDetailAction: async () => ({ ok: false, error: "Not read by this list." }),
     loadMatchEvidenceAction: async (input: { investigatorId: string; opportunityId: string }) => {
@@ -29,6 +31,12 @@ vi.mock("@/app/actions/orbit-raise-actions", async () => {
       if (evidence.hold) await evidence.hold;
       if (evidence.refuse) return { ok: false, error: evidence.refuse };
       const facts = fixturePageFacts(input.opportunityId, { community: null, includeLeads: false })!;
+      // A general NIH notice's page lists nobody: the person's own answer is put in, to be read only (`loadMatchEvidence`).
+      const general = fixtureGeneralAnswer(input.investigatorId, input.opportunityId, null);
+      if (general) {
+        const match = matchEvidenceOf(buildOpportunityPage({ ...facts, people: [generalPerson(general)] }), input.investigatorId)!;
+        return { ok: true, match: { ...match, row: readOnlyRow(match.row, GENERAL_READ_ONLY) } };
+      }
       const people = facts.people.map((p) => (p.id === input.investigatorId ? { ...p, ...evidence.facts } : p));
       return { ok: true, match: matchEvidenceOf(buildOpportunityPage({ ...facts, people }), input.investigatorId)! };
     },
@@ -123,14 +131,18 @@ describe("what to raise", () => {
     expect(general.dataset.group).toBe("general");
     expect(general.querySelectorAll("li[data-notice]").length).toBe(2);
     expect(button(general, "Shortlist")).toBeUndefined();
-    const unfold = button(general, "Read evidence")!;
-    expect(unfold.getAttribute("aria-expanded")).toBe("false");
-    await click(unfold);
-    expect(calls.evidence).toEqual([]);
-    expect(dialog()).toBeNull();
-    expect(button(general, "Hide evidence")!.getAttribute("aria-expanded")).toBe("true");
-    expect(text(general)).toContain("What is missing");
-    expect(text(general)).toContain("Open the notice");
+    // The same panel as any other row's, to be read and nothing more.
+    for (const row of Array.from(general.querySelectorAll<HTMLElement>("li[data-notice]"))) {
+      await click(button(row, "Read evidence"));
+      await settle();
+      const panel = dialog()!;
+      expect(calls.evidence.at(-1)).toEqual({ investigatorId: person("maya").id, opportunityId: row.dataset.notice });
+      for (const part of ["Shortlist", "Snooze", "Not a fit", "Write to Maya"]) expect(button(panel, part)).toBeUndefined();
+      expect(text(panel)).toContain("Nothing is decided on a general NIH notice.");
+      expect(text(panel)).toContain("nobody to write to from here");
+      await click(panel.querySelector('[aria-label="Close"]'));
+      expect(dialog()).toBeNull();
+    }
   });
 
   it("shows three in a group, then the rest on “Show the other”", async () => {

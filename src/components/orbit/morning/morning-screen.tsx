@@ -11,11 +11,12 @@ import { MorningReview, type QuestionDraft, type Review } from "@/components/orb
 import { MorningTogether, type Together } from "@/components/orbit/morning/morning-together";
 import { link } from "@/components/orbit/morning/parts";
 import type { Answer } from "@/components/orbit/morning/save";
-import { toggled, useLeaveGuard, useMorningEdits, without, type Change, type OpenAt } from "@/components/orbit/morning/use-morning-edits";
+import { useLeaveGuard, useMorningEdits, without, type Change, type OpenAt } from "@/components/orbit/morning/use-morning-edits";
 import { CampusQuote } from "@/components/orbit/opportunity/campus-block";
 import { overline } from "@/components/orbit/opportunity/styles";
 import type { WriteResult } from "@/components/orbit/opportunity/use-orbit-write";
 import { todayHead, todayHeadText } from "@/components/orbit/today/today-head";
+import { PersonEvidence } from "@/components/orbit/people/person-evidence";
 import { undoSettled } from "@/components/orbit/today/undo-settled";
 import { WriteComposer, type WriteRequest } from "@/components/orbit/write/composer";
 import { countOf, shortDate, type HolidayCalendar } from "@/lib/orbit/dates";
@@ -67,7 +68,8 @@ export function withLines(decisions: readonly MorningDecision[], lines: readonly
 export function MorningScreen({ page, today, calendar, community, allHref, views = null, messages = null }: Props) {
   const [focus, setFocus] = useState<string | null>(null);
   const [reviews, setReviews] = useState<Readonly<Record<string, Review>>>({});
-  const [evidence, setEvidence] = useState<ReadonlySet<string>>(new Set());
+  /** The match whose evidence is open. It is kept with its notice, so a decision that moves the notice on does not close it. */
+  const [reading, setReading] = useState<{ notice: MorningNotice; person: ComparePerson } | null>(null);
   const [questions, setQuestions] = useState<Readonly<Record<string, QuestionDraft>>>({});
   const [together, setTogether] = useState<Together | null>(null);
   const [lines, setLines] = useState<readonly Line[]>([]);
@@ -154,15 +156,19 @@ export function MorningScreen({ page, today, calendar, community, allHref, views
   // The matches and private questions
   // -------------------------------------------------------------------------
 
+  /** Reads the people in range into an open review. Read again after a decision, it keeps the list that is there until the new one arrives. */
+  const readReview = (id: string) => {
+    const put = (r: Review) => setReviews((all) => (all[id] ? { ...all, [id]: r } : all));
+    comparePeopleAction({ opportunityId: id, community })
+      .then((r) => put(r.ok ? { people: r.people, error: null } : { people: null, error: r.error }))
+      .catch(() => put({ people: null, error: "The people could not be read. Try again." }));
+  };
   const toggleReview = (n: MorningNotice) => {
     setFocus(n.id);
     if (reviews[n.id]) return setReviews((all) => without(all, n.id));
     setReviews((all) => ({ ...all, [n.id]: { people: null, error: null } }));
     go([`[data-review="${n.id}"]`]);
-    const put = (r: Review) => setReviews((all) => (all[n.id] ? { ...all, [n.id]: r } : all));
-    comparePeopleAction({ opportunityId: n.id, community })
-      .then((r) => put(r.ok ? { people: r.people, error: null } : { people: null, error: r.error }))
-      .catch(() => put({ people: null, error: "The people could not be read. Try again." }));
+    readReview(n.id);
   };
   const setQuestion = (k: string, next: QuestionDraft | null) => {
     const was = questions[k];
@@ -286,12 +292,11 @@ export function MorningScreen({ page, today, calendar, community, allHref, views
         <MorningReview
           notice={n}
           review={reviews[n.id]!}
-          evidence={evidence}
           questions={questions}
           main={primary?.startsWith("question:") ? primary.slice("question:".length) : null}
           pending={pending}
           keyOf={(p) => key(n.id, p)}
-          onEvidence={(k) => setEvidence((set) => toggled(set, k))}
+          onEvidence={(p) => setReading({ notice: n, person: p })}
           onQuestion={setQuestion}
           onSaveQuestion={(p) => saveQuestion(n, p)}
           onWrite={(p) => setWriting({ notice: n, request: { opportunityId: n.id, people: [p.id] } })}
@@ -561,12 +566,22 @@ export function MorningScreen({ page, today, calendar, community, allHref, views
         </div>
       </div>
 
+      <PersonEvidence
+        of={reading ? { opportunityId: reading.notice.id, title: reading.notice.title, href: reading.notice.href } : null}
+        personId={reading?.person.id ?? ""}
+        personName={reading?.person.name ?? ""}
+        hold={reading ? (byId.get(reading.notice.id) ?? reading.notice).review.hold : null}
+        onClose={() => setReading(null)}
+        onWrite={(_, person) => (reading ? setWriting({ notice: reading.notice, request: { opportunityId: reading.notice.id, people: [person] } }) : undefined)}
+        onChanged={readReview}
+      />
       <WriteComposer
         request={writing?.request ?? null}
         onClose={() => setWriting(null)}
         onSent={(sent) => {
           // A reply leaves its row where it is. Anything else moves the match on, and its row settles.
-          if (!writing || sent.mode === "reply") return;
+          // A decision in the evidence panel can have moved the notice out of the brief already. Then there is no row to settle.
+          if (!writing || sent.mode === "reply" || !byId.has(writing.notice.id)) return;
           const one = sent.firstNames.length === 1;
           void settle(writing.notice, `${sent.mode === "nudge" ? "Nudge sent" : "Message sent"} to ${one ? sent.firstNames[0] : `${sent.count} people`}. Now waiting on ${one ? "them" : "their answers"}.`, null);
         }}

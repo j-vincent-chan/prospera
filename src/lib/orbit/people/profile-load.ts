@@ -28,12 +28,15 @@ import type { AlsoFacts } from "@/lib/orbit/people/also";
 import { ALSO_NOTICES, MOST_READINGS } from "@/lib/orbit/people/profile-rules";
 import { createClient } from "@/lib/supabase/server";
 import { loadPapersTogether } from "@/lib/orbit/connections/load";
-import { fixtureRaiseNotice, fixtureReadResults, fixtureStoredDetails } from "@/lib/orbit/fixtures/raise";
-import { loadOpportunity, loadOpportunityFacts } from "@/lib/orbit/opportunity/load";
-import { buildOpportunityPage } from "@/lib/orbit/opportunity/model";
+import { fixtureGeneralAnswer, fixtureRaiseNotice, fixtureReadResults, fixtureStoredDetails } from "@/lib/orbit/fixtures/raise";
+import { loadOpportunityFacts } from "@/lib/orbit/opportunity/load";
+import { fitAccount } from "@/lib/orbit/opportunity/account";
+import { buildOpportunityPage, type PersonFacts } from "@/lib/orbit/opportunity/model";
+import { GENERAL_READ_ONLY, readOnlyRow } from "@/lib/orbit/opportunity/read-only";
+import { isParentAnnouncement } from "@/lib/orbit/opportunities/parent";
 import { getCatalogIndex } from "@/lib/orbit/opportunities/cached-catalog";
 import { listMade, type ReadResult } from "@/lib/orbit/people/raise";
-import { citedAwardsAndTrials, citedOf, citedPmids, detailIds, generalOf, leftOutRows, matchEvidenceOf, othersInRange, raiseDetailOf, raiseFactsOf, type MatchEvidence, type RaiseDetail, type RaiseFacts, type StoredDetail } from "@/lib/orbit/people/raise-facts";
+import { citedAwardsAndTrials, citedOf, citedPmids, detailIds, generalOf, generalPerson, leftOutRows, matchEvidenceOf, othersInRange, raiseDetailOf, raiseFactsOf, type GeneralAnswer, type MatchEvidence, type RaiseDetail, type RaiseFacts, type StoredDetail } from "@/lib/orbit/people/raise-facts";
 import type { StoredTier } from "@/lib/orbit/state";
 
 export { profileV2On } from "@/lib/orbit/people/profile-on";
@@ -205,16 +208,56 @@ export async function loadRaiseDetail(context: OrbitContext, input: { investigat
 }
 
 /**
+ * One person's stored answer on a general NIH notice, with its plain-English
+ * reading where one is on file. The recommended pairs leave these out, so
+ * the notice's own page has no assessment to show for anyone; the list on
+ * the person's page reads them from here too. Null where there is none.
+ */
+async function loadGeneralAnswer(context: OrbitContext, input: { investigatorId: string; opportunityId: string }, listed: PersonFacts | null): Promise<GeneralAnswer | null> {
+  if (context.fixtures) return fixtureGeneralAnswer(input.investigatorId, input.opportunityId, listed);
+  const db = createClient();
+  if ((await loadTeamFitEngine(db, context.team.id)) !== "fit-v3") return null;
+  const [stored, who, written] = await Promise.all([
+    db.from("fit_v3_ranked").select("tier, eligibility_status, components").eq("investigator_id", input.investigatorId).eq("opportunity_id", input.opportunityId).eq("outreach_status", "Parent only").maybeSingle(),
+    db.from("investigators").select("full_name, do_not_contact_at").eq("id", input.investigatorId).is("archived_at", null).maybeSingle(),
+    // A reading that cannot be read is left out, and the panel shows the assessment itself.
+    db.from("fit_v3_readings").select("of, text").eq("investigator_id", input.investigatorId).eq("opportunity_id", input.opportunityId).maybeSingle(),
+  ]);
+  if (stored.error) throw new Error(stored.error.message);
+  if (who.error) throw new Error(who.error.message);
+  if (written.error) warn("general reading", written.error.message);
+  const row = stored.data as { tier: string | null; eligibility_status: string | null; components: unknown } | null;
+  const person = who.data as { full_name: string; do_not_contact_at: string | null } | null;
+  if (!row || !person || !row.tier || !TIERS.has(row.tier)) return null;
+  const answer = directEvidence(row);
+  const eligibility = text(row.eligibility_status);
+  return { id: input.investigatorId, name: person.full_name, doNotContact: Boolean(person.do_not_contact_at), tier: row.tier as StoredTier, account: fitAccount(answer), reading: currentReading(written.data, answer, row.tier), eligibility: eligibility ? { text: eligibility, settled: eligibility === "Likely eligible" } : null, listed };
+}
+
+/**
  * The evidence panel for one person and one notice, opened over the person's
  * page. It is the row the notice's own page would open the panel with, so
  * the two say the same thing and offer the same decisions. Read for everyone
  * and not only the chosen community, because the person is already chosen.
  * "gone": no such notice. "unlisted": the notice's page does not list them.
+ *
+ * A general NIH notice's page recommends nobody, so there the person's own
+ * stored answer is read and shown in the same panel, to be read and nothing
+ * more. Someone the office put on such a notice in Outreach keeps what its
+ * page offers for them.
  */
 export async function loadMatchEvidence(context: OrbitContext, input: { investigatorId: string; opportunityId: string }): Promise<MatchEvidence | "gone" | "unlisted"> {
-  const page = await loadOpportunity(context, input.opportunityId, null);
-  if (!page) return "gone";
-  return matchEvidenceOf(page, input.investigatorId) ?? "unlisted";
+  const facts = await loadOpportunityFacts(context, input.opportunityId, null);
+  if (!facts) return "gone";
+  const match = matchEvidenceOf(buildOpportunityPage(facts), input.investigatorId);
+  if (!isParentAnnouncement(facts.notice.title, facts.notice.scope)) return match ?? "unlisted";
+
+  const answer = await loadGeneralAnswer(context, input, facts.people.find((p) => p.id === input.investigatorId) ?? null);
+  if (!answer) return match ?? "unlisted";
+  const people = [...facts.people.filter((p) => p.id !== input.investigatorId), generalPerson(answer)];
+  const general = matchEvidenceOf(buildOpportunityPage({ ...facts, people }), input.investigatorId);
+  if (!general) return "unlisted";
+  return match ? general : { ...general, row: readOnlyRow(general.row, GENERAL_READ_ONLY) };
 }
 
 /** How many notices are read at once for the list under the Connections map. Each is a notice's whole page, so they go a few at a time. */
