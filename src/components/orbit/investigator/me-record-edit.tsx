@@ -3,7 +3,7 @@
 /**
  * Correcting your own record where it is shown (owner's request,
  * 2026-12-30): the papers under Research, the grants under Grants and the
- * studies under Clinical Trials each have "Fix" beside every row, a way to
+ * studies under Trials each have "Fix" beside every row, a way to
  * ask for a missing one, and the changes made so far. Before that it was a
  * page of its own, "My record" (investigator plan, step 7).
  *
@@ -34,7 +34,7 @@ const label = "block text-[14px] text-orbit-text";
 const chip = "inline-flex min-h-[44px] items-center rounded-full border px-[17px] text-[14.5px] font-[560]";
 const WORD: Record<RecordKind, string> = { paper: "paper", grant: "grant", trial: "study" };
 /** Where a change shows once it is saved. */
-const SAVED: Record<RecordKind, string> = { grant: "Saved. New Opportunities and your Grants page use it now.", paper: "Saved. Your Research page uses it now.", trial: "Saved. Your Clinical Trials page uses it now." };
+const SAVED: Record<RecordKind, string> = { grant: "Saved. Opportunities and your Grants page use it now.", paper: "Saved. Your Research page uses it now.", trial: "Saved. Your Trials page uses it now." };
 const UNDONE = "Undone. Your pages show the source’s value again.";
 
 /** Puts the person back where they were once a form closes: its button is gone. */
@@ -234,10 +234,10 @@ function OnToday({ funding, today }: { funding: { lines: FundingLine[]; note: st
     <section aria-labelledby="record-today" data-record-funding className="mt-7 rounded-[10px] border border-orbit-line px-[clamp(16px,2vw,26px)] py-4">
       <div className="flex flex-wrap items-center justify-between gap-x-6">
         <h2 id="record-today" className={cn(overline, "text-orbit-blue")}>
-          What New Opportunities shows from these grants
+          What Opportunities shows from these grants
         </h2>
         <Link href={today} prefetch={false} className={quiet}>
-          See it on New Opportunities
+          See it on Opportunities
         </Link>
       </div>
       <ul>
@@ -292,7 +292,7 @@ const MANY: Record<RecordKind, string> = { paper: "papers", grant: "grants", tri
  * One section's records, with correcting them in place. `children` draws the
  * section's own table and is handed what lets each row be corrected: nothing
  * where there is no record to correct, so the table is then as it always was.
- * Under it: asking for a missing one, what New Opportunities shows from the
+ * Under it: asking for a missing one, what Opportunities shows from the
  * grants, the changes so far, and what happens to a change.
  */
 export function RecordEditor({ token, page, kind, children }: { token: string; /** Null where correcting is not on, or the record could not be read. */ page: MeRecord | null; kind: RecordKind; children: (edit: RowEdit | undefined, after: ReactNode) => ReactNode }) {

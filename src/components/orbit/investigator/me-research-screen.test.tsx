@@ -97,7 +97,7 @@ describe("My research", () => {
     expect(Array.from(host.querySelectorAll("[data-fact]"), (a) => [a.getAttribute("data-fact"), a.getAttribute("href")])).toEqual([["papers", "/orbit/me/research"], ["led", "/orbit/me/research"], ["awards", "/orbit/me/grants"], ["runs", "/orbit/me/grants"], ["studies", "/orbit/me/trials"]]);
   });
 
-  it("Grants and Clinical Trials are pages of their own, each with its half of the record", async () => {
+  it("Grants and Trials are pages of their own, each with its half of the record", async () => {
     const grants = await mount(await open({}, "grants"));
     expect(grants.querySelector("#me-panel")!.getAttribute("data-tab")).toBe("grants");
     expect(grants.querySelector('[data-header="compact"]')).not.toBeNull();

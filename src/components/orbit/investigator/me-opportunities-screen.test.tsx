@@ -55,7 +55,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 async function mount() {
-  // The list is the second of New Opportunities' three.
+  // The list is the second of Opportunities' three.
   // The chart above the lists is streamed in by the server, which a browser test cannot do. It has tests of its own.
   const child = cloneElement((await open([], { view: "all" })) as ReactElement, { chart: null });
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -95,7 +95,7 @@ async function search(host: Element, words: string) {
 }
 
 describe("the addresses", () => {
-  it("the old addresses of Search and of the list open nothing: both are a list of New Opportunities", async () => {
+  it("the old addresses of Search and of the list open nothing: both are a list of Opportunities", async () => {
     await expect(open(["search"])).rejects.toThrow("NOT_FOUND");
     await expect(open(["opportunities"])).rejects.toThrow("NOT_FOUND");
   });
@@ -169,11 +169,11 @@ describe("the list", () => {
     expect(server.sent).toEqual([expect.objectContaining({ opportunityId: row.getAttribute("data-row"), answer: "interested" })]);
   });
 
-  it("leads to the opportunity's own page, and marks New Opportunities", async () => {
+  it("leads to the opportunity's own page, and marks Opportunities", async () => {
     const host = await mount();
     const row = host.querySelector("[data-row]")!;
     expect(row.querySelector("h3 a")!.getAttribute("href")).toBe(`/orbit/me/opportunities/${row.getAttribute("data-row")}?from=list`);
-    expect(host.querySelector('nav[aria-label="Primary"] a[aria-current="page"]')!.textContent).toBe("New Opportunities");
+    expect(host.querySelector('nav[aria-label="Primary"] a[aria-current="page"]')!.textContent).toBe("Opportunities");
   });
 
   it("compares two or three, and no more", async () => {

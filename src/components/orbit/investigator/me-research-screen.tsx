@@ -159,7 +159,7 @@ function Career({ page, record, fix }: { page: MeResearch; record: Rec; /** Wher
 
 /**
  * `record` is true where a person can correct their record here (`record/on.ts`); the line about a wrong record then says where.
- * `editing` is what the open section's records are corrected from: their papers under Research, grants under Grants, studies under Clinical Trials. Null on the other sections, and where correcting is not on.
+ * `editing` is what the open section's records are corrected from: their papers under Research, grants under Grants, studies under Trials. Null on the other sections, and where correcting is not on.
  * `connections` is what the map is drawn from: undefined until the page is asked for with that section open, and null where it could not be read.
  */
 export function MeResearchScreen({ token, page, record = false, tab = "overview", connections, coAuthors, editing = null }: { editing?: MeRecord | null; token: string; page: MeResearch; record?: boolean; tab?: MeTab; coAuthors?: CoAuthorsView; connections?: PersonConnections | null }) {
@@ -247,7 +247,7 @@ export function MeResearchScreen({ token, page, record = false, tab = "overview"
           <div className={gap}>
             {waiting}
             <Facts facts={r.facts} token={token} />
-            <Career page={page} record={r} fix={record ? [["Research", investigatorPath(token, "research")], ["Grants", investigatorPath(token, "grants")], ["Clinical Trials", investigatorPath(token, "trials")]] : null} />
+            <Career page={page} record={r} fix={record ? [["Research", investigatorPath(token, "research")], ["Grants", investigatorPath(token, "grants")], ["Trials", investigatorPath(token, "trials")]] : null} />
             {r.direction ? <PersonDirection direction={r.direction} /> : null}
             <PersonBackground research={{ summary: r.background }} />
             <div className="border-t border-orbit-rule pt-[clamp(24px,3.4vw,40px)]">{own}</div>

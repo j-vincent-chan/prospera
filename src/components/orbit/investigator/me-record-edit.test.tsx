@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  *
  * Correcting your own record where it is listed: the grants under Grants,
- * the studies under Clinical Trials and the papers under Research. What a
+ * the studies under Trials and the papers under Research. What a
  * form says before anything is saved, what it sends when something is, and
  * undoing a change beside its row. Everyone here is invented.
  */
@@ -91,14 +91,14 @@ const UNDER = '[data-edit-under="fixture-award-maya"]';
 const UNDO_ID = "11111111-1111-4111-8111-111111111111";
 
 describe("Grants", () => {
-  it("has Fix beside each grant, with nothing open, and says what New Opportunities shows from them", async () => {
+  it("has Fix beside each grant, with nothing open, and says what Opportunities shows from them", async () => {
     const host = await open("grants");
     expect(host.querySelectorAll("[data-award]")).toHaveLength(2);
     expect(host.querySelectorAll("[data-award] [data-fix]")).toHaveLength(2);
     expect(host.querySelector("[data-record-fix]")).toBeNull();
     expect(host.querySelector("[data-edit-under]")).toBeNull();
     expect(Array.from(host.querySelectorAll("[data-funding-line]")).map((l) => l.getAttribute("data-funding-line"))).toEqual(["renewal", "grant:fixture-award-maya", "grant:fixture-award-maya-2022"]);
-    expect(host.querySelector('[data-record-funding] a[href="/orbit/me"]')!.textContent).toBe("See it on New Opportunities");
+    expect(host.querySelector('[data-record-funding] a[href="/orbit/me"]')!.textContent).toBe("See it on Opportunities");
     // The studies are corrected on their own page.
     expect(host.querySelector("[data-trial]")).toBeNull();
     expect(host.querySelector('[data-record-edit="grant"]')).not.toBeNull();
@@ -131,7 +131,7 @@ describe("fixing a record beside its row", () => {
     const form = host.querySelector(`${UNDER} [data-record-fix]`)!;
     expect(button(form, "Save this change")).toBeUndefined();
     await press(button(form, "The end date"));
-    for (const said of [/NIH says: August 31, 2027\./, /The funding bar on New Opportunities and your career line move/, /The notices suggested for you do not change until Atlas accepts it/, /Fixtures team and the Atlas team.*Nobody else does/]) expect(form.textContent).toMatch(said);
+    for (const said of [/NIH says: August 31, 2027\./, /The funding bar on Opportunities and your career line move/, /The notices suggested for you do not change until Atlas accepts it/, /Fixtures team and the Atlas team.*Nobody else does/]) expect(form.textContent).toMatch(said);
     expect((form.querySelector('input[type="date"]') as HTMLInputElement).value).toBe("2027-08-31");
     expect((button(form, "Save this change") as HTMLButtonElement).disabled).toBe(true);
   });
@@ -145,7 +145,7 @@ describe("fixing a record beside its row", () => {
     await type(form.querySelector('input[type="date"]'), "2028-08-31");
     await submit(form);
     expect(server.saved).toEqual([{ token: "me", kind: "grant", key: "fixture-award-maya", field: "end_date", value: "2028-08-31", note: null }]);
-    expect(server.toasts[0]!.message).toBe("Saved. New Opportunities and your Grants page use it now.");
+    expect(server.toasts[0]!.message).toBe("Saved. Opportunities and your Grants page use it now.");
     expect(server.refreshed).toBe(refreshed + 1);
     expect(host.querySelector("[data-record-fix]")).toBeNull();
     await act(async () => new Promise((done) => setTimeout(done, 5)));
@@ -192,7 +192,7 @@ describe("fixing a record beside its row", () => {
   });
 });
 
-describe("Clinical Trials", () => {
+describe("Trials", () => {
   it("has Fix beside each study, and asks for a missing one by what identifies it", async () => {
     const host = await open("trials");
     expect(host.querySelectorAll("[data-trial] [data-fix]")).toHaveLength(host.querySelectorAll("[data-trial]").length);
@@ -245,7 +245,7 @@ describe("Research", () => {
 });
 
 describe("changes already made", () => {
-  it("show under their row with Undo, and what they moved on New Opportunities", async () => {
+  it("show under their row with Undo, and what they moved on Opportunities", async () => {
     const host = await open("grants", { changes: "1" });
     expect(host.querySelector(`${UNDER} [data-record-made]`)!.textContent).toContain("The end date: August 31, 2028. NIH says: August 31, 2027.");
     expect(host.querySelector(`${AWARD} [data-corrected]`)!.textContent).toContain("Your change");

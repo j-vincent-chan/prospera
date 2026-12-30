@@ -33,7 +33,7 @@ import { OrbitSurfaceProvider } from "@/components/orbit/orbit-surface";
 import { OrbitToastProvider } from "@/components/orbit/orbit-toast";
 import { MePursuitsScreen } from "@/components/orbit/investigator/me-pursuits-screen";
 
-/** Pursuing is the third of New Opportunities' three lists. */
+/** Pursuing is the third of Opportunities' three lists. */
 // The chart above the lists is streamed in by the server, which a browser test cannot do. It has tests of its own.
 const open = async (searchParams: Record<string, string> = {}) => cloneElement((await OwnPages({ params: { page: [] }, searchParams: { view: "pursuing", ...searchParams } })) as ReactElement, { chart: null });
 beforeEach(() => {
@@ -106,7 +106,7 @@ describe("Pursuits", () => {
     expect(off.querySelector("[data-bookmarked]")).toBeNull();
   });
 
-  it("has no address of its own any more: it is a list of New Opportunities", async () => {
+  it("has no address of its own any more: it is a list of Opportunities", async () => {
     await expect(OwnPages({ params: { page: ["pursuits"] }, searchParams: {} })).rejects.toThrow("NOT_FOUND");
   });
 });

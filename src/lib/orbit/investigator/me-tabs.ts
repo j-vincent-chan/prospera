@@ -10,7 +10,7 @@ export const ME_TABS = [
   ["overview", "Overview"],
   ["research", "Research"],
   ["grants", "Grants"],
-  ["trials", "Clinical Trials"],
+  ["trials", "Trials"],
   ["collaborators", "Collaborators"],
 ] as const;
 export type MeTab = (typeof ME_TABS)[number][0];

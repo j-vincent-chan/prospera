@@ -181,7 +181,7 @@ export function MeTodayScreen({ token, page, chart = null, talks = [], talkUnrea
   return (
     <div className="flex flex-col">
       <header className="flex flex-col gap-2.5 pb-7 pt-[clamp(18px,2.4vw,34px)]">
-        <p className={cn(overline, "text-orbit-blue")}>New Opportunities · {page.dateLine}</p>
+        <p className={cn(overline, "text-orbit-blue")}>Opportunities · {page.dateLine}</p>
         <h1 className="max-w-[1100px] text-balance font-orbit-serif text-orbit-h1 font-[450] text-orbit-ink" aria-live="polite">
           {headlineOf(counts.waiting + counts.back + messages)}
         </h1>

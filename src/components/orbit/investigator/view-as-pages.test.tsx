@@ -62,7 +62,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 async function draw(id: string, rest: string[] = [], searchParams: Record<string, string> = {}): Promise<string> {
-  // "view=all" names one of New Opportunities' lists, which is in the address's query and not its path.
+  // "view=all" names one of Opportunities' lists, which is in the address's query and not its path.
   const view = rest[0]?.startsWith("view=") ? rest[0].slice(5) : null;
   const parts = view ? [] : rest;
   world.path = `/orbit/as/${[id, ...parts].join("/")}`;
@@ -88,7 +88,7 @@ describe("every page, in the invented world", () => {
   });
   const ask = { talk: "1", plan: "1", changes: "1", learned: "1" };
 
-  it.each([["Today", []], ["All opportunities", ["view=all"]], ["one opportunity", ["opportunities", FIXTURE_NOTICE]], ["Pursuing", ["view=pursuing"]], ["Overview", ["overview"]], ["Grants", ["grants"]], ["Clinical Trials", ["trials"]]] as Array<[string, string[]]>)("%s is read only and stays with the person", async (_n, rest) => {
+  it.each([["Today", []], ["All opportunities", ["view=all"]], ["one opportunity", ["opportunities", FIXTURE_NOTICE]], ["Pursuing", ["view=pursuing"]], ["Overview", ["overview"]], ["Grants", ["grants"]], ["Trials", ["trials"]]] as Array<[string, string[]]>)("%s is read only and stays with the person", async (_n, rest) => {
     const html = await draw(FIXTURE_MAYA, rest, ask);
     readOnly(html, FIXTURE_MAYA);
     expect(html).not.toContain("There is nothing at this address");

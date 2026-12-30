@@ -329,7 +329,7 @@ export function MeOpportunitiesScreen({ token, page, calendar }: { token: string
 
   return (
     <div className="flex flex-col">
-      {/* The page's own heading is New Opportunities': this is one of its three lists. */}
+      {/* The page's own heading is Opportunities': this is one of its three lists. */}
       <h2 className="pb-5 pt-7 font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">What fits your work, and your time.</h2>
 
       {/* A search is the person's own, and nobody else runs one for them. */}
