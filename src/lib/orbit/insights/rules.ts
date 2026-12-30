@@ -155,3 +155,10 @@ export const AXIS_BEFORE = 0.12;
 
 /** Rows a group shows at first. */
 export const AHEAD_ROWS_SHOWN = 25;
+
+/** A person is in a field with this many papers in it, published in this many years up to this one. */
+export const FIELD_PAPERS = 3;
+export const FIELD_YEARS = 10;
+
+/** What it takes for a theme to belong to a field: its name counts twice, each of its subjects once. */
+export const FIELD_VOTES = 2;

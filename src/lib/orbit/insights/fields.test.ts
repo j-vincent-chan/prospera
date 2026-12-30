@@ -1,0 +1,152 @@
+import { describe, expect, it } from "vitest";
+import type { AtlasPaper, AtlasPaperTheme, AtlasTheme } from "@/lib/atlas-share/contract";
+import { FIELDS, type Field } from "@/lib/orbit/insights/field-list";
+import { checkFields, fieldsOfHeading, fieldsOfPerson, fieldsOfTheme, headingIndex, tallyFields, type PersonFields } from "@/lib/orbit/insights/fields";
+
+/** Headings and their places, from the public MeSH tree. */
+const HEADINGS = [
+  { name: "Diabetes Mellitus, Type 1", tree_numbers: ["C18.452.394.750.124", "C19.246.267", "C20.111.327"] },
+  { name: "Diabetes Mellitus, Type 2", tree_numbers: ["C18.452.394.750.149", "C19.246.300"] },
+  { name: "Insulin-Secreting Cells", tree_numbers: ["A03.734.414.131", "A06.300.414.087", "A11.382.625.092"] },
+  { name: "Lupus Erythematosus, Systemic", tree_numbers: ["C17.300.480", "C20.111.590"] },
+  { name: "Liver Neoplasms", tree_numbers: ["C04.588.274.623", "C06.301.623", "C06.552.697"] },
+  { name: "Hepatitis C", tree_numbers: ["C01.221.250.750", "C01.925.440.440", "C06.552.380.705.440"] },
+  { name: "T-Lymphocytes", tree_numbers: ["A11.118.637.555.567.569", "A15.382.490.555.567.569"] },
+  { name: "T-Lymphocytes, Regulatory", tree_numbers: ["A11.118.637.555.567.569.500.700"] },
+  { name: "Zebrafish", tree_numbers: ["B01.050.150.900.493.200.244.828"] },
+  { name: "Cilia", tree_numbers: ["A11.284.180.165"] },
+  { name: "Endoplasmic Reticulum", tree_numbers: ["A11.284.430.214.190.875.248"] },
+  { name: "Asthma", tree_numbers: ["C08.127.108", "C20.543.480.680.095"] },
+  { name: "Dementia", tree_numbers: ["C10.228.140.776.056"] },
+  { name: "Liver Transplantation", tree_numbers: ["E02.095.147.725.490", "E04.936.450.490", "E04.936.580.490"] },
+  { name: "Depression", tree_numbers: ["F01.145.126.350"] },
+];
+const INDEX = headingIndex(HEADINGS);
+const TODAY = "2026-12-21";
+
+const theme = (name: string, subjects: string[], i = 0, more: Partial<AtlasTheme> = {}): AtlasTheme =>
+  ({ person_id: "p", case_id: "c", community: "one", is_primary: true, theme_index: i, name, is_other: false, subjects, methods: [], paper_count: null, summary: null, key_pmids: [], field: null, color: null, ...more });
+
+/** A person with `years` of papers in each theme. */
+function person(themes: AtlasTheme[], years: number[][], paper: Partial<AtlasPaper> = {}) {
+  const papers: AtlasPaper[] = [];
+  const paperThemes: AtlasPaperTheme[] = [];
+  years.forEach((ys, i) =>
+    ys.forEach((year, k) => {
+      const pmid = `fixture-${i}-${k}`;
+      papers.push({ person_id: "p", pmid, year, is_correction_notice: false, retracted: false, ...paper } as AtlasPaper);
+      paperThemes.push({ person_id: "p", case_id: "c", community: "one", is_primary: true, pmid, theme_index: i, theme_subjects: [] });
+    }),
+  );
+  return { id: "p", themes, papers, paperThemes };
+}
+
+describe("the list", () => {
+  it("names each field and each branch once", () => {
+    const list: readonly Field[] = FIELDS;
+    const branches = list.flatMap((f) => f.branches.map(([tree]) => tree));
+    expect(new Set(list.map((f) => f.key)).size).toBe(list.length);
+    expect(new Set(list.map((f) => f.name)).size).toBe(list.length);
+    expect(new Set(branches).size).toBe(branches.length);
+  });
+
+  it("notices a branch that has moved or been renamed", () => {
+    const rows = (FIELDS as readonly Field[]).flatMap((f) => f.branches.map(([tree, name]) => ({ name, tree_numbers: [tree] })));
+    expect(checkFields(rows)).toEqual([]);
+    expect(checkFields(rows.filter((r) => r.tree_numbers[0] !== "C04"))).toEqual([{ field: "Cancer and tumor immunity", tree: "C04", heading: "Neoplasms", now: null }]);
+    expect(checkFields(rows.map((r) => (r.tree_numbers[0] === "C04" ? { ...r, name: "Tumors" } : r)))[0]?.now).toBe("Tumors");
+  });
+});
+
+describe("a heading", () => {
+  const of = (name: string) => fieldsOfHeading(INDEX.get(name.toLowerCase()) ?? []);
+  it("goes to the longest branch above it, in any part of the tree", () => {
+    expect(of("Type 1 Diabetes Mellitus")).toEqual(["type1_islets"]);
+    expect(of("Type 2 Diabetes Mellitus")).toEqual(["type2_metabolism"]);
+    expect(of("Systemic Lupus Erythematosus")).toEqual(["autoimmunity"]);
+    expect(of("Liver Neoplasms")).toEqual(["cancer"]);
+    expect(of("Liver Transplantation")).toEqual(["transplantation"]);
+    expect(of("Hepatitis C")).toEqual(["infection"]);
+    expect(of("T-Lymphocytes")).toEqual(["immune_cells"]);
+    expect(of("Regulatory T-Lymphocytes")).toEqual(["autoimmunity"]);
+    expect(of("Insulin-Secreting Cells")).toEqual(["type1_islets"]);
+    expect(of("Asthma")).toEqual(["allergy"]);
+    expect(of("Dementia")).toEqual(["aging"]);
+  });
+
+  it("is found by its own name as well as Atlas's, and belongs nowhere when no branch holds it", () => {
+    expect(INDEX.get("diabetes mellitus, type 1")).toEqual(INDEX.get("type 1 diabetes mellitus"));
+    expect(of("Depression")).toEqual([]);
+    expect(of("Not a heading")).toEqual([]);
+  });
+});
+
+describe("a theme", () => {
+  it("goes where its name points, unless its subjects outweigh it", () => {
+    expect(fieldsOfTheme(theme("Type 1 Diabetes Mellitus", ["Type 1 Diabetes Mellitus", "T-Lymphocytes"]), INDEX)).toEqual(["type1_islets"]);
+    expect(fieldsOfTheme(theme("Asthma", ["T-Lymphocytes", "Dementia", "Type 1 Diabetes Mellitus", "Insulin-Secreting Cells", "Insulin-Secreting Cells"]), INDEX)).toEqual(["allergy", "type1_islets"]);
+  });
+
+  it("goes to a general field only when no other holds it", () => {
+    expect(fieldsOfTheme(theme("Cilia", ["Zebrafish"]), INDEX)).toEqual(["genes_cells"]);
+    expect(fieldsOfTheme(theme("Cilia", ["Zebrafish", "Endoplasmic Reticulum", "Type 1 Diabetes Mellitus", "Insulin-Secreting Cells"]), INDEX)).toEqual(["type1_islets"]);
+  });
+
+  it("is not placed by one subject alone, or when three fields tie", () => {
+    expect(fieldsOfTheme(theme("Depression", ["Dementia"]), INDEX)).toEqual([]);
+    expect(fieldsOfTheme(theme("Asthma", ["Dementia", "Dementia", "Type 1 Diabetes Mellitus", "Insulin-Secreting Cells", "Hepatitis C", "Hepatitis C"]), INDEX)).toEqual(["allergy", "type1_islets"]);
+    expect(fieldsOfTheme(theme("Depression", ["Type 1 Diabetes Mellitus", "Insulin-Secreting Cells", "T-Lymphocytes", "Regulatory T-Lymphocytes", "Systemic Lupus Erythematosus", "Asthma"]), INDEX)).toEqual(["autoimmunity", "type1_islets"]);
+    const cancer = headingIndex([...HEADINGS, { name: "Sarcoma", tree_numbers: ["C04.557.450"] }, { name: "Glioma", tree_numbers: ["C04.557.465"] }]);
+    expect(fieldsOfTheme(theme("Depression", ["Sarcoma", "Glioma", "Type 1 Diabetes Mellitus", "Insulin-Secreting Cells", "Regulatory T-Lymphocytes", "Systemic Lupus Erythematosus"]), cancer)).toEqual([]);
+  });
+});
+
+describe("a person", () => {
+  const t1 = theme("Type 1 Diabetes Mellitus", ["Insulin-Secreting Cells"]);
+
+  it("is in a field with three papers from the last ten years, and says what that rests on", () => {
+    expect(fieldsOfPerson(person([t1], [[2017, 2020, 2026]]), TODAY, INDEX)).toEqual({ placed: [{ field: "type1_islets", themes: ["Type 1 Diabetes Mellitus"], papers: 3 }], why: null });
+    expect(fieldsOfPerson(person([t1], [[2016, 2020, 2026]]), TODAY, INDEX)).toEqual({ placed: [], why: "few_recent" });
+  });
+
+  it("adds up two themes in one field, and can be in several fields, in the list's order", () => {
+    const themes = [t1, theme("Insulin-Secreting Cells", [], 1), theme("Systemic Lupus Erythematosus", [], 2)];
+    expect(fieldsOfPerson(person(themes, [[2024, 2025], [2025], [2022, 2023, 2024]]), TODAY, INDEX).placed).toEqual([
+      { field: "autoimmunity", themes: ["Systemic Lupus Erythematosus"], papers: 3 },
+      { field: "type1_islets", themes: ["Type 1 Diabetes Mellitus", "Insulin-Secreting Cells"], papers: 3 },
+    ]);
+  });
+
+  it("does not count a retracted paper or a correction notice", () => {
+    const years = [[2024, 2025, 2026]];
+    expect(fieldsOfPerson(person([t1], years, { retracted: true }), TODAY, INDEX).why).toBe("few_recent");
+    expect(fieldsOfPerson(person([t1], years, { is_correction_notice: true }), TODAY, INDEX).why).toBe("few_recent");
+  });
+
+  it("says why it could not be placed, and leaves other people's rows and other sets of themes out", () => {
+    const years = [[2024, 2025, 2026]];
+    expect(fieldsOfPerson(person([], []), TODAY, INDEX).why).toBe("no_themes");
+    expect(fieldsOfPerson(person([theme("Other topics", [], 0, { is_other: true })], years), TODAY, INDEX).why).toBe("no_themes");
+    expect(fieldsOfPerson(person([theme("Depression", [])], years), TODAY, INDEX).why).toBe("no_field");
+    expect(fieldsOfPerson(person([{ ...t1, is_primary: false }], years), TODAY, INDEX).why).toBe("no_themes");
+    expect(fieldsOfPerson(person([{ ...t1, person_id: "q" }], years), TODAY, INDEX).why).toBe("no_themes");
+  });
+});
+
+describe("the count", () => {
+  it("counts people once in each field and community, and sizes each field", () => {
+    const inField = (...keys: string[]): PersonFields => ({ placed: keys.map((field) => ({ field, themes: [], papers: 3 }) as PersonFields["placed"][number]), why: null });
+    const people = [
+      ...Array.from({ length: 12 }, () => ({ communities: ["one"], fields: inField("cancer") })),
+      { communities: ["one", "two"], fields: inField("cancer", "aging") },
+      { communities: [], fields: inField("aging") },
+      { communities: ["two"], fields: { placed: [], why: "no_field" as const } },
+    ];
+    const t = tallyFields(people, ["one", "two"]);
+    expect([t.people, t.placed, t.why.no_field, t.spread.get(1), t.spread.get(2)]).toEqual([15, 14, 1, 13, 1]);
+    const row = (key: string) => t.rows.find((r) => r.field === key);
+    expect(row("cancer")).toMatchObject({ people: 13, by: [13, 1], size: "full" });
+    expect(row("aging")).toMatchObject({ people: 2, by: [1, 1], size: "thin" });
+    expect(row("allergy")).toMatchObject({ people: 0, size: "nobody" });
+  });
+});
