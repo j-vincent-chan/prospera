@@ -21,12 +21,13 @@
  *
  * No fit, no score, nothing about opportunities.
  */
+import { buildCoAuthorMap, type CoAuthorMap } from "@/lib/orbit/coauthors/map";
 
 /** The authors of one paper, in its order. `count` is how many the paper lists, whatever was kept. */
 export type PaperAuthors = { authors: readonly string[]; count: number };
 
 /** What is read of one of the person's own papers. */
-export type OwnPaper = { pmid: string; year: number | null; led: boolean };
+export type OwnPaper = { pmid: string; year: number | null; led: boolean; /** The theme of the person's work it is in, for the map. Left out or negative: none. */ theme?: number | null };
 
 export type CoAuthorRow = {
   /** The name without case or accents: one row for each. */
@@ -60,6 +61,8 @@ export type CoAuthorsView = {
   rows: CoAuthorRow[];
   /** How many more co-authors there are than rows. */
   more: number;
+  /** The ones written with most, set round the person. Null where there are too few to draw. */
+  map: CoAuthorMap | null;
 };
 
 export const BIG_PAPER = 50;
@@ -101,13 +104,15 @@ export function isSelf(printed: string, self: { family: string; initial: string 
 export function buildCoAuthors(input: { /** The person's name, to take them off their own list. */ name: string; today: string; papers: readonly OwnPaper[]; /** By PubMed number. Null: the lists could not be read at all. */ authors: ReadonlyMap<string, PaperAuthors> | null }): CoAuthorsView {
   const since = Number(input.today.slice(0, 4)) - RECENT_YEARS;
   const papers = input.papers;
-  const empty = (state: CoAuthorsView["state"], line: string): CoAuthorsView => ({ state, line, notes: [], since, rows: [], more: 0 });
+  const empty = (state: CoAuthorsView["state"], line: string): CoAuthorsView => ({ state, line, notes: [], since, rows: [], more: 0, map: null });
   if (!papers.length) return empty("none", "No paper of yours is on file, so there are no co-authors to count.");
   if (!input.authors) return empty("unread", "The author lists of your papers could not be read just now. Please try again in a little while.");
 
   const self = selfOf(input.name);
-  type Tally = { name: string; rows: Array<{ pmid: string; year: number | null }>; theyLed: number; youLed: number };
+  type Tally = { name: string; rows: Array<{ pmid: string; year: number | null }>; theyLed: number; youLed: number; themes: Map<number, number> };
   const tally = new Map<string, Tally>();
+  /** The co-authors on each paper that was read, for the map's lines. */
+  const together: string[][] = [];
   let read = 0;
   let missing = 0;
   let big = 0;
@@ -129,12 +134,14 @@ export function buildCoAuthors(input: { /** The person's name, to take them off 
       const key = plain(name);
       if (!key || seen.has(key) || isSelf(name, self)) return;
       seen.add(key);
-      const t = tally.get(key) ?? { name, rows: [], theyLed: 0, youLed: 0 };
+      const t = tally.get(key) ?? { name, rows: [], theyLed: 0, youLed: 0, themes: new Map<number, number>() };
       t.rows.push({ pmid: paper.pmid, year: paper.year });
+      if (paper.theme != null && paper.theme >= 0) t.themes.set(paper.theme, (t.themes.get(paper.theme) ?? 0) + 1);
       if (whole && (at === 0 || at === listed.authors.length - 1)) t.theyLed += 1;
       if (paper.led) t.youLed += 1;
       tally.set(key, t);
     });
+    together.push(Array.from(seen));
   }
   if (!read && !big) return empty("unread", "The author lists of your papers have not been read yet, so your co-authors cannot be counted.");
 
@@ -172,7 +179,8 @@ export function buildCoAuthors(input: { /** The person's name, to take them off 
   const line = all.length
     ? `${count(all.length, "person has", "people have")} written with you, across ${read === papers.length ? `your ${count(read, "paper")}` : `${n(read)} of your ${count(papers.length, "paper")}`}.`
     : `No co-author is listed on ${read === 1 ? "the one paper" : `the ${n(read)} papers`} that could be read.`;
-  return { state: "ready", line, notes, since, rows: all.slice(0, MAX_ROWS), more: Math.max(0, all.length - MAX_ROWS) };
+  const map = buildCoAuthorMap({ people: all.map((r) => ({ key: r.key, name: r.name, papers: r.papers, themes: tally.get(r.key)!.themes })), papers: together });
+  return { state: "ready", line, notes, since, rows: all.slice(0, MAX_ROWS), more: Math.max(0, all.length - MAX_ROWS), map };
 }
 
 /** Pure. What PubMed's summary of a paper says of its authors, in the shape that is kept. Names past `KEEP` are not kept: such a paper is never counted. */

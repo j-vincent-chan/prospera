@@ -26,6 +26,23 @@ describe("names as PubMed prints them", () => {
   });
 });
 
+describe("the map made with the list", () => {
+  it("places each co-author by the theme of the person's own papers they are on, and joins the ones on the same papers", () => {
+    const themed = (pmid: string, theme: number | null): OwnPaper => ({ pmid, year: 2025, led: false, theme });
+    const view = build([themed("1", 0), themed("2", 0), themed("3", 1), themed("4", -1), themed("5", null)], lists({ "1": ["Chen M", "Duarte I", "Okafor C"], "2": ["Duarte I", "Chen M", "Okafor C"], "3": ["Brandt L", "Duarte I", "Chen M"], "4": ["Chen M", "Brandt L"], "5": ["Chen M", "Tamura K"] }));
+    expect(view.map!.nodes.map((n) => [n.name, n.papers, n.theme])).toEqual([["Duarte I", 3, 0], ["Okafor C", 2, 0], ["Brandt L", 2, 1], ["Tamura K", 1, null]]);
+    expect(view.map!.links).toEqual([{ a: "duarte i", b: "okafor c", papers: 2 }]);
+    // The person is on no line and is no dot.
+    expect(JSON.stringify(view.map)).not.toMatch(/chen m/i);
+  });
+
+  it("is left out where there are too few people, or nothing could be read", () => {
+    expect(build([paper("1", 2020)], lists({ "1": ["Chen M", "Duarte I"] })).map).toBeNull();
+    expect(build([paper("1", 2020)], null).map).toBeNull();
+    expect(build([], lists({})).map).toBeNull();
+  });
+});
+
 describe("everyone a person has written with", () => {
   const papers = [paper("1", 2026, true), paper("2", 2024), paper("3", 2019, true), paper("4", null)];
   const view = build(papers, lists({ "1": ["Chen M", "Duarte I", "Okafor C"], "2": ["Duarte I", "Chen M", "Brandt L"], "3": ["Okafor C", "Duarte I", "Chen M"], "4": ["Chen M", "Duarte I"] }));

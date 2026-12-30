@@ -118,7 +118,7 @@ export async function mePage(visit: MeVisit, parts: readonly string[], searchPar
     const connections = tab === "collaborators" && answer.state === "ready" ? await loadOwnConnections(opened?.admin ?? null, opened?.link.investigatorId ?? FIXTURE_ME).catch(() => null) : undefined;
     const page = buildMeResearch({ facts: looking ? researchWithoutPrivate(facts) : facts, answer, token });
     // Their co-authors are counted from the same papers the page lists, and read with the map.
-    const coAuthors = connections !== undefined && page.record ? await loadOwnCoAuthors(opened?.admin ?? null, { name: page.name, today: context.today, papers: page.record.papers.rows.filter((p) => !p.note).map((p) => ({ pmid: p.pmid, year: p.year, led: p.led })) }) : undefined;
+    const coAuthors = connections !== undefined && page.record ? await loadOwnCoAuthors(opened?.admin ?? null, { name: page.name, today: context.today, papers: page.record.papers.rows.filter((p) => !p.note).map((p) => ({ pmid: p.pmid, year: p.year, led: p.led, theme: p.themeK })) }) : undefined;
     return <MeResearchScreen token={token} page={page} record={recordOn()} tab={tab} connections={connections} coAuthors={coAuthors} editing={editing} />;
   }
 
