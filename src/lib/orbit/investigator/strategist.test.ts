@@ -26,6 +26,12 @@ beforeEach(() => {
       { investigator_id: MAYA, opportunity_id: "n-1", answer: "interested", reason: null, answered_at: "2026-12-20T10:00:00Z" },
       { investigator_id: MAYA, opportunity_id: "n-2", answer: "not_for_me", reason: "PRIVATE-REASON", answered_at: "2026-12-19T10:00:00Z" },
     ],
+    investigator_bookmarks: [
+      { investigator_id: MAYA, opportunity_id: "n-1", created_at: "2026-12-19T10:00:00Z" },
+      { investigator_id: "person-other", opportunity_id: "n-2", created_at: "2026-12-19T10:00:00Z" },
+    ],
+    // The person's own plan, which no office reads.
+    investigator_notice_notes: [{ investigator_id: MAYA, opportunity_id: "n-2", saved_at: "2026-12-01T10:00:00Z", checks: { room: "no" }, bring_back_on: "2027-01-05" }],
     profiles: [{ id: "user-1", full_name: "Alex Rivera" }, { id: "user-2", full_name: "Jordan Lee" }],
     funding_opportunities: [{ id: "n-1", title: "Memory T cells in chronic disease" }, { id: "n-2", title: "PRIVATE-NOTICE islet repair" }],
   });
@@ -46,9 +52,19 @@ describe("a person's link, as their office sees it", () => {
     expect(JSON.stringify(got)).not.toMatch(/PRIVATE|not_for_me|n-2/);
   });
 
+  it("shows what the person bookmarked to their own office, and to no other", async () => {
+    const got = await loadPersonLink(context(), MAYA, "immunox");
+    expect(got.bookmarks).toEqual([{ title: "Memory T cells in chronic disease", on: "Dec 19", href: "/orbit/opportunities/n-1?community=immunox" }]);
+    // An office that never gave the person a link, and has no account of theirs, is told nothing.
+    const other = await loadPersonLink(context({ team: { id: "team-other", name: "Elsewhere", archived: false } }), MAYA, null);
+    expect([other.bookmarks, other.interest]).toEqual([[], []]);
+    // Nothing of the private plan comes with it: not the old private save, a check or a day.
+    expect(JSON.stringify(got)).not.toMatch(/2027-01-05|room|n-2/);
+  });
+
   it("says links are not set up when there is no service client", async () => {
     world.db = null;
-    expect(await loadPersonLink(context(), MAYA, null)).toEqual({ available: false, days: 60, links: [], interest: [], directions: [] });
+    expect(await loadPersonLink(context(), MAYA, null)).toEqual({ available: false, days: 60, links: [], interest: [], bookmarks: [], directions: [] });
   });
 
   it("reads nothing in fixtures mode, and shows the invented link on the invented person", async () => {

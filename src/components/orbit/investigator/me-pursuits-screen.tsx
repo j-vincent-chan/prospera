@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useLooking, useMeKey } from "@/components/orbit/investigator/me-key";
+import { BOOKMARK_SEEN, SaveButton } from "@/components/orbit/investigator/me-plan";
 import { overline, primary, quiet } from "@/components/orbit/opportunity/styles";
 import type { MeLater, MePursuit, MePursuits, StageStep } from "@/lib/orbit/investigator/me-pursuits";
 import { SharedTasks, Thread, WriteBox } from "@/components/orbit/talk/conversation";
@@ -150,7 +151,48 @@ function PutOff({ later, backs }: { later: readonly MeLater[]; backs: boolean })
   );
 }
 
-export function MePursuitsScreen({ page, start = null, talks = {}, embedded = false }: { /** Set under New Opportunities, which has the page's heading. */ embedded?: boolean; page: MePursuits; /** What was written about each, by notice. Empty where messages are not kept. */ talks?: Readonly<Record<string, MeTalk>>; /** The one a link asked for, where it is on the list. */ start?: string | null }) {
+export type BookmarkedRow = { id: string; title: string; /** "NIH · NIDDK · R01 · Due Feb 16". */ line: string; /** It has a page of their own to open. */ hasPage: boolean; noticeUrl: string | null };
+
+/** What they bookmarked to pursue. Their office sees the same list, and the section says so. */
+function Bookmarked({ rows }: { rows: readonly BookmarkedRow[] }) {
+  const looking = useLooking();
+  const token = useMeKey();
+  const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set());
+  const shown = rows.filter((r) => !gone.has(r.id));
+  return (
+    <section aria-labelledby="me-bookmarked" data-bookmarked className="pt-14">
+      <h2 id="me-bookmarked" className="flex items-baseline gap-3 font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">
+        Bookmarked
+        <span className="font-orbit-mono text-[12px] tracking-normal text-orbit-muted">{shown.length}</span>
+      </h2>
+      <p className="pb-4 pt-1 text-[14px] text-orbit-muted">{shown.length ? `What you marked to pursue. ${BOOKMARK_SEEN}` : `Nothing yet. Press Bookmark on any opportunity to keep it here. ${BOOKMARK_SEEN}`}</p>
+      {shown.length ? (
+        <ul className="flex flex-col border-b border-orbit-rule">
+          {shown.map((r) => (
+            <li key={r.id} data-bookmark={r.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-orbit-rule py-3">
+              <div className="min-w-0 flex-[1_1_320px]">
+                <h3 className="break-words text-[16px] font-semibold leading-snug text-orbit-ink">{r.title}</h3>
+                {r.line ? <p className="mt-0.5 text-[14px] text-orbit-text">{r.line}</p> : null}
+              </div>
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+                {r.hasPage ? (
+                  <Link href={opportunityFromPursuits(token, r.id)} prefetch={false} className={quiet}>
+                    Open it<span className="sr-only">: {r.title}</span>
+                  </Link>
+                ) : (
+                  <NoticeLink href={r.noticeUrl} title={r.title} />
+                )}
+                {looking ? null : <SaveButton id={r.id} title={r.title} saved onDone={() => setGone((g) => new Set(g).add(r.id))} />}
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
+  );
+}
+
+export function MePursuitsScreen({ page, start = null, talks = {}, embedded = false, bookmarked = null }: { /** What they bookmarked to pursue, the latest first. Null where bookmarks are not kept for them. */ bookmarked?: readonly BookmarkedRow[] | null; /** Set under New Opportunities, which has the page's heading. */ embedded?: boolean; page: MePursuits; /** What was written about each, by notice. Empty where messages are not kept. */ talks?: Readonly<Record<string, MeTalk>>; /** The one a link asked for, where it is on the list. */ start?: string | null }) {
   const token = useMeKey();
   const { pursuits, later } = page;
   const [picked, setPicked] = useState<string | null>(start);
@@ -205,6 +247,7 @@ export function MePursuitsScreen({ page, start = null, talks = {}, embedded = fa
         </div>
       )}
 
+      {bookmarked ? <Bookmarked rows={bookmarked} /> : null}
       {later.length ? <PutOff later={later} backs={page.backs} /> : null}
     </div>
   );

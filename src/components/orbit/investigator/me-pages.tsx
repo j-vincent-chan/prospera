@@ -24,7 +24,8 @@ import { isAnswer } from "@/lib/orbit/investigator/model";
 import { buildMeOpportunities } from "@/lib/orbit/investigator/opportunities";
 import { buildMeOpportunity, NO_DETAIL } from "@/lib/orbit/investigator/opportunity";
 import { loadNoticeDetail, routingFor } from "@/lib/orbit/investigator/opportunity-load";
-import { calendarOf, dueBack, NO_PLAN, savedIds, withPlan } from "@/lib/orbit/investigator/plan";
+import { readOwnBookmarks } from "@/lib/orbit/investigator/bookmarks";
+import { calendarOf, dueBack, NO_PLAN, savedIds, withBookmarks, withPlan } from "@/lib/orbit/investigator/plan";
 import { readOwnPlan } from "@/lib/orbit/investigator/plan-store";
 import { loadMyResearch } from "@/lib/orbit/investigator/research";
 import { buildMeFunding, buildMeTime } from "@/lib/orbit/investigator/time";
@@ -77,7 +78,11 @@ async function TimeWithGrants({ time, grants, calendar }: { time: TimeOpen; gran
 }
 
 /** What the person plans for themselves. Someone looking is given none. */
-const planFor = ({ token, opened, context }: MeVisit, look: string | string[] | undefined) => (isViewAs(token) ? NO_PLAN : opened ? readOwnPlan(opened.admin, opened.link.investigatorId, context.today) : fixturePlan(look));
+const planFor = async ({ token, opened, context }: MeVisit, look: string | string[] | undefined) => {
+  const plan = await (isViewAs(token) ? NO_PLAN : opened ? readOwnPlan(opened.admin, opened.link.investigatorId, context.today) : fixturePlan(look));
+  // What they bookmarked is laid over it. A bookmark is not private (their office sees it), and is kept apart from the plan.
+  return opened && !isViewAs(token) ? withBookmarks(plan, await readOwnBookmarks(opened.admin, opened.link.investigatorId)) : plan;
+};
 
 /** The page at one address under the person's own, or null where there is none. */
 export async function mePage(visit: MeVisit, parts: readonly string[], searchParams: MeQuery): Promise<ReactElement | null> {
@@ -157,10 +162,10 @@ export async function mePage(visit: MeVisit, parts: readonly string[], searchPar
   const titles = !opened ? fixtureTalkKnown().titles : talk.messages.length ? await titlesOf(opened.admin, talk) : new Map<string, string>();
   const view = meViewOf(searchParams?.[VIEW_PARAM]);
   let list: ReactNode = null;
-  if (view === "all") {
-    const saved = plan.state !== "ready" ? null : opened ? await loadSavedNotices(opened.admin, savedIds(plan), context.today) : fixtureSaved(plan);
-    list = <MeOpportunitiesScreen embedded token={token} page={buildMeOpportunities(facts, calendar, saved)} calendar={context.calendar} />;
-  }
+  // What they bookmarked, as the catalog has it now. Null where bookmarks are not kept for them.
+  const saved = view === "today" || plan.state !== "ready" || plan.noBookmarks ? null : opened ? await loadSavedNotices(opened.admin, savedIds(plan), context.today) : fixtureSaved(plan);
+  const listed = view === "today" ? null : buildMeOpportunities(facts, calendar, saved);
+  if (view === "all") list = <MeOpportunitiesScreen embedded token={token} page={listed!} calendar={context.calendar} />;
   if (view === "pursuing") {
     // `kept`: also what they answered on notices that have closed since. No other list asks for those.
     const kept = looking ? (opened ? await loadFactsAs(opened.admin, opened.link, context.today, { kept: true }) : withoutPrivate(fixturePursuitFacts())) : opened ? await loadInvestigatorFacts(opened.admin, opened.link, context.today, { kept: true, back: dueBack(plan, context.today) }) : fixturePursuitFacts();
@@ -169,7 +174,7 @@ export async function mePage(visit: MeVisit, parts: readonly string[], searchPar
     const p = searchParams?.[PURSUIT_PARAM];
     const page = buildMePursuits(all, calendar);
     const talks = Object.fromEntries(page.pursuits.flatMap((x): Array<[string, MeTalk]> => { const t = meTalkOf(talk, me, all, x.id); return t ? [[x.id, t]] : []; }));
-    list = <MePursuitsScreen embedded page={page} talks={talks} start={typeof p === "string" ? p : null} />;
+    list = <MePursuitsScreen embedded page={page} talks={talks} start={typeof p === "string" ? p : null} bookmarked={listed!.saved?.map((r) => ({ id: r.id, title: r.title, line: [r.source, r.date].filter(Boolean).join(" · "), hasPage: r.card != null, noticeUrl: r.noticeUrl })) ?? null} />;
   }
   return (
     <MeTodayScreen token={token} page={today} chart={chart} record={recordOn()} talkUnread={talk.state === "unread"} talks={meTalkRows(talk, me, facts, titles)} view={view}>

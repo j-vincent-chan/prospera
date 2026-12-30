@@ -32,7 +32,7 @@ const chip = "inline-flex min-h-[44px] items-center gap-2 rounded-full border px
 const cols = "min-[901px]:grid-cols-[28px_minmax(0,2.3fr)_minmax(0,1.6fr)_minmax(0,0.9fr)_minmax(0,1.5fr)_44px]";
 const COMPARE_MAX = 3;
 type Show = "all" | "sent" | "saved";
-const SHOW_WORD: Record<Show, string> = { all: "For you", sent: "Sent to you", saved: "Saved" };
+const SHOW_WORD: Record<Show, string> = { all: "For you", sent: "Sent to you", saved: "Bookmarked" };
 const TRY = ["R01 due before March", "over $300k", "early career", "foundations"];
 const TRIAL_WORD: Record<OppRow["facts"]["trial"], string> = { required: "Required", allowed: "Allowed, not required", not_allowed: "Not allowed", unknown: "Not on file" };
 
@@ -477,7 +477,7 @@ export function MeOpportunitiesScreen({ token, page, calendar, embedded = false 
                       </h3>
                       <p className="mt-0.5 text-[13px] text-orbit-muted">
                         {r.source}
-                        {savedOf(r) ? <span className="text-orbit-blue"> · Saved</span> : null}
+                        {savedOf(r) ? <span className="text-orbit-blue"> · Bookmarked</span> : null}
                       </p>
                     </div>
                     <div className="min-w-0 max-[900px]:col-start-2">

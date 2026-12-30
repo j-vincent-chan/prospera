@@ -38,7 +38,7 @@ let said: ReturnType<typeof vi.spyOn>[];
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-21T20:00:00Z"));
-  db = memoryDb({ ...seed(), investigator_accounts: [], investigator_messages: [], investigator_tasks: [], investigator_away_weeks: [], investigator_notice_notes: [] });
+  db = memoryDb({ ...seed(), investigator_accounts: [], investigator_messages: [], investigator_tasks: [], investigator_away_weeks: [], investigator_notice_notes: [], investigator_bookmarks: [] });
   Object.assign(world, { db, office: null, notified: [], address: `198.51.100.${++n}` });
   said = (["log", "warn", "error", "info", "debug"] as const).map((m) => vi.spyOn(console, m).mockImplementation(() => {}));
 });
@@ -63,7 +63,8 @@ describe("a link that opens", () => {
     expect(await setAwayWeekAction({ token: TOKEN, week: MONDAY, away: true })).toEqual({ ok: true });
     expect(await saveNoticeAction({ token: TOKEN, opportunityId: FOUND, saved: true })).toEqual({ ok: true });
     expect(db.tables.investigator_away_weeks!.map((r) => r.investigator_id)).toEqual([MAYA]);
-    expect(db.tables.investigator_notice_notes!.map((r) => [r.investigator_id, r.opportunity_id])).toEqual([[MAYA, FOUND]]);
+    expect(db.tables.investigator_bookmarks!.map((r) => [r.investigator_id, r.opportunity_id])).toEqual([[MAYA, FOUND]]);
+    expect(db.tables.investigator_notice_notes).toEqual([]);
     expect(world.notified).toEqual([]);
   });
 

@@ -9,7 +9,7 @@ import { buildMePursuits } from "@/lib/orbit/investigator/me-pursuits";
 import { backWindow, buildInvestigatorPage } from "@/lib/orbit/investigator/model";
 import { buildMeOpportunities } from "@/lib/orbit/investigator/opportunities";
 import { buildMeOpportunity } from "@/lib/orbit/investigator/opportunity";
-import { calendarOf, dueBack, mondayOf, NO_PLAN, weeksAhead, withPlan, type MePlan, type NoticeNote } from "@/lib/orbit/investigator/plan";
+import { calendarOf, dueBack, mondayOf, NO_PLAN, savedIds, weeksAhead, withBookmarks, withPlan, type MePlan, type NoticeNote } from "@/lib/orbit/investigator/plan";
 import { buildMeFunding, buildMeTime } from "@/lib/orbit/investigator/time";
 import { layoutTime } from "@/lib/orbit/investigator/time-layout";
 import { buildMeToday } from "@/lib/orbit/investigator/today";
@@ -170,6 +170,27 @@ describe("without a plan", () => {
     expect(calendarOf("ucsf", NO_PLAN)).toBe("ucsf");
     expect(buildMeTime(f, buildMeToday(f, "ucsf"), "ucsf", NO_PLAN)).not.toHaveProperty("weeks");
     expect(buildMeOpportunities(f, "ucsf")).toMatchObject({ saved: null, away: false });
+  });
+
+  it("what they bookmarked is laid over the plan from its own place, and nothing is offered where it could not be read", () => {
+    const f = facts();
+    const [a, b] = f.cards.map((c) => c.opportunityId) as [string, string];
+    const p: MePlan = { state: "ready", away: [], notes: new Map([[a, note({ checks: { room: "yes" } })]]) };
+    const marked = withBookmarks(p, new Map([[b, "2026-12-20T10:00:00Z"], [a, "2026-12-19T10:00:00Z"], ["elsewhere", "2026-12-18T10:00:00Z"]]));
+    expect(savedIds(marked)).toEqual([b, a, "elsewhere"]);
+    // Their answers to the checks stay as they were.
+    expect(marked.notes.get(a)).toEqual({ savedAt: "2026-12-19T10:00:00Z", checks: { room: "yes" }, back: null });
+    expect(withPlan(f, marked).cards.filter((c) => c.plan!.saved).map((c) => c.opportunityId).sort()).toEqual([a, b].sort());
+    // Taken off: the plan no longer says so.
+    expect(savedIds(withBookmarks(marked, new Map()))).toEqual([]);
+
+    // A database without bookmarks: no button, no list, and the rest of the plan still there.
+    const none = withBookmarks(p, null);
+    expect([none.noBookmarks, savedIds(none), none.notes.get(a)!.checks]).toEqual([true, [], { room: "yes" }]);
+    expect(withPlan(f, none).cards.every((c) => c.plan!.saved === null)).toBe(true);
+    expect(buildMeOpportunities(withPlan(f, none), "ucsf").rows.every((r) => !("saved" in r))).toBe(true);
+    // A plan that is not kept is left alone.
+    expect(withBookmarks(NO_PLAN, new Map([[a, "2026-12-19T10:00:00Z"]]))).toBe(NO_PLAN);
   });
 
   it("what is saved is listed the latest first, also where nothing connects it with them", () => {

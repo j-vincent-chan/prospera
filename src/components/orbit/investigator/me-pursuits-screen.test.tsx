@@ -13,7 +13,8 @@ vi.mock("@/lib/orbit/connections/load", () => ({ loadOwnConnections: async () =>
 vi.mock("@/lib/orbit/coauthors/load", () => ({ loadOwnCoAuthors: async () => null }));
 vi.mock("@/lib/orbit/record/load", () => ({ loadRecordFacts: async () => null }));
 vi.mock("react", async (original) => ({ ...(await original<typeof import("react")>()), cache: (fn: unknown) => fn }));
-vi.mock("@/app/actions/orbit-investigator-actions", () => ({ answerCardAction: async () => ({ ok: true }), notMyLinkAction: async () => ({ ok: true }) }));
+const pressed = vi.hoisted(() => ({ marks: [] as unknown[] }));
+vi.mock("@/app/actions/orbit-investigator-actions", () => ({ answerCardAction: async () => ({ ok: true }), notMyLinkAction: async () => ({ ok: true }), saveNoticeAction: async (input: unknown) => (pressed.marks.push(input), { ok: true }) }));
 vi.mock("@/app/actions/orbit-talk-actions", () => ({ sendMessageAction: async () => ({ ok: true }), settleMessageAction: async () => ({ ok: true }), addTaskAction: async () => ({ ok: true }), tickTaskAction: async () => ({ ok: true }), removeTaskAction: async () => ({ ok: true }) }));
 vi.mock("@/app/actions/auth", () => ({ signOut: async () => {} }));
 vi.mock("next/navigation", () => ({
@@ -82,6 +83,27 @@ describe("Pursuits", () => {
     const host = await mount(<MePursuitsScreen page={{ office: "Research Development", pursuits: [], later: [], backs: false }} />);
     expect(host.textContent).toContain("Nothing yet.");
     expect(host.querySelector("a")!.getAttribute("href")).toBe("/orbit/me?view=all");
+  });
+
+  it("lists what they bookmarked to pursue, says the office sees it, and takes a bookmark off", async () => {
+    pressed.marks = [];
+    const host = await mount(await open({ plan: "1" }));
+    const section = host.querySelector("[data-bookmarked]")!;
+    expect(section.querySelectorAll("[data-bookmark]")).toHaveLength(2);
+    expect(section.textContent).toContain("Your research development office can see what you bookmark.");
+    const first = section.querySelector("[data-bookmark]")!;
+    const id = first.getAttribute("data-bookmark");
+    await press(first.querySelector("button[aria-pressed='true']")!);
+    expect(pressed.marks).toEqual([{ token: "me", opportunityId: id, saved: false }]);
+    expect(section.querySelectorAll("[data-bookmark]")).toHaveLength(1);
+    expect(section.querySelector(`[data-bookmark="${id}"]`)).toBeNull();
+  });
+
+  it("says where a bookmark goes when there is none, and shows no list where bookmarks are not kept", async () => {
+    const none = await mount(await open());
+    expect(none.querySelector("[data-bookmarked]")!.textContent).toContain("Press Bookmark on any opportunity to keep it here.");
+    const off = await mount(await open({ plan: "off" }));
+    expect(off.querySelector("[data-bookmarked]")).toBeNull();
   });
 
   it("its old address leads to the list, open on the one a link asked for", async () => {

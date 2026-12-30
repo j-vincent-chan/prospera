@@ -271,6 +271,25 @@ describe("who can reach a private answer", () => {
     expect(naming("comeBackOn")).toEqual([actions, "src/lib/outreach/response.ts"]);
   });
 
+  it("bookmarks are kept apart from the private plan: one file names the table, and the office reads them only through the check of who the person answers to", () => {
+    const store = "src/lib/orbit/investigator/bookmarks.ts";
+    const [actions, page, office] = ["src/app/actions/orbit-investigator-actions.ts", "src/components/orbit/investigator/me-pages.tsx", "src/lib/orbit/investigator/strategist.ts"];
+    expect(naming("investigator_bookmarks")).toEqual([store]);
+    expect(naming("readOwnBookmarks")).toEqual([actions, page, store]);
+    expect(naming("setBookmark")).toEqual([actions, store]);
+    expect(naming("readSharedBookmarks")).toEqual([store, office]);
+    const text = (path: string) => sources.find((f) => f.path === path)!.text;
+    // The office's read asks first whether the person answers to that team.
+    expect(text(store)).toMatch(/readSharedBookmarks[^}]*teamHasLinked\(admin, teamId, investigatorId\)/);
+    // The store of bookmarks knows nothing of the private plan, and the private plan's file reads no bookmark column.
+    expect(text(store)).not.toMatch(/investigator_notice_notes|investigator_away_weeks|investigator\/plan-store"|checks|bring_back|console\./);
+    expect(text("src/lib/orbit/investigator/plan-store.ts")).not.toMatch(/select\([^)]*saved_at|saved_at:/);
+    // Someone looking at a person's pages is given no plan, so no bookmark is laid over one.
+    expect(text(page)).toContain("opened && !isViewAs(token) ? withBookmarks(");
+    // Wherever a bookmark is pressed, the person is told who sees it.
+    expect(text("src/components/orbit/investigator/me-plan.tsx")).toContain("Your research development office can see what you bookmark.");
+  });
+
   it("messages and checklists are named by one file, and reached from the person's pages and the office's own screens alone", () => {
     const store = "src/lib/orbit/talk/store.ts";
     const [actions, page, load] = ["src/app/actions/orbit-talk-actions.ts", "src/components/orbit/investigator/me-pages.tsx", "src/lib/orbit/talk/load.ts"];

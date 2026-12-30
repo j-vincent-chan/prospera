@@ -62,8 +62,9 @@ import { loadInvestigatorFacts } from "@/lib/orbit/investigator/load";
 import { ANSWERS, backWindow, cardFor, REASON_MAX, toResponse } from "@/lib/orbit/investigator/model";
 import { ORDERS, QUICK } from "@/lib/orbit/investigator/opp-order";
 import { searchMyOpportunities, type OppSearch } from "@/lib/orbit/investigator/opportunities";
-import { calendarOf, CHECK_ANSWERS, CHECK_CODES, dueBack, savedIds, weeksAhead, withPlan } from "@/lib/orbit/investigator/plan";
-import { readBringBack, readOwnPlan, setAwayWeek, setBringBack, setCheck, setSaved } from "@/lib/orbit/investigator/plan-store";
+import { calendarOf, CHECK_ANSWERS, CHECK_CODES, dueBack, savedIds, weeksAhead, withBookmarks, withPlan, type MePlan } from "@/lib/orbit/investigator/plan";
+import { readOwnBookmarks, setBookmark } from "@/lib/orbit/investigator/bookmarks";
+import { readBringBack, readOwnPlan, setAwayWeek, setBringBack, setCheck } from "@/lib/orbit/investigator/plan-store";
 import { clearOutside, takeBackAnswer, writeOwnAnswer } from "@/lib/orbit/investigator/private";
 import { loadOpenCatalog } from "@/lib/orbit/investigator/research";
 import { answerWaiting, undoWaiting } from "@/lib/orbit/investigator/waiting";
@@ -103,6 +104,9 @@ const tokenInput = z.object({ token: z.string().regex(TOKEN_SHAPE) });
 const isDay = (iso: string): boolean => { const t = Date.parse(`${iso}T00:00:00Z`); return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === iso; };
 const firstOf = (name: string): string => name.trim().split(/\s+/)[0] || name;
 
+/** The person's own plan, with what they bookmarked laid over it. */
+const ownPlan = async (admin: SupabaseClient, investigatorId: string, today: string): Promise<MePlan> => withBookmarks(await readOwnPlan(admin, investigatorId, today), await readOwnBookmarks(admin, investigatorId));
+
 /** The office's screens that show a person's place on a notice. */
 const officePaths = (opportunityId: string, investigatorId: string): string[] => ["/outreach", "/review", ...TODAY_PATHS, "/orbit/pipeline", "/orbit/opportunities", `/orbit/opportunities/${opportunityId}`, `/orbit/people/${investigatorId}`];
 
@@ -115,7 +119,7 @@ const answer = orbitAction(async (input: z.input<typeof answerInput>): Promise<R
   const { admin, link } = opened;
 
   const today = isoToday();
-  const plan = await readOwnPlan(admin, link.investigatorId, today);
+  const plan = await ownPlan(admin, link.investigatorId, today);
   const read = await loadInvestigatorFacts(admin, link, today, { back: dueBack(plan, today) });
   const facts = read ? withPlan(read, plan) : null;
   const card = facts ? cardFor(facts, v.opportunityId) : null;
@@ -281,11 +285,11 @@ export async function searchListAction(input: z.input<typeof listInput>): Promis
   const opened = await openPages(token);
   if (!opened) return { ok: false, error: "Your pages could not be opened. Please reload and try again." };
   const today = isoToday();
-  const plan = await readOwnPlan(opened.admin, opened.link.investigatorId, today);
+  const plan = await ownPlan(opened.admin, opened.link.investigatorId, today);
   const [read, catalog] = await Promise.all([loadInvestigatorFacts(opened.admin, opened.link, today, { back: dueBack(plan, today) }), loadOpenCatalog(opened.admin, today)]);
   const facts = read ? withPlan(read, plan) : null;
   if (!facts || !catalog.index) return { ok: false, error: "The list of opportunities could not be read just now. Please try again." };
-  const result = searchMyOpportunities(query, { index: catalog.index, limited: catalog.limited, facts, calendar: calendarOf(calendar, plan), quick, order, ...(plan.state === "ready" ? { saved: new Set(savedIds(plan)) } : {}) });
+  const result = searchMyOpportunities(query, { index: catalog.index, limited: catalog.limited, facts, calendar: calendarOf(calendar, plan), quick, order, ...(plan.state === "ready" && !plan.noBookmarks ? { saved: new Set(savedIds(plan)) } : {}) });
   await addNoticeUrls(opened.admin, result.rows);
   return { ok: true, result };
 }
@@ -413,7 +417,7 @@ const save = orbitAction(async (input: z.input<typeof savedInput>): Promise<Resu
   if (!parsed.success) return { ok: false, error: PLAN_NOT_SAVED };
   const opened = await openPages(parsed.data.token);
   if (!opened) return { ok: false, error: INVALID };
-  return (await setSaved(opened.admin, { investigatorId: opened.link.investigatorId, opportunityId: parsed.data.opportunityId, saved: parsed.data.saved })) ? { ok: true } : { ok: false, error: PLAN_NOT_SAVED };
+  return (await setBookmark(opened.admin, { investigatorId: opened.link.investigatorId, opportunityId: parsed.data.opportunityId, on: parsed.data.saved })) ? { ok: true } : { ok: false, error: PLAN_NOT_SAVED };
 });
 export async function saveNoticeAction(input: z.input<typeof savedInput>): Promise<Result | FixturesResult> {
   return save(input);

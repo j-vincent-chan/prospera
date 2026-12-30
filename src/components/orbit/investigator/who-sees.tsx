@@ -21,7 +21,7 @@ const PARTS: ReadonlyArray<{ heading: string; tone: string; lines: readonly stri
       "What you mark as outside your work.",
       "What you search for. It is not kept, unless you ask Prospera to keep looking.",
       "Directions you have not shared.",
-      "Weeks you mark as away, what you save, and your answers to the checks on an opportunity.",
+      "Weeks you mark as away, and your answers to the checks on an opportunity.",
       "The day you ask to have something back, unless a person sent it to you.",
     ],
   },
@@ -31,6 +31,7 @@ const PARTS: ReadonlyArray<{ heading: string; tone: string; lines: readonly stri
     lines: [
       "Every answer to something a person there sent you, with your reason. With “Not now”, also the day you want it back, if you choose one.",
       "“Interested”, on anything.",
+      "What you bookmark.",
       "Later changes of answer on something you found by searching and said you were interested in.",
       "Messages you write there, and the checklist you share on a pursuit. Everyone in the office can read them.",
       "Directions you choose to share, and how often you want the brief.",

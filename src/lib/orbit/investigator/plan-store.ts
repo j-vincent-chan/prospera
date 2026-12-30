@@ -29,15 +29,15 @@ function checksOf(raw: unknown): CheckAnswers {
 export async function readOwnPlan(admin: SupabaseClient, investigatorId: string, today: string): Promise<MePlan> {
   const [weeks, notes] = await Promise.all([
     admin.from(WEEKS).select("week_start").eq("investigator_id", investigatorId).gte("week_start", mondayOf(today)).limit(200),
-    admin.from(NOTES).select("opportunity_id, saved_at, checks, bring_back_on").eq("investigator_id", investigatorId).limit(1000),
+    admin.from(NOTES).select("opportunity_id, checks, bring_back_on").eq("investigator_id", investigatorId).limit(1000),
   ]);
   const error = weeks.error ?? notes.error;
   if (error) return MISSING.test(`${error.message} ${error.code ?? ""}`) ? NO_PLAN : { ...NO_PLAN, state: "unread" };
-  type Row = { opportunity_id: string; saved_at: string | null; checks: unknown; bring_back_on: string | null };
+  type Row = { opportunity_id: string; checks: unknown; bring_back_on: string | null };
   return {
     state: "ready",
     away: ((weeks.data ?? []) as Array<{ week_start: string }>).map((w) => w.week_start.slice(0, 10)).sort(),
-    notes: new Map(((notes.data ?? []) as Row[]).map((r): [string, NoticeNote] => [r.opportunity_id, { savedAt: r.saved_at, checks: checksOf(r.checks), back: r.bring_back_on?.slice(0, 10) ?? null }])),
+    notes: new Map(((notes.data ?? []) as Row[]).map((r): [string, NoticeNote] => [r.opportunity_id, { savedAt: null, checks: checksOf(r.checks), back: r.bring_back_on?.slice(0, 10) ?? null }])),
   };
 }
 
@@ -54,7 +54,7 @@ async function note(admin: SupabaseClient, investigatorId: string, opportunityId
   return !error;
 }
 
-export const setSaved = (admin: SupabaseClient, input: { investigatorId: string; opportunityId: string; saved: boolean }): Promise<boolean> => note(admin, input.investigatorId, input.opportunityId, { saved_at: input.saved ? new Date().toISOString() : null });
+// What they bookmark is not kept here: a bookmark is seen by their office (`bookmarks.ts`). The `saved_at` column is neither read nor written.
 
 export const setBringBack = (admin: SupabaseClient, input: { investigatorId: string; opportunityId: string; on: string | null }): Promise<boolean> => note(admin, input.investigatorId, input.opportunityId, { bring_back_on: input.on });
 

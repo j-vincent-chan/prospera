@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Choices } from "@/components/orbit/investigator/choices";
 import { useLooking } from "@/components/orbit/investigator/me-key";
-import { LeavePutOff, TakeBack } from "@/components/orbit/investigator/me-plan";
+import { LeavePutOff, TakeBack, SaveButton } from "@/components/orbit/investigator/me-plan";
 import { button, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
 import { ME_GROUP_WORD, ME_GROUPS, meLead, type MeGroup } from "@/lib/orbit/investigator/me-words";
 import type { Card } from "@/lib/orbit/investigator/model";
@@ -44,6 +44,8 @@ export function MeTodayScreen({ token, page, chart = null, talks = [], talkUnrea
   const looking = useLooking();
   const [group, setGroup] = useState<MeGroup>(() => ME_GROUPS.find((g) => page.rows[g].length) ?? "waiting");
   const [answering, setAnswering] = useState<string | null>(null);
+  /** Bookmarked, or not any more, since the page was read. */
+  const [marked, setMarked] = useState<ReadonlyMap<string, boolean>>(() => new Map());
   const [done, setDone] = useState<ReadonlySet<string>>(() => new Set());
   const [rows, setRows] = useState<Rows>(page.rows);
   const [seen, setSeen] = useState(page.rows);
@@ -166,6 +168,7 @@ export function MeTodayScreen({ token, page, chart = null, talks = [], talkUnrea
             {open ? "Close my answer" : card.answer ? "Change my answer" : "Answer"}
             <span className="sr-only">: {card.title}</span>
           </button>}
+          {card.plan?.saved != null && !looking ? <SaveButton id={r.id} title={card.title} saved={marked.get(r.id) ?? card.plan.saved} onDone={(now) => setMarked((m) => new Map(m).set(r.id, now))} className={stacked} /> : null}
           {group === "back" ? <LeavePutOff card={card} onDone={() => finish(r.id)} className={stacked} /> : null}
           {group === "answered" ? <TakeBack card={card} /> : null}
         </div>
