@@ -181,11 +181,13 @@ export const SHELF_PEOPLE = 3;
 /** Two fields are a bridge where at least this many pairs, one person from each, share subjects and no paper... */
 export const BRIDGE_PAIRS = 5;
 
-/** ...and pairs with a paper together are at most this share of those. Neither number has been tried on live data. */
+/** ...and pairs with a paper together are at most this share of those. */
 export const BRIDGE_PAPER_SHARE = 0.2;
 
-/** Bridges listed, and pairs named under each. */
-export const BRIDGES_SHOWN = 10;
+/** ...and each field has at least this many people. With fewer, one person's record makes the bridge. */
+export const BRIDGE_PEOPLE = 3;
+
+/** Pairs named under each bridge. */
 export const BRIDGE_PAIRS_SHOWN = 5;
 
 /** A notice this many days off, or with no date, stands on the outer edge of a picture. */

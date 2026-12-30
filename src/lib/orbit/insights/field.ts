@@ -18,10 +18,11 @@
 import type { BriefingFacts } from "@/lib/orbit/insights/briefing";
 import { joinOf, type Together } from "@/lib/orbit/connections/together";
 import { calendarDaysBetween, countOf, shortDate, workingDaysBetween } from "@/lib/orbit/dates";
+import { foldMeshName } from "@/lib/fit/topic/notice-mesh";
 import { FIELDS, type FieldKey } from "@/lib/orbit/insights/field-list";
 import type { PersonFields, ShelfKey } from "@/lib/orbit/insights/fields";
 import type { NoticeKind } from "@/lib/orbit/insights/notice-subjects";
-import { BRIDGE_PAIRS, BRIDGE_PAPER_SHARE, BRIDGES_SHOWN, PICTURE_DAYS, QUIET_NOTICES, QUIET_PEOPLE, QUIET_UNREAD_SHARE, THIN_BENCH, THIN_NOTICES } from "@/lib/orbit/insights/rules";
+import { BRIDGE_PAIRS, BRIDGE_PAPER_SHARE, BRIDGE_PEOPLE, PICTURE_DAYS, QUIET_NOTICES, QUIET_PEOPLE, QUIET_UNREAD_SHARE, THIN_BENCH, THIN_NOTICES } from "@/lib/orbit/insights/rules";
 import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
 import { controlOf } from "@/lib/orbit/opportunity/model";
 import { ORBIT_ROOT, withCommunity } from "@/lib/orbit/paths";
@@ -41,6 +42,8 @@ export type FieldFacts = {
   people: ReadonlyMap<string, PersonFields>;
   /** Only the notices that were read. */
   notices: ReadonlyMap<string, NoticeField>;
+  /** Subject headings that name who was studied, how or where, and no science (`labelsOf`). */
+  labels: ReadonlySet<string>;
 };
 
 const ORDER = new Map<string, number>(FIELDS.map((f, i) => [f.key, i]));
@@ -260,8 +263,8 @@ type Named = { id: string; name: string };
 export type Bridge = { a: FieldHere; b: FieldHere; pairs: Array<{ a: Named; b: Named; subjects: string[] }>; papers: number };
 
 /** Pure. Two fields whose people share subjects and few papers. A pair is one person from each, neither of them in both. */
-export function bridgesOf(map: FieldMap, together: Together): Bridge[] {
-  const fields = map.fields.filter((f) => !f.general && f.people.length);
+export function bridgesOf(map: FieldMap, together: Together, labels: ReadonlySet<string>): Bridge[] {
+  const fields = map.fields.filter((f) => !f.general && f.people.length >= BRIDGE_PEOPLE);
   const out: Bridge[] = [];
   fields.forEach((a, i) => {
     const inA = new Set(a.people.map((p) => p.id));
@@ -275,13 +278,17 @@ export function bridgesOf(map: FieldMap, together: Together): Bridge[] {
           if (inA.has(y.id)) continue;
           const join = joinOf(together, x.id, y.id);
           if (join?.papers) papers += 1;
-          else if (join?.subjects.length) pairs.push({ a: x, b: y, subjects: join.subjects });
+          else {
+            // Two people who only share a population or a study method do not share a science.
+            const subjects = (join?.subjects ?? []).filter((s) => !labels.has(foldMeshName(s)));
+            if (subjects.length) pairs.push({ a: x, b: y, subjects });
+          }
         }
       }
       if (pairs.length >= BRIDGE_PAIRS && papers <= pairs.length * BRIDGE_PAPER_SHARE) out.push({ a, b, pairs, papers });
     }
   });
-  return out.sort((x, y) => y.pairs.length - x.pairs.length || x.a.name.localeCompare(y.a.name) || x.b.name.localeCompare(y.b.name)).slice(0, BRIDGES_SHOWN);
+  return out.sort((x, y) => y.pairs.length - x.pairs.length || x.a.name.localeCompare(y.a.name) || x.b.name.localeCompare(y.b.name));
 }
 
 // ---------------------------------------------------------------------------

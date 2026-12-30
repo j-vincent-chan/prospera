@@ -177,3 +177,10 @@ Each part stops for your word.
 - "Rising demand" is left out. It compares two years of notices, and the catalog does not hold two full ones. The finding that needs no history, many notices and few people, stands in its place.
 - A field is called quiet only while no more than one open notice in twenty is unread. New notices are not read by themselves, so the reading script has to be run now and then.
 - The numbers for "many notices", "quiet" and "bridges" are in `rules.ts`. They are defaults and have not been tried on the live record.
+
+## After a check on the live record (7c, 2026-12-30)
+
+- A notice counts as open only when someone could apply to it now. The sponsor's word alone is not enough. The page says how many more are only listed as open.
+- A bridge needs a scientific subject in common, and at least three people in each field. A heading that only names a population, a study method or a place does not count (`labelsOf`). Every bridge found is listed.
+- "Many notices, few people" is looked for across all communities, and not inside one, where it would name every field but the community's own.
+- On a cold start, what only Insights reads in bulk waits for the reads every page shares.

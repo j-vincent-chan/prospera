@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AtlasPaper, AtlasPaperTheme, AtlasTheme } from "@/lib/atlas-share/contract";
 import { FIELDS, type Field } from "@/lib/orbit/insights/field-list";
-import { checkFields, fieldsOfHeading, fieldsOfPerson, fieldsOfTheme, headingIndex, shelfNames, shelvesOfHeading, tallyFields, type PersonFields } from "@/lib/orbit/insights/fields";
+import { checkFields, fieldsOfHeading, fieldsOfPerson, fieldsOfTheme, headingIndex, labelsOf, shelfNames, shelvesOfHeading, tallyFields, type PersonFields } from "@/lib/orbit/insights/fields";
 
 /** Headings and their places, from the public MeSH tree. */
 const HEADINGS = [
@@ -207,5 +207,19 @@ describe("the count", () => {
     expect(row("cancer")).toMatchObject({ people: 13, by: [13, 1], size: "full" });
     expect(row("aging")).toMatchObject({ people: 2, by: [1, 1], size: "thin" });
     expect(row("allergy")).toMatchObject({ people: 0, size: "nobody" });
+  });
+});
+
+describe("headings that name no science", () => {
+  it("are populations, methods and places, and never one with a place anywhere else", () => {
+    const rows = [
+      { name: "Ethnicity", tree_numbers: ["I01.076.201.450.654", "N01.224.317"] },
+      { name: "Qualitative Research", tree_numbers: ["H01.770.644.241.850"] },
+      { name: "Health Services Accessibility", tree_numbers: ["N04.590.374.350", "N05.300.430"] },
+      { name: "Depression", tree_numbers: ["F01.145.126.350"] },
+      { name: "Attitude to Health", tree_numbers: ["F01.100.150", "N05.300.150"] },
+      { name: "Nowhere", tree_numbers: [] },
+    ];
+    expect(labelsOf(headingIndex(rows))).toEqual(["ethnicity", "qualitative research"]);
   });
 });

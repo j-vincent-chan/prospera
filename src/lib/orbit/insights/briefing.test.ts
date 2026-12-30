@@ -348,7 +348,7 @@ describe("what the briefing cannot see", () => {
 const renewers = (f: BriefingView["findings"][number]) => (f.evidence.kind === "continuity" ? [...f.evidence.rows, ...f.evidence.past, ...f.evidence.undated] : []);
 /** Every sentence of a view. Names, titles and what a notice says about itself are stored, not written here. */
 function sentences(v: BriefingView): string[] {
-  const out = [v.headline, v.lead, v.readFrom, ...v.unread, v.order, ...v.lenses.map((l) => l.word), ...v.filters.periods.map((p) => p.word)];
+  const out = [v.headline, v.lead, v.readFrom, v.note, ...v.unread, v.order, ...v.lenses.map((l) => l.word), ...v.filters.periods.map((p) => p.word)];
   for (const f of v.findings) {
     out.push(f.figure.label, f.overline, f.headline, ...f.why, f.because, ...f.notes, f.move?.label ?? null, ...f.grades.flatMap((g) => [g.short, g.text]));
     if (f.evidence.kind === "unasked") out.push(f.evidence.heading, ...f.evidence.reach.flatMap((r) => [r.line, r.holds]), ...f.evidence.rows.map((r) => r.left));
@@ -369,6 +369,7 @@ const NEVER = [/overlook/i, /neglect/i, /ignor/i, /\bnot pursued\b/i, /\bmissed\
 describe("words", () => {
   const cases: Array<InsightsCase | null> = [null, ...(Object.keys(INSIGHTS_CASES) as InsightsCase[])];
   const views = cases.flatMap((show) => [null, "immunox", "diabetes-center"].flatMap((slug) => ([null, "NIH"] as const).flatMap((funder) => ([3, 6, 12] as const).map((months) => buildBriefing(fixture(show, slug), { lens: null, funder, field: null, months })))));
+  views.push(buildBriefing(fixture(), { ...DEFAULT_BRIEFING, field: "transplantation" }));
 
   it("never uses a word from the list, in any case, scope or period", () => {
     const said = new Set([...views.flatMap(sentences), ...Object.values(UNREAD), NOT_READ_IN_FULL]);
@@ -523,8 +524,13 @@ describe("setting aside", () => {
 });
 
 describe("the invented world", () => {
-  it("shows every kind of finding, for everyone and for each community", () => {
-    for (const slug of [null, "immunox", "diabetes-center"]) expect(new Set(buildBriefing(fixture(null, slug), DEFAULT_BRIEFING).findings.map((f) => f.lens))).toEqual(new Set(["unasked", "teams", "continuity", "positioning", "attention"]));
+  it("shows every kind of finding for everyone, and in each community every kind but the one that compares fields", () => {
+    const every = ["unasked", "teams", "continuity", "attention"];
+    for (const slug of [null, "immunox", "diabetes-center"]) {
+      const { findings } = buildBriefing(fixture(null, slug), DEFAULT_BRIEFING);
+      expect(Array.from(new Set(findings.map((f) => f.lens)))).toEqual(expect.arrayContaining(slug ? every : [...every, "positioning"]));
+      if (slug) expect(findings.filter((f) => f.key.startsWith("thin:"))).toEqual([]);
+    }
   });
   it("loses a pair, and only that pair, once it is shortlisted", () => {
     const before = fixture();

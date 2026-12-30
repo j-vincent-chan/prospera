@@ -123,11 +123,18 @@ async function loadLive(context: OrbitContext, communitySlug: string | null): Pr
   const chosen = community && !isOwnCommunities(community) ? community : null;
   const listed = chosen ? [chosen] : context.communities;
 
+  // The three largest reads every Orbit page shares go first. The large reads only Insights makes wait for them, because all of them at once
+  // on a cold start is more than the database answers in time. Once kept, none of them waits for anything.
+  const large = [readDirectory(db), orNull("catalog", () => getCatalogIndex("current", context.today)), loadMatching(db, context)] as const;
+  const after = Promise.allSettled(large);
+  const counted = after.then(() => orNull("coverage", () => cachedCoverage()));
+  const then = counted.then(() => undefined);
+
   const [directory, doNotContact, index, matching, standing, campus, board, dismissed, sentTo, sends, members, watching, coverage, withRecord, awards, together, atlas, settle, fields] = await Promise.all([
-    readDirectory(db),
+    large[0],
     orNull("do not contact", () => readDoNotContact(db)),
-    orNull("catalog", () => getCatalogIndex("current", context.today)),
-    loadMatching(db, context),
+    large[1],
+    large[2],
     readRecipients(db, teamId),
     Promise.all([readOverlays(db), readChecks(db, teamId)]),
     orNull("outreach board", () => getMatchBoard(boardOpts, () => loadMatchBoard(db, boardOpts))),
@@ -136,13 +143,13 @@ async function loadLive(context: OrbitContext, communitySlug: string | null): Pr
     loadSentSince(db, teamId, addDays(context.today, -ASK_DAYS)),
     Promise.all(listed.map((c) => readMembers(db, c.id))),
     orNull("watched opportunities", () => loadOpportunities(context, { ...DEFAULT_REQUEST, view: "watching", sort: "date", shown: MAX_SHOWN }, communitySlug)),
-    orNull("coverage", () => cachedCoverage()),
+    counted,
     orNull("records", () => readWithRecord()),
     peopleAtlasOn(context) ? orNull("running awards", () => loadRunningAwards(context)) : ("off" as const),
-    orNull("papers together", () => loadTogether(context)),
+    then.then(() => orNull("papers together", () => loadTogether(context))),
     peopleAtlasOn(context) ? orNull("Atlas", () => readAtlasAsOf(db)) : null,
     loadSettle(db, { teamId, userId: context.viewer.id, scope: scopeKeyOf(community, listed), today: context.today }),
-    loadFieldFacts(context, db),
+    then.then(() => loadFieldFacts(context, db)),
   ]);
 
   // The scope: the chosen community, this viewer's own communities together, or everyone. Unknown members are an unknown scope.

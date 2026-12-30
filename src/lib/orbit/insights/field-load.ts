@@ -21,7 +21,7 @@ import { fetchMeshDescriptorRows } from "@/lib/fit/classify/mesh-db";
 import type { OrbitContext } from "@/lib/orbit/context";
 import type { FieldFacts, NoticeField } from "@/lib/orbit/insights/field";
 import { FIELDS, KEPT_SHELVES } from "@/lib/orbit/insights/field-list";
-import { fieldsOfPerson, headingIndex, shelfNames, type PersonFields, type ShelfKey } from "@/lib/orbit/insights/fields";
+import { fieldsOfPerson, headingIndex, labelsOf, shelfNames, type PersonFields, type ShelfKey } from "@/lib/orbit/insights/fields";
 import { shelvesOfNotice, vocabularyOf, type NoticeKind, type NoticeSubjectEvidence } from "@/lib/orbit/insights/notice-subjects";
 import { FIELD_PAPERS, FIELD_VOTES, FIELD_YEARS } from "@/lib/orbit/insights/rules";
 import { digest } from "@/lib/orbit/insights/settle";
@@ -31,7 +31,7 @@ import { fetchAllRows } from "@/lib/supabase/fetch-all-rows";
 
 const DAY_SECONDS = 24 * 60 * 60;
 /** Changes whenever what is kept changes shape, so new code never reads what an older version kept. */
-const REVISION = "1";
+const REVISION = "2";
 /** Changes with the list of fields or a rule of placing. */
 export const LIST_DIGEST = digest(JSON.stringify([FIELDS, KEPT_SHELVES, FIELD_PAPERS, FIELD_YEARS, FIELD_VOTES]));
 
@@ -53,7 +53,7 @@ function service(): SupabaseClient {
   return db;
 }
 
-type KeptPeople = { names: Array<[ShelfKey, string]>; people: Array<[string, PersonFields]> };
+type KeptPeople = { labels: string[]; names: Array<[ShelfKey, string]>; people: Array<[string, PersonFields]> };
 
 /** Everyone in Prospera's copy of Atlas whom Prospera knows, in their fields, and the name of every shelf there can be. */
 export async function peopleInFields(db: SupabaseClient, year: string): Promise<KeptPeople> {
@@ -79,6 +79,7 @@ export async function peopleInFields(db: SupabaseClient, year: string): Promise<
   const nameOf = shelfNames(mesh);
   const tops = Array.from(new Set(mesh.flatMap((m) => m.tree_numbers).filter((t) => /^(C\d{2}|F03)$/.test(t)))).sort();
   return {
+    labels: labelsOf(index),
     names: [...FIELDS.map((f) => f.key as ShelfKey), ...tops.map((t) => `mesh:${t}` as const)].map((key) => [key, nameOf(key)]),
     people: people.flatMap(({ person_id: id, investigator_id }) => (investigator_id ? [[investigator_id, fieldsOfPerson({ id, themes: themesOf.get(id) ?? [], paperThemes: placesOf.get(id) ?? [], papers: papersOf.get(id) ?? [] }, `${year}-12-31`, index)] as [string, PersonFields]] : [])),
   };
@@ -113,7 +114,7 @@ export async function loadFieldFacts(context: Pick<OrbitContext, "fixtures" | "t
     const asOf = await readAtlasAsOf(db);
     if (!asOf) throw new Error("the copy of Atlas has never been filled");
     const [people, notices] = await Promise.all([keptPeople(asOf.generation, context.today.slice(0, 4))(), keptNotices()]);
-    return { names: new Map(people.names), people: new Map(people.people), notices: new Map(notices) };
+    return { names: new Map(people.names), people: new Map(people.people), notices: new Map(notices), labels: new Set(people.labels) };
   } catch (e) {
     console.warn(`[orbit:insights] fields: ${e instanceof Error ? e.message : String(e)}`);
     return null;

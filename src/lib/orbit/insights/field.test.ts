@@ -4,7 +4,7 @@ import { buildBriefing, buildPositioning, DEFAULT_BRIEFING, fieldDetail, fieldMa
 import { bridgesOf, FIELD_LENSES, FIT_MARK_WORD, fieldHref, noticeMarks, outAt, pictureOf, REACH_MARK_WORD, readFieldRequest, runupDays, thinFields, type FieldFacts, type NoticeField } from "@/lib/orbit/insights/field";
 import { buildField, FIELD_ORDER } from "@/lib/orbit/insights/field-view";
 import type { PersonFields, ShelfKey } from "@/lib/orbit/insights/fields";
-import { BRIDGE_PAIRS, QUIET_NOTICES, QUIET_PEOPLE, THIN_BENCH, THIN_FINDINGS, THIN_NOTICES } from "@/lib/orbit/insights/rules";
+import { BRIDGE_PAIRS, BRIDGE_PEOPLE, QUIET_NOTICES, QUIET_PEOPLE, THIN_BENCH, THIN_FINDINGS, THIN_NOTICES } from "@/lib/orbit/insights/rules";
 import { signatureOf } from "@/lib/orbit/insights/settle";
 import { joinKey, type Join } from "@/lib/orbit/connections/together";
 import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
@@ -21,7 +21,7 @@ function world(people: number, notices: number, over: Partial<BriefingFacts> = {
   return {
     today: TODAY, calendar: "ucsf", community: null, people: range(people).map((i) => ({ id: `p${i}`, name: `Person ${String(i).padStart(2, "0")}`, role: null, open: 0 })), communities: [], matching: "ready", pairs: [], cutShort: false, standingRead: true, motion: new Map(), watching: null,
     notices: new Map(range(notices).map((i) => [`n${i}`, notice(`n${i}`)])), internal: new Map(), messages: { written: new Set(["p1"]), sends: [] }, stands: new Map(), coverage: { assessments: 0, waiting: new Set() }, withRecord: null, watched: null, atlasAsOf: null, awards: new Map(), together: "off", leads: null,
-    fields: { names: NAMES, people: new Map(range(people).map((i) => [`p${i}`, placed("cancer")])), notices: new Map(range(notices).map((i) => [`n${i}`, read()])), ...fields },
+    fields: { names: NAMES, people: new Map(range(people).map((i) => [`p${i}`, placed("cancer")])), notices: new Map(range(notices).map((i) => [`n${i}`, read()])), labels: new Set(["ethnicity"]), ...fields },
     settle: { state: "ready", asides: [], seen: null }, classic: true, ...over,
   };
 }
@@ -38,8 +38,15 @@ describe("the address", () => {
   });
   it("reads a field that is not there as none chosen, in the Field and the Briefing", () => {
     const f = world(3, 5);
-    expect(buildField(f, { lens: null, field: "brain" }).chosen).toBeNull();
-    expect(buildBriefing(f, { ...DEFAULT_BRIEFING, field: "brain" }).filters.field).toBeNull();
+    expect(buildField(f, { lens: null, field: "elsewhere" }).chosen).toBeNull();
+    expect(buildBriefing(f, { ...DEFAULT_BRIEFING, field: "elsewhere" })).toMatchObject({ note: null, filters: { field: null } });
+  });
+  it("keeps a field with nothing open, says so, and shows none of the other fields' findings", () => {
+    const v = buildBriefing(world(3, 5), { ...DEFAULT_BRIEFING, field: "brain" });
+    expect([v.note, v.filters.field, v.filters.fields.map((x) => x.value)]).toEqual(["No open research notice is placed in Brain and nervous system.", "brain", ["brain", "cancer"]]);
+    expect(v.findings.filter((x) => x.lens === "positioning")).toEqual([]);
+    expect(buildBriefing(world(3, 5), DEFAULT_BRIEFING).filters.fields.map((x) => x.value)).toEqual(["cancer"]);
+    expect(buildBriefing(world(3, 5), { ...DEFAULT_BRIEFING, field: "cancer" }).note).toBeNull();
   });
 });
 
@@ -54,6 +61,14 @@ describe("who and what is counted", () => {
     const at = only({ ...f, notices });
     expect([at.notices.map((n) => n.id), at.services, at.forecasts]).toEqual([["n3"], 1, 1]);
     expect(fieldDetail(at, { ...f, notices }).left.join(" ")).toBe("One more open notice pays for services or programs and not for research. It is not counted here. One is announced and not open yet.");
+  });
+  it("counts only what someone could apply to now, and says how many more are listed as open", () => {
+    const f = world(1, 4);
+    const stuck = { bucket: "closed", source: "open" } as const;
+    f.notices = new Map(f.notices!).set("n1", notice("n1", { ...stuck, standing: "not_actionable" })).set("n2", notice("n2", { ...stuck, standing: "verify" })).set("n3", notice("n3", { bucket: "closed" }));
+    expect(only(f).notices.map((n) => n.id)).toEqual(["n4"]);
+    expect(buildBriefing(f, DEFAULT_BRIEFING).blind.find((b) => b.key === "listed-only")).toMatchObject({ count: "2", text: "notices are listed as open by the sponsor and not counted here, because nothing can be sent in now or the dates need checking." });
+    expect(buildBriefing(world(1, 4), DEFAULT_BRIEFING).blind.some((b) => b.key === "listed-only")).toBe(false);
   });
   it("lists people by name, says who is not placed, and holds only people in scope", () => {
     const f = world(4, 0, {}, { people: new Map([["p2", placed("cancer")], ["p1", placed("cancer")], ["p3", placed()], ["stranger", placed("cancer")]]) });
@@ -71,13 +86,16 @@ describe("many notices, few people", () => {
     expect(kinds(world(THIN_BENCH, THIN_NOTICES))).toEqual(["thin"]);
     expect(kinds(world(THIN_BENCH + 1, THIN_NOTICES))).toEqual([]);
     expect(kinds(world(THIN_BENCH, THIN_NOTICES - 1))).toEqual([]);
+    // Inside one community it would name every field but its own, so it is not looked for, and the page says so.
+    const inside = { ...world(THIN_BENCH, THIN_NOTICES), community: { label: "Alpha", slug: "alpha" } };
+    expect([kinds(inside), buildBriefing(inside, DEFAULT_BRIEFING).blind.some((b) => b.key === "thin-scope")]).toEqual([[], true]);
+    expect(kinds({ ...world(THIN_BENCH, THIN_NOTICES), community: { label: "Your communities", slug: "" } })).toEqual(["thin"]);
     expect(kinds(world(0, THIN_NOTICES, { people: [{ id: "x", name: "X", role: null, open: 0 }] }))).toEqual([]);
   });
   it("says how many of each, and federal only while they all are", () => {
     const f = world(3, 5);
     expect(positioning(f)[0]).toMatchObject({ headline: "Five federal notices on cancer and tumor immunity are open. Three people here work on it.", start: null, careful: false, figure: { value: "5", label: "Open notices, 3 people" }, move: { href: "/orbit/landscape?view=field&field=cancer" } });
     expect(positioning({ ...f, notices: new Map(f.notices!).set("n1", notice("n1", { foundation: true })) })[0]!.headline).toMatch(/^Five notices on/);
-    expect(positioning({ ...world(1, 5), community: { label: "Alpha", slug: "alpha" } })[0]!.headline).toMatch(/One person in Alpha works on it\.$/);
   });
   it("says who is in range and asked only when that is known", () => {
     const f = world(3, 5);
@@ -175,13 +193,25 @@ describe("bridges", () => {
   const f = world(8, 1, {}, { people: new Map(range(8).map((i) => [`p${i}`, i === 8 ? placed("cancer", "brain") : placed(i < 5 ? "cancer" : "brain")])) });
   const pairs = range(4).flatMap((a) => [5, 6, 7].map((b) => [`p${a}`, `p${b}`] as const));
   const together = (subjects: number, papers: number) => ({ held: new Set<string>(), joins: new Map(pairs.map(([a, b], i) => [joinKey(a, b), { papers: i >= subjects && i < subjects + papers ? 1 : 0, other: null, subjects: i < subjects ? ["Shared"] : [] }] as const)) });
-  const count = (subjects: number, papers: number) => bridgesOf(fieldMapOf(f)!, together(subjects, papers)).length;
+  const count = (subjects: number, papers: number) => bridgesOf(fieldMapOf(f)!, together(subjects, papers), NONE).length;
+  const NONE = new Set<string>();
   it("needs enough pairs with shared subjects, and few with papers", () => {
     expect([count(BRIDGE_PAIRS, 1), count(BRIDGE_PAIRS - 1, 0), count(BRIDGE_PAIRS, 2)]).toEqual([1, 0, 0]);
   });
   it("counts no one who works in both", () => {
     const t = { held: new Set<string>(), joins: new Map(range(7).map((i) => [joinKey(`p${i}`, "p8"), { papers: 0, other: null, subjects: ["Shared"] }] as [string, Join])) };
-    expect(bridgesOf(fieldMapOf(f)!, t)).toEqual([]);
+    expect(bridgesOf(fieldMapOf(f)!, t, NONE)).toEqual([]);
+  });
+  it("counts a pair only for a science they share, and names only that", () => {
+    const t = together(BRIDGE_PAIRS, 0);
+    const labels = new Set(["ethnicity"]);
+    const share = (subjects: string[]) => bridgesOf(fieldMapOf(f)!, { ...t, joins: new Map(Array.from(t.joins).map(([k, j]) => [k, j.subjects.length ? { ...j, subjects } : j])) }, labels);
+    expect(share(["Ethnicity"])).toEqual([]);
+    expect(share(["Ethnicity", "Shared"])[0]!.pairs.every((p) => p.subjects.join() === "Shared")).toBe(true);
+  });
+  it("needs enough people in each field", () => {
+    const few = (n: number) => { const g = world(12, 1, {}, { people: new Map(range(12).map((i) => [`p${i}`, placed(i <= n ? "cancer" : "brain")])) }); return bridgesOf(fieldMapOf(g)!, { held: new Set<string>(), joins: new Map(range(n).flatMap((a) => range(12 - n).map((b) => [joinKey(`p${a}`, `p${b + n}`), { papers: 0, other: null, subjects: ["Shared"] }] as [string, Join]))) }, NONE).length; };
+    expect([few(BRIDGE_PEOPLE - 1), few(BRIDGE_PEOPLE)]).toEqual([0, 1]);
   });
   it("names the pairs", () => {
     const [b] = buildField(fixtureBriefingFacts({ community: null, show: "bridges", watched: null }), { lens: "bridges", field: null }).bridges;
@@ -199,6 +229,9 @@ describe("the Field", () => {
       const tile = buildField(f, { lens: null, field: null }).tiles.find((t) => t.key === e.detail.key)!;
       expect([tile.people, tile.open]).toEqual([e.detail.people.length, e.detail.notices.length]);
     }
+  });
+  it("speaks of one notice as one", () => {
+    expect([1, 2].map((n) => buildField(world(2, n), { lens: null, field: null }).tiles[0]!.says)).toEqual(["2 people and 1 open notice. Nobody has been asked or shortlisted for it.", "2 people and 2 open notices. Nobody has been asked or shortlisted for any of them."]);
   });
   it("has every mark of a picture as a row", () => {
     const { detail } = view(null, null, "infection").chosen!;
@@ -239,5 +272,6 @@ describe("words", () => {
     // The two sentences that name a score say that nothing here is one.
     for (const s of [FIELD_ORDER, ORDER_NOTE]) said.delete(s);
     expect(Array.from(said).flatMap((s) => NEVER.filter((bad) => bad.test(s)).map((bad) => `${bad}: ${s}`))).toEqual([]);
-  });
+    // Several hundred pages are built here. Beside the whole suite that can pass the usual five seconds.
+  }, 20_000);
 });

@@ -64,7 +64,7 @@ vi.mock("@/lib/orbit/connections/load", () => ({ loadTogether: async () => { if 
 vi.mock("@/lib/investigators/cached-directory", () => ({ DIRECTORY_TAG: "d", getDirectory: async () => { if (!world.directory) throw new Error("directory"); return world.directory; } }));
 vi.mock("@/lib/orbit/opportunities/load", async (orig) => ({
   ...(await orig<typeof import("@/lib/orbit/opportunities/load")>()),
-  loadMatching: async () => ({ engine: world.engine, showLeads: true, queue: world.queue, matching: world.matching }),
+  loadMatching: async () => (await new Promise((done) => setTimeout(done, 5)), world.reads.push({ table: "matching", columns: "", by: "request" }), { engine: world.engine, showLeads: true, queue: world.queue, matching: world.matching }),
   loadOpportunities: async () => ({ result: { rows: [], forecasts: [{ id: "f1", watched: true }] } }),
 }));
 
@@ -120,6 +120,14 @@ describe("a live team", () => {
     expect(f.coverage).toEqual({ assessments: 7, waiting: new Set([notice("pilot")]) });
     expect(f.withRecord).toEqual(new Set([person("maya")]));
     expect(f.pairs.find((p) => p.personId === person("sana"))!.state).toBe("asked");
+  });
+
+  it("asks for what only Insights reads in bulk once the reads every page shares are done, whether or not they worked", async () => {
+    world.directory = null;
+    expect((await loadBriefingFacts(live, null)).coverage).not.toBeNull();
+    const at = (table: string) => world.reads.findIndex((r) => r.table === table);
+    expect(at("matching")).toBeGreaterThan(-1);
+    expect(at("fit_v3_coverage")).toBeGreaterThan(at("matching"));
   });
 
   it("never carries a possible lead, even for a viewer who turned them on", async () => {

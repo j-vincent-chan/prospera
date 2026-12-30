@@ -50,6 +50,12 @@ export function headingIndex(rows: readonly Heading[]): HeadingIndex {
   return out;
 }
 
+/** Parts of the tree that say who was studied, how or where: people, study methods, survey and epidemiological methods, demography, social standing, disciplines, information, kinds of publication, and places. */
+const LABEL_BRANCHES = ["M01", "E05", "N05.715", "N06.850.505", "N06.850.520", "N01.224", "N01.824", "I01.076", "I01.240", "I01.880", "H01", "H02", "L01", "V01", "V02", "V03", "V04", "Z01"] as const;
+
+/** Pure. The headings with no place outside those parts, by folded name, each as `headingIndex` holds it. A heading the tree does not have is not one. */
+export const labelsOf = (index: HeadingIndex): string[] => Array.from(index).filter(([, trees]) => trees.length > 0 && trees.every((t) => LABEL_BRANCHES.some((b) => treeNumberIsUnder(t, b)))).map(([name]) => name);
+
 /** Pure. The fields a heading belongs to, from its places in the tree. */
 export function fieldsOfHeading(trees: readonly string[]): FieldKey[] {
   let best = 0;

@@ -43,6 +43,7 @@ beforeEach(() => {
     mesh_descriptors: [
       { ui: "D1", name: "Neoplasms", tree_numbers: ["C04"], is_check_tag: false },
       { ui: "D2", name: "Eye Diseases", tree_numbers: ["C11"], is_check_tag: false },
+      { ui: "D3", name: "Interviews as Topic", tree_numbers: ["E05.318.308.420", "N05.715.360.300.400"], is_check_tag: false },
     ],
     atlas_people_summary: [{ person_id: "a1", investigator_id: "p1" }, { person_id: "a2", investigator_id: null }, { person_id: "a3", investigator_id: "p3" }],
     atlas_themes: [{ person_id: "a1", community: "x", theme_index: 0, name: "Neoplasms", is_primary: true, is_other: false, subjects: ["Neoplasms"] }],
@@ -66,6 +67,7 @@ describe("fields for a live team", () => {
     expect(f.people.get("p3")!.placed).toEqual([]);
     expect(f.names.get("cancer")).toBeTruthy();
     expect(f.names.get("mesh:C11")).toBe("Eye Diseases");
+    expect(Array.from(f.labels)).toEqual(["interviews as topic"]);
   });
   it("gives a read notice its fields, an unsettled one none, and leaves an unread one out", async () => {
     const f = (await load()) as FieldFacts;

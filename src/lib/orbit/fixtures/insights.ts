@@ -295,7 +295,7 @@ function fixtureFields(people: ReadonlyArray<{ id: string; name: string; role: s
     else if (!hit) read.set(n.id, { kind: "outside", ...none });
     else read.set(n.id, { kind: "subjects", shelves: hit[1] ? [hit[1]] : [], research: !/^(Community programs|Partnerships)/.test(n.title), subjects: [hit[2]], quote: `This invented notice is about ${n.title.replace(/^.* (of|in|to|for|and) /, "")}` });
   });
-  return { names: new Map(SHELF_NAMES), people: own, notices: read };
+  return { names: new Map(SHELF_NAMES), people: own, notices: read, labels: new Set(["interviews as topic"]) };
 }
 
 /** Answers the invented team gave. `stale` is one given before the record changed. */
@@ -355,7 +355,7 @@ const CASES: Record<InsightsCase, (f: BriefingFacts) => BriefingFacts> = {
     const t = f.together as Together;
     const of = (department: string) => f.people!.filter((p) => p.role?.includes(department));
     const joins = new Map(t.joins);
-    for (const [i, a] of Array.from(of("Islet Biology").entries())) for (const [k, b] of Array.from(of("Pathology").entries())) if ((i + k) % 3 === 0) joins.set(joinKey(a.id, b.id), { papers: 0, other: null, subjects: k % 2 ? ["Tissue injury", "Cell survival"] : ["Tissue maps", "Tissue injury"] });
+    for (const [i, a] of Array.from(of("Islet Biology").entries())) for (const [k, b] of Array.from(of("Pathology").entries())) if ((i + k) % 3 === 0) joins.set(joinKey(a.id, b.id), { papers: 0, other: null, subjects: k % 2 ? ["Tissue injury", "Cell survival"] : ["Tissue maps", "Interviews as Topic", "Tissue injury"] });
     return { ...f, together: { ...t, joins } };
   },
   leads: (f) => ({ ...f, leads: new Set(Array.from(f.notices!.values()).filter((n) => /^(Biomarkers|Mechanisms) of/.test(n.title)).map((n) => n.id)) }),

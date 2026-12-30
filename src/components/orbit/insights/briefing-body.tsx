@@ -90,6 +90,7 @@ export function BriefingBody({ view }: { view: BriefingView }) {
       ))}
 
       <Filters view={view} />
+      {view.note ? <p className="pt-3 text-[15px] text-orbit-text">{view.note}</p> : null}
 
       {view.findings.length || view.settled.length ? (
         <ol className="mt-7 flex flex-col">
@@ -413,7 +414,7 @@ function FitRows({ rows, shortlisting: s, settling }: { rows: FitRow[]; shortlis
                     <PersonName href={r.href}>{r.name}</PersonName>
                     <p className={small}>{r.role}</p>
                     <p className="text-[14.5px] leading-[1.5] text-orbit-text">
-                      <Link href={r.noticeHref} className="-mb-2.5 -mt-1 inline-flex min-h-[44px] items-center text-orbit-text underline decoration-orbit-line underline-offset-4 hover:text-orbit-ink">
+                      <Link href={r.noticeHref} className="-mb-2.5 -mt-1 inline-flex min-h-[44px] items-center py-2.5 text-orbit-text underline decoration-orbit-line underline-offset-4 hover:text-orbit-ink">
                         {r.title}
                       </Link>
                       <span className="block text-[13.5px] text-orbit-muted">{r.facts}</span>

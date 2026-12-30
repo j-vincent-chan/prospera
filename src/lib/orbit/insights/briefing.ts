@@ -50,6 +50,7 @@ import { listedOpen, type CatalogNotice } from "@/lib/orbit/opportunities/catalo
 import { factsLine } from "@/lib/orbit/opportunities/model";
 import { isParentAnnouncement } from "@/lib/orbit/opportunities/parent";
 import { DEFAULT_REQUEST } from "@/lib/orbit/opportunities/request";
+import type { ShelfKey } from "@/lib/orbit/insights/fields";
 import type { RenewalCycle } from "@/lib/orbit/people/nih-dates";
 import type { OwnAward } from "@/lib/orbit/people/profile";
 import { RENEWAL_WINDOW_MONTHS, SOON_DAYS } from "@/lib/orbit/people/profile-rules";
@@ -299,6 +300,8 @@ export type BriefingView = {
   readFrom: string | null;
   /** What could not be read, and what that takes away. */
   unread: string[];
+  /** Said when the chosen field has no open notice. */
+  note: string | null;
   lenses: Array<{ lens: Lens | null; word: string; /** Null when what it counts could not be read. */ count: number | null; href: string; current: boolean }>;
   filters: { funder: string | null; funders: Array<{ value: string; href: string }>; anyHref: string; /** Empty where fields could not be worked out. */ fields: Array<{ value: string; word: string; href: string }>; field: string | null; anyFieldHref: string; months: PeriodMonths; periods: Array<{ months: PeriodMonths; word: string; href: string }> };
   findings: Finding[];
@@ -1262,7 +1265,7 @@ function positioningDraft(kind: "thin" | "quiet", field: FieldHere, map: FieldMa
   };
 }
 
-/** Pure. At most `THIN_FINDINGS` fields with many notices and few people, and `QUIET_FINDINGS` quiet ones, beside any the team has set aside. */
+/** Pure. At most `THIN_FINDINGS` fields with many notices and few people (across all communities only: a community built around one field has few people in every other, and that is no finding), and `QUIET_FINDINGS` quiet ones, beside any the team has set aside. */
 export function buildPositioning(facts: BriefingFacts, request: Pick<BriefingRequest, "funder" | "field">): Draft[] {
   const map = fieldMapOf(facts);
   if (!map) return [];
@@ -1279,7 +1282,7 @@ export function buildPositioning(facts: BriefingFacts, request: Pick<BriefingReq
     }
     return out;
   };
-  return [...take("thin", thinFields(map), THIN_FINDINGS), ...take("quiet", quietFields(map), QUIET_FINDINGS)];
+  return [...take("thin", slugOf(facts) ? [] : thinFields(map), THIN_FINDINGS), ...take("quiet", quietFields(map), QUIET_FINDINGS)];
 }
 
 /** Pure. The facts with only the notices of one field, for the findings a field narrows. */
@@ -1331,10 +1334,13 @@ export function readFromLine(facts: BriefingFacts): string | null {
   return [parts.length ? `Read from ${listOf(parts)}.` : null, atlas].filter(Boolean).join(" ") || null;
 }
 
-/** Pure. The notices the sponsors list as open, as Funding counts them. A parent announcement is always open and is matched to nobody, so it is not one of them. */
+/** Pure. The notices someone could apply to now. A sponsor may list a notice as open when nothing can be sent in, and that one is not counted. A parent announcement is always open and is matched to nobody, so it is not one of them either. */
 export function openNotices(facts: BriefingFacts): CatalogNotice[] | null {
-  return facts.notices ? Array.from(facts.notices.values()).filter((n) => listedOpen(n) && !isParentAnnouncement(n.title, n.scope)) : null;
+  return facts.notices ? Array.from(facts.notices.values()).filter((n) => n.bucket === "open" && !isParentAnnouncement(n.title, n.scope)) : null;
 }
+
+/** Pure. How many notices the sponsor lists as open that `openNotices` leaves out, because nothing can be sent in now or the dates need checking. */
+const listedOnly = (facts: BriefingFacts): number => Array.from(facts.notices?.values() ?? []).filter((n) => listedOpen(n) && n.bucket !== "open" && !isParentAnnouncement(n.title, n.scope)).length;
 
 // ---------------------------------------------------------------------------
 // What this briefing cannot see (3.4)
@@ -1368,6 +1374,8 @@ export function buildBlindSpots(facts: BriefingFacts): BlindSpot[] {
   if (open) {
     const n = open.filter((o) => o.foundation).length;
     add("foundations", n, `foundation or industry ${n === 1 ? "notice is" : "notices are"} in the catalog. ${n ? "The rest are federal." : "Every count of open funding here is a count of federal notices."}`);
+    const listed = listedOnly(facts);
+    if (listed) add("listed-only", listed, `${listed === 1 ? "notice is" : "notices are"} listed as open by the sponsor and not counted here, because nothing can be sent in now or the dates need checking.`);
   }
   // An award that could not be read, or was never loaded, is not known. It is never none.
   const awards = awardsOf(facts);
@@ -1379,6 +1387,7 @@ export function buildBlindSpots(facts: BriefingFacts): BlindSpot[] {
   if (awards && facts.together === null) out.push({ key: "together", count: null, text: "Papers together could not be read.", link: null, list: [] });
   const map = fieldMapOf(facts);
   if (map) {
+    if (slug) out.push({ key: "thin-scope", count: null, text: "Fields with many notices and few people are looked for across all communities, and not inside one.", link: null, list: [] });
     const { unread } = map.notices;
     if (unread) add("not-read", unread, `open ${unread === 1 ? "notice has" : "notices have"} not been read for what ${unread === 1 ? "it is" : "they are"} about, so no field counts ${unread === 1 ? "it" : "them"}.${quietKnown(map) ? "" : " Until more are read, no field here is called quiet."}`);
     const nobody = map.people.notInAtlas + map.people.unplaced;
@@ -1398,10 +1407,15 @@ export function buildBriefing(facts: BriefingFacts, asked: BriefingRequest, ahea
   const open = openNotices(facts);
   const funders = Array.from(new Set((open ?? []).map((n) => n.funder))).sort((a, b) => a.localeCompare(b));
   const map = fieldMapOf(facts);
-  const fields = (map?.fields ?? []).filter((f) => f.notices.length || f.services).sort((a, b) => a.name.localeCompare(b.name));
+  // A field with nothing open is not offered, but an address may still name one. It is then the chosen field, and the page says it is empty.
+  const named = asked.field ? fieldsIn(facts)?.names.get(asked.field as ShelfKey) : undefined;
+  const fields = (map?.fields ?? []).filter((f) => f.notices.length || f.services || f.key === asked.field).map((f) => ({ key: f.key as string, name: f.name, open: f.notices.length }));
+  if (map && named && !fields.some((f) => f.key === asked.field)) fields.push({ key: asked.field!, name: named, open: 0 });
+  fields.sort((a, b) => a.name.localeCompare(b.name));
   // A funder or a field that is no longer there reads as none chosen, so an old link still opens the page.
   const request: BriefingRequest = { ...asked, funder: asked.funder && funders.includes(asked.funder) ? asked.funder : null, field: fields.some((f) => f.key === asked.field) ? asked.field : null };
   const narrowed = inField(facts, request.field);
+  const bare = fields.find((f) => f.key === request.field && !f.open);
 
   const empty = facts.people != null && facts.people.length === 0;
   const teams = empty ? { drafts: [], passed: [] } : buildTeams(narrowed, request);
@@ -1470,6 +1484,7 @@ export function buildBriefing(facts: BriefingFacts, asked: BriefingRequest, ahea
     ahead,
     readFrom: readFromLine(facts),
     unread,
+    note: bare ? `No open research notice is placed in ${bare.name}.` : null,
     lenses: [null, ...LENSES].map((lens) => ({ lens, word: lens ? LENS_WORD[lens] : "Everything", count: countUnder(lens), href: briefingHref({ ...request, lens }, slug), current: lens === request.lens })),
     filters: {
       funder: request.funder,

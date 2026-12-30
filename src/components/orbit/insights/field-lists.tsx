@@ -45,7 +45,7 @@ export function FieldLists({ detail: d, first = FIELD_ROWS_SHOWN }: { detail: Fi
               {d.notices.slice(0, shown).map((n) => (
                 <li key={n.id} className="grid gap-x-6 gap-y-1 border-b border-orbit-rule py-2 min-[721px]:grid-cols-[minmax(0,1fr)_190px]">
                   <div className="min-w-0">
-                    <Link href={n.href} className="-mb-2.5 -mt-1 inline-flex min-h-[44px] items-center text-[14.5px] leading-[1.4] text-orbit-ink underline decoration-orbit-line underline-offset-4 hover:text-orbit-ink">
+                    <Link href={n.href} className="-mb-2.5 -mt-1 inline-flex min-h-[44px] items-center py-2.5 text-[14.5px] leading-[1.4] text-orbit-ink underline decoration-orbit-line underline-offset-4 hover:text-orbit-ink">
                       {n.title}
                     </Link>
                     <p className="pt-0.5 text-[13.5px] text-orbit-muted">{n.facts}</p>

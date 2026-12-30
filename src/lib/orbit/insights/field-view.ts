@@ -13,7 +13,7 @@
 import { connectionsHref, ORBIT_ROOT, withCommunity } from "@/lib/orbit/paths";
 import { countOf } from "@/lib/orbit/dates";
 import { buildBlindSpots, fieldDetail, fieldMapOf, hrefOf, listOf, movingNotices, NOT_READ_IN_FULL, peopleById, quietCaveat, openNotices, slugOf, unaskedFits, UNREAD, Word, type BlindSpot, type BriefingFacts, type FieldDetail } from "@/lib/orbit/insights/briefing";
-import { bridgesOf, FIELD_LENS_WORD, FIELD_LENSES, fieldHref, FIT_MARK_WORD, FIT_MARKS, inSentence, noticeMarks, pictureOf, quietFields, quietKnown, REACH_MARK_WORD, REACH_MARKS, runupDays, type FieldHere, type FieldLens, type FieldPicture, type FieldRequest, type FitMark, type ReachMark } from "@/lib/orbit/insights/field";
+import { bridgesOf, FIELD_LENS_WORD, FIELD_LENSES, fieldHref, FIT_MARK_WORD, FIT_MARKS, inSentence, noticeMarks, pictureOf, quietFields, quietKnown, REACH_MARK_WORD, REACH_MARKS, runupDays, type FieldFacts, type FieldHere, type FieldLens, type FieldPicture, type FieldRequest, type FitMark, type ReachMark } from "@/lib/orbit/insights/field";
 import { BRIDGE_PAIRS_SHOWN, SHARED_SUBJECTS_NAMED } from "@/lib/orbit/insights/rules";
 
 export type FieldTile = { key: string; name: string; href: string; current: boolean; people: number; open: number; /** Notices with someone asked or shortlisted. Null where that could not be read. */ asked: number | null; /** Close fits nobody has asked about, on these notices. Null where that could not be read. */ unasked: number | null; picture: FieldPicture; /** The same in words, for whoever does not see the picture. */ says: string; note: string | null };
@@ -62,7 +62,7 @@ function lineOf(f: FieldHere, asked: number | null, facts: BriefingFacts): strin
   const who = f.people.length ? people(f.people.length) : "Nobody";
   const where = facts.community ? ` in ${facts.community.label}` : "";
   const open = f.notices.length ? countOf(f.notices.length, "open notice") : "no open notice";
-  const reached = !f.notices.length || asked == null ? "" : asked ? ` Someone has been asked or shortlisted for ${asked === f.notices.length ? "all of them" : asked === 1 ? "one of them" : `${asked} of them`}.` : " Nobody has been asked or shortlisted for any of them.";
+  const reached = !f.notices.length || asked == null ? "" : asked ? ` Someone has been asked or shortlisted for ${f.notices.length === 1 ? "it" : asked === f.notices.length ? "all of them" : asked === 1 ? "one of them" : `${asked} of them`}.` : ` Nobody has been asked or shortlisted for ${f.notices.length === 1 ? "it" : "any of them"}.`;
   return `${who}${where} and ${open}.${reached}`;
 }
 
@@ -82,7 +82,7 @@ export function buildField(facts: BriefingFacts, asked: FieldRequest): FieldView
   const askedOf = (f: FieldHere) => (facts.standingRead ? f.notices.filter((n) => marksOf(n.id).asked).length : null);
 
   const together = facts.together && facts.together !== "off" ? facts.together : null;
-  const bridges = map && together ? bridgesOf(map, together) : [];
+  const bridges = map && together ? bridgesOf(map, together, (facts.fields as FieldFacts).labels) : [];
   const under: Record<FieldLens, FieldHere[]> = {
     unasked: all.filter((f) => unaskedOf(f)),
     quiet: map ? quietFields(map) : [],
@@ -123,7 +123,7 @@ export function buildField(facts: BriefingFacts, asked: FieldRequest): FieldView
   const says = {
     unasked: "Fields with a close fit nobody has asked about, on a notice due in the next twelve months.",
     quiet: `Fields with many people and next to nothing open. Read with care. ${quietCaveat(foundations)}`,
-    bridges: "Two fields whose people share subjects and few papers. Each pair is one person from each field, and neither works in both. No paper together is a fact about the record. It does not say whether two people have met.",
+    bridges: "Two fields whose people share scientific subjects and few papers. A population or a study method in common does not count. Each pair is one person from each field, and neither works in both. No paper together is a fact about the record. It does not say whether two people have met.",
   };
   const note = !map || !request.lens ? null : count(request.lens) == null ? (request.lens === "quiet" ? "Too many open notices have not been read for their subjects to call any field quiet." : null) : count(request.lens) ? says[request.lens] : nothing[request.lens];
 
