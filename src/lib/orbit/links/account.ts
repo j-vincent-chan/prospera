@@ -50,3 +50,9 @@ export async function openAccountForAction(): Promise<OpenedPerson | null> {
   const link = await resolveAccount(guard.admin, { userId: guard.actor.userId, teamId: guard.actor.teamId });
   return link ? { admin: guard.admin, link } : null;
 }
+
+/** The investigators whose own account opens their pages in this office: the ones a message here reaches. */
+export async function peopleWithPages(admin: SupabaseClient, teamId: string): Promise<Set<string>> {
+  const { data, error } = await admin.from(ACCOUNTS_TABLE).select("investigator_id").eq("team_id", teamId).limit(1000);
+  return new Set(error ? [] : ((data ?? []) as Array<{ investigator_id: string }>).map((r) => r.investigator_id));
+}

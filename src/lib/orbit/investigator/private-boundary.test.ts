@@ -52,6 +52,8 @@ describe("who can reach a private answer", () => {
       "src/app/(orbit-public)/i/[token]/page.tsx",
       "src/app/(orbit-public)/i/[token]/pursuits/page.tsx",
       "src/app/actions/orbit-investigator-actions.ts",
+      // Messages (step 9): the person's own pages, or, for the office, the same with `own: false`.
+      "src/app/actions/orbit-talk-actions.ts",
       "src/lib/orbit/brief/run.ts",
       "src/lib/orbit/investigator/load.ts",
       "src/lib/orbit/investigator/research.ts",
@@ -133,7 +135,7 @@ describe("who can reach a private answer", () => {
   });
 
   it("the redesigned view adds no reader, and a personal link does not ask for it", () => {
-    expect(naming("investigatorV2On")).toEqual(["src/app/(orbit-me)/layout.tsx", "src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/app/actions/orbit-investigator-actions.ts", "src/lib/orbit/investigator/redesign-on.ts"]);
+    expect(naming("investigatorV2On")).toEqual(["src/app/(orbit-me)/layout.tsx", "src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/app/actions/orbit-investigator-actions.ts", "src/app/actions/orbit-talk-actions.ts", "src/lib/orbit/investigator/redesign-on.ts", "src/lib/orbit/talk/load.ts"]);
     expect(naming("buildMeToday")).toEqual(["src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/components/orbit/investigator/me-today-screen.tsx", "src/lib/orbit/investigator/opportunities.ts", "src/lib/orbit/investigator/today.ts"]);
     // Step 2: the opportunity page, and the one reader of a notice's text for it.
     expect(naming("buildMeOpportunity")).toEqual(["src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/components/orbit/investigator/me-opportunity-screen.tsx", "src/lib/orbit/investigator/opportunity-load.ts", "src/lib/orbit/investigator/opportunity.ts"]);
@@ -168,7 +170,7 @@ describe("who can reach a private answer", () => {
   });
 
   it("what they answered on closed notices is read for Pursuits alone, and never the office's own notes", () => {
-    expect(naming("kept: true")).toEqual(["src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/lib/orbit/investigator/load.ts"]);
+    expect(naming("kept: true")).toEqual(["src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/app/actions/orbit-talk-actions.ts", "src/lib/orbit/investigator/load.ts"]);
     expect(naming("buildMePursuits")).toEqual(["src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/components/orbit/investigator/me-pursuits-screen.tsx", "src/lib/orbit/investigator/me-pursuits.ts"]);
     for (const f of sources.filter((x) => !isTest(x.path) && /^src\/(lib|components)\/orbit\/investigator\//.test(x.path))) expect(f.text, f.path).not.toMatch(/next_step|pursuit_note|pursuit_outcome/);
     for (const path of ["src/lib/orbit/investigator/me-pursuits.ts", "src/components/orbit/investigator/me-pursuits-screen.tsx"]) expect(sources.find((f) => f.path === path)!.text, path).not.toMatch(/supabase|@\/lib\/fit|orbit\/tiers|opportunity\/load"|\.from\(|Action\(/);
@@ -228,6 +230,26 @@ describe("who can reach a private answer", () => {
     expect(text(store)).not.toMatch(/shared|team_id|console\./i);
     // The strategist's copy of a day travels with the answer. The action is the only one to send it.
     expect(naming("comeBackOn")).toEqual([actions, "src/lib/outreach/response.ts"]);
+  });
+
+  it("messages and checklists are named by one file, and reached from the person's pages and the office's own screens alone", () => {
+    const store = "src/lib/orbit/talk/store.ts";
+    const [page, actions, load] = ["src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/app/actions/orbit-talk-actions.ts", "src/lib/orbit/talk/load.ts"];
+    expect(naming("investigator_messages")).toEqual([store]);
+    expect(naming("investigator_tasks")).toEqual([store]);
+    expect(naming("talk/store")).toEqual([page, actions, load]);
+    const text = (path: string) => sources.find((f) => f.path === path)!.text;
+    // Every statement names the office.
+    const statements = text(store).split("admin.from(").slice(1);
+    expect(statements).toHaveLength(7);
+    for (const s of statements) expect(s.split(";")[0], s.slice(0, 60)).toMatch(/team_id/);
+    expect(text(store)).not.toMatch(/console\./);
+    // The person's pages ask for that person's alone. For the office, no private answer is read.
+    expect(text(page)).toContain("readTalk(opened.admin, opened.link)");
+    expect(text(actions)).toContain('w.side === "office" ? loadInvestigatorFacts(w.admin, w.whose, isoToday(), { own: false, kept: true })');
+    // The email to the office is written without the message.
+    expect(text(actions).slice(text(actions).indexOf("await notifyImmediate("), text(actions).indexOf("Notifications are best-effort"))).not.toMatch(/body/);
+    expect(naming("loadOfficeDesk")).toEqual(["src/app/(orbit)/orbit/messages/page.tsx", "src/app/(orbit)/orbit/page.tsx", "src/app/(orbit)/orbit/pipeline/page.tsx", load]);
   });
 
   it("the numbers of cited records are read for My research alone", () => {

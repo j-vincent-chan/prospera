@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { closeSettledAction, recordSettledAction } from "@/app/actions/orbit-settled-actions";
 import {
   comparePeopleAction,
@@ -64,6 +64,8 @@ type Props = {
   showSettled?: boolean;
   /** The group the page opens on. Left out, it is the first group with something in it. */
   open?: TodayGroup;
+  /** What investigators wrote and nobody here has answered. */
+  messages?: ReactNode;
 };
 
 /** A row settled on this visit: its line, what Undo needs, and the stored line's id once it has been kept for the Settled tab. */
@@ -189,7 +191,7 @@ function ComparePanel({ compare, title, noticeHref, onAsk }: { compare: Compare;
   );
 }
 
-export function TodayScreen({ page, strip, community, showSettled = false, open }: Props) {
+export function TodayScreen({ page, strip, community, showSettled = false, open, messages = null }: Props) {
   // The page opens on the first group with something in it, "Waiting on you" before any other.
   const [filter, setFilter] = useState<Filter>(() => open ?? TODAY_GROUPS.find((g) => page.counts[g] > 0) ?? "you");
   // Stored lines that were undone on this visit, and ones whose Undo was refused. The server says the same on the next read.
@@ -487,6 +489,8 @@ export function TodayScreen({ page, strip, community, showSettled = false, open 
           </p>
         ))}
       </header>
+
+      {messages}
 
       <TodayStrip dates={page.dates} parents={page.parents} today={strip.today} view={strip.view} />
 

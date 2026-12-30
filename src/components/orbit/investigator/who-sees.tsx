@@ -30,6 +30,7 @@ const PARTS: ReadonlyArray<{ heading: string; tone: string; lines: readonly stri
       "Every answer to something a person there sent you, with your reason. With “Not now”, also the day you want it back, if you choose one.",
       "“Interested”, on anything.",
       "Later changes of answer on something you found by searching and said you were interested in.",
+      "Messages you write there, and the checklist you share on a pursuit. Everyone in the office can read them.",
       "Directions you choose to share, and how often you want the brief.",
     ],
   },

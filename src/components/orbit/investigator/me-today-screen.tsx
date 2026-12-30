@@ -8,6 +8,8 @@ import { button, overline, primary, quiet } from "@/components/orbit/opportunity
 import { ME_GROUP_WORD, ME_GROUPS, meLead, type MeGroup } from "@/lib/orbit/investigator/me-words";
 import type { Card } from "@/lib/orbit/investigator/model";
 import type { MeRow, MeToday } from "@/lib/orbit/investigator/today";
+import { EarlierMessages, WaitingMessages } from "@/components/orbit/talk/me-messages";
+import type { MeTalkRow } from "@/lib/orbit/talk/model";
 import { ownPursuitPath, ownOpportunityPath } from "@/lib/orbit/links/paths";
 import { keepPlaces } from "@/lib/orbit/today-settle";
 import { headlineOf } from "@/lib/orbit/today-words";
@@ -37,7 +39,7 @@ const EMPTY: Record<MeGroup, string> = {
 type Rows = Record<MeGroup, MeRow[]>;
 
 /** `chart` is the person's time and money, which the server may still be finishing when the list is already here. */
-export function MeTodayScreen({ token, page, chart = null }: { token: string; page: MeToday; chart?: ReactNode }) {
+export function MeTodayScreen({ token, page, chart = null, talks = [], talkUnread = false }: { token: string; page: MeToday; chart?: ReactNode; /** Every conversation with the office. */ talks?: readonly MeTalkRow[]; /** The conversations could not be read. */ talkUnread?: boolean }) {
   const [group, setGroup] = useState<MeGroup>(() => ME_GROUPS.find((g) => page.rows[g].length) ?? "waiting");
   const [answering, setAnswering] = useState<string | null>(null);
   const [done, setDone] = useState<ReadonlySet<string>>(() => new Set());
@@ -170,15 +172,19 @@ export function MeTodayScreen({ token, page, chart = null }: { token: string; pa
   };
 
   const shownRows = rows[group];
+  const messages = talks.filter((t) => t.waiting).length;
   return (
     <div className="flex flex-col">
       <header className="flex flex-col gap-2.5 pb-7 pt-[clamp(18px,2.4vw,34px)]">
         <p className={cn(overline, "text-orbit-blue")}>{page.dateLine}</p>
         <h1 className="max-w-[1100px] text-balance font-orbit-serif text-orbit-h1 font-[450] text-orbit-ink" aria-live="polite">
-          {headlineOf(counts.waiting + counts.back)}
+          {headlineOf(counts.waiting + counts.back + messages)}
         </h1>
-        <p className="max-w-[900px] text-orbit-lead text-orbit-text">{page.empty ?? meLead(counts, page.office)}</p>
+        <p className="max-w-[900px] text-orbit-lead text-orbit-text">{messages ? (messages === 1 ? "A message waits for your answer. " : `${messages} messages wait for your answer. `) : ""}
+          {page.empty ?? meLead(counts, page.office)}</p>
       </header>
+
+      <WaitingMessages rows={talks} unread={talkUnread} />
 
       {chart}
 
@@ -221,6 +227,8 @@ export function MeTodayScreen({ token, page, chart = null }: { token: string; pa
           </ul>
         ) : null}
       </section>
+
+      <EarlierMessages rows={talks} />
 
       <p className="max-w-[900px] pb-2 pt-10 text-[13px] text-orbit-muted">
         What a person sent you comes first: close dates, then whoever has waited longest. Days “to spare” are the working days left beyond what an application usually takes, which is an estimate.{page.away ? " Weeks you marked as away are left out of every count." : ""}{page.unread ? " Your weeks away and saved opportunities could not be read just now, so no week is left out." : ""} Opening anything here tells no one.

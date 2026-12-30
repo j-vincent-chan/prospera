@@ -4,15 +4,17 @@ import Link from "next/link";
 import { useState } from "react";
 import { overline, primary, quiet } from "@/components/orbit/opportunity/styles";
 import type { MeLater, MePursuit, MePursuits, StageStep } from "@/lib/orbit/investigator/me-pursuits";
-import { OWN_OPPORTUNITIES_HREF, ownOpportunityFromPursuits } from "@/lib/orbit/links/paths";
+import { SharedTasks, Thread, WriteBox } from "@/components/orbit/talk/conversation";
+import type { MeTalk } from "@/lib/orbit/talk/model";
+import { OWN_ACCOUNT, OWN_OPPORTUNITIES_HREF, ownOpportunityFromPursuits } from "@/lib/orbit/links/paths";
 import { cn } from "@/lib/utils/cn";
 
 /**
  * Pursuits in the Investigator view (investigator plan, step 4): what the
  * person said yes to, one at a time beside the list, and what they put off.
  *
- * It reads only. The server decides every word (`buildMePursuits`). An
- * answer is changed on the opportunity's own page, and only while it has one.
+ * The server decides every word (`buildMePursuits`). What is written here is
+ * a message or a line of the shared checklist (step 9). An answer is changed on the opportunity's own page, and only while it has one.
  */
 const label = cn(overline, "text-orbit-muted");
 const TONE: Record<MePursuit["stage"]["tone"], string> = { active: "text-orbit-blue", sent: "text-orbit-mint", aside: "text-orbit-muted" };
@@ -46,7 +48,7 @@ function NoticeLink({ href, title }: { href: string | null; title: string }) {
   );
 }
 
-function Detail({ p }: { p: MePursuit }) {
+function Detail({ p, office, talk }: { p: MePursuit; office: string; talk: MeTalk | null }) {
   return (
     <div className="flex min-w-0 flex-col gap-7">
       <header>
@@ -92,21 +94,19 @@ function Detail({ p }: { p: MePursuit }) {
             ) : null}
             <NoticeLink href={p.noticeUrl} title={p.title} />
           </div>
+          {talk?.tasks ? (
+            <div className="pt-7">
+              <SharedTasks person={OWN_ACCOUNT} opportunityId={p.id} view={talk.view} shared={`You and ${office} both see this and can tick it.`} canAdd />
+            </div>
+          ) : null}
         </section>
 
         <section aria-labelledby="me-pursuit-said">
           <h3 id="me-pursuit-said" className={label}>
             What was said
           </h3>
-          <ol className="mt-3 flex flex-col gap-2">
-            {p.thread.map((t, i) => (
-              <li key={i} className={cn("max-w-[88%] rounded-[8px] px-4 py-3", t.mine ? "self-end border border-orbit-line" : "self-start bg-orbit-raised")}>
-                <span className="block text-[13px] text-orbit-muted">{[t.who, t.on].filter(Boolean).join(" · ")}</span>
-                <span className="block break-words text-[15px] leading-normal text-orbit-ink">{t.text}</span>
-              </li>
-            ))}
-          </ol>
-          <p className="mt-3 text-[14px] text-orbit-text">{p.write} Email replies do not show here.</p>
+          <Thread before={p.thread} view={talk?.view ?? null} className="mt-3" />
+          {talk ? <WriteBox person={OWN_ACCOUNT} opportunityId={p.id} title={p.title} to={talk.to} seen={`${talk.seen} Answers sent by ordinary email do not show here.`} waiting={talk.view.waiting} className="mt-5" /> : <p className="mt-3 text-[14px] text-orbit-text">{p.write} Email replies do not show here.</p>}
         </section>
       </div>
     </div>
@@ -145,7 +145,7 @@ function PutOff({ later, backs }: { later: readonly MeLater[]; backs: boolean })
   );
 }
 
-export function MePursuitsScreen({ page, start = null }: { page: MePursuits; /** The one a link asked for, where it is on the list. */ start?: string | null }) {
+export function MePursuitsScreen({ page, start = null, talks = {} }: { page: MePursuits; /** What was written about each, by notice. Empty where messages are not kept. */ talks?: Readonly<Record<string, MeTalk>>; /** The one a link asked for, where it is on the list. */ start?: string | null }) {
   const { pursuits, later } = page;
   const [picked, setPicked] = useState<string | null>(start);
   const shown = pursuits.find((p) => p.id === picked) ?? pursuits[0] ?? null;
@@ -182,7 +182,7 @@ export function MePursuitsScreen({ page, start = null }: { page: MePursuits; /**
             </ul>
           </nav>
           <div className="min-w-0">
-            <Detail key={shown.id} p={shown} />
+            <Detail key={shown.id} p={shown} office={page.office} talk={talks[shown.id] ?? null} />
           </div>
         </div>
       ) : (

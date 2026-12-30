@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { TodayScreen } from "@/components/orbit/today/today-screen";
+import { OfficeMessagesStrip } from "@/components/orbit/talk/office-messages";
+import { loadOfficeDesk } from "@/lib/orbit/talk/load";
 import { getOrbitContext } from "@/lib/orbit/context";
 import { COMMUNITY_PARAM, ORBIT_LABELS, chosenCommunity } from "@/lib/orbit/paths";
 import { loadToday } from "@/lib/orbit/today-load";
@@ -27,8 +29,8 @@ function stripDatesOf(value: string | string[] | undefined): number | null {
 export default async function OrbitTodayPage({ searchParams }: OrbitPageProps) {
   const context = await getOrbitContext();
   const community = chosenCommunity(context.communities, searchParams?.[COMMUNITY_PARAM]);
-  const page = await loadToday(context, community?.slug ?? null, { stripDates: context.fixtures ? stripDatesOf(searchParams?.dates) : null, searched: context.fixtures && searchParams?.searched === "1" });
+  const [page, desk] = await Promise.all([loadToday(context, community?.slug ?? null, { stripDates: context.fixtures ? stripDatesOf(searchParams?.dates) : null, searched: context.fixtures && searchParams?.searched === "1" }), loadOfficeDesk(context, searchParams?.talk)]);
   // The approach opens on the picture this browser last chose: the line, until someone chooses the rings.
   const strip = { today: context.today, view: stripViewOf(cookies().get(STRIP_VIEW_COOKIE)?.value) };
-  return <TodayScreen page={page} strip={strip} community={community?.slug ?? null} showSettled={context.fixtures && searchParams?.settled === "1"} />;
+  return <TodayScreen page={page} strip={strip} community={community?.slug ?? null} messages={<OfficeMessagesStrip talks={desk.talks} unread={desk.state === "unread"} />} showSettled={context.fixtures && searchParams?.settled === "1"} />;
 }
