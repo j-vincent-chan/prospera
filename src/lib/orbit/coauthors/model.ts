@@ -72,6 +72,11 @@ const RECENT_YEARS = 2;
 
 export const CO_AUTHOR_CAUTION = "Names are as PubMed prints them: a family name and initials. Two people who share a name are counted as one, and one person printed two ways is counted as two.";
 
+/** "12 papers together, 2014 to 2026 · 3 since 2024". */
+export function togetherLine(row: Pick<CoAuthorRow, "papers" | "years" | "recent">, since: number): string {
+  return [`${count(row.papers, "paper")} together${row.years ? `, ${row.years}` : ""}`, row.recent ? `${n(row.recent)} since ${since}` : null].filter(Boolean).join(" · ");
+}
+
 const plain = (s: string): string => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9 '-]/g, " ").replace(/\s+/g, " ").trim();
 const n = (v: number): string => v.toLocaleString("en-US");
 const count = (v: number, one: string, many = `${one}s`): string => `${n(v)} ${v === 1 ? one : many}`;

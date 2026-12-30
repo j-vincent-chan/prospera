@@ -36,7 +36,8 @@ const small = "text-[14px] leading-[1.5] text-orbit-muted";
 const count = "font-orbit-mono text-[12px] font-normal text-orbit-muted";
 const pill = "inline-flex items-center border border-orbit-line px-2.5 py-[3px] text-[14px] text-orbit-text";
 const boxed = "inline-flex min-h-[44px] items-center border border-orbit-line px-3 text-left text-[14px] font-semibold text-orbit-ink hover:border-white/70 hover:text-orbit-ink";
-const rowButton = "flex min-h-[56px] w-full flex-col justify-center gap-0.5 border border-orbit-line bg-orbit-ground/70 px-3.5 py-2 text-left hover:border-white/70 focus-visible:border-white/70";
+/** A row of the list beside a map. The co-author map's rows are the same. */
+export const rowButton = "flex min-h-[56px] w-full flex-col justify-center gap-0.5 border border-orbit-line bg-orbit-ground/70 px-3.5 py-2 text-left hover:border-white/70 focus-visible:border-white/70";
 
 const rgb = (tone: Rgb): string => `rgb(${tone[0]},${tone[1]},${tone[2]})`;
 
