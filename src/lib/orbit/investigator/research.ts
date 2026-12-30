@@ -19,6 +19,7 @@ import { loadInvestigatorFacts } from "@/lib/orbit/investigator/load";
 import { learnedFrom, type InvestigatorFacts, type Learned } from "@/lib/orbit/investigator/model";
 import { readOutside } from "@/lib/orbit/investigator/private";
 import { searchOpen } from "@/lib/orbit/investigator/search";
+import { buildWaiting, readWaiting, type WaitingList, type WaitingPaper } from "@/lib/orbit/investigator/waiting";
 import type { ResolvedLink } from "@/lib/orbit/links/store";
 import type { CatalogIndex } from "@/lib/orbit/opportunities/catalog";
 import { getCatalogIndex } from "@/lib/orbit/opportunities/cached-catalog";
@@ -36,6 +37,8 @@ export type ResearchFacts = {
   directions: readonly Direction[] | null;
   /** Things learned from notices that are no longer on the person's page. */
   learnedElsewhere: readonly Learned[];
+  /** Papers under their name that only they can settle. */
+  waiting: readonly WaitingPaper[];
   cadence: Cadence;
   /** The open catalog, for the counts. Null when it could not be read. */
   index: CatalogIndex | null;
@@ -55,6 +58,7 @@ export type ResearchPage = {
     full: boolean;
   };
   learned: Array<{ id: string; text: string }>;
+  waiting: WaitingList;
   /** "Search 1,304 opportunities". */
   searchWord: string;
   cadence: Cadence;
@@ -103,6 +107,7 @@ export function buildResearch(input: ResearchFacts): ResearchPage {
       full: (input.directions?.length ?? 0) >= MAX_DIRECTIONS,
     },
     learned,
+    waiting: buildWaiting(input.waiting, facts.person.name),
     searchWord: open ? `Search ${open.toLocaleString("en-US")} open opportunities` : "Search what is open",
     cadence: input.cadence,
   };
@@ -118,7 +123,7 @@ export async function loadOpenCatalog(admin: SupabaseClient, today: string): Pro
 const sharedOnly = async (admin: SupabaseClient, link: Pick<ResolvedLink, "investigatorId" | "teamId">): Promise<Direction[]> => (await readSharedDirections(admin, link.teamId, link.investigatorId)).map((d, i) => ({ id: `shared-${i}`, body: d.body, shared: true, createdAt: d.on }));
 
 export async function loadMyResearch(admin: SupabaseClient, link: Pick<ResolvedLink, "investigatorId" | "teamId">, today: string, opts: { /** False leaves what the person keeps private unread, for someone else looking (`view-as.ts`). */ own?: boolean; /** False leaves the older publication, award and trial tables unread: the redesigned page shows the Atlas record. */ tables?: boolean } = {}): Promise<ResearchFacts | null> {
-  const [facts, publications, awards, trials, directions, cadence, outside, catalog] = await Promise.all([
+  const [facts, publications, awards, trials, directions, cadence, outside, waiting, catalog] = await Promise.all([
     loadInvestigatorFacts(admin, link, today, { own: opts.own }),
     opts.tables === false ? null : readPublications(admin, link.investigatorId).catch(() => null),
     opts.tables === false ? null : readAwards(admin, link.investigatorId).catch(() => null),
@@ -126,6 +131,8 @@ export async function loadMyResearch(admin: SupabaseClient, link: Pick<ResolvedL
     opts.own === false ? sharedOnly(admin, link) : readOwnDirections(admin, link.investigatorId),
     readCadence(admin, link.teamId, link.investigatorId).catch(() => DEFAULT_CADENCE),
     opts.own === false ? Promise.resolve([]) : readOutside(admin, link.investigatorId),
+    // Asked of the person alone. Someone looking at their pages cannot answer.
+    opts.own === false ? Promise.resolve([]) : readWaiting(admin, link.investigatorId),
     loadOpenCatalog(admin, today),
   ]);
   if (!facts) return null;
@@ -138,5 +145,5 @@ export async function loadMyResearch(admin: SupabaseClient, link: Pick<ResolvedL
     const { data } = await admin.from("funding_opportunities").select("id, title").in("id", gone);
     learnedElsewhere = ((data ?? []) as Array<{ id: string; title: string }>).map((n) => ({ opportunityId: n.id, title: n.title, moved: [] }));
   }
-  return { facts, publications, awards: awards ? awards.length : null, trials, directions, learnedElsewhere, cadence, index: catalog.index, limited: catalog.limited };
+  return { facts, publications, awards: awards ? awards.length : null, trials, directions, learnedElsewhere, waiting, cadence, index: catalog.index, limited: catalog.limited };
 }

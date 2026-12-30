@@ -177,6 +177,10 @@ export function fixtureResearchFacts(opts: { learned?: boolean } = {}): Research
     trials: 1,
     directions: [{ id: "00000000-0000-4000-8000-000000000951", body: "Spatial methods for mapping islets", shared: true, createdAt: "2026-12-19T18:00:00Z" }],
     learnedElsewhere: [],
+    waiting: [
+      { id: "00000000-0000-4000-8000-000000000961", pmid: "90000961", title: "Regulatory T cells in the draining lymph nodes of islet grafts", journal: "Journal of Invented Immunology", publishedOn: "2025-04-01", authors: ["Ruiz A", "Osei B", "Lind C", "Haddad D", "Chen M", "Moreau F", "Park J"] },
+      { id: "00000000-0000-4000-8000-000000000962", pmid: "90000962", title: "Wear of ceramic bearings under repeated load", journal: "Invented Materials Letters", publishedOn: "2019-09-01", authors: ["Chen M", "Novak P"] },
+    ],
     cadence: "four_weeks",
     index: fixtureIndex(),
     limited: new Set(Array.from(fixtureCatalog().limited.keys())),
