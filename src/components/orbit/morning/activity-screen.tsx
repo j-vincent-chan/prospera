@@ -7,6 +7,7 @@ import { MorningEditor } from "@/components/orbit/morning/morning-editor";
 import { box, link, tick } from "@/components/orbit/morning/parts";
 import { useLeaveGuard, useMorningEdits, type OpenAt } from "@/components/orbit/morning/use-morning-edits";
 import { overline } from "@/components/orbit/opportunity/styles";
+import { todayHead, todayHeadText } from "@/components/orbit/today/today-head";
 import { undoSettled } from "@/components/orbit/today/undo-settled";
 import { countOf, type HolidayCalendar } from "@/lib/orbit/dates";
 import { openActionsTitle, type ActivityKind, type ActivityLine, type ActivityPage } from "@/lib/orbit/morning/activity";
@@ -22,7 +23,7 @@ import { cn } from "@/lib/utils/cn";
  * the same record. A notice has one editor however many lines name it.
  */
 
-type Props = { page: ActivityPage; today: string; calendar: HolidayCalendar };
+type Props = { page: ActivityPage; today: string; calendar: HolidayCalendar; /** The switch between Today's three views. */ views?: ReactNode };
 
 const KIND: Record<ActivityKind, { word: string; look: string }> = {
   reply: { word: "Campus reply, as you recorded it", look: "text-orbit-mint" },
@@ -35,7 +36,7 @@ const LINES_SHOWN = 20;
 const h2 = "font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink";
 const rowLook = "flex flex-wrap items-baseline gap-x-4 border-t border-orbit-rule py-2.5";
 
-export function ActivityScreen({ page, today, calendar }: Props) {
+export function ActivityScreen({ page, today, calendar, views = null }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const [all, setAll] = useState(false);
   /** The line each open editor was opened from. */
@@ -103,20 +104,23 @@ export function ActivityScreen({ page, today, calendar }: Props) {
 
   return (
     <div ref={root} className="flex flex-col">
-      <header className="flex flex-col gap-2.5 pb-7 pt-[clamp(18px,2.4vw,34px)]">
-        <p className={cn(overline, "text-orbit-blue")}>Your record</p>
-        <h1 tabIndex={-1} data-top="" className="font-orbit-serif text-orbit-h1 font-[450] text-orbit-ink outline-none">
-          Activity.
-        </h1>
-        <div className="flex flex-wrap items-center gap-x-5 text-orbit-text">
-          <p className="max-w-[74ch]">Open actions first, then what you recorded. Your notes, actions, questions and reminders are private to you. None of them was sent to anyone.</p>
-          {changes.length ? (
-            <button type="button" className={link} disabled={pending} onClick={() => undo(changes[changes.length - 1]!)}>
-              Undo last change
-            </button>
-          ) : null}
+      <header className={cn(todayHead, "pb-7")}>
+        {views}
+        <div className={todayHeadText}>
+          <p className={cn(overline, "text-orbit-blue")}>Your record</p>
+          <h1 tabIndex={-1} data-top="" className="font-orbit-serif text-orbit-h1 font-[450] text-orbit-ink outline-none">
+            Activity.
+          </h1>
+          <div className="flex flex-wrap items-center gap-x-5 text-orbit-text">
+            <p className="max-w-[74ch]">Open actions first, then what you recorded. Your notes, actions, questions and reminders are private to you. None of them was sent to anyone.</p>
+            {changes.length ? (
+              <button type="button" className={link} disabled={pending} onClick={() => undo(changes[changes.length - 1]!)}>
+                Undo last change
+              </button>
+            ) : null}
+          </div>
+          {editorsAt("top")}
         </div>
-        {editorsAt("top")}
       </header>
 
       <div className="grid gap-x-12 gap-y-10 min-[1001px]:grid-cols-2">

@@ -12,7 +12,7 @@ import type { OrbitPageProps } from "../section-page";
 
 export const metadata: Metadata = { title: "Activity" };
 
-/** The full list's total. It takes the whole list's records, which this page has no other use for, so it arrives after the page. */
+/** The entire list's total. It takes the whole list's records, which this page has no other use for, so it arrives after the page. */
 async function ListTotal({ context, community }: { context: OrbitContext; community: string | null }) {
   const total = await loadToday(context, community)
     .then((page) => totalOf(page.counts))
@@ -39,10 +39,5 @@ export default async function OrbitActivityPage({ searchParams }: OrbitPageProps
       <ListTotal context={context} community={community} />
     </Suspense>
   );
-  return (
-    <>
-      <TodayTabs current="activity" community={community} day={day} all={total} open={page.open} />
-      <ActivityScreen page={page} today={context.today} calendar={context.calendar} />
-    </>
-  );
+  return <ActivityScreen page={page} today={context.today} calendar={context.calendar} views={<TodayTabs current="activity" community={community} day={day} all={total} open={page.open} />} />;
 }

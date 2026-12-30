@@ -18,6 +18,7 @@ import { useOrbitToast } from "@/components/orbit/orbit-toast";
 import { PersonAvatar } from "@/components/orbit/person-avatar";
 import { TierMark } from "@/components/orbit/tier-mark";
 import { PARENT_NOTE } from "@/lib/orbit/opportunities/parent";
+import { todayHead, todayHeadText } from "@/components/orbit/today/today-head";
 import { undoSettled } from "@/components/orbit/today/undo-settled";
 import { TodayStrip } from "@/components/orbit/today/today-strip";
 import { ParentList } from "@/components/orbit/today/today-strip-parts";
@@ -66,6 +67,8 @@ type Props = {
   open?: TodayGroup;
   /** What investigators wrote and nobody here has answered. */
   messages?: ReactNode;
+  /** The switch between Today's three views. */
+  views?: ReactNode;
 };
 
 /** A row settled on this visit: its line, what Undo needs, and the stored line's id once it has been kept for the Settled tab. */
@@ -191,7 +194,7 @@ function ComparePanel({ compare, title, noticeHref, onAsk }: { compare: Compare;
   );
 }
 
-export function TodayScreen({ page, strip, community, showSettled = false, open, messages = null }: Props) {
+export function TodayScreen({ page, strip, community, showSettled = false, open, messages = null, views = null }: Props) {
   // The page opens on the first group with something in it, "Waiting on you" before any other.
   const [filter, setFilter] = useState<Filter>(() => open ?? TODAY_GROUPS.find((g) => page.counts[g] > 0) ?? "you");
   // Stored lines that were undone on this visit, and ones whose Undo was refused. The server says the same on the next read.
@@ -477,17 +480,20 @@ export function TodayScreen({ page, strip, community, showSettled = false, open,
 
   return (
     <div className="flex flex-col">
-      <header className="flex flex-col gap-2.5 pb-5 pt-[clamp(18px,2.4vw,34px)]">
-        <p className={cn(overline, "text-orbit-blue")}>{page.dateLine}</p>
-        <h1 className="max-w-[1100px] text-balance font-orbit-serif text-orbit-h1 font-[450] text-orbit-ink" aria-live="polite">
-          {headlineOf(total)}
-        </h1>
-        <p className="max-w-[900px] text-orbit-lead text-orbit-text">{leadOf(counts, page.motion.length)}</p>
-        {page.notes.map((note) => (
-          <p key={note} className="max-w-[900px] text-[14px] text-orbit-amber">
-            {note}
-          </p>
-        ))}
+      <header className={cn(todayHead, "pb-5")}>
+        {views}
+        <div className={todayHeadText}>
+          <p className={cn(overline, "text-orbit-blue")}>{page.dateLine}</p>
+          <h1 className="max-w-[1100px] text-balance font-orbit-serif text-orbit-h1 font-[450] text-orbit-ink" aria-live="polite">
+            {headlineOf(total)}
+          </h1>
+          <p className="max-w-[900px] text-orbit-lead text-orbit-text">{leadOf(counts, page.motion.length)}</p>
+          {page.notes.map((note) => (
+            <p key={note} className="max-w-[900px] text-[14px] text-orbit-amber">
+              {note}
+            </p>
+          ))}
+        </div>
       </header>
 
       {messages}

@@ -1,3 +1,4 @@
+import type { ReactElement, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -6,7 +7,12 @@ const { world, screen } = vi.hoisted(() => {
   const screen = (name: string) =>
     function Screen(props: Record<string, unknown>) {
       world.props[name] = props;
-      return <p>{name}</p>;
+      return (
+        <div>
+          {name}
+          {props.views as ReactNode}
+        </div>
+      );
     };
   return { world, screen };
 });
@@ -43,13 +49,13 @@ beforeEach(() => {
 });
 
 describe("the three pages of Today", () => {
-  it("/orbit is the morning brief, and its way to the full list is /orbit/all", async () => {
+  it("/orbit is the morning brief, and its way to the entire list is /orbit/all", async () => {
     expect(await draw(OrbitTodayPage, { community: "immunox" })).toContain("brief");
     expect(world.props.brief).toMatchObject({ community: "immunox", allHref: "/orbit/all?community=immunox" });
     expect(world.props.tabs).toMatchObject({ current: "today", community: "immunox" });
   });
 
-  it("/orbit/all is the list that was Today", async () => {
+  it("/orbit/all is the entire list", async () => {
     expect(await draw(OrbitAllPage)).toContain("list");
     expect(world.props.tabs).toMatchObject({ current: "all", community: null });
   });
@@ -57,16 +63,16 @@ describe("the three pages of Today", () => {
   it("/orbit/activity is the person's own record", async () => {
     // Drawn by hand: the total it streams in is a server component.
     const el = await (OrbitActivityPage as Page)({});
-    expect(el.props.children[0].props).toMatchObject({ current: "activity", open: 0 });
+    expect((el.props.views as ReactElement).props).toMatchObject({ current: "activity", open: 0 });
   });
 
-  it.each(["", "worked", "returned", "clear"])("the tabs say the same numbers on each page (%s)", async (day) => {
+  it.each(["", "worked", "returned", "clear"])("the switch says the same numbers on each page (%s)", async (day) => {
     const at: Record<string, string> = day ? { day } : {};
     await draw(OrbitTodayPage, at);
     const brief = world.props.tabs!;
     await draw(OrbitAllPage, at);
     const list = world.props.tabs!;
-    const activity = (await (OrbitActivityPage as Page)({ searchParams: at })).props.children[0].props;
+    const activity = (await (OrbitActivityPage as Page)({ searchParams: at })).props.views.props;
     expect(brief.all).toBe(list.all);
     expect(brief.all).toBeGreaterThan(0);
     expect([list.open, activity.open]).toEqual([brief.open, brief.open]);

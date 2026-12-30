@@ -35,7 +35,7 @@ export const ORBIT_SECTIONS: readonly OrbitSection[] = [
   { id: "landscape", label: ORBIT_LABELS.landscape, href: `${ORBIT_ROOT}/landscape` },
 ];
 
-/** Today's other two tabs: the full list of what needs someone, and the person's own record. */
+/** Today's other two views: the entire list of what needs someone, and the person's own record. */
 export const ORBIT_ALL = `${ORBIT_ROOT}/all`;
 export const ORBIT_ACTIVITY = `${ORBIT_ROOT}/activity`;
 
@@ -68,12 +68,12 @@ export function withCommunity(href: string, slug: string | null | undefined): st
 
 export type TodayTab = "today" | "all" | "activity";
 
-/** Pure. Today's three tabs in order, with the chosen community carried along. `day` is fixtures mode's invented morning. */
+/** Pure. Today's three views in order, with the chosen community carried along. `day` is fixtures mode's invented morning. */
 export function todayTabs(slug?: string | null, day?: string | null): Array<{ id: TodayTab; label: string; href: string }> {
   const to = (href: string) => withCommunity(day ? `${href}?day=${encodeURIComponent(day)}` : href, slug);
   return [
-    { id: "today", label: ORBIT_LABELS.today, href: to(ORBIT_ROOT) },
-    { id: "all", label: "All", href: to(ORBIT_ALL) },
+    { id: "today", label: "Morning brief", href: to(ORBIT_ROOT) },
+    { id: "all", label: "Entire list", href: to(ORBIT_ALL) },
     { id: "activity", label: "Activity", href: to(ORBIT_ACTIVITY) },
   ];
 }

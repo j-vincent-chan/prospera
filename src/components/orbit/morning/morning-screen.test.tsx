@@ -178,7 +178,7 @@ describe("check 1: a note, actions, or both, with nothing else required", () => 
   });
 });
 
-describe("check 2: one call's date, across both views", () => {
+describe("check 2: one call's date", () => {
   it("records the date with a plain reading of it, and leaves the other calls alone", async () => {
     const { host, again } = await mount(buildMorning(facts()));
     const before = text(row(host, "therapy"));
@@ -190,8 +190,6 @@ describe("check 2: one call's date, across both views", () => {
     expect(called("reply")).toEqual([{ opportunityId: id("spatial"), state: "known", reportedDue: "2027-01-08", note: null }]);
     expect(called("settled")).toMatchObject([{ rowId: `campus:${id("spatial")}`, undo: { do: "campus" } }]);
     await again(replied("spatial", "known", "2027-01-08"));
-    await press(named(host, "Priority list"));
-    await press(named(host, "Morning brief"));
     expect(text(row(host, "spatial"))).toContain("Internal deadlineJan 8");
     expect(text(row(host, "spatial"))).not.toContain("nothing about the campus process is on file");
     expect(text(row(host, "therapy"))).toBe(before);
@@ -208,14 +206,11 @@ describe("check 2: one call's date, across both views", () => {
     expect(fields()).toEqual([false, false]);
   });
 
-  it("keeps the place, the open editor, the typed words and the order when the view or the page changes", async () => {
+  it("keeps the place, the open editor, the typed words and the order when the page is read again", async () => {
     const { host, again } = await mount(buildMorning(facts()));
     const was = order(host);
     await open(host, "therapy");
     await type(note(host, "therapy"), "Half a thought");
-    await press(named(host, "Priority list"));
-    expect(order(host)).toEqual(was);
-    expect(note(host, "therapy").value).toBe("Half a thought");
     expect(host.querySelector("[data-current]")!.getAttribute("data-n")).toBe(id("therapy"));
     await again(replied("spatial", "asked"));
     expect(note(host, "therapy").value).toBe("Half a thought");
@@ -386,8 +381,6 @@ describe("the page as a whole", () => {
     expect(primaries(host)).toHaveLength(1);
     await open(host, "early");
     expect(primaries(host)).toEqual(["Save"]);
-    await press(named(host, "Priority list"));
-    expect(primaries(host)).toEqual(["Save"]);
   });
 
   it("offers no control twice on a notice, also once the page has crossed from the server", async () => {
@@ -404,7 +397,7 @@ describe("the page as a whole", () => {
     expect(text(row(host, "spatial"))).toContain("Nothing here means the program has replied. 2 actions still open.");
   });
 
-  it("does not mark anything as seen: only the full list may do that", async () => {
+  it("does not mark anything as seen: only the entire list may do that", async () => {
     vi.useFakeTimers();
     onTestFinished(() => void vi.useRealTimers());
     await mount(buildMorning(facts()));
@@ -412,10 +405,10 @@ describe("the page as a whole", () => {
     expect(called("visit")).toEqual([]);
   });
 
-  it("has an empty morning that points to the full list", async () => {
+  it("has an empty morning that points to the entire list", async () => {
     const { host } = await mount(buildMorning(facts("clear")));
     expect(text(host.querySelector("h1"))).toBe("Nothing left for this morning.");
-    expect(named(host, "Open the full list").getAttribute("href")).toBe("/orbit/all");
+    expect(named(host, "Open the entire list").getAttribute("href")).toBe("/orbit/all");
   });
 
   it("changes nothing in fixtures mode, says so, and keeps what was typed", async () => {
