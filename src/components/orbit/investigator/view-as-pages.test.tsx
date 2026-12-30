@@ -1,0 +1,166 @@
+/**
+ * Looking at someone's pages (`/orbit/as/<id>`). They are built by
+ * the same code as the person's own, so each test asks what that must not
+ * bring along: anything private, anything that writes, and any way onto the
+ * person's own address. Nobody is real.
+ */
+import type { ReactElement } from "react";
+import { renderToString } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const world = vi.hoisted(() => ({ path: "", db: null as unknown, context: null as unknown }));
+vi.mock("react", async (original) => ({ ...(await original<typeof import("react")>()), cache: (fn: unknown) => fn, Suspense: ({ fallback, children }: { fallback: unknown; children: { type?: { name?: string } } }) => (children?.type?.name === "TimeWithGrants" ? fallback : children) }));
+vi.mock("server-only", () => ({}));
+vi.mock("@/app/(orbit)/orbit/fonts", () => ({ orbitFontVariables: "" }));
+vi.mock("@/app/(orbit)/orbit/orbit.css", () => ({}));
+vi.mock("@/app/actions/auth", () => ({ signOut: async () => {} }));
+vi.mock("@/lib/orbit/context", () => ({ getOrbitContext: async () => world.context }));
+vi.mock("@/lib/supabase/admin-service", () => ({ createServiceRoleClient: () => world.db }));
+vi.mock("next/headers", () => ({ headers: () => ({ get: () => null }), cookies: () => ({ get: () => undefined, getAll: () => [] }) }));
+vi.mock("next/cache", () => ({ revalidatePath: () => {}, unstable_cache: (fn: unknown) => fn }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: () => {} }),
+  usePathname: () => world.path,
+  useSearchParams: () => new URLSearchParams(),
+  notFound: () => { throw new Error("NOT_FOUND"); },
+  redirect: (to: string) => { throw new Error(`REDIRECT ${to}`); },
+}));
+vi.mock("@/lib/orbit/opportunities/cached-catalog", () => ({ getCatalogIndex: async () => null }));
+vi.mock("@/lib/fit/flag", () => ({ loadTeamFitEngine: async () => "fit-v3", FLAG_UNAVAILABLE: /never/ }));
+vi.mock("@/lib/fit/investigator-fits", async () => {
+  const { surface } = await import("@/lib/orbit/investigator/__support__/world");
+  return { loadInvestigatorFitSurface: async () => surface() };
+});
+vi.mock("@/lib/review/queries", () => ({ loadTeamDecisions: async () => ({ available: true, byKey: new Map() }) }));
+vi.mock("@/lib/orbit/today-load", () => ({ loadOverlays: async () => new Map() }));
+
+import Page from "@/app/(orbit-as)/orbit/as/[[...page]]/page";
+import { answerCheckAction, saveNoticeAction, searchListAction, setAwayWeekAction } from "@/app/actions/orbit-investigator-actions";
+import { addTaskAction, sendMessageAction, settleMessageAction } from "@/app/actions/orbit-talk-actions";
+import { CLOSED, ELI, FOUND, MAYA, seed, SENT, TEAM } from "@/lib/orbit/investigator/__support__/world";
+import { viewAsToken } from "@/lib/orbit/links/paths";
+import { memoryDb, type MemoryDb } from "@/lib/outreach/__support__/memory-db";
+
+const ADMIN = "00000000-0000-4000-8000-0000000000e1";
+const FIXTURE_MAYA = "00000000-0000-4000-8000-000000000001";
+const FIXTURE_NOTICE = "00000000-0000-4000-8000-000000000101";
+const RULE = { days: 5, dayType: "business", holidayCalendar: "ucsf" };
+let db: MemoryDb;
+let tables: string[];
+
+function live(over: Record<string, Array<Record<string, unknown>>> = {}, viewer: Record<string, unknown> = {}) {
+  db = memoryDb({ ...seed(), investigator_viewers: [{ user_id: ADMIN, team_id: TEAM }], investigator_directions: [], investigator_messages: [], investigator_tasks: [], investigator_away_weeks: [], investigator_notice_notes: [], ...over });
+  for (const r of db.tables.investigators ?? []) r.archived_at ??= null;
+  tables = [];
+  world.db = new Proxy(db as object, { get: (t, k) => (k === "from" ? (name: string) => (tables.push(name), (db as unknown as { from: (n: string) => unknown }).from(name)) : Reflect.get(t, k)) });
+  world.context = { fixtures: false, today: "2026-12-21", calendar: "ucsf", routing: RULE, viewer: { id: ADMIN, isAdmin: true, ...viewer }, team: { id: TEAM, name: "Office", archived: false } };
+}
+beforeEach(() => {
+  vi.stubEnv("ORBIT_PROFILE_RECORD", "1");
+  live();
+});
+afterEach(() => vi.unstubAllEnvs());
+
+async function draw(id: string, rest: string[] = [], searchParams: Record<string, string> = {}): Promise<string> {
+  world.path = `/orbit/as/${[id, ...rest].join("/")}`;
+  return renderToString((await Page({ params: { page: [id, ...rest] }, searchParams })) as ReactElement).replace(/<!-- -->/g, "");
+}
+
+/** Nothing to press that would write, and nothing leading to the person's own address. */
+function readOnly(html: string, id: string) {
+  expect(html).toContain("Viewing as Maya Chen.");
+  expect(html).not.toMatch(/<textarea|role="search"|Change my answer|Send my answer|Save my answer|Take it back|Leave it put off|No answer needed|This isn’t me|>Undo<|Add a missing|Add something to do|Search everything|Is this yours\?|\/i\/|\/orbit\/me/);
+  for (const [form] of Array.from(html.matchAll(/<form[\s\S]*?<\/form>/g))) expect(form).toContain("Sign out");
+  for (const [box] of Array.from(html.matchAll(/<input[^>]*type="checkbox"[^>]*>/g))) if (!box.includes("Compare ")) expect(box).toContain("disabled");
+  const inside = Array.from(html.matchAll(/href="(\/orbit\/as\/[^"]*)"/g)).map((m) => m[1]!);
+  expect(inside.length).toBeGreaterThan(3);
+  for (const h of inside) expect(h.startsWith(`/orbit/as/${id}`), h).toBe(true);
+}
+
+describe("every page, in the invented world", () => {
+  beforeEach(() => {
+    vi.stubEnv("ORBIT_FIXTURES", "1");
+    vi.stubEnv("ORBIT_FIXTURES_INTERFACE", "orbit");
+    world.context = { ...(world.context as object), fixtures: true };
+  });
+  const ask = { talk: "1", plan: "1", changes: "1", learned: "1" };
+
+  it.each([["Today", []], ["Opportunities", ["opportunities"]], ["one opportunity", ["opportunities", FIXTURE_NOTICE]], ["Pursuits", ["pursuits"]], ["My research", ["research"]], ["My record", ["record"]]] as Array<[string, string[]]>)("%s is read only and stays with the person", async (_n, rest) => {
+    const html = await draw(FIXTURE_MAYA, rest, ask);
+    readOnly(html, FIXTURE_MAYA);
+    expect(html).not.toContain("There is nothing at this address");
+    // Two things the invented person answered for themselves alone.
+    if (rest[0] === "pursuits") expect(html).not.toMatch(/After my renewal goes in|Predicting diabetes onset/);
+    expect(html).not.toMatch(/Weeks you are away|Back again|aria-pressed="(true|false)"[^>]*>[^<]*<svg[^>]*width="14"/);
+  });
+});
+
+describe("what is read, and shown, with things the person keeps private on file", () => {
+  const at = "2026-12-20T10:00:00Z";
+  const PRIVATE = {
+    investigator_private_answers: [
+      { investigator_id: MAYA, opportunity_id: FOUND, answer: "not_now", reason: "PRIVATE-REASON", answered_at: at, outside_work: false },
+      { investigator_id: MAYA, opportunity_id: CLOSED, answer: "not_now", reason: "PRIVATE-REASON", answered_at: at, outside_work: false },
+    ],
+    investigator_directions: [{ id: "d1", investigator_id: MAYA, body: "PRIVATE-DIRECTION", shared: false, created_at: at, deleted_at: null }],
+    investigator_away_weeks: [{ investigator_id: MAYA, week_start: "2026-12-28" }],
+    investigator_notice_notes: [{ investigator_id: MAYA, opportunity_id: FOUND, saved_at: at, checks: { room: "no" }, bring_back_on: "2026-12-21" }],
+  };
+
+  it("is the same page as with nothing private on file", async () => {
+    for (const rest of [[], ["opportunities"], ["opportunities", FOUND], ["opportunities", SENT], ["pursuits"], ["research"]]) {
+      live();
+      const before = await draw(MAYA, rest);
+      live(PRIVATE);
+      const html = await draw(MAYA, rest);
+      expect(html, rest.join("/")).toBe(before);
+      readOnly(html, MAYA);
+      expect(html).not.toContain("PRIVATE");
+      expect(tables.filter((t) => /away_weeks|notice_notes/.test(t))).toEqual([]);
+      expect(db.writes).toEqual([]);
+    }
+  });
+
+  it("includes what they and the office wrote to each other, with nowhere to write", async () => {
+    live({ investigator_messages: [{ id: "m1", investigator_id: MAYA, team_id: TEAM, opportunity_id: SENT, from_side: "office", author_name: "Alex Rivera", to_name: null, body: "OFFICE-WORDS", created_at: at, settled_at: null }] });
+    const html = await draw(MAYA, ["opportunities", SENT]);
+    expect(html).toContain("OFFICE-WORDS");
+    readOnly(html, MAYA);
+  });
+});
+
+describe("who, and where", () => {
+  it("is refused to anyone without a row, a member, and for someone not in the list, before anything of the person's is read", async () => {
+    for (const viewer of [{ id: "00000000-0000-4000-8000-0000000000e2" }, { isAdmin: false }]) {
+      live({}, viewer);
+      await expect(draw(MAYA)).rejects.toThrow("NOT_FOUND");
+      expect(tables.filter((t) => t !== "investigator_viewers")).toEqual([]);
+    }
+    live();
+    db.tables.investigators!.find((r) => r.id === ELI)!.archived_at = at();
+    await expect(draw(ELI)).rejects.toThrow("NOT_FOUND");
+    await expect(draw("me")).rejects.toThrow("NOT_FOUND");
+  });
+  const at = () => "2026-12-01T00:00:00Z";
+
+  it("says so for a page that is not theirs", async () => {
+    expect(await draw(MAYA, ["opportunities", "nope"])).toContain("There is nothing at this address");
+    expect(await draw(MAYA, ["else"])).toContain("There is nothing at this address");
+  });
+});
+
+describe("the actions", () => {
+  it("refuse what stands in the token's place, and write nothing", async () => {
+    const token = viewAsToken(MAYA);
+    for (const press of [
+      () => setAwayWeekAction({ token, week: "2026-12-28", away: true }),
+      () => saveNoticeAction({ token, opportunityId: FOUND, saved: true }),
+      () => answerCheckAction({ token, opportunityId: FOUND, code: "room", answer: "yes" }),
+      () => searchListAction({ token, query: "x", quick: [], order: "first" as never, calendar: "ucsf" }),
+      () => sendMessageAction({ person: token, opportunityId: SENT, body: "x" }),
+      () => settleMessageAction({ person: token, messageId: FOUND }),
+      () => addTaskAction({ person: token, opportunityId: SENT, body: "x" }),
+    ]) expect((await press()).ok).toBe(false);
+    expect(db.writes).toEqual([]);
+  });
+});

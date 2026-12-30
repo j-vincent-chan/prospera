@@ -18,6 +18,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { orbitAction, type FixturesResult } from "@/lib/orbit/fixtures/action";
+import { TODAY_PATHS } from "@/lib/orbit/paths";
 import { requireOrbit } from "@/lib/orbit/require-orbit";
 
 type Fail = { ok: false; error: string };
@@ -33,7 +34,7 @@ const undo = z.discriminatedUnion("do", [
   z.object({ do: z.literal("shortlist"), opportunityId: uuid, people: z.array(z.object({ investigatorId: uuid, decidedAt: stamp })).min(1).max(60) }),
   z.object({ do: z.literal("set_aside"), opportunityId: uuid, people: z.array(uuid).min(1).max(60) }),
   z.object({ do: z.literal("stage"), recipientId: uuid, opportunityId: uuid, stage: z.enum(["pursuing", "closed"]), stamp, previous: z.object({ stage: z.string().max(40).nullable(), itemStage: z.string().max(40) }) }),
-  z.object({ do: z.literal("campus"), opportunityId: uuid, stamp: stamp.nullable(), previous: z.object({ state: z.string().max(40), reportedDue: z.string().max(40).nullable(), note: z.string().max(500).nullable() }).nullable() }),
+  z.object({ do: z.literal("campus"), opportunityId: uuid, stamp: stamp.nullable(), previous: z.object({ state: z.string().max(40), reportedDue: z.string().max(40).nullable(), note: z.string().max(500).nullable(), at: stamp.nullish(), by: uuid.nullish() }).nullable() }),
 ]);
 
 const recordInput = z.object({
@@ -76,7 +77,7 @@ const close = orbitAction(async (input: z.input<typeof closeInput>): Promise<Res
   const change = parsed.data.outcome === "undone" ? { undone_at: new Date().toISOString() } : { undo: null };
   const { error } = await guard.admin.from(TABLE).update(change).eq("id", parsed.data.id).eq("team_id", guard.actor.teamId).eq("user_id", guard.actor.userId);
   if (error && !MISSING.test(error.message)) return { ok: false, error: error.message };
-  revalidatePath("/orbit");
+  for (const path of TODAY_PATHS) revalidatePath(path);
   return { ok: true };
 });
 

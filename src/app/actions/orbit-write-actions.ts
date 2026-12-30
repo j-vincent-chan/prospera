@@ -38,6 +38,7 @@ import { decideMatchAction } from "@/app/actions/review-actions";
 import { getOrbitContext } from "@/lib/orbit/context";
 import { orbitAction, type FixturesResult } from "@/lib/orbit/fixtures/action";
 import { orbitFixtures } from "@/lib/orbit/fixtures/mode";
+import { TODAY_PATHS } from "@/lib/orbit/paths";
 import { requireOrbit } from "@/lib/orbit/require-orbit";
 import { loadComposer, loadWriteFacts } from "@/lib/orbit/write/load";
 import { buildComposer, MAX_PEOPLE, type Composer } from "@/lib/orbit/write/model";
@@ -55,7 +56,7 @@ const LOOK_AGAIN = "Look again";
 function revalidateOrbit(opportunityId: string) {
   revalidatePath(`/orbit/opportunities/${opportunityId}`);
   revalidatePath("/orbit/opportunities");
-  revalidatePath("/orbit");
+  for (const path of TODAY_PATHS) revalidatePath(path);
 }
 
 // ---------------------------------------------------------------------------

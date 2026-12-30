@@ -41,7 +41,7 @@ import { orbitAction, type FixturesResult } from "@/lib/orbit/fixtures/action";
 import { orbitFixtures } from "@/lib/orbit/fixtures/mode";
 import { loadOpportunityFacts } from "@/lib/orbit/opportunity/load";
 import { buildOpportunityPage } from "@/lib/orbit/opportunity/model";
-import { chosenCommunity } from "@/lib/orbit/paths";
+import { chosenCommunity, TODAY_PATHS } from "@/lib/orbit/paths";
 import { loadPagePhotos } from "@/lib/orbit/photos-load";
 import { requireOrbit } from "@/lib/orbit/require-orbit";
 import { STATE_WORD } from "@/lib/orbit/state";
@@ -62,7 +62,7 @@ const CHANGED = "Someone has changed this since. Nothing was undone.";
 function revalidateOrbit(opportunityId: string) {
   revalidatePath(`/orbit/opportunities/${opportunityId}`);
   revalidatePath("/orbit/opportunities");
-  revalidatePath("/orbit");
+  for (const path of TODAY_PATHS) revalidatePath(path);
 }
 
 // ---------------------------------------------------------------------------
@@ -287,6 +287,8 @@ export type ComparePerson = {
   why: string;
   /** Against, or to check: the gap, unsettled eligibility, days short of the usual run-up. */
   check: string[];
+  /** What the assessment says about eligibility, where it was read. An unsettled one is among the checks too. */
+  eligibility: { text: string; settled: boolean } | null;
   lastFunded: string;
   stateWord: string;
   /** Nobody has written to them yet, so they can be asked from here. */
@@ -319,7 +321,7 @@ export async function comparePeopleAction(input: z.input<typeof compareInput>): 
     const photos = await loadPagePhotos(context, page.people.rows.map((r) => r.id));
     return {
       ok: true,
-      people: page.people.rows.map((r) => ({ photo: photos.get(r.id)?.url ?? null, id: r.id, name: r.name, firstName: r.firstName, role: r.role, tier: r.tier, tierNote: r.tierNote, why: r.why, check: r.evidence.against, lastFunded: r.lastFunded, stateWord: r.state ? STATE_WORD[r.state] : r.stateWord, canAsk: r.select })),
+      people: page.people.rows.map((r) => ({ photo: photos.get(r.id)?.url ?? null, id: r.id, name: r.name, firstName: r.firstName, role: r.role, tier: r.tier, tierNote: r.tierNote, why: r.why, check: r.evidence.against, eligibility: r.eligibility, lastFunded: r.lastFunded, stateWord: r.state ? STATE_WORD[r.state] : r.stateWord, canAsk: r.select })),
     };
   } catch (e) {
     console.warn(`[orbit:today] compare: ${e instanceof Error ? e.message : String(e)}`);

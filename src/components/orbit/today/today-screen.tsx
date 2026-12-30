@@ -1,8 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { undoCampusAction } from "@/app/actions/orbit-campus-actions";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { closeSettledAction, recordSettledAction } from "@/app/actions/orbit-settled-actions";
 import {
   comparePeopleAction,
@@ -10,9 +9,6 @@ import {
   setAsideNoticeAction,
   setTodayStageAction,
   shortlistNoticeAction,
-  undoSetAsideNoticeAction,
-  undoShortlistNoticeAction,
-  undoTodayStageAction,
   type ComparePerson,
 } from "@/app/actions/orbit-today-actions";
 import { CampusBlock, CampusQuote } from "@/components/orbit/opportunity/campus-block";
@@ -22,6 +18,8 @@ import { useOrbitToast } from "@/components/orbit/orbit-toast";
 import { PersonAvatar } from "@/components/orbit/person-avatar";
 import { TierMark } from "@/components/orbit/tier-mark";
 import { PARENT_NOTE } from "@/lib/orbit/opportunities/parent";
+import { todayHead, todayHeadText } from "@/components/orbit/today/today-head";
+import { undoSettled } from "@/components/orbit/today/undo-settled";
 import { TodayStrip } from "@/components/orbit/today/today-strip";
 import { ParentList } from "@/components/orbit/today/today-strip-parts";
 import { WriteComposer, type WriteRequest } from "@/components/orbit/write/composer";
@@ -67,6 +65,10 @@ type Props = {
   showSettled?: boolean;
   /** The group the page opens on. Left out, it is the first group with something in it. */
   open?: TodayGroup;
+  /** What investigators wrote and nobody here has answered. */
+  messages?: ReactNode;
+  /** The switch between Today's three views. */
+  views?: ReactNode;
 };
 
 /** A row settled on this visit: its line, what Undo needs, and the stored line's id once it has been kept for the Settled tab. */
@@ -82,9 +84,6 @@ const inlineLink = "inline-flex items-center text-[14px] font-[580] text-orbit-b
 const stacked = "w-full min-[901px]:justify-center";
 
 const matchHref = (noticeHref: string, personId: string) => `${noticeHref}${noticeHref.includes("?") ? "&" : "?"}${EVIDENCE_PARAM}=${personId}`;
-
-const partly = (r: { undone: number; changed: number }) =>
-  r.changed ? `Undone for ${countOf(r.undone, "person", "people")}. ${r.changed === 1 ? "One had" : `${r.changed} had`} been changed since and stayed as it was.` : "Undone. It is back on your list.";
 
 /** The words of the first control on a row that settles it, for the fixtures-only look at a settled line. */
 function sampleSettled(rows: readonly TodayRow[]): Array<[string, string]> {
@@ -195,7 +194,7 @@ function ComparePanel({ compare, title, noticeHref, onAsk }: { compare: Compare;
   );
 }
 
-export function TodayScreen({ page, strip, community, showSettled = false, open }: Props) {
+export function TodayScreen({ page, strip, community, showSettled = false, open, messages = null, views = null }: Props) {
   // The page opens on the first group with something in it, "Waiting on you" before any other.
   const [filter, setFilter] = useState<Filter>(() => open ?? TODAY_GROUPS.find((g) => page.counts[g] > 0) ?? "you");
   // Stored lines that were undone on this visit, and ones whose Undo was refused. The server says the same on the next read.
@@ -268,29 +267,6 @@ export function TodayScreen({ page, strip, community, showSettled = false, open 
       return next;
     });
 
-  /** The Undo action a change has, with what it says once it is done. */
-  const undoCall = async (u: SettledUndo): Promise<{ ok: true; message: string } | { ok: false; error: string; fixtures?: true }> => {
-    const back = "Undone. It is back on your list.";
-    switch (u.do) {
-      case "shortlist": {
-        const r = await undoShortlistNoticeAction({ opportunityId: u.opportunityId, people: u.people });
-        return r.ok ? { ok: true, message: partly(r) } : r;
-      }
-      case "set_aside": {
-        const r = await undoSetAsideNoticeAction({ opportunityId: u.opportunityId, people: u.people });
-        return r.ok ? { ok: true, message: partly(r) } : r;
-      }
-      case "stage": {
-        const r = await undoTodayStageAction({ recipientId: u.recipientId, opportunityId: u.opportunityId, stage: u.stage, stamp: u.stamp, previous: u.previous });
-        return r.ok ? { ok: true, message: back } : r;
-      }
-      case "campus": {
-        const r = await undoCampusAction({ opportunityId: u.opportunityId, stamp: u.stamp, previous: u.previous });
-        return r.ok ? { ok: true, message: back } : r;
-      }
-    }
-  };
-
   /**
    * One Undo, from the line in the list or from the Settled tab. A refusal
    * means the record has moved on: the line stays, and its Undo goes. `rowId`
@@ -300,7 +276,7 @@ export function TodayScreen({ page, strip, community, showSettled = false, open 
   const undo = (u: SettledUndo, at: { rowId: string | null; saved: string | null }) =>
     write(
       async () => {
-        const res = await undoCall(u);
+        const res = await undoSettled(u);
         if (!res.ok && !res.fixtures) {
           const { rowId, saved } = at;
           if (rowId) setSettled((m) => (m.has(rowId) ? new Map(m).set(rowId, { ...m.get(rowId)!, undo: null }) : m));
@@ -504,18 +480,23 @@ export function TodayScreen({ page, strip, community, showSettled = false, open 
 
   return (
     <div className="flex flex-col">
-      <header className="flex flex-col gap-2.5 pb-5 pt-[clamp(18px,2.4vw,34px)]">
-        <p className={cn(overline, "text-orbit-blue")}>{page.dateLine}</p>
-        <h1 className="max-w-[1100px] text-balance font-orbit-serif text-orbit-h1 font-[450] text-orbit-ink" aria-live="polite">
-          {headlineOf(total)}
-        </h1>
-        <p className="max-w-[900px] text-orbit-lead text-orbit-text">{leadOf(counts, page.motion.length)}</p>
-        {page.notes.map((note) => (
-          <p key={note} className="max-w-[900px] text-[14px] text-orbit-amber">
-            {note}
-          </p>
-        ))}
+      <header className={cn(todayHead, "pb-5")}>
+        {views}
+        <div className={todayHeadText}>
+          <p className={cn(overline, "text-orbit-blue")}>{page.dateLine}</p>
+          <h1 className="max-w-[1100px] text-balance font-orbit-serif text-orbit-h1 font-[450] text-orbit-ink" aria-live="polite">
+            {headlineOf(total)}
+          </h1>
+          <p className="max-w-[900px] text-orbit-lead text-orbit-text">{leadOf(counts, page.motion.length)}</p>
+          {page.notes.map((note) => (
+            <p key={note} className="max-w-[900px] text-[14px] text-orbit-amber">
+              {note}
+            </p>
+          ))}
+        </div>
       </header>
+
+      {messages}
 
       <TodayStrip dates={page.dates} parents={page.parents} today={strip.today} view={strip.view} />
 

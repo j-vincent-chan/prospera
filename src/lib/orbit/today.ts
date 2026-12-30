@@ -573,6 +573,11 @@ export function buildToday(facts: TodayFacts): TodayPage {
 
     // Waiting to hear from the program is not the office's move: it is listed under "In motion".
     if (block?.step === "asked") continue;
+    // A campus team is already chosen, so there is nobody to decide on, here or under New.
+    if (block?.step === "selected") {
+      dated.add(id);
+      continue;
+    }
     const unasked = inRange.filter((p) => UNASKED.has(p.state));
     if (asked(id) || !unasked.length || v.timing.working == null || v.timing.slack == null) continue;
 

@@ -9,6 +9,7 @@
  *   - **Waiting on you** is what a person sent and nobody has answered. A
  *     date within `NEAR_DAYS` working days comes first, then whoever has
  *     waited longest.
+ *   - **Back again** is what they put off until a day that has come (`plan.ts`).
  *   - **Found for you** is what nobody sent, in the page's own order: the
  *     soonest date first, and what "outside my work" moved after the rest.
  *   - **Answered** is everything with an answer, which can be changed.
@@ -49,6 +50,10 @@ export type MeToday = {
   rows: Record<MeGroup, MeRow[]>;
   motion: MeMotion[];
   empty: string | null;
+  /** Weeks the person is away are left out of the counts. */
+  away: boolean;
+  /** Their own plans could not be read just now. Set by the page. */
+  unread?: boolean;
 };
 
 const day = (iso: string): string => iso.slice(0, 10);
@@ -95,6 +100,7 @@ function rowOf(c: CardFacts, card: Card, group: MeGroup, today: string, calendar
     const waited = Math.max(0, calendarDaysBetween(day(inv.sentAt), today));
     return { ...base, figure: { value: String(waited), label: waited === 1 ? "day waiting" : "days waiting", warn: false }, why: `Here because ${first ?? card.from.split(" sent you")[0]} is waiting for your answer.` };
   }
+  if (group === "back") return { ...base, figure: found, why: card.plan?.backSaid ?? null };
   if (group === "found") return { ...base, figure: found, why: card.later };
   return { ...base, figure: null, why: null };
 }
@@ -105,12 +111,12 @@ export function buildMeToday(facts: InvestigatorFacts, calendar: HolidayCalendar
   const page = buildInvestigatorPage(facts);
   // The same cards in the same order, so each built card sits beside the facts it was built from.
   const ordered = orderCards(facts.cards).slice(0, MAX_CARDS);
-  const rows: Record<MeGroup, MeRow[]> = { waiting: [], found: [], answered: [] };
+  const rows: Record<MeGroup, MeRow[]> = { waiting: [], back: [], found: [], answered: [] };
   const urgency = new Map<string, { near: number; sent: string }>();
 
   ordered.forEach((c, i) => {
     const card = page.cards[i]!;
-    const group: MeGroup = card.answer ? "answered" : card.invited ? "waiting" : "found";
+    const group: MeGroup = card.plan?.due ? "back" : card.answer ? "answered" : card.invited ? "waiting" : "found";
     rows[group].push(rowOf(c, card, group, today, calendar));
     if (group === "waiting") {
       const left = nextDate(c, today, calendar)?.left ?? Infinity;
@@ -128,5 +134,5 @@ export function buildMeToday(facts: InvestigatorFacts, calendar: HolidayCalendar
     .yes.filter((p) => !["outcome", "parked", "closed"].includes(stage.get(p.id) ?? ""))
     .map((p) => ({ id: p.id, title: p.title, text: p.next }));
 
-  return { dateLine: `${longDay(today)} · ${facts.person.name}`, office: facts.office, rows, motion, empty: page.empty };
+  return { dateLine: `${longDay(today)} · ${facts.person.name}`, office: facts.office, rows, motion, empty: page.empty, away: typeof calendar !== "string" };
 }

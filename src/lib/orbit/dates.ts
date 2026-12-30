@@ -5,16 +5,23 @@
  * the ones the internal routing date already uses (`receipt-cycles.ts`), so
  * the two never disagree about a day. Which list applies is the team's own
  * routing setting.
+ *
+ * An investigator's own pages count with the same list and leave out the
+ * weeks that person says they are away (`PersonCalendar`). No strategist's
+ * page is given one.
  */
 import { UCSF_HOLIDAYS, US_FEDERAL_HOLIDAYS } from "@/lib/funding-opportunities/receipt-cycles";
-import type { HolidayCalendar } from "@/lib/team/types";
+import type { HolidayCalendar as TeamCalendar } from "@/lib/team/types";
 
-export type { HolidayCalendar };
+export type { TeamCalendar };
+/** The team's holidays, and the weeks one person is away, each by its Monday. */
+export type PersonCalendar = { holidays: TeamCalendar; away: readonly string[] };
+export type HolidayCalendar = TeamCalendar | PersonCalendar;
 
 const MS_DAY = 86_400_000;
 const at = (iso: string): number => Date.parse(`${iso}T00:00:00Z`);
 
-const HOLIDAYS: Record<HolidayCalendar, ReadonlySet<string>> = {
+const HOLIDAYS: Record<TeamCalendar, ReadonlySet<string>> = {
   ucsf: new Set(UCSF_HOLIDAYS),
   us_federal: new Set(US_FEDERAL_HOLIDAYS),
   none: new Set(),
@@ -33,7 +40,14 @@ export function calendarDaysBetween(fromIso: string, toIso: string): number {
 /** Pure. Whether a date is a working day on the given calendar. */
 export function isWorkingDay(iso: string, calendar: HolidayCalendar): boolean {
   const weekday = new Date(at(iso)).getUTCDay();
-  return weekday !== 0 && weekday !== 6 && !HOLIDAYS[calendar].has(iso);
+  if (weekday === 0 || weekday === 6) return false;
+  if (typeof calendar === "string") return !HOLIDAYS[calendar].has(iso);
+  return !HOLIDAYS[calendar.holidays].has(iso) && !calendar.away.includes(addDays(iso, 1 - weekday));
+}
+
+/** Pure. The working days between two dates that are left out because the person is away. None on a team's own calendar. */
+export function awayDaysBetween(fromIso: string, toIso: string, calendar: HolidayCalendar): number {
+  return typeof calendar === "string" ? 0 : workingDaysBetween(fromIso, toIso, calendar.holidays) - workingDaysBetween(fromIso, toIso, calendar);
 }
 
 /**
@@ -59,7 +73,7 @@ const counters = new Map<string, Int32Array>();
  * are counted against the same today: one table, then a lookup for each.
  */
 export function workingDayCounter(fromIso: string, calendar: HolidayCalendar): (toIso: string) => number {
-  const key = `${fromIso}:${calendar}`;
+  const key = `${fromIso}:${typeof calendar === "string" ? calendar : JSON.stringify(calendar)}`;
   let table = counters.get(key);
   if (!table) {
     table = new Int32Array(COUNTER_SPAN + 1);

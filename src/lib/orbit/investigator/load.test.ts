@@ -10,12 +10,17 @@ import { resolveLink } from "@/lib/orbit/links/store";
 import { memoryDb } from "@/lib/outreach/__support__/memory-db";
 import { matchKey } from "@/lib/review/decisions";
 
-const world = vi.hoisted(() => ({ engine: "fit-v3" as string, asked: [] as unknown[], decisions: new Map<string, unknown>(), overlays: new Map<string, unknown>() }));
+const world = vi.hoisted(() => ({ engine: "fit-v3" as string, asked: [] as unknown[], decisions: new Map<string, unknown>(), overlays: new Map<string, unknown>(), titles: null as string[] | null }));
 
 vi.mock("@/lib/fit/flag", () => ({ loadTeamFitEngine: async () => world.engine }));
 vi.mock("@/lib/fit/investigator-fits", async () => {
   const { surface } = await import("@/lib/orbit/investigator/__support__/world");
-  return { loadInvestigatorFitSurface: async (_db: unknown, id: string, opts: unknown) => (world.asked.push([id, opts]), surface()) };
+  return { loadInvestigatorFitSurface: async (_db: unknown, id: string, opts: unknown) => {
+    world.asked.push([id, opts]);
+    const s = surface();
+    if (world.titles) for (const row of s.recommended) (row.disclosure as { items: unknown[] }).items = world.titles.map((title, i) => ({ id: `R${i}`, title }));
+    return s;
+  } };
 });
 vi.mock("@/lib/review/queries", () => ({ loadTeamDecisions: async () => ({ available: true, byKey: world.decisions }) }));
 vi.mock("@/lib/orbit/today-load", () => ({ loadOverlays: async () => world.overlays }));
@@ -36,6 +41,7 @@ beforeEach(() => {
   world.asked = [];
   world.decisions = new Map([[matchKey(SET_ASIDE, MAYA), { opportunityId: SET_ASIDE, investigatorId: MAYA, status: "rejected", reason: INTERNAL.decisionReason }]]);
   world.overlays = new Map();
+  world.titles = null;
 });
 
 describe("opening the page", () => {
@@ -112,6 +118,15 @@ describe("what is on the page", () => {
     const { facts } = await open();
     expect(facts.cards.map((c) => c.opportunityId)).toEqual([SENT]);
     expect(world.asked).toEqual([]);
+  });
+});
+
+describe("the numbers of the cited records", () => {
+  it("are read from the stored titles, a paper, an award and a study each by its own number, and no card carries them", async () => {
+    world.titles = ["2026 | A paper on islets | Last author | PMID 90000001", "R01XX900001 → R01XX900002 | An award on islets", "NCT00000001 | A study of islets", "A record with no number"];
+    const { facts } = await open();
+    expect(facts.cards.find((c) => c.opportunityId === FOUND)!.numbers).toEqual({ pmids: ["90000001"], awards: ["R01XX900001", "R01XX900002"], trials: ["NCT00000001"] });
+    expect(JSON.stringify(buildInvestigatorPage(facts))).not.toContain('"numbers"');
   });
 });
 

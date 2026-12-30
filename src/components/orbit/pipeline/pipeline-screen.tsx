@@ -10,10 +10,16 @@ import { OrbitPanel } from "@/components/orbit/orbit-panel";
 import { countOf } from "@/lib/orbit/dates";
 import { ORBIT_LABELS, ORBIT_ROOT } from "@/lib/orbit/paths";
 import { LOG_ON_NOTICE_MAX, LOG_ON_PERSON_MAX, suggestPerson, type DateRow, type Move, type PipelineColumn, type PipelinePage, type PipelineRow, type Tone } from "@/lib/orbit/pipeline/model";
+import { OfficeConversation } from "@/components/orbit/talk/office-messages";
+import type { OfficeTalk } from "@/lib/orbit/talk/model";
+import { keyOf } from "@/lib/orbit/talk/words";
 import { cn } from "@/lib/utils/cn";
 
 /** Rows of the Outcome column shown at first. It only ever grows. */
 export const OUTCOME_STEP = 12;
+
+/** Where the person has it under their Pursuits, so a checklist reaches them. The server checks again. */
+const SHARES: ReadonlySet<PipelineRow["state"]> = new Set(["interested", "developing", "submitted", "outcome"] as const);
 
 const chip = "inline-flex min-h-[44px] items-center gap-2 rounded-[30px] border px-3.5 text-[14px] font-[560] hover:bg-orbit-raised";
 const TONE_TEXT: Record<Tone, string> = { amber: "text-orbit-amber", mint: "text-orbit-mint", blue: "text-orbit-blue", violet: "text-orbit-violet", red: "text-orbit-red", muted: "text-orbit-muted" };
@@ -30,7 +36,7 @@ function CloseButton({ onClose }: { onClose: () => void }) {
 }
 
 /** One match in a column. The whole row opens its panel. */
-function RowButton({ row, onOpen }: { row: PipelineRow; onOpen: (id: string) => void }) {
+function RowButton({ row, waiting, onOpen }: { row: PipelineRow; /** They wrote, and nobody here has answered. */ waiting: boolean; onOpen: (id: string) => void }) {
   return (
     <li className="border-b border-orbit-rule">
       <button type="button" onClick={() => onOpen(row.id)} aria-haspopup="dialog" className="flex min-h-[44px] w-full flex-col gap-1 py-3.5 text-left hover:bg-orbit-raised">
@@ -39,12 +45,13 @@ function RowButton({ row, onOpen }: { row: PipelineRow; onOpen: (id: string) => 
         <span className={cn(overline, "pt-0.5", TONE_TEXT[row.tone])}>{row.stateWord}</span>
         <span className={cn("text-[13px]", row.late ? "text-orbit-amber" : "text-orbit-muted")}>{row.wait}</span>
         {row.next ? <span className="text-[13px] text-orbit-muted">{row.next}</span> : null}
+        {waiting ? <span className="text-[13px] font-semibold text-orbit-mint">A message waits for an answer</span> : null}
       </button>
     </li>
   );
 }
 
-function Column({ column, onOpen }: { column: PipelineColumn; onOpen: (id: string) => void }) {
+function Column({ column, talks, onOpen }: { column: PipelineColumn; talks: Readonly<Record<string, OfficeTalk>>; onOpen: (id: string) => void }) {
   const [all, setAll] = useState(false);
   const capped = column.stage === "outcome" && !all && column.rows.length > OUTCOME_STEP;
   const rows = capped ? column.rows.slice(0, OUTCOME_STEP) : column.rows;
@@ -62,7 +69,7 @@ function Column({ column, onOpen }: { column: PipelineColumn; onOpen: (id: strin
       {rows.length ? (
         <ul className="flex flex-col">
           {rows.map((row) => (
-            <RowButton key={row.id} row={row} onOpen={onOpen} />
+            <RowButton key={row.id} row={row} waiting={Boolean(talks[keyOf(row)]?.waiting)} onOpen={onOpen} />
           ))}
         </ul>
       ) : (
@@ -117,7 +124,7 @@ function DatesTable({ rows }: { rows: readonly DateRow[] }) {
 }
 
 /** One match: where it stands, what was said, the next step, and where it can go. */
-function MatchPanel({ row, pending, onClose, onMove, onStep }: { row: PipelineRow | null; pending: boolean; onClose: () => void; onMove: (row: PipelineRow, move: Move) => void; onStep: (row: PipelineRow, text: string, date: string | null) => void }) {
+function MatchPanel({ row, talk, pending, onClose, onMove, onStep }: { row: PipelineRow | null; talk: OfficeTalk | null; pending: boolean; onClose: () => void; onMove: (row: PipelineRow, move: Move) => void; onStep: (row: PipelineRow, text: string, date: string | null) => void }) {
   const [text, setText] = useState("");
   const [date, setDate] = useState("");
   const id = row?.id ?? null;
@@ -162,6 +169,13 @@ function MatchPanel({ row, pending, onClose, onMove, onStep }: { row: PipelineRo
               </li>
             ))}
           </ul>
+        </section>
+      ) : null}
+
+      {talk ? (
+        <section aria-label="Messages" className="flex flex-col gap-3 border-t border-orbit-rule pt-3.5">
+          <p className={cn(overline, "text-orbit-muted")}>Messages in Prospera</p>
+          <OfficeConversation talk={talk} tasks={SHARES.has(row.state)} />
         </section>
       ) : null}
 
@@ -340,7 +354,7 @@ function LogPanel({ open, people, pending, onClose, onFile }: { open: boolean; p
  * next step can be changed. Each change goes through the action Outreach
  * uses, and the page is asked for again afterwards.
  */
-export function PipelineScreen({ page }: { page: PipelinePage }) {
+export function PipelineScreen({ page, talks = {} }: { page: PipelinePage; /** Messages and checklists, by person and notice. Empty where they are not kept. */ talks?: Readonly<Record<string, OfficeTalk>> }) {
   const { pending, write } = useOrbitWrite();
   const [openId, setOpenId] = useState<string | null>(null);
   const [logging, setLogging] = useState(false);
@@ -414,7 +428,7 @@ export function PipelineScreen({ page }: { page: PipelinePage }) {
         <>
           <div className="mt-4 grid gap-x-[22px] gap-y-7 min-[901px]:grid-cols-5">
             {page.columns.map((c) => (
-              <Column key={c.stage} column={c} onOpen={setOpenId} />
+              <Column key={c.stage} column={c} talks={talks} onOpen={setOpenId} />
             ))}
           </div>
           {page.tally ? <p className="max-w-[860px] pt-6 text-[13px] text-orbit-muted">{page.tally}</p> : null}
@@ -427,7 +441,7 @@ export function PipelineScreen({ page }: { page: PipelinePage }) {
               <p className="pb-1 text-[13px] text-orbit-muted">Set down for now. A parked match is not counted as an outcome.</p>
               <ul className="grid gap-x-[22px] pb-3 min-[901px]:grid-cols-3">
                 {page.parked.map((row) => (
-                  <RowButton key={row.id} row={row} onOpen={setOpenId} />
+                  <RowButton key={row.id} row={row} waiting={Boolean(talks[keyOf(row)]?.waiting)} onOpen={setOpenId} />
                 ))}
               </ul>
             </details>
@@ -439,7 +453,7 @@ export function PipelineScreen({ page }: { page: PipelinePage }) {
         <p className="pt-6 text-[15px] text-orbit-text">{page.datesEmpty ?? "No dates to show."}</p>
       )}
 
-      <MatchPanel row={open} pending={pending} onClose={() => setOpenId(null)} onMove={move} onStep={step} />
+      <MatchPanel row={open} talk={open ? (talks[keyOf(open)] ?? null) : null} pending={pending} onClose={() => setOpenId(null)} onMove={move} onStep={step} />
       <LogPanel open={logging} people={page.log} pending={pending} onClose={() => setLogging(false)} onFile={file} />
     </div>
   );

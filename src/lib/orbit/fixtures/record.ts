@@ -29,8 +29,11 @@ export function fixtureCorrections(personId: string): Correction[] {
   ];
 }
 
-/** `changes` lays the invented changes over the page; without it the page is as it is before the person has changed anything. `person` picks another invented person, who has none. */
-export function fixtureRecordFacts(opts: { changes?: boolean; person?: string } = {}): RecordFacts {
+/** `changes` lays the invented changes over the page; without it the page is as it is before the person has changed anything. `person` picks another invented person, who has none. `look` is a looking aid (`?record=`): someone Atlas does not hold, a copy that cannot be read, and a database that cannot keep changes. */
+export function fixtureRecordFacts(opts: { changes?: boolean; person?: string; look?: string | string[] } = {}): RecordFacts {
+  if (opts.look === "none") return fixtureRecordFacts({ person: "theo" });
+  if (opts.look === "unread") return { ...fixtureRecordFacts(), state: "unavailable", record: null };
+  if (opts.look === "unkept") return { ...fixtureRecordFacts(), corrections: null };
   const person = FIXTURE_PEOPLE.find((p) => p.key === (opts.person ?? "maya")) ?? FIXTURE_PEOPLE.find((p) => p.key === "maya")!;
   const record = fixtureResearch(person.id);
   return { name: person.name, office: FIXTURE_TEAM.name, today: FIXTURE_TODAY, state: record ? "ready" : "not_in_atlas", record, corrections: opts.changes ? fixtureCorrections(person.id) : [], sendOn: false };

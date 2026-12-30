@@ -18,7 +18,7 @@ import { buildInvestigatorPage, type Card, type CardFacts, type InvestigatorFact
 import { narrowAndOrder, type OppFacts, type Order, type Quick } from "@/lib/orbit/investigator/opp-order";
 import { runOpenSearch, type SearchInput, type SearchResult, type SearchRow } from "@/lib/orbit/investigator/search";
 import { buildMeToday } from "@/lib/orbit/investigator/today";
-import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
+import { noticeStanding, type CatalogNotice } from "@/lib/orbit/opportunities/catalog";
 import { money } from "@/lib/orbit/opportunities/model";
 import { timingOf } from "@/lib/orbit/opportunity/model";
 import { RUNUP_DAYS } from "@/lib/orbit/runup";
@@ -48,9 +48,14 @@ export type OppRow = {
   card: Card | null;
   /** How many of their records it was connected with. */
   cited: number;
+  /** They saved it. Absent where saving is not kept. */
+  saved?: boolean;
 };
 
-export type MeOpportunities = { office: string; rows: OppRow[]; empty: string | null };
+/** A notice they saved, as the catalog has it now. */
+export type SavedNotice = { notice: CatalogNotice; noticeUrl: string | null; limited: boolean };
+
+export type MeOpportunities = { office: string; rows: OppRow[]; empty: string | null; /** What they saved, the latest first, also where nothing connects it with them. Null where saving is not kept. */ saved: OppRow[] | null; /** Weeks away are left out of the days counted. */ away: boolean };
 
 export type OppSearch = Pick<SearchResult, "query" | "headline" | "notes" | "more" | "keep"> & {
   /** What was read as a filter. Taking one away takes its words out of the search. */
@@ -104,19 +109,26 @@ function rowOf(n: CatalogNotice, c: CardFacts | null, card: Card | null, limited
   };
 }
 
-/** Pure. The person's own matches. */
-export function buildMeOpportunities(facts: InvestigatorFacts, calendar: HolidayCalendar): MeOpportunities {
+/** Pure. The person's own matches, and what they saved. */
+export function buildMeOpportunities(facts: InvestigatorFacts, calendar: HolidayCalendar, saved: readonly SavedNotice[] | null = null): MeOpportunities {
   const today = buildMeToday(facts, calendar);
   const byId = new Map(facts.cards.map((c) => [c.opportunityId, c]));
-  const rows = [...today.rows.waiting, ...today.rows.found, ...today.rows.answered].map((r) => {
+  const rows = [...today.rows.waiting, ...today.rows.back, ...today.rows.found, ...today.rows.answered].map((r) => {
     const c = byId.get(r.id)!;
-    return rowOf(c.notice, c, r.card, Boolean(c.limited), { today: facts.today, calendar });
+    return { ...rowOf(c.notice, c, r.card, Boolean(c.limited), { today: facts.today, calendar }), ...(c.plan ? { saved: c.plan.saved } : {}) };
   });
-  return { office: facts.office, rows, empty: today.empty };
+  const mine = new Map(rows.map((r) => [r.id, r]));
+  const keptRow = (s: SavedNotice): OppRow => {
+    const n = s.notice;
+    const closed = n.bucket === "closed";
+    const standing = closed ? (noticeStanding(n).source === "open" ? "The dates on the sponsor’s listing need checking." : "It cannot be applied to now.") : null;
+    return { ...rowOf(n, null, null, s.limited, { today: facts.today, calendar }), noticeUrl: s.noticeUrl, canAsk: n.bucket === "open", notNow: standing, saved: true };
+  };
+  return { office: facts.office, rows, empty: today.empty, saved: saved ? saved.map((s) => mine.get(s.notice.id) ?? keptRow(s)) : null, away: typeof calendar !== "string" };
 }
 
 /** Pure. A search, narrowed and ordered over everything that matched and not only over the rows shown. */
-export function searchMyOpportunities(query: string, input: Omit<SearchInput, "cards" | "office" | "today"> & { facts: InvestigatorFacts; calendar: HolidayCalendar; quick: readonly Quick[]; order: Order }): OppSearch {
+export function searchMyOpportunities(query: string, input: Omit<SearchInput, "cards" | "office" | "today"> & { facts: InvestigatorFacts; calendar: HolidayCalendar; quick: readonly Quick[]; order: Order; /** What they saved. Absent where saving is not kept. */ saved?: ReadonlySet<string> }): OppSearch {
   const { facts, index, limited } = input;
   const seen: Seen = { today: facts.today, calendar: input.calendar };
   const byId = new Map(facts.cards.map((c) => [c.opportunityId, c]));
@@ -124,12 +136,12 @@ export function searchMyOpportunities(query: string, input: Omit<SearchInput, "c
   const isLimited = (id: string) => limited.has(id) || Boolean(byId.get(id)?.limited);
   const narrow = (notices: CatalogNotice[]) => narrowAndOrder(notices, (n) => factsOf(n, isLimited(n.id), timeOf(n, byId.get(n.id)?.limited?.internalDue ?? null, seen)), input.quick, input.order);
 
-  const { result, filters } = runOpenSearch(query, { index, limited, today: facts.today, cards: facts.cards, office: facts.office, home: input.home }, narrow);
+  const { result, filters } = runOpenSearch(query, { index, limited, today: facts.today, cards: facts.cards, office: facts.office }, narrow);
   const rows = result.rows.map((r): OppRow => {
     const row = rowOf(index.byId.get(r.id)!.notice, byId.get(r.id) ?? null, cards.get(r.id) ?? null, isLimited(r.id), seen);
     // Without a card to open, the search's sentence stands: how it relates to them, or why it cannot be applied to now.
     const said = row.card ? {} : r.canAsk || r.relation !== "none" ? { why: r.relationLine } : { notNow: r.relationLine };
-    return { ...row, marks: r.marks, canAsk: r.canAsk, ...said };
+    return { ...row, marks: r.marks, canAsk: r.canAsk, ...(input.saved ? { saved: input.saved.has(r.id) } : {}), ...said };
   });
   return {
     query: result.query,

@@ -18,6 +18,8 @@ const world = vi.hoisted(() => ({
   writes: [] as Array<{ kind: "upsert" | "delete"; team: unknown; notice: unknown; row?: Record<string, unknown> }>,
   paths: [] as string[],
   clock: 0,
+  /** What the database answers an upsert with, where it refuses the row. */
+  refuses: null as string | null,
 }));
 
 vi.mock("react", async (orig) => ({ ...(await orig<Record<string, unknown>>()), cache: <T,>(fn: T) => fn }));
@@ -36,6 +38,8 @@ import { clearCampusAction, recordCampusAction, undoCampusAction } from "@/app/a
 
 const NOTICE = "00000000-0000-4000-8000-000000000102";
 const KEY = `team-1|${NOTICE}`;
+const TEAMMATE = "00000000-0000-4000-8000-000000000401";
+const STRANGER = "00000000-0000-4000-8000-000000000402";
 const missing = { message: 'Could not find the table "public.limited_submission_checks" in the schema cache' };
 
 /** A stand-in service client: one notice to read, and the checks table. */
@@ -46,10 +50,12 @@ const admin = {
     let payload: Record<string, unknown> | null = null;
     const run = async () => {
       if (table === "funding_catalog") return { data: world.notice, error: null };
+      if (table === "team_memberships") return { data: filters.team_id === "team-1" && filters.user_id === TEAMMATE ? { user_id: TEAMMATE } : null, error: null };
       if (table !== "limited_submission_checks") throw new Error(`unexpected table ${table}`);
       if (!world.table) return { data: null, error: missing };
       const key = `${filters.team_id ?? payload?.team_id}|${filters.opportunity_id ?? payload?.opportunity_id}`;
       if (op === "upsert") {
+        if (world.refuses) return { data: null, error: { message: world.refuses } };
         world.writes.push({ kind: "upsert", team: payload!.team_id, notice: payload!.opportunity_id, row: payload! });
         const rest: Record<string, unknown> = { ...payload! };
         delete rest.team_id;
@@ -88,6 +94,7 @@ beforeEach(() => {
   world.table = new Map();
   world.writes = [];
   world.paths = [];
+  world.refuses = null;
   vi.stubEnv("ORBIT_FIXTURES", "");
   vi.useFakeTimers({ now: new Date("2026-12-21T18:00:00Z") });
 });
@@ -157,6 +164,17 @@ describe("recording what the program said", () => {
     await recordCampusAction({ opportunityId: NOTICE, state: "none" });
     expect(stored()).toMatchObject({ state: "none", reported_due: null });
   });
+  it.each(["open", "selected"] as const)("saves %s without a date, and undoes it", async (state) => {
+    const res = (await recordCampusAction({ opportunityId: NOTICE, state, reportedDue: "2027-01-05" })) as { stamp: string; previous: null };
+    expect(stored()).toMatchObject({ state, reported_due: null });
+    expect(await undoCampusAction({ opportunityId: NOTICE, stamp: res.stamp, previous: res.previous })).toEqual({ ok: true });
+    expect(stored()).toBeNull();
+  });
+  it.each(["open", "selected"] as const)("says so plainly where the database does not hold %s yet", async (state) => {
+    world.refuses = 'new row for relation "limited_submission_checks" violates check constraint "limited_submission_checks_state_check"';
+    expect(await recordCampusAction({ opportunityId: NOTICE, state })).toEqual({ ok: false, error: "This needs a database change that has not been applied yet (limited_submission_checks). Nothing was saved." });
+    expect(stored()).toBeNull();
+  });
   it("refuses a state the table does not hold", async () => {
     expect(await recordCampusAction({ opportunityId: NOTICE, state: "chosen" as never })).toEqual({ ok: false, error: "Invalid request." });
     expect(world.writes).toEqual([]);
@@ -195,7 +213,7 @@ describe("a published overlay always wins", () => {
 describe("clearing and undoing", () => {
   it("clears the record and hands back what it held", async () => {
     put({ state: "known", reported_due: "2027-01-05", note: "By email", updated_at: "2026-12-20T00:00:00.000Z" });
-    expect(await clearCampusAction({ opportunityId: NOTICE })).toEqual({ ok: true, previous: { state: "known", reportedDue: "2027-01-05", note: "By email" }, stamp: null });
+    expect(await clearCampusAction({ opportunityId: NOTICE })).toEqual({ ok: true, previous: { state: "known", reportedDue: "2027-01-05", note: "By email", at: "2026-12-20T00:00:00.000Z", by: null }, stamp: null });
     expect(stored()).toBeNull();
   });
   it("has nothing to clear where there is no record", async () => {
@@ -212,6 +230,22 @@ describe("clearing and undoing", () => {
     const res = (await recordCampusAction({ opportunityId: NOTICE, state: "known", reportedDue: "2027-01-05" })) as { stamp: string; previous: { state: "asked"; reportedDue: null; note: string } };
     expect(await undoCampusAction({ opportunityId: NOTICE, stamp: res.stamp, previous: res.previous })).toEqual({ ok: true });
     expect(stored()).toMatchObject({ state: "asked", reported_due: null, note: "Asked on Monday" });
+  });
+  it("puts back when it was recorded, and by whom", async () => {
+    put({ state: "asked", reported_due: null, note: null, updated_at: "2026-12-17T00:00:00.000Z", updated_by: TEAMMATE });
+    const res = (await recordCampusAction({ opportunityId: NOTICE, state: "open" })) as { stamp: string; previous: { state: "asked"; reportedDue: null; note: null; at: string; by: string } };
+    expect(stored()).toMatchObject({ state: "open", updated_by: "user-1", updated_at: "2026-12-21T18:00:00.000Z" });
+    expect(await undoCampusAction({ opportunityId: NOTICE, stamp: res.stamp, previous: res.previous })).toEqual({ ok: true });
+    expect(stored()).toMatchObject({ state: "asked", updated_by: TEAMMATE, updated_at: "2026-12-17T00:00:00.000Z" });
+  });
+  it.each([
+    ["a name from outside the team", { at: "2026-12-17T00:00:00.000Z", by: STRANGER }],
+    ["a time that has not come yet", { at: "2026-12-30T00:00:00.000Z", by: TEAMMATE }],
+    ["neither, as an older line has", {}],
+  ])("does not believe %s: the record is then this person's, now", async (_n, was) => {
+    const res = (await recordCampusAction({ opportunityId: NOTICE, state: "open" })) as { stamp: string };
+    expect(await undoCampusAction({ opportunityId: NOTICE, stamp: res.stamp, previous: { state: "asked", reportedDue: null, note: null, ...was } })).toEqual({ ok: true });
+    expect(stored()).toMatchObject({ state: "asked", updated_by: "user-1", updated_at: "2026-12-21T18:00:00.000Z" });
   });
   it("undoes a clear by putting the record back", async () => {
     put({ state: "none", reported_due: null, note: null, updated_at: "2026-12-20T00:00:00.000Z" });

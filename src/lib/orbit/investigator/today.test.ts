@@ -7,7 +7,6 @@ import { fixtureInvestigatorFacts } from "@/lib/orbit/fixtures/investigator";
 import { workingDaysBetween } from "@/lib/orbit/dates";
 import { meLead } from "@/lib/orbit/investigator/me-words";
 import { buildInvestigatorPage, type CardFacts, type InvestigatorFacts } from "@/lib/orbit/investigator/model";
-import { investigatorV2On } from "@/lib/orbit/investigator/redesign-on";
 import { buildMeToday } from "@/lib/orbit/investigator/today";
 import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
 import { slackLine } from "@/lib/orbit/runup";
@@ -113,18 +112,11 @@ describe("what reaches the browser", () => {
 
 describe("the sentences", () => {
   it("says who waits and what was found", () => {
-    expect(meLead({ waiting: 0, found: 0, answered: 3 }, "Research Development")).toBe("No one is waiting for an answer from you.");
-    expect(meLead({ waiting: 1, found: 2, answered: 0 }, "Research Development")).toBe("Someone is waiting for your answer. Prospera found 2 opportunities close to your work. Research Development is told only if you say you are interested.");
-    expect(meLead({ waiting: 2, found: 0, answered: 0 }, "x")).toBe("Two opportunities sent to you wait for an answer.");
+    expect(meLead({ waiting: 0, back: 0, found: 0, answered: 3 }, "Research Development")).toBe("No one is waiting for an answer from you.");
+    expect(meLead({ waiting: 1, back: 0, found: 2, answered: 0 }, "Research Development")).toBe("Someone is waiting for your answer. Prospera found 2 opportunities close to your work. Research Development is told only if you say you are interested.");
+    expect(meLead({ waiting: 2, back: 0, found: 0, answered: 0 }, "x")).toBe("Two opportunities sent to you wait for an answer.");
     expect(today([]).empty).toContain("Nothing is waiting for you.");
     expect(today([]).dateLine).toBe("Monday, December 21 · Maya Chen");
-  });
-});
-
-describe("the setting", () => {
-  it("is off on a live site unless it is named, and on in fixtures unless it is 0", () => {
-    expect([undefined, "", "0", "1", "true", "me", "all"].map((v) => investigatorV2On({ ORBIT_INVESTIGATOR_V2: v }, false))).toEqual([false, false, false, false, false, true, true]);
-    expect([undefined, "0", "me"].map((v) => investigatorV2On({ ORBIT_INVESTIGATOR_V2: v }, true))).toEqual([true, false, true]);
   });
 });
 

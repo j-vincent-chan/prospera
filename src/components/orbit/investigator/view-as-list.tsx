@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { pageTitle } from "@/components/orbit/investigator/investigator-nav";
+import { pageTitle } from "@/components/orbit/investigator/page-parts";
 import { button, field } from "@/components/orbit/opportunity/styles";
 import type { ViewablePerson } from "@/lib/orbit/investigator/view-as";
 import { investigatorPath, OWN_PAGES_HREF, viewAsToken } from "@/lib/orbit/links/paths";

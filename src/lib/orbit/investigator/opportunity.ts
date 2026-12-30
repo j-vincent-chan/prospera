@@ -11,14 +11,17 @@
  *
  *   - `settled`: a stored fact answers it, and the sentence says which;
  *   - `look`: a stored fact stands in the way, or may;
- *   - `yours`: only the person knows. It is asked and not guessed. There is
- *     nowhere to keep an answer yet (step 8), and the page says so;
+ *   - `yours`: only the person knows. It is asked and not guessed. Where
+ *     their plans are kept (step 8) they can answer it for themselves: yes
+ *     settles it, no makes it one to look at, and nobody else sees either;
  *   - `unknown`: nothing on file.
  *
  * What is deliberately not said: how close the fit is, what the assessment
  * found missing, that nothing they hold overlaps, or what a cited record
  * says. Prospera either should not show those here or does not know them.
  */
+import type { CheckAnswer, CheckCode } from "@/lib/orbit/investigator/plan";
+import { awayWords } from "@/lib/orbit/investigator/time";
 import type { ReceiptCycle } from "@/lib/funding-opportunities/receipt-cycles";
 import { countOf, shortDate, type HolidayCalendar } from "@/lib/orbit/dates";
 import { buildInvestigatorPage, cardFor, MAX_CITED, type Card, type CitedFact, type InvestigatorFacts } from "@/lib/orbit/investigator/model";
@@ -48,7 +51,7 @@ export const NO_DETAIL: NoticeDetail = { read: false, summary: null, about: null
 
 export type MeCheckStatus = "settled" | "look" | "yours" | "unknown";
 
-export type MeCheck = { key: "record" | "lead" | "trial" | "campus" | "time" | "room"; label: string; status: MeCheckStatus; text: string; /** The notice's own words, where they are what the person has to judge. */ quote: string | null };
+export type MeCheck = { key: "record" | "lead" | "trial" | "campus" | "time" | "room"; label: string; status: MeCheckStatus; text: string; /** The notice's own words, where they are what the person has to judge. */ quote: string | null; /** Set where the person can answer it here. `code` names the question as it is asked now. */ ask?: { code: CheckCode; mine: CheckAnswer | null } };
 
 export type MeOpportunity = {
   card: Card;
@@ -91,29 +94,36 @@ export function buildMeOpportunity({ facts, id, detail, calendar, routing }: One
   const side = sponsorSide(input);
 
   const check = (key: MeCheck["key"], label: string, status: MeCheckStatus, text: string, quote: string | null = null): MeCheck => ({ key, label, status, text, quote });
+  /** A question for the person, with their own answer to it where one is kept. */
+  const ask = (code: CheckCode, label: string, text: string, quote: string | null = null): MeCheck => {
+    const key = code.split(":")[0] as MeCheck["key"];
+    const mine = c.plan?.checks[code] ?? null;
+    const status = mine === "yes" ? "settled" : mine === "no" ? "look" : "yours";
+    return { ...check(key, label, status, text, quote), ...(c.plan ? { ask: { code, mine } } : {}) };
+  };
 
   const cited = c.cited.slice(0, MAX_CITED);
   const cites = cited.length;
-  const record = cites ? check("record", "Your record", "settled", `${cites === 1 ? "One record" : `${numberWord(cites)} records`} of yours ${cites === 1 ? "is" : "are"} cited below.`) : check("record", "Your record", "yours", "No record of yours is cited, so judge it by the notice.");
+  const record = cites ? check("record", "Your record", "settled", `${cites === 1 ? "One record" : `${numberWord(cites)} records`} of yours ${cites === 1 ? "is" : "are"} cited below.`) : ask("record", "Your record", "No record of yours is cited. Going by the notice, is it close to your work?");
 
   const career = isCareerAward(n.code);
   const words = reading?.leadWords ?? null;
   const unread = "The notice’s text could not be read just now.";
   const lead = n.early
-    ? check("lead", "You may lead", "yours", "The lead has to be an early-stage or new investigator. Are you one?", words)
+    ? ask("lead:early", "You may lead", "The lead has to be an early-stage or new investigator. Are you one?", words)
     : reading?.anyLead && !career
       ? check("lead", "You may lead", "settled", "Any qualified researcher may lead. The eligibility text names no career stage.")
       : !detail.read
         ? check("lead", "You may lead", "unknown", unread)
-        : check("lead", "You may lead", "yours", career ? "A career or training award has its own rules on who may hold it. Do they fit you?" : "The text on file does not settle who may lead. Do the notice’s rules fit you?", words);
+        : ask(career ? "lead:career" : "lead:text", "You may lead", career ? "A career or training award has its own rules on who may hold it. Do they fit you?" : "The text on file does not settle who may lead. Do the notice’s rules fit you?", words);
 
   const trial =
     n.trial === "allowed"
       ? check("trial", "Trial rule", "settled", "A project can include a clinical trial or leave it out.")
       : n.trial === "not_allowed"
-        ? check("trial", "Trial rule", "yours", "Clinical trials are not allowed. Can your project stay clear of one?")
+        ? ask("trial:not_allowed", "Trial rule", "Clinical trials are not allowed. Can your project stay clear of one?")
         : n.trial === "required"
-          ? check("trial", "Trial rule", "yours", "A clinical trial is required. Could you run one, or work with someone who does?")
+          ? ask("trial:required", "Trial rule", "A clinical trial is required. Could you run one, or work with someone who does?")
           : check("trial", "Trial rule", "unknown", "The notice gives no trial rule on file.");
 
   const listed = institutionListed(about?.applicantTypes);
@@ -133,13 +143,15 @@ export function buildMeOpportunity({ facts, id, detail, calendar, routing }: One
   else if (timing.slack == null || !timing.control) time = check("time", "Time to write", "unknown", "There is no date to count from yet.");
   else {
     const left = `${countOf(timing.working ?? 0, "working day")} to ${timing.internal ? "the campus deadline, " : ""}${shortDate(timing.control, today)}.`;
+    const away = awayWords(today, timing.control.slice(0, 10), calendar);
+    const tail = away ? ` ${away}` : "";
     const usual = `${timing.size === "letter" ? "A letter" : "One like this"} usually takes ${RUNUP_DAYS[timing.size]}`;
     const later = laterDate(input);
-    time = timing.slack >= 0 ? check("time", "Time to write", "settled", `${left} ${usual}.`) : check("time", "Time to write", "look", `${left} ${usual}.${later ? ` The round due ${shortDate(later, today)} leaves enough.` : ""}`);
+    time = timing.slack >= 0 ? check("time", "Time to write", "settled", `${left} ${usual}.${tail}`) : check("time", "Time to write", "look", `${left} ${usual}.${tail}${later ? ` The round due ${shortDate(later, today)} leaves enough.` : ""}`);
   }
 
   // Always a question. Prospera does not know what the person has room for, or whether the work is already paid for.
-  const room = check("room", "Room for it", "yours", "Do you have room for it, and would it be separate from work you are already funded for?");
+  const room = ask("room", "Room for it", "Do you have room for it, and would it be separate from work you are already funded for?");
 
   const checks = [record, lead, trial, campus, time, room];
   const look = checks.filter((k) => k.status === "look").length;
@@ -151,7 +163,7 @@ export function buildMeOpportunity({ facts, id, detail, calendar, routing }: One
     strip: side.strip.map((f) => (n.early && f.label === "Who can lead" ? { ...f, note: "Check that you qualify." } : f)),
     checks,
     settled: checks.filter((k) => k.status === "settled").length,
-    verdict: look ? `${look === 1 ? "One thing needs" : `${numberWord(look)} things need`} a closer look.` : "The rest is for you to judge.",
+    verdict: look ? `${look === 1 ? "One thing needs" : `${numberWord(look)} things need`} a closer look.` : checks.every((k) => k.status === "settled") ? "Nothing is left to settle." : "The rest is for you to judge.",
     cited,
     topics: side.topics,
     turnedAway: side.turnedAway,

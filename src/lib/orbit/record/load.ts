@@ -20,7 +20,7 @@ export async function loadRecordFacts(admin: SupabaseClient, link: PagePerson, t
   const [person, team, atlas, corrections] = await Promise.all([
     admin.from("investigators").select("full_name").eq("id", link.investigatorId).is("archived_at", null).maybeSingle(),
     admin.from("teams").select("name").eq("id", link.teamId).maybeSingle(),
-    readAtlasRecord(admin, link.investigatorId),
+    readAtlasRecord(admin, link.investigatorId, { alone: true }),
     readOwnCorrections(admin, link.investigatorId),
   ]);
   const name = (person.data as { full_name: string | null } | null)?.full_name?.trim();

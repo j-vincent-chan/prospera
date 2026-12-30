@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { useLooking, useMeKey } from "@/components/orbit/investigator/me-key";
 import { button, overline } from "@/components/orbit/opportunity/styles";
 import { OrbitPanel } from "@/components/orbit/orbit-panel";
+import { OWN_ACCOUNT } from "@/lib/orbit/links/paths";
 import { cn } from "@/lib/utils/cn";
 
 /**
@@ -19,15 +21,18 @@ const PARTS: ReadonlyArray<{ heading: string; tone: string; lines: readonly stri
       "What you mark as outside your work.",
       "What you search for. It is not kept, unless you ask Prospera to keep looking.",
       "Directions you have not shared.",
+      "Weeks you mark as away, what you save, and your answers to the checks on an opportunity.",
+      "The day you ask to have something back, unless a person sent it to you.",
     ],
   },
   {
     heading: "Your research development office",
     tone: "text-orbit-blue",
     lines: [
-      "Every answer to something a person there sent you, with your reason.",
+      "Every answer to something a person there sent you, with your reason. With “Not now”, also the day you want it back, if you choose one.",
       "“Interested”, on anything.",
       "Later changes of answer on something you found by searching and said you were interested in.",
+      "Messages you write there, and the checklist you share on a pursuit. Everyone in the office can read them.",
       "Directions you choose to share, and how often you want the brief.",
     ],
   },
@@ -46,12 +51,15 @@ const CORRECTIONS: (typeof PARTS)[number] = {
 };
 
 export function WhoSeesPanel({ open, onClose, record }: { open: boolean; onClose: () => void; /** "My record" is on. */ record: boolean }) {
+  const looking = useLooking();
+  const byLink = useMeKey() !== OWN_ACCOUNT && !looking;
   const parts = record ? [...PARTS.slice(0, 2), CORRECTIONS, ...PARTS.slice(2)] : PARTS;
   return (
     <OrbitPanel open={open} onClose={onClose} label="Who sees what">
       <p className={cn(overline, "text-orbit-blue")}>Privacy</p>
       <h2 className="font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">Who sees what</h2>
       <p className="text-orbit-text">Opening a page tells no one. Something is shared only when you press a button that says so.</p>
+      {byLink ? <p className="text-orbit-text">You opened these pages from a personal link. Anyone who has the link can see them, answer and write as you until it runs out or is withdrawn, so do not pass it on.</p> : null}
       {parts.map((p) => (
         <section key={p.heading} className="border-t border-orbit-rule pt-4">
           <h3 className={cn(overline, p.tone)}>{p.heading}</h3>

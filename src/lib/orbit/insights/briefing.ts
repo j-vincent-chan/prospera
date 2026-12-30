@@ -1393,7 +1393,7 @@ export function buildBlindSpots(facts: BriefingFacts): BlindSpot[] {
     const nobody = map.people.notInAtlas + map.people.unplaced;
     if (nobody) add("no-field", nobody, `${nobody === 1 ? "investigator is" : "investigators are"} in no field, because ${nobody === 1 ? "that person is" : "they are"} not in Atlas or ${nobody === 1 ? "has" : "have"} too few recent papers in any one of them.`);
   }
-  out.push({ key: "mail", count: null, text: "Only mail sent from Prospera, or logged in it, is counted.", link: null, list: [] });
+  out.push({ key: "mail", count: null, text: "Only mail sent from Prospera, or logged in it, is counted. Messages written inside the Investigator view are not.", link: null, list: [] });
   return out;
 }
 

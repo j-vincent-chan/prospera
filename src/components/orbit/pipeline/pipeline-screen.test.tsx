@@ -23,6 +23,7 @@ vi.mock("@/app/actions/orbit-pipeline-actions", () => ({
   setPipelineStepAction: stand("step"),
   undoPipelineStepAction: stand("undoStep"),
 }));
+vi.mock("@/app/actions/orbit-talk-actions", () => ({ sendMessageAction: async () => ({ ok: true }), settleMessageAction: async () => ({ ok: true }), addTaskAction: async () => ({ ok: true }), tickTaskAction: async () => ({ ok: true }), removeTaskAction: async () => ({ ok: true }) }));
 vi.mock("@/app/actions/orbit-people-actions", () => ({ addPersonNoteAction: stand("note"), logPersonCallAction: stand("call") }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => void (world.refreshed += 1) }) }));
 

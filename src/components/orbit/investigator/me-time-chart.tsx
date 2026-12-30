@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useMemo, useState, type CSSProperties } from "react";
+import { useId, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useMeKey } from "@/components/orbit/investigator/me-key";
 import { button, fold, foldSummary, overline } from "@/components/orbit/opportunity/styles";
 import { countOf } from "@/lib/orbit/dates";
 import { firstToStart, LABEL_SHARE, LANE_NOTE, LANE_WORD, layoutTime, SPAN_WORD, TIME_LANES, type Placed, type TimeFunding, type TimeItem, type TimeLane, type TimeOpen, type TimeSpan } from "@/lib/orbit/investigator/time-layout";
+import { investigatorPath } from "@/lib/orbit/links/paths";
 import { cn } from "@/lib/utils/cn";
 
 /**
@@ -59,14 +61,16 @@ function Bar({ p, top, on, onPick }: { p: Placed; top: number; on: boolean; onPi
   );
 }
 
-export function MeTimeChart({ time, funding }: { time: TimeOpen; funding: TimeFunding | null }) {
+export function MeTimeChart({ time, funding, fix = false, weeks = null }: { time: TimeOpen; funding: TimeFunding | null; /** Where the person marks the weeks they are away. The chart itself writes nothing. */ weeks?: ReactNode; /** "My record" is a page here: a grant with a wrong date can be put right there. */ fix?: boolean }) {
+  const token = useMeKey();
   const id = useId();
   const [span, setSpan] = useState<TimeSpan>("weeks");
   const [only, setOnly] = useState<TimeLane | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
 
   const items = useMemo(() => [...time.items, ...(funding?.items ?? [])], [time.items, funding]);
-  const layout = useMemo(() => layoutTime(items, time.today, span), [items, time.today, span]);
+  const away = useMemo(() => (time.weeks ?? []).filter((w) => w.away).map((w) => w.on), [time.weeks]);
+  const layout = useMemo(() => layoutTime(items, time.today, span, away), [items, time.today, span, away]);
   const shown = TIME_LANES.filter((l) => !only || l === only);
   const drawn = shown.flatMap((l) => layout.lanes[l].placed.map((p) => p.item));
   const chosen = drawn.find((i) => i.id === picked) ?? drawn.find((i) => i.id === firstToStart(drawn)) ?? null;
@@ -129,6 +133,9 @@ export function MeTimeChart({ time, funding }: { time: TimeOpen; funding: TimeFu
               </div>
               {/* While the grants are read, their lane keeps the room a renewal date and two grants take, so the list under it stays put. */}
               <div className="relative my-1.5" style={{ minHeight: waiting ? ROW + 2 * GRANT : Math.max(48, noteTop + (note ? 32 : 0)) }}>
+                {layout.away.map((a) => (
+                  <span key={a.from} aria-hidden="true" data-away className="absolute -inset-y-1.5 bg-[repeating-linear-gradient(135deg,transparent_0_5px,currentColor_5px_6px)] text-orbit-line" style={{ left: pct(a.from), width: pct(a.to - a.from) }} />
+                ))}
                 <span aria-hidden="true" data-today className="absolute -inset-y-1.5 w-px bg-orbit-ink/70" style={lines} />
                 {lane.placed.map((p) => (
                   <Bar key={p.item.id} p={p} top={isGrant(p.item) ? dated * ROW + (p.row - dated) * GRANT : p.row * ROW} on={chosen?.id === p.item.id} onPick={() => setPicked(p.item.id)} />
@@ -142,7 +149,7 @@ export function MeTimeChart({ time, funding }: { time: TimeOpen; funding: TimeFu
             </div>
           );
         })}
-        <p className="border-t border-orbit-rule pt-2.5 text-[13px] text-orbit-muted">Each bar runs from the day to start writing to the day it is due. What an application usually takes is an estimate. {rest}</p>
+        <p className="border-t border-orbit-rule pt-2.5 text-[13px] text-orbit-muted">Each bar runs from the day to start writing to the day it is due. What an application usually takes is an estimate. {away.length ? "Striped weeks are the ones you are away. " : ""}{rest}</p>
         {chosen ? (
           <div aria-live="polite" data-time-chosen={chosen.id} className="mt-3 flex flex-wrap items-center gap-x-7 gap-y-3 rounded-[10px] bg-orbit-raised px-6 py-4">
             <div className="flex min-w-0 flex-[1_1_360px] flex-col gap-0.5">
@@ -197,6 +204,15 @@ export function MeTimeChart({ time, funding }: { time: TimeOpen; funding: TimeFu
           })}
         </div>
       </details>
+      {weeks}
+      {fix ? (
+        <p className="border-t border-orbit-rule pt-2.5 text-[14px] text-orbit-text">
+          Is a grant missing, or its end date wrong?{" "}
+          <Link href={investigatorPath(token, "record")} prefetch={false} className="text-orbit-blue underline underline-offset-4 max-[900px]:inline-flex max-[900px]:min-h-[44px] max-[900px]:items-center">
+            Fix it in My record
+          </Link>
+        </p>
+      ) : null}
     </section>
   );
 }

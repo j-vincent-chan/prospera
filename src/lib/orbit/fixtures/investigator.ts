@@ -11,16 +11,20 @@
 import { FIXTURE_NOTICES, FIXTURE_PEOPLE, FIXTURE_TEAM, FIXTURE_TODAY, FIXTURE_VIEWER, type FixturePersonKey } from "@/lib/orbit/fixtures/data";
 import { fixtureCatalog } from "@/lib/orbit/fixtures/catalog";
 import { fixturePageFacts } from "@/lib/orbit/fixtures/opportunity";
-import { fixturePublications } from "@/lib/orbit/fixtures/people";
+import { fixtureStoredDetails } from "@/lib/orbit/fixtures/raise";
+import { fixtureCorrections } from "@/lib/orbit/fixtures/record";
 import { fixtureResearch } from "@/lib/orbit/fixtures/research";
 import type { GrantsAnswer } from "@/lib/orbit/people/atlas-source";
+import type { ResearchRecord } from "@/lib/orbit/people/research";
+import { applyCorrections } from "@/lib/orbit/record/rules";
+import type { RecordAnswer } from "@/lib/orbit/investigator/me-research";
 import type { ResearchFacts } from "@/lib/orbit/investigator/research";
 import type { HolidayCalendar } from "@/lib/orbit/dates";
 import type { Order, Quick } from "@/lib/orbit/investigator/opp-order";
-import { searchMyOpportunities, type OppSearch } from "@/lib/orbit/investigator/opportunities";
+import { NO_PLAN, savedIds, type MePlan, type NoticeNote } from "@/lib/orbit/investigator/plan";
+import { searchMyOpportunities, type OppSearch, type SavedNotice } from "@/lib/orbit/investigator/opportunities";
 import { NO_DETAIL, type NoticeDetail } from "@/lib/orbit/investigator/opportunity";
 import { officeWord } from "@/lib/orbit/investigator/opportunity-load";
-import { searchOpen, type SearchResult } from "@/lib/orbit/investigator/search";
 import { buildCatalogIndex, type CatalogIndex } from "@/lib/orbit/opportunities/catalog";
 import type { Answer, CardFacts, InvestigatorFacts } from "@/lib/orbit/investigator/model";
 import { citedKind } from "@/lib/orbit/opportunity/model";
@@ -39,6 +43,7 @@ const SENT = new Set(["contacted", "replied_interested", "replied_not_now", "rep
 export function fixtureInvestigatorFacts(opts: { answered?: Answer | null; person?: FixturePersonKey; /** A looking aid: the first found card is marked outside the person's work. */ learned?: boolean } = {}): InvestigatorFacts {
   const maya = FIXTURE_PEOPLE.find((p) => p.key === (opts.person ?? "maya"))!;
   const cards: CardFacts[] = [];
+  const stored = fixtureStoredDetails(maya.id);
   for (const n of FIXTURE_NOTICES) {
     const facts = fixturePageFacts(n.id, { community: null, includeLeads: false });
     const me = facts?.people.find((p) => p.id === maya.id);
@@ -55,6 +60,7 @@ export function fixtureInvestigatorFacts(opts: { answered?: Answer | null; perso
         ? { messageRecipientId: `fixture-message-${n.key}`, recipientId: me.recipient!.id, itemId: `fixture-item-${n.key}`, senderName: FIXTURE_VIEWER.name, sentAt: me.recipient!.contactedAt ?? `${FIXTURE_TODAY}T17:00:00Z`, line: first ? "Your single-cell work on regulatory T cells is close to what this asks for." : null, answer: first ? (opts.answered ?? null) : null, answeredAt: first && opts.answered ? `${FIXTURE_TODAY}T18:00:00Z` : null, note: null }
         : null,
       cited: me.cited.map((c) => ({ title: c.title, meta: c.meta?.trim() || null, kindWord: KIND_WORD[citedKind(c)] })),
+      ...(stored.has(n.id) ? { numbers: { pmids: stored.get(n.id)!.pmids, awards: stored.get(n.id)!.awards, trials: stored.get(n.id)!.trials } } : {}),
       limited: facts.overlay ? { cap: facts.overlay.cap, internalDue: facts.overlay.internalDue } : null,
       own: null,
     });
@@ -98,6 +104,43 @@ export function fixturePursuitFacts(): InvestigatorFacts {
   };
 }
 
+/**
+ * The invented person's own plans. `look` is a looking aid (`?plan=`), since
+ * fixtures mode refuses every write: "1" is a plan with something in every
+ * part, "off" a database without the tables, "unread" one that did not answer.
+ */
+export function fixturePlan(look?: string | string[]): MePlan {
+  if (look === "off") return NO_PLAN;
+  if (look === "unread") return { ...NO_PLAN, state: "unread" };
+  if (look !== "1") return { state: "ready", away: [], notes: new Map() };
+  const cards = fixtureInvestigatorFacts().cards;
+  const sent = cards.find((c) => c.invitation)!.opportunityId;
+  const found = cards.filter((c) => !c.invitation).map((c) => c.opportunityId);
+  const other = fixtureCatalog().notices.find((n) => n.bucket === "open" && !cards.some((c) => c.opportunityId === n.id))!.id;
+  const note = (over: Partial<NoticeNote>): NoticeNote => ({ savedAt: null, checks: {}, back: null, ...over });
+  return {
+    state: "ready",
+    away: ["2027-01-04", "2027-01-11"],
+    notes: new Map([
+      [sent, note({ savedAt: "2026-12-19T17:00:00Z", checks: { room: "yes", "lead:text": "yes", "trial:not_allowed": "no" } })],
+      [other, note({ savedAt: "2026-12-18T17:00:00Z" })],
+      ...(found[0] ? [[found[0], note({ back: FIXTURE_TODAY })] as const] : []),
+      ["fixture-pursuit-later", note({ back: "2027-01-20" })],
+    ]),
+  };
+}
+
+/** The found card the invented plan brings back was put off first. */
+export function fixturePlanned(facts: InvestigatorFacts, plan: MePlan): InvestigatorFacts {
+  return { ...facts, cards: facts.cards.map((c) => (plan.notes.get(c.opportunityId)?.back && !c.invitation ? { ...c, own: { answer: "not_now", reason: "After the holidays", answeredAt: "2026-12-02T17:00:00Z" } } : c)) };
+}
+
+/** What the invented person saved, as the catalog has it. */
+export function fixtureSaved(plan: MePlan): SavedNotice[] {
+  const { notices, limited } = fixtureCatalog();
+  return savedIds(plan).flatMap((id) => { const notice = notices.find((n) => n.id === id); return notice ? [{ notice, noticeUrl: null, limited: limited.has(id) }] : []; });
+}
+
 /** The invented notice's own text, as `loadNoticeDetail` gives a real one. */
 export function fixtureNoticeDetail(id: string): NoticeDetail {
   const facts = fixturePageFacts(id, { community: null, includeLeads: false });
@@ -108,15 +151,8 @@ export function fixtureNoticeDetail(id: string): NoticeDetail {
 let index: CatalogIndex | null = null;
 const fixtureIndex = (): CatalogIndex => (index ??= buildCatalogIndex(fixtureCatalog().notices));
 
-/** The invented catalog, searched as the investigator's page searches. Null for any token but the fixtures one. */
-export function fixtureSearch(token: string, query: string, home?: string): SearchResult | null {
-  if (token !== FIXTURE_LINK_TOKEN) return null;
-  const facts = fixtureInvestigatorFacts();
-  return searchOpen(query, { index: fixtureIndex(), today: FIXTURE_TODAY, limited: new Set(Array.from(fixtureCatalog().limited.keys())), cards: facts.cards, office: facts.office, home });
-}
-
-/** The same invented catalog, searched as the redesigned Opportunities page searches. */
-export const fixtureListSearch = (query: string, how: { quick: readonly Quick[]; order: Order; calendar: HolidayCalendar }): OppSearch => searchMyOpportunities(query, { index: fixtureIndex(), limited: new Set(Array.from(fixtureCatalog().limited.keys())), facts: fixtureInvestigatorFacts(), home: "Today", ...how });
+/** The invented catalog, searched as the Opportunities page searches. */
+export const fixtureListSearch = (query: string, how: { quick: readonly Quick[]; order: Order; calendar: HolidayCalendar }): OppSearch => searchMyOpportunities(query, { index: fixtureIndex(), limited: new Set(Array.from(fixtureCatalog().limited.keys())), facts: fixtureInvestigatorFacts(), saved: new Set<string>(), ...how });
 
 /**
  * The invented "My research". `learned` is a looking aid: fixtures mode
@@ -127,27 +163,47 @@ export function fixtureResearchFacts(opts: { learned?: boolean } = {}): Research
   const facts = fixtureInvestigatorFacts({ learned: opts.learned });
   return {
     facts,
-    publications: fixturePublications("maya"),
-    awards: 5,
-    trials: 1,
     directions: [{ id: "00000000-0000-4000-8000-000000000951", body: "Spatial methods for mapping islets", shared: true, createdAt: "2026-12-19T18:00:00Z" }],
     learnedElsewhere: [],
+    waiting: [
+      { id: "00000000-0000-4000-8000-000000000961", pmid: "90000961", title: "Regulatory T cells in the draining lymph nodes of islet grafts", journal: "Journal of Invented Immunology", publishedOn: "2025-04-01", authors: ["Ruiz A", "Osei B", "Lind C", "Haddad D", "Chen M", "Moreau F", "Park J"] },
+      { id: "00000000-0000-4000-8000-000000000962", pmid: "90000962", title: "Wear of ceramic bearings under repeated load", journal: "Invented Materials Letters", publishedOn: "2019-09-01", authors: ["Chen M", "Novak P"] },
+    ],
     cadence: "four_weeks",
     index: fixtureIndex(),
     limited: new Set(Array.from(fixtureCatalog().limited.keys())),
   };
 }
 
+/** The invented record with the invented person's own corrections over it, as the live loaders lay them. */
+const corrected = (id: string, record: ResearchRecord): ResearchRecord => applyCorrections(record, fixtureCorrections(id), { who: null, today: FIXTURE_TODAY }).record;
+
 /**
  * The invented grants for the chart on Today. `look` is a looking aid
  * (`?grants=`): someone Atlas does not hold, a copy that cannot be read,
  * grants not loaded, and a second of waiting for them.
  */
-export async function fixtureGrants(look?: string | string[]): Promise<GrantsAnswer> {
+export async function fixtureGrants(look?: string | string[], changes = false): Promise<GrantsAnswer> {
   if (look === "none") return { state: "not_in_atlas" };
   if (look === "unread") return { state: "unavailable" };
   if (look === "unloaded") return { state: "ready", grants: null };
   if (look === "slow") await new Promise((done) => setTimeout(done, 3000));
   const maya = FIXTURE_PEOPLE.find((p) => p.key === "maya")!;
-  return { state: "ready", grants: fixtureResearch(maya.id)?.grants ?? null };
+  const record = fixtureResearch(maya.id)!;
+  return { state: "ready", grants: (changes ? corrected(maya.id, record) : record).grants };
+}
+
+/**
+ * The invented record for My research. `look` is a looking aid (`?record=`):
+ * someone Atlas does not hold, a copy that cannot be read, and someone with
+ * too few records to draw. `papers` makes the record hold that many papers.
+ */
+export function fixtureMeRecord(look?: string | string[], papers?: string | string[], changes = false): RecordAnswer {
+  if (look === "none") return { state: "not_in_atlas" };
+  if (look === "unread") return { state: "unavailable" };
+  const want = look === "few" ? 2 : typeof papers === "string" && /^\d{1,3}$/.test(papers) ? Number(papers) : null;
+  const maya = FIXTURE_PEOPLE.find((p) => p.key === "maya")!.id;
+  const held = fixtureResearch(maya, { papers: want })!;
+  const record = changes ? corrected(maya, held) : held;
+  return { state: "ready", record: look === "few" ? { ...record, grants: null, trials: [] } : record };
 }

@@ -28,27 +28,33 @@ import { requireOrbit } from "@/lib/orbit/require-orbit";
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
-/** What a record held, so Undo can put it back. Null means there was no record. */
-export type CampusSnapshot = { state: CheckState; reportedDue: string | null; note: string | null } | null;
+/**
+ * What a record held, so Undo can put it back. Null means there was no record.
+ * `at` and `by` say when it was recorded and by whom, so a change taken back
+ * does not leave the old reply looking as if it had been recorded just now. A
+ * line kept before they were added has neither.
+ */
+export type CampusSnapshot = { state: CheckState; reportedDue: string | null; note: string | null; at?: string | null; by?: string | null } | null;
 
 type Written = { previous: CampusSnapshot; stamp: string | null };
 
 const NOT_APPLIED = "This needs a database change that has not been applied yet (limited_submission_checks). Nothing was saved.";
-const MISSING = /could not find the table|schema cache|relation .* does not exist/i;
+/** Without the table, or without the migration that lets it hold "open" and "selected". */
+const MISSING = /could not find the table|schema cache|relation .* does not exist|limited_submission_checks_state_check/i;
 const CHANGED = "Someone has changed this record since. Nothing was undone.";
 const TABLE = "limited_submission_checks";
-const COLUMNS = "state, reported_due, note, updated_at";
+const COLUMNS = "state, reported_due, note, updated_by, updated_at";
 
 const uuid = z.string().uuid();
 const note = z.string().trim().max(500).nullable().optional();
 const recordInput = z.object({ opportunityId: uuid, state: z.enum(CHECK_STATES), reportedDue: z.string().trim().nullable().optional(), note });
-const snapshot = z.object({ state: z.enum(CHECK_STATES), reportedDue: z.string().nullable(), note: z.string().max(500).nullable() }).nullable();
+const snapshot = z.object({ state: z.enum(CHECK_STATES), reportedDue: z.string().nullable(), note: z.string().max(500).nullable(), at: z.string().max(64).refine((v) => Number.isFinite(Date.parse(v))).nullish(), by: uuid.nullish() }).nullable();
 const undoInput = z.object({ opportunityId: uuid, stamp: z.string().min(1).max(64).nullable(), previous: snapshot });
 
-type Row = { state: CheckState; reported_due: string | null; note: string | null; updated_at: string };
+type Row = { state: CheckState; reported_due: string | null; note: string | null; updated_by?: string | null; updated_at: string };
 
 const fail = (message: string): { ok: false; error: string } => ({ ok: false, error: MISSING.test(message) ? NOT_APPLIED : message });
-const snapshotOf = (r: Row | null): CampusSnapshot => (r ? { state: r.state, reportedDue: r.reported_due ? r.reported_due.slice(0, 10) : null, note: r.note } : null);
+const snapshotOf = (r: Row | null): CampusSnapshot => (r ? { state: r.state, reportedDue: r.reported_due ? r.reported_due.slice(0, 10) : null, note: r.note, at: r.updated_at, by: r.updated_by ?? null } : null);
 /** Two timestamps name the same moment, however each was written out. */
 const sameMoment = (a: string | null, b: string | null): boolean => (a == null || b == null ? a === b : new Date(a).getTime() === new Date(b).getTime());
 
@@ -62,10 +68,10 @@ function revalidate(opportunityId: string) {
   revalidatePath("/orbit/opportunities");
 }
 
-async function write(admin: SupabaseClient, teamId: string, opportunityId: string, userId: string, next: NonNullable<CampusSnapshot>): Promise<{ stamp: string | null; error: string | null }> {
+async function write(admin: SupabaseClient, teamId: string, opportunityId: string, userId: string, next: NonNullable<CampusSnapshot>, was?: { at: string; by: string | null }): Promise<{ stamp: string | null; error: string | null }> {
   const { data, error } = await admin
     .from(TABLE)
-    .upsert({ team_id: teamId, opportunity_id: opportunityId, state: next.state, reported_due: next.state === "known" ? next.reportedDue : null, note: next.note?.trim() || null, updated_by: userId, updated_at: new Date().toISOString() }, { onConflict: "team_id,opportunity_id" })
+    .upsert({ team_id: teamId, opportunity_id: opportunityId, state: next.state, reported_due: next.state === "known" ? next.reportedDue : null, note: next.note?.trim() || null, updated_by: was ? was.by : userId, updated_at: was ? was.at : new Date().toISOString() }, { onConflict: "team_id,opportunity_id" })
     .select("updated_at")
     .maybeSingle();
   return { stamp: (data as { updated_at?: string } | null)?.updated_at ?? null, error: error?.message ?? null };
@@ -140,14 +146,21 @@ const undo = orbitAction(async (input: z.input<typeof undoInput>): Promise<Resul
     if (error) return fail(error.message);
   } else {
     if (v.previous.state === "known" && !isIsoDay(v.previous.reportedDue ?? "")) return { ok: false, error: "Invalid request." };
-    const wrote = await write(admin, actor.teamId, v.opportunityId, actor.userId, v.previous);
+    // Put back as it was, time and name included. A name is only believed when it is a member of this team, and a time only when it has passed.
+    const { at, by } = v.previous;
+    let was: { at: string; by: string | null } | undefined;
+    if (at && Date.parse(at) <= Date.now()) {
+      const known = !by || by === actor.userId || Boolean((await admin.from("team_memberships").select("user_id").eq("team_id", actor.teamId).eq("user_id", by).maybeSingle()).data);
+      if (known) was = { at, by: by ?? null };
+    }
+    const wrote = await write(admin, actor.teamId, v.opportunityId, actor.userId, v.previous, was);
     if (wrote.error) return fail(wrote.error);
   }
   revalidate(v.opportunityId);
   return { ok: true };
 });
 
-/** Record where the campus process stands: asked, a deadline the program gave, passed, no selection planned, or not a limited submission. */
+/** Record where the campus process stands: asked, open with no deadline given yet, a deadline the program gave, passed, a team already selected, no selection planned, or not a limited submission. */
 export async function recordCampusAction(input: z.input<typeof recordInput>): Promise<Result<Written> | FixturesResult> {
   return record(input);
 }

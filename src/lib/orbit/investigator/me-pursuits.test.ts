@@ -1,5 +1,5 @@
 /**
- * Pursuits in the redesigned view: what stays after a notice closes, where
+ * Pursuits: what stays after a notice closes, where
  * each stands, and what never reaches the investigator. Read against an
  * invented database; everyone and everything here is invented.
  */
@@ -38,7 +38,7 @@ const page = async () => buildMePursuits(await load({ kept: true }), "ucsf");
 describe("a notice that has closed", () => {
   it("keeps a submitted application, with its stage", async () => {
     wrote(CLOSED, { place: { pursuit_stage: "submitted", pursuit_changed_at: "2026-11-30T17:00:00Z" } });
-    // The older page loses it. That is the gap.
+    // Their open cards alone do not hold it.
     expect(buildPursuits(await load()).yes).toEqual([]);
     const p = (await page()).pursuits;
     expect(p.map((x) => x.id)).toEqual([CLOSED]);
@@ -88,14 +88,14 @@ describe("the person's other pages", () => {
     expect(buildInvestigatorPage(withKept)).toEqual(buildInvestigatorPage(without));
   });
 
-  it("everything the older Pursuits shows is here too", async () => {
+  it("everything they said yes to on an open card is here", async () => {
     wrote(UNRELATED, { note: "Yes, let us talk." });
     own(FOUND, "interested");
-    const older = buildPursuits(await load());
+    const open = buildPursuits(await load());
     const now = await page();
-    expect(older.yes.length).toBe(2);
-    expect(now.pursuits.map((p) => p.id).sort()).toEqual(older.yes.map((p) => p.id).sort());
-    for (const p of now.pursuits) expect([p.stands, p.thread, p.write]).toEqual((({ next, thread, write }) => [next, thread, write])(older.yes.find((y) => y.id === p.id)!));
+    expect(open.yes.length).toBe(2);
+    expect(now.pursuits.map((p) => p.id).sort()).toEqual(open.yes.map((p) => p.id).sort());
+    for (const p of now.pursuits) expect([p.stands, p.thread, p.write]).toEqual((({ next, thread, write }) => [next, thread, write])(open.yes.find((y) => y.id === p.id)!));
   });
 });
 

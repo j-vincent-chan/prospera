@@ -20,31 +20,33 @@ export const VIEW_AS_HREF = "/orbit/as";
 const VIEW_AS_PREFIX = "as/";
 export const viewAsToken = (investigatorId: string): string => `${VIEW_AS_PREFIX}${investigatorId}`;
 export const isViewAs = (token: string): boolean => token.startsWith(VIEW_AS_PREFIX);
-export const VIEW_AS_PAGES = ["for-you", "pursuits", "research"] as const;
 
 /** The address a token opens, or the signed-in person's own pages, or the pages of the person being looked at. */
 export const linkPath = (token: string): string => (token === OWN_ACCOUNT ? OWN_PAGES_HREF : isViewAs(token) ? `/orbit/${token}` : `/i/${token}`);
 
-/** The investigator's pages behind a link. "for-you" is the link's own address. */
-export const INVESTIGATOR_PAGES = ["for-you", "pursuits", "search", "research"] as const;
-export type InvestigatorPageKey = (typeof INVESTIGATOR_PAGES)[number];
-/** "Your record" (profile redesign, step 7). It is a page only where its setting is on (`record/on.ts`), so it is kept apart from the four that always are. */
+/** "My record" is a page only where its setting is on (`record/on.ts`). */
 export const RECORD_PAGE = "record" as const;
-export type InvestigatorNavKey = InvestigatorPageKey | typeof RECORD_PAGE;
+/** The investigator's pages. "for-you" is Today, at the link's own address. */
+export type InvestigatorNavKey = "for-you" | "pursuits" | "research" | typeof RECORD_PAGE;
 /** Pure. */
 export const investigatorPath = (token: string, page: InvestigatorNavKey = "for-you"): string => (page === "for-you" ? linkPath(token) : `${linkPath(token)}/${page}`);
 
-/** One opportunity's own page in the redesigned Investigator view, with an answer chosen on it where a link carries one. It is chosen, never sent. */
+/**
+ * The other addresses. Each takes whose pages they are
+ * first: a person on a personal link stays on that link, and one signed in
+ * stays on `/orbit/me`.
+ */
 export const OPPORTUNITY_PAGES = "opportunities" as const;
-export const ownOpportunityPath = (id: string, answer?: string | null): string => `${OWN_PAGES_HREF}/${OPPORTUNITY_PAGES}/${encodeURIComponent(id)}${answer ? `?a=${answer}` : ""}`;
-/** The redesigned view's Opportunities: matches and search on one page. */
-export const OWN_OPPORTUNITIES_HREF = `${OWN_PAGES_HREF}/${OPPORTUNITY_PAGES}`;
+/** Opportunities: matches and search on one page. */
+export const opportunitiesPath = (token: string): string => `${linkPath(token)}/${OPPORTUNITY_PAGES}`;
+/** One opportunity's own page, with an answer chosen on it where a link carries one. It is chosen, never sent. */
+export const opportunityPath = (token: string, id: string, answer?: string | null): string => `${opportunitiesPath(token)}/${encodeURIComponent(id)}${answer ? `?a=${answer}` : ""}`;
 /** An opportunity opened from that list, so its way back leads there. */
 export const FROM_LIST = "list" as const;
-export const ownOpportunityFromList = (id: string): string => `${ownOpportunityPath(id)}?from=${FROM_LIST}`;
+export const opportunityFromList = (token: string, id: string): string => `${opportunityPath(token, id)}?from=${FROM_LIST}`;
 /** Pursuits, open on one of them. */
 export const PURSUIT_PARAM = "p";
-export const ownPursuitPath = (id: string): string => `${OWN_PAGES_HREF}/pursuits?${PURSUIT_PARAM}=${encodeURIComponent(id)}`;
-/** The redesigned opportunity page, opened from Pursuits. */
+export const pursuitPath = (token: string, id: string): string => `${investigatorPath(token, "pursuits")}?${PURSUIT_PARAM}=${encodeURIComponent(id)}`;
+/** The opportunity page, opened from Pursuits. */
 export const FROM_PURSUITS = "pursuits" as const;
-export const ownOpportunityFromPursuits = (id: string): string => `${ownOpportunityPath(id)}?from=${FROM_PURSUITS}`;
+export const opportunityFromPursuits = (token: string, id: string): string => `${opportunityPath(token, id)}?from=${FROM_PURSUITS}`;

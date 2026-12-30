@@ -43,9 +43,9 @@ export type AtlasAnswer =
  * (`lib/orbit/connections/load.ts`); it reads the same copy, and nothing
  * else.
  */
-export async function readAtlasRecord(db: SupabaseClient, investigatorId: string): Promise<AtlasAnswer> {
+export async function readAtlasRecord(db: SupabaseClient, investigatorId: string, opts: { /** No other person is read: for the person's own page. */ alone?: boolean } = {}): Promise<AtlasAnswer> {
   try {
-    const person = await readAtlasPerson(db, investigatorId);
+    const person = await (opts.alone ? readAtlasPerson(db, investigatorId, { alone: true }) : readAtlasPerson(db, investigatorId));
     if (person.state === "not_copied") return { state: "unavailable" };
     if (person.state === "not_in_atlas") return { state: "not_in_atlas" };
     return { state: "ready", name: person.person.summary.name, record: recordFromAtlas(person.person, person.asOf) };

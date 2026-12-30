@@ -325,7 +325,7 @@ describe("what the briefing cannot see", () => {
     expect(s.get("no-record")).toBe("2 investigators have no verified record, so nobody has read them against a notice.");
     expect(s.get("not-assessed")).toBe("2 open notices have not been assessed. That is not the same as nobody in range.");
     expect(s.get("foundations")).toBe("0 foundation or industry notices are in the catalog. Every count of open funding here is a count of federal notices.");
-    expect(s.get("mail")).toBe("Only mail sent from Prospera, or logged in it, is counted.");
+    expect(s.get("mail")).toBe("Only mail sent from Prospera, or logged in it, is counted. Messages written inside the Investigator view are not.");
   });
   it("leaves a line out when its source could not be read, and never says zero for it", () => {
     expect(Array.from(spots({}).keys())).toEqual(["foundations", "awards", "no-awards", "mail"]);

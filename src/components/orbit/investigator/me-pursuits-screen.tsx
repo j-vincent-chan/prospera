@@ -2,17 +2,20 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { useLooking, useMeKey } from "@/components/orbit/investigator/me-key";
 import { overline, primary, quiet } from "@/components/orbit/opportunity/styles";
 import type { MeLater, MePursuit, MePursuits, StageStep } from "@/lib/orbit/investigator/me-pursuits";
-import { OWN_OPPORTUNITIES_HREF, ownOpportunityFromPursuits } from "@/lib/orbit/links/paths";
+import { SharedTasks, Thread, WriteBox } from "@/components/orbit/talk/conversation";
+import type { MeTalk } from "@/lib/orbit/talk/model";
+import { opportunitiesPath, opportunityFromPursuits } from "@/lib/orbit/links/paths";
 import { cn } from "@/lib/utils/cn";
 
 /**
  * Pursuits in the Investigator view (investigator plan, step 4): what the
  * person said yes to, one at a time beside the list, and what they put off.
  *
- * It reads only. The server decides every word (`buildMePursuits`). An
- * answer is changed on the opportunity's own page, and only while it has one.
+ * The server decides every word (`buildMePursuits`). What is written here is
+ * a message or a line of the shared checklist (step 9). An answer is changed on the opportunity's own page, and only while it has one.
  */
 const label = cn(overline, "text-orbit-muted");
 const TONE: Record<MePursuit["stage"]["tone"], string> = { active: "text-orbit-blue", sent: "text-orbit-mint", aside: "text-orbit-muted" };
@@ -46,7 +49,9 @@ function NoticeLink({ href, title }: { href: string | null; title: string }) {
   );
 }
 
-function Detail({ p }: { p: MePursuit }) {
+function Detail({ p, office, talk }: { p: MePursuit; office: string; talk: MeTalk | null }) {
+  const looking = useLooking();
+  const token = useMeKey();
   return (
     <div className="flex min-w-0 flex-col gap-7">
       <header>
@@ -86,41 +91,41 @@ function Detail({ p }: { p: MePursuit }) {
           </dl>
           <div className="flex flex-wrap items-center gap-x-5 pt-3">
             {p.hasPage ? (
-              <Link href={ownOpportunityFromPursuits(p.id)} prefetch={false} className={quiet}>
-                Open the opportunity, or change your answer<span className="sr-only">: {p.title}</span>
+              <Link href={opportunityFromPursuits(token, p.id)} prefetch={false} className={quiet}>
+                {looking ? "Open the opportunity" : "Open the opportunity, or change your answer"}<span className="sr-only">: {p.title}</span>
               </Link>
             ) : null}
             <NoticeLink href={p.noticeUrl} title={p.title} />
           </div>
+          {talk?.tasks ? (
+            <div className="pt-7">
+              <SharedTasks person={token} opportunityId={p.id} view={talk.view} shared={`You and ${office} both see this and can tick it.`} canAdd={!looking} />
+            </div>
+          ) : null}
         </section>
 
         <section aria-labelledby="me-pursuit-said">
           <h3 id="me-pursuit-said" className={label}>
             What was said
           </h3>
-          <ol className="mt-3 flex flex-col gap-2">
-            {p.thread.map((t, i) => (
-              <li key={i} className={cn("max-w-[88%] rounded-[8px] px-4 py-3", t.mine ? "self-end border border-orbit-line" : "self-start bg-orbit-raised")}>
-                <span className="block text-[13px] text-orbit-muted">{[t.who, t.on].filter(Boolean).join(" · ")}</span>
-                <span className="block break-words text-[15px] leading-normal text-orbit-ink">{t.text}</span>
-              </li>
-            ))}
-          </ol>
-          <p className="mt-3 text-[14px] text-orbit-text">{p.write} Email replies do not show here.</p>
+          <Thread before={p.thread} view={talk?.view ?? null} className="mt-3" />
+          {talk ? <WriteBox person={token} opportunityId={p.id} title={p.title} to={talk.to} seen={`${talk.seen} Answers sent by ordinary email do not show here.`} waiting={talk.view.waiting} className="mt-5" /> : <p className="mt-3 text-[14px] text-orbit-text">{p.write} Email replies do not show here.</p>}
         </section>
       </div>
     </div>
   );
 }
 
-function PutOff({ later }: { later: readonly MeLater[] }) {
+function PutOff({ later, backs }: { later: readonly MeLater[]; backs: boolean }) {
+  const looking = useLooking();
+  const token = useMeKey();
   return (
     <section aria-labelledby="me-later" className="pt-14">
       <h2 id="me-later" className="flex items-baseline gap-3 font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">
         Put off for now
         <span className="font-orbit-mono text-[12px] tracking-normal text-orbit-muted">{later.length}</span>
       </h2>
-      <p className="pb-4 pt-1 text-[14px] text-orbit-muted">What you answered “Not now”. Nothing here is followed up for you.</p>
+      <p className="pb-4 pt-1 text-[14px] text-orbit-muted">What you answered “Not now”. {backs ? "One comes back to Today only if you chose a day for it." : "Nothing here is followed up for you."}</p>
       <ul className="flex flex-col border-b border-orbit-rule">
         {later.map((l) => (
           <li key={l.id} data-later={l.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-t border-orbit-rule py-3">
@@ -128,11 +133,12 @@ function PutOff({ later }: { later: readonly MeLater[] }) {
               <h3 className="break-words text-[16px] font-semibold leading-snug text-orbit-ink">{l.title}</h3>
               <p className="mt-0.5 text-[14px] text-orbit-text">{l.said}</p>
               {l.reason ? <p className="text-[14px] text-orbit-text">Your reason: “{l.reason}”</p> : null}
+              {l.back ? <p className="text-[14px] text-orbit-ink">{l.back}</p> : null}
               {l.meta ? <p className="text-[13.5px] text-orbit-muted">{l.meta}</p> : null}
             </div>
             {l.hasPage ? (
-              <Link href={ownOpportunityFromPursuits(l.id)} prefetch={false} className={quiet}>
-                Open, or change your answer<span className="sr-only">: {l.title}</span>
+              <Link href={opportunityFromPursuits(token, l.id)} prefetch={false} className={quiet}>
+                {looking ? "Open it" : "Open, or change your answer"}<span className="sr-only">: {l.title}</span>
               </Link>
             ) : (
               <NoticeLink href={l.noticeUrl} title={l.title} />
@@ -144,7 +150,8 @@ function PutOff({ later }: { later: readonly MeLater[] }) {
   );
 }
 
-export function MePursuitsScreen({ page, start = null }: { page: MePursuits; /** The one a link asked for, where it is on the list. */ start?: string | null }) {
+export function MePursuitsScreen({ page, start = null, talks = {} }: { page: MePursuits; /** What was written about each, by notice. Empty where messages are not kept. */ talks?: Readonly<Record<string, MeTalk>>; /** The one a link asked for, where it is on the list. */ start?: string | null }) {
+  const token = useMeKey();
   const { pursuits, later } = page;
   const [picked, setPicked] = useState<string | null>(start);
   const shown = pursuits.find((p) => p.id === picked) ?? pursuits[0] ?? null;
@@ -181,20 +188,20 @@ export function MePursuitsScreen({ page, start = null }: { page: MePursuits; /**
             </ul>
           </nav>
           <div className="min-w-0">
-            <Detail key={shown.id} p={shown} />
+            <Detail key={shown.id} p={shown} office={page.office} talk={talks[shown.id] ?? null} />
           </div>
         </div>
       ) : (
         <div className="border-y border-orbit-rule py-9">
           <p className="font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">Nothing yet.</p>
           <p className="mt-1.5 max-w-[760px] text-orbit-text">When you say you are interested in something, it shows here with where it stands. It stays here after the notice closes.</p>
-          <Link href={OWN_OPPORTUNITIES_HREF} prefetch={false} className={cn(primary, "mt-4")}>
+          <Link href={opportunitiesPath(token)} prefetch={false} className={cn(primary, "mt-4")}>
             See what fits your work
           </Link>
         </div>
       )}
 
-      {later.length ? <PutOff later={later} /> : null}
+      {later.length ? <PutOff later={later} backs={page.backs} /> : null}
     </div>
   );
 }

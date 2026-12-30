@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { OrbitPanel } from "@/components/orbit/orbit-panel";
 import { ANSWER_WORD, type AnswerKind } from "@/components/orbit/opportunity/answers";
@@ -114,8 +115,26 @@ function Account({ account, reason, rests, id }: { account: EvidenceAccount; rea
   );
 }
 
+/** The panel's title and its Close. The same part leads the panel while it is being read and once it is, so focus stays on Close when the evidence arrives. */
+function Head({ title, onClose }: { title: string; onClose: () => void }) {
+  return (
+    <div className="flex items-start gap-3">
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <p className={cn(overline, "text-orbit-blue")}>Evidence</p>
+        <h2 className="font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink [text-wrap:pretty]">{title}</h2>
+      </div>
+      <button type="button" onClick={onClose} aria-label="Close" className="-mr-2 -mt-1 inline-flex h-11 w-11 flex-none items-center justify-center rounded-md text-orbit-muted hover:text-orbit-ink">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true">
+          <path d="M18 6 6 18M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+  );
+}
+
 export function EvidencePanel({
   row,
+  waiting = null,
   title,
   noticeUrl,
   reasons,
@@ -128,8 +147,10 @@ export function EvidencePanel({
   onWrite,
   onRecordAnswer,
 }: {
-  /** The person whose evidence is open; null closes the panel. */
+  /** The person whose evidence is open; null closes the panel, unless it is `waiting`. */
   row: PersonRow | null;
+  /** Open with nothing to show yet: the evidence is being read, or could not be. For a page that reads it when it is asked for. */
+  waiting?: { heading: string; name: string; error: string | null; /** The notice's own page. */ href: string } | null;
   title: string;
   noticeUrl: string | null;
   reasons: readonly SetAsideReason[];
@@ -170,7 +191,25 @@ export function EvidencePanel({
     if (choosing) bar.current?.scrollIntoView?.({ block: "end" });
   }, [choosing]);
 
-  if (!row) return <OrbitPanel open={false} onClose={onClose} label="Evidence">{null}</OrbitPanel>;
+  if (!row) {
+    return (
+      <OrbitPanel open={waiting != null} onClose={onClose} label={waiting ? `Evidence for ${waiting.name}` : "Evidence"}>
+        {waiting ? <Head title={waiting.heading} onClose={onClose} /> : null}
+        {waiting ? (
+          <p role="status" className="border-t border-orbit-rule pt-4 text-[15px] text-orbit-text">
+            {waiting.error ?? "Reading the evidence…"}
+          </p>
+        ) : null}
+        {waiting?.error ? (
+          <p>
+            <Link href={waiting.href} className={cn(quiet, "-ml-1")}>
+              Open the notice
+            </Link>
+          </p>
+        ) : null}
+      </OrbitPanel>
+    );
+  }
   const e = row.evidence;
   const d = e.decide;
   const offered = d.shortlist || d.snooze || d.setAside || d.back;
@@ -205,17 +244,7 @@ export function EvidencePanel({
 
   return (
     <OrbitPanel open onClose={onClose} label={`Evidence for ${row.name}`}>
-      <div className="flex items-start gap-3">
-        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <p className={cn(overline, "text-orbit-blue")}>Evidence</p>
-          <h2 className="font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink [text-wrap:pretty]">{reading ? reading.question : `${row.name} and ${title}`}</h2>
-        </div>
-        <button type="button" onClick={onClose} aria-label="Close" className="-mr-2 -mt-1 inline-flex h-11 w-11 flex-none items-center justify-center rounded-md text-orbit-muted hover:text-orbit-ink">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true">
-            <path d="M18 6 6 18M6 6l12 12" />
-          </svg>
-        </button>
-      </div>
+      <Head title={reading ? reading.question : `${row.name} and ${title}`} onClose={onClose} />
 
       <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[14px] text-orbit-text">
         {reading ? null : <TierMark tier={row.tier} />}

@@ -9,12 +9,13 @@ import { act, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
-const asks = vi.hoisted(() => ({ detail: [] as string[] }));
+const asks = vi.hoisted(() => ({ detail: [] as string[], evidence: [] as unknown[] }));
 vi.mock("@/app/actions/orbit-raise-actions", () => ({
   loadRaiseDetailAction: async (input: { opportunityId: string }) => {
     asks.detail.push(input.opportunityId);
     return { ok: true, detail: { missing: [{ head: "An invented gap.", text: null }], helpers: [], noHelpers: "No one else in Atlas is in range for this notice.", insists: [], insistsMore: false, records: [{ title: "An invented cited paper", meta: "2024", kindWord: "Paper", href: null }], nextDate: null } };
   },
+  loadMatchEvidenceAction: async (input: unknown) => (asks.evidence.push(input), { ok: false, error: "Not read in this test." }),
 }));
 vi.mock("@/app/actions/orbit-match-actions", () => ({ shortlistMatchAction: async () => ({ ok: true }), setAsideMatchAction: async () => ({ ok: true }), bringBackMatchAction: async () => ({ ok: true }) }));
 vi.mock("@/app/actions/orbit-write-actions", () => ({
@@ -25,6 +26,8 @@ vi.mock("@/app/actions/orbit-write-actions", () => ({
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 
+import { OrbitSurfaceProvider } from "@/components/orbit/orbit-surface";
+import { OrbitToastProvider } from "@/components/orbit/orbit-toast";
 import { PersonBackground, PersonCareer, PersonDirection } from "@/components/orbit/people/person-career";
 import { FIXTURE_PEOPLE, FIXTURE_TODAY } from "@/lib/orbit/fixtures/data";
 import { fixturePersonFacts } from "@/lib/orbit/fixtures/people";
@@ -57,7 +60,7 @@ function invented(key: string, opts: { papers?: number; grants?: GrantRow[]; not
 }
 
 function Career({ made, notice = null, onNotice = () => undefined, onCompare = () => undefined }: { made: ReturnType<typeof invented>; notice?: string | null; onNotice?: (id: string | null) => void; onCompare?: () => void }) {
-  return <PersonCareer career={made.career} papers={made.papers} raise={made.raise} personId={made.page.id} firstName={made.page.firstName} community={null} notice={notice} onNotice={onNotice} onCompare={onCompare} />;
+  return <PersonCareer career={made.career} papers={made.papers} raise={made.raise} personId={made.page.id} personName={made.page.name} firstName={made.page.firstName} community={null} notice={notice} onNotice={onNotice} onCompare={onCompare} />;
 }
 
 async function mount(child: ReactElement) {
@@ -70,8 +73,16 @@ async function mount(child: ReactElement) {
     host.remove();
     vi.unstubAllGlobals();
     asks.detail.length = 0;
+    asks.evidence.length = 0;
   });
-  await act(async () => root.render(child));
+  // The panel "Read evidence" opens needs what Orbit's layout gives every page.
+  await act(async () =>
+    root.render(
+      <OrbitSurfaceProvider fontVariables="font-a">
+        <OrbitToastProvider>{child}</OrbitToastProvider>
+      </OrbitSurfaceProvider>,
+    ),
+  );
   return host;
 }
 const text = (el: Element | null | undefined) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
@@ -224,7 +235,7 @@ describe("the career line", () => {
     }
   });
 
-  it("says how many marks are lit, and shows the same evidence the notice's row shows under Opportunities", async () => {
+  it("says how many marks are lit, and shows the same evidence a general notice's row unfolds under Opportunities", async () => {
     const made = invented("maya");
     const compared: number[] = [];
     const host = await mount(<Career made={made} notice={PARENT_R01} onCompare={() => compared.push(1)} />);
@@ -251,6 +262,13 @@ describe("the career line", () => {
     expect(asks.detail).toEqual([other.opportunityId]);
     expect(text(host.querySelector("[data-career-panel]"))).toContain("An invented gap.");
     expect(text(host.querySelector("[data-career-panel]"))).toContain("An invented cited paper");
+    // The whole of it opens in the notice page's own panel, over this page.
+    expect(asks.evidence).toEqual([]);
+    const read = all(host, "[data-career-panel] button").find((b) => text(b).startsWith("Read evidence"))!;
+    await act(async () => void read.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    await act(async () => undefined);
+    expect(asks.evidence).toEqual([{ investigatorId: made.page.id, opportunityId: other.opportunityId }]);
+    expect(document.body.querySelector('[role="dialog"]')!.getAttribute("aria-label")).toBe(`Evidence for ${made.page.name}`);
   });
 
   it("lights nothing for a notice that is not in the list", async () => {

@@ -260,7 +260,7 @@ describe("a first message", () => {
   });
   it("refreshes Orbit's pages", async () => {
     await sendMessageAction(first(["maya"]));
-    expect(world.paths).toEqual([`/orbit/opportunities/${notice("repair")}`, "/orbit/opportunities", "/orbit"]);
+    expect(world.paths).toEqual([`/orbit/opportunities/${notice("repair")}`, "/orbit/opportunities", "/orbit", "/orbit/all", "/orbit/activity"]);
   });
 });
 
@@ -332,7 +332,7 @@ describe("a reply to someone who has answered", () => {
   it("keeps the day to look again when one was chosen, and refreshes Orbit's pages", async () => {
     await sendFollowUpAction(reply({ lookAgain: "2027-01-12" }));
     expect(world.steps).toEqual([{ recipientId: "rec-early-sana", text: "Look again", date: "2027-01-12" }]);
-    expect(world.paths).toEqual([`/orbit/opportunities/${notice("early")}`, "/orbit/opportunities", "/orbit"]);
+    expect(world.paths).toEqual([`/orbit/opportunities/${notice("early")}`, "/orbit/opportunities", "/orbit", "/orbit/all", "/orbit/activity"]);
   });
   it("uses the place the page showed where an old duplicate item holds another", async () => {
     db.tables.outreach_recipients!.unshift(place("rec-old-duplicate", "sana", "contacted", "early", { item_id: "item-0" }));
@@ -346,7 +346,7 @@ describe("recording an answer that came by email", () => {
   it("is the classic record of a reply, on the person's own place on the notice", async () => {
     expect(await recordAnswerAction(answer())).toEqual({ ok: true });
     expect(world.answers).toEqual([{ recipientId: "rec-tolerance-maya", kind: "replied_interested", note: "Yes, send the details." }]);
-    expect(world.paths).toEqual([`/orbit/opportunities/${notice("tolerance")}`, "/orbit/opportunities", "/orbit"]);
+    expect(world.paths).toEqual([`/orbit/opportunities/${notice("tolerance")}`, "/orbit/opportunities", "/orbit", "/orbit/all", "/orbit/activity"]);
   });
   it("takes an answer without a note", async () => {
     await recordAnswerAction(answer({ answer: "declined", note: "  " }));

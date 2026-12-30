@@ -1,169 +1,22 @@
-import { notFound, redirect } from "next/navigation";
-import { Suspense, type ReactNode } from "react";
-import { DecisionScreen, type DecisionStart } from "@/components/orbit/investigator/decision-screen";
-import { InvestigatorNav } from "@/components/orbit/investigator/investigator-nav";
-import { MeOpportunitiesScreen } from "@/components/orbit/investigator/me-opportunities-screen";
-import { MeOpportunityScreen } from "@/components/orbit/investigator/me-opportunity-screen";
-import { MePursuitsScreen } from "@/components/orbit/investigator/me-pursuits-screen";
-import { MeTimeChart } from "@/components/orbit/investigator/me-time-chart";
-import { MeTodayScreen } from "@/components/orbit/investigator/me-today-screen";
-import { PursuitsScreen } from "@/components/orbit/investigator/pursuits-screen";
-import { RecordScreen } from "@/components/orbit/investigator/record-screen";
-import { ResearchScreen } from "@/components/orbit/investigator/research-screen";
-import { SearchScreen } from "@/components/orbit/investigator/search-screen";
+import { notFound } from "next/navigation";
+import { mePage } from "@/components/orbit/investigator/me-pages";
 import { getOrbitContext } from "@/lib/orbit/context";
-import { fixtureGrants, fixtureInvestigatorFacts, fixtureNoticeDetail, fixturePursuitFacts, fixtureResearchFacts } from "@/lib/orbit/fixtures/investigator";
-import { FIXTURES_BANNER } from "@/lib/orbit/fixtures/mode";
-import { fixtureRecordFacts } from "@/lib/orbit/fixtures/record";
-import { loadInvestigatorFacts } from "@/lib/orbit/investigator/load";
-import { buildMePursuits } from "@/lib/orbit/investigator/me-pursuits";
-import { buildInvestigatorPage, isAnswer } from "@/lib/orbit/investigator/model";
-import { buildMeOpportunities } from "@/lib/orbit/investigator/opportunities";
-import { buildMeOpportunity, NO_DETAIL } from "@/lib/orbit/investigator/opportunity";
-import { loadNoticeDetail, routingFor } from "@/lib/orbit/investigator/opportunity-load";
-import { buildPursuits } from "@/lib/orbit/investigator/pursuits";
-import { investigatorV2On } from "@/lib/orbit/investigator/redesign-on";
-import { buildResearch, loadMyResearch } from "@/lib/orbit/investigator/research";
-import { buildMeFunding, buildMeTime } from "@/lib/orbit/investigator/time";
-import type { TimeOpen } from "@/lib/orbit/investigator/time-layout";
-import { loadMeGrants } from "@/lib/orbit/investigator/time-load";
-import { buildMeToday } from "@/lib/orbit/investigator/today";
 import { openAccountPages } from "@/lib/orbit/links/account";
-import { FROM_LIST, FROM_PURSUITS, INVESTIGATOR_PAGES, OPPORTUNITY_PAGES, OWN_ACCOUNT, OWN_OPPORTUNITIES_HREF, ownOpportunityPath, PURSUIT_PARAM, RECORD_PAGE, type InvestigatorNavKey } from "@/lib/orbit/links/paths";
-import type { GrantsAnswer } from "@/lib/orbit/people/atlas-source";
-import { loadRecordFacts } from "@/lib/orbit/record/load";
-import { buildRecordPage } from "@/lib/orbit/record/model";
-import { recordOn } from "@/lib/orbit/record/on";
-import type { HolidayCalendar } from "@/lib/orbit/dates";
+import { OWN_ACCOUNT } from "@/lib/orbit/links/paths";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
-/** `/orbit/me` is For you; the other three are one word under it, and "record" where its setting is on. Anything else is not a page. */
-function pageOf(parts: string[] | undefined): InvestigatorNavKey | null {
-  if (!parts?.length) return "for-you";
-  if (parts.length === 1 && parts[0] === RECORD_PAGE) return recordOn() ? RECORD_PAGE : null;
-  const key = INVESTIGATOR_PAGES.find((k) => k !== "for-you" && k === parts[0]);
-  return parts.length === 1 && key ? key : null;
-}
-
-/** `/orbit/me/opportunities/<id>`, in the redesigned view only. */
-const opportunityOf = (parts: string[] | undefined): string | null => (investigatorV2On() && parts?.length === 2 && parts[0] === OPPORTUNITY_PAGES ? parts[1]! : null);
-
-/** `/orbit/me/opportunities`: matches and search, in the redesigned view only. */
-const isList = (parts: string[] | undefined): boolean => investigatorV2On() && parts?.length === 1 && parts[0] === OPPORTUNITY_PAGES;
-
-/** The page's own navigation, or, in the redesigned view, only the space under the frame's header: the frame has the navigation. */
-function Framed({ active, note, children }: { active: InvestigatorNavKey; note: string | null; children: ReactNode }) {
-  if (investigatorV2On()) return <div className="pt-[clamp(20px,3vw,36px)]">{children}</div>;
-  return (
-    <>
-      <InvestigatorNav token={OWN_ACCOUNT} active={active} fixturesNote={note} />
-      {children}
-    </>
-  );
-}
-
-/** The chart once the grants are read. Today's list does not wait for them. */
-async function TimeWithGrants({ time, grants, calendar }: { time: TimeOpen; grants: Promise<GrantsAnswer>; calendar: HolidayCalendar }) {
-  return <MeTimeChart time={time} funding={buildMeFunding(await grants, time.today, calendar)} />;
-}
-
 /**
  * /orbit/me: the Investigator view of an account that is also an
- * investigator. The same four screens a personal link opens, built by the
- * same loaders; only how the person is known differs. They come from the
- * row stored for the signed-in account (`links/account.ts`), and an account
- * without one gets a 404.
+ * investigator. The same pages a personal link opens (`me-pages.tsx`); only
+ * how the person is known differs. They come from the row stored for the
+ * signed-in account (`links/account.ts`), and an account without one gets a
+ * 404.
  */
 export default async function OwnPages({ params, searchParams }: { params: { page?: string[] }; searchParams?: Record<string, string | string[] | undefined> }) {
-  const one = opportunityOf(params.page);
-  const active = pageOf(params.page);
-  const list = isList(params.page);
-  if (!active && !one && !list) notFound();
   const context = await getOrbitContext();
   const opened = await openAccountPages(context);
   if (!opened && !context.fixtures) notFound();
-  const note = context.fixtures ? FIXTURES_BANNER : null;
-
-  if (active === RECORD_PAGE) {
-    const facts = opened ? await loadRecordFacts(opened.admin, opened.link, context.today).catch(() => null) : fixtureRecordFacts({ changes: searchParams?.changes === "1" });
-    if (!facts) notFound();
-    return (
-      <Framed active={RECORD_PAGE} note={note}>
-        <RecordScreen token={OWN_ACCOUNT} page={buildRecordPage(facts)} />
-      </Framed>
-    );
-  }
-
-  if (active === "research") {
-    const facts = opened ? await loadMyResearch(opened.admin, opened.link, context.today) : fixtureResearchFacts();
-    if (!facts) notFound();
-    return (
-      <Framed active="research" note={note}>
-        <ResearchScreen token={OWN_ACCOUNT} page={buildResearch(facts)} record={recordOn()} />
-      </Framed>
-    );
-  }
-
-  if (active === "search") {
-    // Search is part of Opportunities in the redesigned view.
-    if (investigatorV2On()) redirect(OWN_OPPORTUNITIES_HREF);
-    return (
-      <Framed active="search" note={note}>
-        <SearchScreen token={OWN_ACCOUNT} office={context.team.name} />
-      </Framed>
-    );
-  }
-
-  if (active === "pursuits" && investigatorV2On()) {
-    // `kept`: also what they answered on notices that have closed since. No other page asks for those.
-    const facts = opened ? await loadInvestigatorFacts(opened.admin, opened.link, context.today, { kept: true }) : fixturePursuitFacts();
-    if (!facts) notFound();
-    const p = searchParams?.[PURSUIT_PARAM];
-    return <MePursuitsScreen page={buildMePursuits(facts, context.calendar)} start={typeof p === "string" ? p : null} />;
-  }
-
-  const chosen = typeof searchParams?.a === "string" && isAnswer(searchParams.a) ? searchParams.a : null;
-  // Fixtures mode refuses every write, so `?answered=` is how an answered card is looked at there, as on a personal link.
-  const answered = typeof searchParams?.answered === "string" && isAnswer(searchParams.answered) ? searchParams.answered : null;
-  const detail = one && opened ? loadNoticeDetail(opened.admin, opened.link.teamId, one).catch(() => NO_DETAIL) : null;
-  const facts = opened ? await loadInvestigatorFacts(opened.admin, opened.link, context.today) : fixtureInvestigatorFacts({ answered: active === "pursuits" ? "interested" : answered });
-  if (!facts) notFound();
-
-  if (list) return <MeOpportunitiesScreen token={OWN_ACCOUNT} page={buildMeOpportunities(facts, context.calendar)} calendar={context.calendar} />;
-
-  if (one) {
-    // Null for anything not on this person's own pages: the notice's text was read, and is not shown.
-    const page = buildMeOpportunity({ facts, id: one, detail: detail ? await detail : fixtureNoticeDetail(one), calendar: context.calendar, routing: routingFor(facts, one, context.routing) });
-    if (!page) notFound();
-    return <MeOpportunityScreen key={`${one}:${chosen ?? ""}`} token={OWN_ACCOUNT} page={page} picked={chosen} from={searchParams?.from === FROM_LIST ? FROM_LIST : searchParams?.from === FROM_PURSUITS ? FROM_PURSUITS : null} />;
-  }
-
-  if (active === "pursuits") {
-    return (
-      <Framed active="pursuits" note={note}>
-        <PursuitsScreen token={OWN_ACCOUNT} page={buildPursuits(facts)} />
-      </Framed>
-    );
-  }
-
-  const page = buildInvestigatorPage(facts);
-  const o = typeof searchParams?.o === "string" ? searchParams.o : null;
-  const start: DecisionStart | null = o && page.cards.some((c) => c.id === o) ? { cardId: o, answer: chosen } : null;
-  if (investigatorV2On()) {
-    // An answer link from the brief, or a link from another page here: the opportunity has a page of its own.
-    if (start) redirect(ownOpportunityPath(start.cardId, start.answer));
-    const today = buildMeToday(facts, context.calendar);
-    const time = buildMeTime(facts, today, context.calendar);
-    // Read once the list is ready, and streamed in after it.
-    const grants = opened ? loadMeGrants(opened.admin, opened.link, context.today) : fixtureGrants(searchParams?.grants);
-    const chart = (
-      <Suspense fallback={<MeTimeChart time={time} funding={null} />}>
-        <TimeWithGrants time={time} grants={grants} calendar={context.calendar} />
-      </Suspense>
-    );
-    return <MeTodayScreen token={OWN_ACCOUNT} page={today} chart={chart} />;
-  }
-  return <DecisionScreen token={OWN_ACCOUNT} page={page} fixturesNote={note} start={start} />;
+  return (await mePage({ token: OWN_ACCOUNT, opened, context }, params.page ?? [], searchParams)) ?? notFound();
 }

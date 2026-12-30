@@ -30,6 +30,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { restoreMatchStageAction, setMatchNextStepAction, setMatchStageAction } from "@/app/actions/outreach-match-actions";
 import { orbitAction, type FixturesResult } from "@/lib/orbit/fixtures/action";
+import { TODAY_PATHS } from "@/lib/orbit/paths";
 import { requireOrbit } from "@/lib/orbit/require-orbit";
 import type { PursuitStage } from "@/lib/outreach/matches";
 import type { OutreachStage } from "@/lib/outreach/types";
@@ -51,7 +52,7 @@ function revalidateOrbit(opportunityId: string, investigatorId: string | null) {
   revalidatePath("/orbit/pipeline");
   revalidatePath(`/orbit/opportunities/${opportunityId}`);
   revalidatePath("/orbit/opportunities");
-  revalidatePath("/orbit");
+  for (const path of TODAY_PATHS) revalidatePath(path);
   if (investigatorId) revalidatePath(`/orbit/people/${investigatorId}`);
 }
 

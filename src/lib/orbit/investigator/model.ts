@@ -19,7 +19,8 @@
  *     message goes to the sender and their team. On anything else, only
  *     "Interested" is shared.
  */
-import { calendarDaysBetween, countOf, shortDate } from "@/lib/orbit/dates";
+import { addDays, calendarDaysBetween, countOf, shortDate } from "@/lib/orbit/dates";
+import type { CheckAnswers } from "@/lib/orbit/investigator/plan";
 import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
 import { money } from "@/lib/orbit/opportunities/model";
 
@@ -78,12 +79,21 @@ export type AskedFact = {
 export type PursuitStage = "pursuing" | "submitted" | "outcome" | "parked" | "closed";
 export const isPursuitStage = (v: unknown): v is PursuitStage => v === "pursuing" || v === "submitted" || v === "outcome" || v === "parked" || v === "closed";
 
+/**
+ * The numbers of the person's own records a match cites: papers by PubMed
+ * number, awards by NIH number, studies by registry number. They light up
+ * those records on My research and stay on the server otherwise: no card
+ * carries them.
+ */
+export type CitedNumbers = { pmids: string[]; awards: string[]; trials: string[] };
+
 export type CardFacts = {
   opportunityId: string;
   notice: CatalogNotice;
   noticeUrl: string | null;
   invitation: InvitationFact | null;
   cited: CitedFact[];
+  numbers?: CitedNumbers;
   /** A published campus record that limits applications from the institution. */
   limited: { cap: number | null; internalDue: string | null } | null;
   /** What the person answered for themselves, when nobody had written to them about it. */
@@ -93,6 +103,8 @@ export type CardFacts = {
   stage?: PursuitStage | null;
   /** When the office last recorded the stage. */
   stageOn?: string | null;
+  /** The person's own plan for it, laid on by `plan.ts`. Absent wherever plans are not kept. `due`: the day they asked for it back has come. */
+  plan?: { saved: boolean; checks: CheckAnswers; back: string | null; due: boolean };
 };
 
 export type InvestigatorFacts = {
@@ -132,16 +144,27 @@ export type Card = {
   next: Record<Answer, string>;
   goesTo: string;
   reasonLabel: string;
+  /** Present only where the person's own plans are kept. */
+  plan?: CardPlan;
+};
+
+export type CardPlan = {
+  saved: boolean;
+  /** The day it comes back, while "Not now" is their answer. */
+  back: string | null;
+  backSaid: string | null;
+  due: boolean;
+  /** The days that can be chosen with "Not now", and who will see the one chosen. Null where none is left before it is due. */
+  offer: { min: string; max: string; seen: string } | null;
+  /** The answer is theirs alone, so it can be taken back as if it was never given. */
+  canTakeBack: boolean;
 };
 
 export type InvestigatorPage = {
   name: string;
   office: string;
-  overline: string;
   cards: Card[];
   empty: string | null;
-  /** How many still wait for an answer. */
-  waiting: number;
 };
 
 const firstOf = (name: string): string => name.trim().split(/\s+/)[0] || name;
@@ -230,11 +253,40 @@ function cardOf(c: CardFacts, facts: InvestigatorFacts, moved: ReadonlyMap<strin
         : { interested: `${office} is told you are interested. Nothing is committed.`, not_now: "Kept for you. No one is told.", not_for_me: "Kept for you. No one is told." },
     goesTo: inv ? `Your answer goes to ${sender ? `${sender} and their team at ${office}` : office}, and to no one else.` : c.asked ? `You told ${office} you are interested, so a change of answer goes to ${office} too, and to no one else.` : `“Interested” is shared with ${office}. “Not now” and “Not for me” are kept for you alone.`,
     reasonLabel: inv ? `A reason, if you like. ${first} will see it.` : c.asked ? `A reason, if you like. ${office} will see it.` : "A reason, if you like. Only you will see it.",
+    ...(c.plan ? { plan: planOf(c, answer, first, today) } : {}),
+  };
+}
+
+/** The furthest ahead something can be brought back. */
+export const BACK_DAYS_MAX = 730;
+
+/** Pure. The days something can be brought back on: after today and before it is due. Null where there is none left. */
+export function backWindow(c: Pick<CardFacts, "notice" | "limited">, today: string): { min: string; max: string } | null {
+  const campus = c.limited?.internalDue?.slice(0, 10) ?? null;
+  const due = campus && campus >= today ? campus : (c.notice.due?.slice(0, 10) ?? null);
+  const min = addDays(today, 1);
+  const last = addDays(today, BACK_DAYS_MAX);
+  const max = due && due >= today && addDays(due, -1) < last ? addDays(due, -1) : last;
+  return c.notice.bucket !== "closed" && min <= max ? { min, max } : null;
+}
+
+function planOf(c: CardFacts, answer: CardAnswer | null, first: string, today: string): CardPlan {
+  const { saved, back, due } = c.plan!;
+  const days = backWindow(c, today);
+  return {
+    saved,
+    back,
+    backSaid: back ? (due ? `You asked for it back on ${shortDate(back, today)}.` : `It comes back to Today on ${shortDate(back, today)}.`) : null,
+    due,
+    // On what someone sent, they are told of the answer, and the day is part of it. On anything else it stays with the person.
+    offer: days ? { ...days, seen: c.invitation ? `${first} will see this day with your answer.` : "Only you will see this day." } : null,
+    canTakeBack: Boolean(!c.invitation && !c.asked && answer && answer.value !== "interested"),
   };
 }
 
 const rank = (c: CardFacts): number => {
-  const answered = c.invitation ? Boolean(c.invitation.answer) : Boolean(c.own || c.asked);
+  // What they asked to have back stands with what is still open.
+  const answered = !c.plan?.due && (c.invitation ? Boolean(c.invitation.answer) : Boolean(c.own || c.asked));
   return (answered ? 2 : 0) + (c.invitation ? 0 : 1);
 };
 
@@ -287,10 +339,8 @@ export function buildInvestigatorPage(facts: InvestigatorFacts): InvestigatorPag
   return {
     name: facts.person.name,
     office: facts.office,
-    overline: `For you · ${countOf(cards.length, "opportunity", "opportunities")}`,
     cards,
     empty: cards.length ? null : `Nothing is waiting for you. When ${facts.office} sends you an opportunity, or Prospera finds one close to your work, it shows here.`,
-    waiting: cards.filter((c) => !c.answer).length,
   };
 }
 

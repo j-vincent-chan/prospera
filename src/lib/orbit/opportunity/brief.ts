@@ -159,7 +159,9 @@ function callOf(input: BriefInput, large: boolean): Call | null {
     }
   }
 
-  if (block) points.push({ head: cap === 1 ? "One application from campus" : "Campus chooses first", text: block.step === "known" ? "Campus runs an internal selection before anyone can apply." : "This looks like a limited submission. Settle it with campus before asking anyone.", tone: "check" });
+  if (block?.step === "selected") points.push({ head: "Campus has chosen a team", text: "Nobody new is asked unless campus says otherwise.", tone: "check" });
+  else if (block?.step === "open") points.push({ head: "Open to UCSF teams", text: "Confirm the internal deadline with campus before asking anyone.", tone: "check" });
+  else if (block) points.push({ head: cap === 1 ? "One application from campus" : "Campus chooses first", text: block.step === "known" ? "Campus runs an internal selection before anyone can apply." : "This looks like a limited submission. Settle it with campus before asking anyone.", tone: "check" });
   if (large && notice.due) {
     const by = addDays(notice.due, -LARGE_REQUEST.days);
     points.push({ head: "A big budget means an early call", text: by < today ? `It is too late to ask NIH about ${LARGE_REQUEST.amount} or more a year for ${shortDate(notice.due, today)}.` : `At ${LARGE_REQUEST.amount} or more a year in direct costs, contact NIH by ${by === today ? "today" : shortDate(by, today)}.`, tone: "check" });

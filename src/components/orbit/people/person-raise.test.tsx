@@ -9,30 +9,31 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
-const calls = vi.hoisted(() => ({ shortlist: [] as unknown[], aside: [] as unknown[], back: [] as unknown[], detail: [] as unknown[], composer: [] as unknown[] }));
+const calls = vi.hoisted(() => ({ shortlist: [] as unknown[], aside: [] as unknown[], back: [] as unknown[], evidence: [] as unknown[], snooze: [] as unknown[], composer: [] as unknown[] }));
 vi.mock("@/app/actions/orbit-match-actions", () => ({
   shortlistMatchAction: async (input: unknown) => (calls.shortlist.push(input), { ok: true }),
   setAsideMatchAction: async (input: unknown) => (calls.aside.push(input), { ok: true }),
   bringBackMatchAction: async (input: unknown) => (calls.back.push(input), { ok: true }),
-  snoozeMatchAction: async () => ({ ok: true }),
+  snoozeMatchAction: async (input: unknown) => (calls.snooze.push(input), { ok: true, resurfaceOn: null }),
 }));
-vi.mock("@/app/actions/orbit-raise-actions", () => ({
-  loadRaiseDetailAction: async (input: unknown) => {
-    calls.detail.push(input);
-    return {
-      ok: true,
-      detail: {
-        missing: [{ head: "No recent work on repair itself.", text: "The cited papers are about methods." }],
-        helpers: [{ id: "00000000-0000-4000-8000-000000000002", name: "Eli Navarro", href: "/orbit/people/00000000-0000-4000-8000-000000000002", tier: "worth_checking", papers: "6 papers with Maya in Atlas." }],
-        noHelpers: null,
-        insists: ["Clinical trials are not allowed."],
-        insistsMore: false,
-        records: [{ title: "An invented paper", meta: "Last author · 2024", kindWord: "Paper", href: null }],
-        nextDate: "The date after that is Jun 16.",
-      },
-    };
-  },
-}));
+/** What the evidence read answers. By default it is the invented notice's own page, as the server builds it; a test can change a person's facts, hold the answer back, or refuse. */
+const evidence = vi.hoisted(() => ({ facts: {} as Record<string, unknown>, refuse: null as string | null, hold: null as Promise<void> | null }));
+vi.mock("@/app/actions/orbit-raise-actions", async () => {
+  const { fixturePageFacts } = await import("@/lib/orbit/fixtures/opportunity");
+  const { buildOpportunityPage } = await import("@/lib/orbit/opportunity/model");
+  const { matchEvidenceOf } = await import("@/lib/orbit/people/raise-facts");
+  return {
+    loadRaiseDetailAction: async () => ({ ok: false, error: "Not read by this list." }),
+    loadMatchEvidenceAction: async (input: { investigatorId: string; opportunityId: string }) => {
+      calls.evidence.push(input);
+      if (evidence.hold) await evidence.hold;
+      if (evidence.refuse) return { ok: false, error: evidence.refuse };
+      const facts = fixturePageFacts(input.opportunityId, { community: null, includeLeads: false })!;
+      const people = facts.people.map((p) => (p.id === input.investigatorId ? { ...p, ...evidence.facts } : p));
+      return { ok: true, match: matchEvidenceOf(buildOpportunityPage({ ...facts, people }), input.investigatorId)! };
+    },
+  };
+});
 vi.mock("@/app/actions/orbit-write-actions", () => ({
   openComposerAction: async (input: unknown) => (calls.composer.push(input), { ok: false, error: "Fixtures mode: nothing is prepared here." }),
   sendMessageAction: async () => ({ ok: true }),
@@ -49,12 +50,12 @@ import { FIXTURE_NOTICES, FIXTURE_PEOPLE, FIXTURE_TODAY } from "@/lib/orbit/fixt
 import { fixturePersonFacts } from "@/lib/orbit/fixtures/people";
 import { fixtureRaiseNotice, fixtureReadResults, fixtureStoredDetails } from "@/lib/orbit/fixtures/raise";
 import { fixtureResearch } from "@/lib/orbit/fixtures/research";
+import { SET_ASIDE_REASONS } from "@/lib/orbit/opportunity/model";
 import { buildPerson, type OpenRow } from "@/lib/orbit/people/model";
 import { ownFunding } from "@/lib/orbit/people/profile";
 import { groupToRaise } from "@/lib/orbit/people/raise";
 import { raiseFactsOf } from "@/lib/orbit/people/raise-facts";
 import { buildResearch } from "@/lib/orbit/people/research";
-import { REVIEW_REASONS } from "@/lib/review/reasons";
 
 const person = (key: string) => FIXTURE_PEOPLE.find((p) => p.key === key)!;
 const noticeId = (key: string) => FIXTURE_NOTICES.find((n) => n.key === key)!.id;
@@ -68,7 +69,7 @@ function one(key: string, opts: { more?: OpenRow[]; made?: boolean } = {}) {
   const facts = raiseFactsOf({ results: fixtureReadResults(who.id), noticeOf: fixtureRaiseNotice, details: fixtureStoredDetails(who.id), today: FIXTURE_TODAY, calendar: "ucsf", slug: null });
   const general = opts.made === false ? [] : facts.general;
   const raise = groupToRaise({ firstName: page.firstName, today: FIXTURE_TODAY, rows: [...page.open.rows, ...(opts.more ?? [])], general, funding: ownFunding(grants, FIXTURE_TODAY), grants });
-  return <PersonRaise page={page} raise={raise} made={opts.made === false ? null : facts.made} leftOut={facts.leftOut} leftOutMore={facts.leftOutMore} community={null} />;
+  return <PersonRaise page={page} raise={raise} made={opts.made === false ? null : facts.made} leftOut={facts.leftOut} leftOutMore={facts.leftOutMore} />;
 }
 
 const extra = (n: number): OpenRow => ({ opportunityId: `00000000-0000-4000-8000-0000000009${String(n).padStart(2, "0")}`, title: `Invented small notice ${n}`, href: `/orbit/opportunities/x${n}`, why: null, tier: "worth_checking", date: "Sponsor date Mar 1 · 70 days · 46 working", short: false, state: "new", stateWord: "New", evidenceHref: `/orbit/opportunities/x${n}?evidence=y`, write: null, recipientId: null, due: `2027-03-${String(n).padStart(2, "0")}`, working: 46, repliedOn: null, canWrite: true, code: null, ceiling: 100_000, label: "moderate", undecided: true });
@@ -83,6 +84,7 @@ async function mount(child: ReactElement) {
     host.remove();
     vi.unstubAllGlobals();
     for (const list of Object.values(calls)) list.length = 0;
+    Object.assign(evidence, { facts: {}, refuse: null, hold: null });
   });
   await act(async () =>
     root.render(
@@ -99,6 +101,7 @@ const buttons = (root: ParentNode) => Array.from(root.querySelectorAll<HTMLButto
 const button = (root: ParentNode, starts: string) => buttons(root).find((b) => text(b).startsWith(starts));
 const groups = (host: ParentNode) => Array.from(host.querySelectorAll<HTMLElement>("[data-group]"));
 const rowOf = (host: ParentNode, id: string) => host.querySelector<HTMLElement>(`li[data-notice="${id}"]`)!;
+const dialog = () => document.body.querySelector<HTMLElement>('[role="dialog"]');
 const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))));
 
 describe("what to raise", () => {
@@ -120,11 +123,14 @@ describe("what to raise", () => {
     expect(general.dataset.group).toBe("general");
     expect(general.querySelectorAll("li[data-notice]").length).toBe(2);
     expect(button(general, "Shortlist")).toBeUndefined();
-    await click(button(general, "Evidence"));
-    expect(calls.detail).toEqual([]);
+    const unfold = button(general, "Read evidence")!;
+    expect(unfold.getAttribute("aria-expanded")).toBe("false");
+    await click(unfold);
+    expect(calls.evidence).toEqual([]);
+    expect(dialog()).toBeNull();
+    expect(button(general, "Hide evidence")!.getAttribute("aria-expanded")).toBe("true");
     expect(text(general)).toContain("What is missing");
     expect(text(general)).toContain("Open the notice");
-    expect(text(general)).not.toContain("Not for Maya?");
   });
 
   it("shows three in a group, then the rest on “Show the other”", async () => {
@@ -173,39 +179,108 @@ describe("what to raise", () => {
     expect(calls.composer).toEqual([{ opportunityId: noticeId("memory"), people: [person("maya").id] }]);
   });
 
-  it("reads a row's evidence once, when it is first opened", async () => {
+  it("opens the notice page's own evidence panel over the person's page", async () => {
     const host = await mount(one("maya"));
     const row = rowOf(host, noticeId("repair"));
-    const toggle = button(row, "Evidence")!;
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    await click(toggle);
+    const read = button(row, "Read evidence")!;
+    expect(read.className).not.toContain("bg-orbit-act");
+    expect(read.hasAttribute("aria-expanded")).toBe(false);
+    await click(read);
     await settle();
-    expect(calls.detail).toEqual([{ investigatorId: person("maya").id, opportunityId: noticeId("repair"), firstName: "Maya", community: null }]);
-    const said = text(row);
-    for (const part of ["What is missing", "No recent work on repair itself.", "Who could help", "Eli Navarro", "6 papers with Maya in Atlas.", "What the notice insists on", "Clinical trials are not allowed.", "The records this rests on", "An invented paper", "Full evidence", "Not for Maya?"]) expect(said).toContain(part);
-    await click(button(row, "Hide evidence"));
-    await click(button(row, "Evidence"));
+    expect(calls.evidence).toEqual([{ investigatorId: person("maya").id, opportunityId: noticeId("repair") }]);
+    const panel = dialog()!;
+    expect(panel.getAttribute("aria-label")).toBe(`Evidence for ${person("maya").name}`);
+    for (const part of ["Shortlist", "Snooze", "Not a fit"]) expect(button(panel, part)).toBeDefined();
+    expect(text(panel)).toContain("The conversation so far");
+    expect(text(row)).not.toContain("What is missing");
+    await click(panel.querySelector('[aria-label="Close"]'));
+    expect(dialog()).toBeNull();
+    // Opened again, it is read again: a decision can have been made elsewhere in between.
+    await click(button(row, "Read evidence"));
     await settle();
-    expect(calls.detail).toHaveLength(1);
+    expect(calls.evidence).toHaveLength(2);
   });
 
-  it("sets aside with a reason about the pair only, says what was recorded, and Undo brings it back", async () => {
+  it("opens at once and says it is reading, and the keyboard stays on Close when the evidence arrives", async () => {
+    let release = () => {};
+    evidence.hold = new Promise<void>((r) => (release = r));
     const host = await mount(one("maya"));
-    const row = rowOf(host, noticeId("repair"));
-    await click(button(row, "Evidence"));
+    await click(button(rowOf(host, noticeId("repair")), "Read evidence"));
+    expect(text(dialog())).toContain("Reading the evidence…");
+    const close = dialog()!.querySelector<HTMLElement>('[aria-label="Close"]')!;
+    close.focus();
+    await act(async () => release());
     await settle();
-    const offered = buttons(row).map((b) => text(b));
-    for (const r of REVIEW_REASONS.filter((x) => x.scope === "pair")) expect(offered.some((t) => t.startsWith(r.label))).toBe(true);
-    for (const r of REVIEW_REASONS.filter((x) => x.scope !== "pair")) expect(offered.some((t) => t.startsWith(r.label))).toBe(false);
+    expect(text(dialog())).not.toContain("Reading the evidence…");
+    expect(document.activeElement).toBe(close);
+  });
 
-    await click(button(row, "Already aware"));
+  it("says why when the evidence cannot be shown, with the way to the notice", async () => {
+    evidence.refuse = "That notice is no longer in the catalog.";
+    const host = await mount(one("maya"));
+    await click(button(rowOf(host, noticeId("repair")), "Read evidence"));
+    await settle();
+    expect(text(dialog())).toContain("That notice is no longer in the catalog.");
+    expect(dialog()!.querySelector("a")!.getAttribute("href")).toBe(`/orbit/opportunities/${noticeId("repair")}`);
+  });
+
+  it("drops an answer that arrives after another notice was opened", async () => {
+    let release = () => {};
+    evidence.hold = new Promise<void>((r) => (release = r));
+    const host = await mount(one("maya"));
+    await click(button(rowOf(host, noticeId("repair")), "Read evidence"));
+    await click(dialog()!.querySelector('[aria-label="Close"]'));
+    evidence.hold = null;
+    await click(button(rowOf(host, noticeId("memory")), "Read evidence"));
+    await settle();
+    const shown = text(dialog());
+    await act(async () => release());
+    await settle();
+    expect(text(dialog())).toBe(shown);
+  });
+
+  it("sets aside from the panel, reads the panel again, and Undo brings the match back", async () => {
+    const host = await mount(one("maya"));
+    await click(button(rowOf(host, noticeId("repair")), "Read evidence"));
+    await settle();
+    await click(button(dialog()!, "Not a fit"));
+    const wanted = SET_ASIDE_REASONS.find((r) => r.id === "already_aware")!;
+    await act(async () => void Array.from(dialog()!.querySelectorAll<HTMLInputElement>('input[type="radio"]')).find((r) => r.value === wanted.id)!.click());
+    await click(button(dialog()!, "Set aside"));
     await settle();
     expect(calls.aside).toEqual([{ opportunityId: noticeId("repair"), investigatorId: person("maya").id, reason: "already_aware", label: "moderate" }]);
-    expect(text(document.body)).toContain("Set aside for Maya: already aware.");
-    expect(text(document.body)).not.toMatch(/hold back notices like it/i);
+    expect(calls.evidence).toHaveLength(2);
+    expect(text(document.body)).toContain(`Set aside ${person("maya").name}: already aware.`);
     await click(button(document.body, "Undo"));
     await settle();
     expect(calls.back).toEqual([{ opportunityId: noticeId("repair"), investigatorId: person("maya").id }]);
+    expect(calls.evidence).toHaveLength(3);
+  });
+
+  it("reads nothing again when Undo is pressed after the panel was closed", async () => {
+    const host = await mount(one("maya"));
+    await click(button(rowOf(host, noticeId("repair")), "Read evidence"));
+    await settle();
+    await click(button(dialog()!, "Snooze"));
+    await settle();
+    expect(calls.snooze).toHaveLength(1);
+    await click(dialog()!.querySelector('[aria-label="Close"]'));
+    const before = calls.evidence.length;
+    await click(button(document.body, "Undo"));
+    await settle();
+    expect(calls.back).toHaveLength(1);
+    expect(calls.evidence).toHaveLength(before);
+    expect(dialog()).toBeNull();
+  });
+
+  it("opens the composer in the panel's place", async () => {
+    const host = await mount(one("maya"));
+    await click(button(rowOf(host, noticeId("repair")), "Read evidence"));
+    await settle();
+    await click(button(dialog()!, "Write to Maya"));
+    await settle();
+    expect(calls.composer).toEqual([{ opportunityId: noticeId("repair"), people: [person("maya").id] }]);
+    expect(document.body.querySelectorAll('[role="dialog"]').length).toBeLessThanOrEqual(1);
   });
 
   it("says how the list was made, with counts that add up to the number read", async () => {

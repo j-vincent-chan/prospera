@@ -1,4 +1,4 @@
--- Checks migration 20270116100000 (what Insights set aside, and what was seen)
+-- Checks migration 20270119100000 (what Insights set aside, and what was seen)
 -- in a real Postgres. Never run this against a real project: it writes.
 --
 -- In an empty local database, from the repository root:
@@ -40,8 +40,8 @@ CREATE FUNCTION public.is_team_member(p_team UUID) RETURNS BOOLEAN LANGUAGE sql 
   SELECT EXISTS (SELECT 1 FROM public.team_memberships WHERE team_id = p_team AND user_id = auth.uid());
 $$;
 
-\ir ../migrations/20270116100000_orbit_insights_settled.sql
-\ir ../migrations/20270116100000_orbit_insights_settled.sql
+\ir ../migrations/20270119100000_orbit_insights_settled.sql
+\ir ../migrations/20270119100000_orbit_insights_settled.sql
 
 BEGIN; SELECT as_user(:'a');
 INSERT INTO orbit_insights_set_aside (team_id, user_id, finding_key, reason, signature) VALUES (:'team', :'a', 'unasked:all', 'in_hand', 's');

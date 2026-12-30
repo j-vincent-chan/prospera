@@ -2,12 +2,16 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Choices } from "@/components/orbit/investigator/decision-screen";
+import { Choices } from "@/components/orbit/investigator/choices";
+import { useLooking } from "@/components/orbit/investigator/me-key";
+import { LeavePutOff, TakeBack } from "@/components/orbit/investigator/me-plan";
 import { button, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
 import { ME_GROUP_WORD, ME_GROUPS, meLead, type MeGroup } from "@/lib/orbit/investigator/me-words";
 import type { Card } from "@/lib/orbit/investigator/model";
 import type { MeRow, MeToday } from "@/lib/orbit/investigator/today";
-import { ownPursuitPath, ownOpportunityPath } from "@/lib/orbit/links/paths";
+import { EarlierMessages, WaitingMessages } from "@/components/orbit/talk/me-messages";
+import type { MeTalkRow } from "@/lib/orbit/talk/model";
+import { opportunityPath, pursuitPath } from "@/lib/orbit/links/paths";
 import { keepPlaces } from "@/lib/orbit/today-settle";
 import { headlineOf } from "@/lib/orbit/today-words";
 import { cn } from "@/lib/utils/cn";
@@ -28,6 +32,7 @@ const pill = "inline-flex min-h-[40px] items-center gap-2 rounded-full border px
 const label = cn(overline, "text-orbit-muted");
 const EMPTY: Record<MeGroup, string> = {
   waiting: "No one is waiting for an answer from you.",
+  back: "Nothing you put off is back today.",
   found: "Nothing found for you is waiting to be looked at.",
   answered: "You have not answered anything that is still open.",
 };
@@ -35,7 +40,8 @@ const EMPTY: Record<MeGroup, string> = {
 type Rows = Record<MeGroup, MeRow[]>;
 
 /** `chart` is the person's time and money, which the server may still be finishing when the list is already here. */
-export function MeTodayScreen({ token, page, chart = null }: { token: string; page: MeToday; chart?: ReactNode }) {
+export function MeTodayScreen({ token, page, chart = null, talks = [], talkUnread = false }: { token: string; page: MeToday; chart?: ReactNode; /** Every conversation with the office. */ talks?: readonly MeTalkRow[]; /** The conversations could not be read. */ talkUnread?: boolean }) {
+  const looking = useLooking();
   const [group, setGroup] = useState<MeGroup>(() => ME_GROUPS.find((g) => page.rows[g].length) ?? "waiting");
   const [answering, setAnswering] = useState<string | null>(null);
   const [done, setDone] = useState<ReadonlySet<string>>(() => new Set());
@@ -47,7 +53,7 @@ export function MeTodayScreen({ token, page, chart = null }: { token: string; pa
   // The server has answered again. An answered row stays where it was; the Answered list is the server's own.
   if (seen !== page.rows) {
     setSeen(page.rows);
-    setRows({ waiting: keepPlaces(rows.waiting, page.rows.waiting, done), found: keepPlaces(rows.found, page.rows.found, done), answered: page.rows.answered });
+    setRows({ waiting: keepPlaces(rows.waiting, page.rows.waiting, done), back: keepPlaces(rows.back, page.rows.back, done), found: keepPlaces(rows.found, page.rows.found, done), answered: page.rows.answered });
   }
 
   const find = (id: string) => list.current?.querySelector<HTMLElement>(`[data-row="${id}"]`) ?? null;
@@ -60,14 +66,19 @@ export function MeTodayScreen({ token, page, chart = null }: { token: string; pa
   const answered = useMemo(() => new Map(page.rows.answered.map((r) => [r.id, r])), [page.rows.answered]);
   const settledHere = (g: MeGroup, id: string) => g !== "answered" && done.has(id);
   const counts = useMemo<Record<MeGroup, number>>(() => {
-    const left = (g: "waiting" | "found") => rows[g].filter((r) => !done.has(r.id)).length;
-    return { waiting: left("waiting"), found: left("found"), answered: page.rows.answered.length };
+    const left = (g: "waiting" | "back" | "found") => rows[g].filter((r) => !done.has(r.id)).length;
+    return { waiting: left("waiting"), back: left("back"), found: left("found"), answered: page.rows.answered.length };
   }, [rows, done, page.rows.answered]);
 
   const finish = (id: string) => {
     last.current = id;
     setAnswering(null);
     setDone((s) => new Set(s).add(id));
+  };
+  /** The answer is gone, so the row is one to answer again. */
+  const reopen = (id: string) => {
+    last.current = id;
+    setDone((s) => new Set(Array.from(s).filter((x) => x !== id)));
   };
   const choices = (card: Card, onDone: () => void) => (
     <div className="mt-2 border-t border-orbit-rule pt-4">
@@ -89,7 +100,9 @@ export function MeTodayScreen({ token, page, chart = null }: { token: string; pa
             </span>
             <span role="status" className="min-w-0 flex-[1_1_240px] text-orbit-text">
               <span className="font-semibold text-orbit-ink">{r.card.title}.</span> {now?.answer?.said ?? "Saved."}
+              {now?.plan?.backSaid ? ` ${now.plan.backSaid}` : ""}
             </span>
+            {now && !changing ? <TakeBack card={now} onDone={() => reopen(r.id)} /> : null}
             {now && !changing ? (
               <button type="button" className={quiet} onClick={() => setAnswering(r.id)}>
                 Change my answer<span className="sr-only">: {r.card.title}</span>
@@ -119,7 +132,7 @@ export function MeTodayScreen({ token, page, chart = null }: { token: string; pa
         <div className="flex min-w-0 flex-col gap-2">
           <p className={cn(overline, "text-orbit-blue")}>{r.over}</p>
           <h2 className="max-w-[820px] text-balance font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">
-            <Link href={ownOpportunityPath(r.id)} prefetch={false} className="text-orbit-ink hover:text-orbit-ink hover:underline hover:decoration-1 hover:underline-offset-4">
+            <Link href={opportunityPath(token, r.id)} prefetch={false} className="text-orbit-ink hover:text-orbit-ink hover:underline hover:decoration-1 hover:underline-offset-4">
               {card.title}
             </Link>
           </h2>
@@ -138,42 +151,49 @@ export function MeTodayScreen({ token, page, chart = null }: { token: string; pa
             <p className="text-[15px] text-orbit-text">
               {card.answer.said}
               {card.answer.reason ? ` Your reason: “${card.answer.reason}”` : ""}
+              {card.plan?.backSaid && !card.plan.due ? ` ${card.plan.backSaid}` : ""}
             </p>
           ) : null}
           {r.why ? <p className="text-[13px] text-orbit-muted">{r.why}</p> : null}
           {open ? choices(card, () => (group === "answered" ? setAnswering(null) : finish(r.id))) : null}
         </div>
         <div className="flex flex-col items-stretch gap-2">
-          <Link href={ownOpportunityPath(r.id)} prefetch={false} className={cn(card.answer ? button : primary, stacked)}>
-            {card.answer ? "Open it" : "See if it is worth it"}
+          <Link href={opportunityPath(token, r.id)} prefetch={false} className={cn(card.answer && !card.plan?.due ? button : primary, stacked)}>
+            {card.answer && !card.plan?.due ? "Open it" : "See if it is worth it"}
             <span className="sr-only">: {card.title}</span>
           </Link>
-          <button type="button" aria-expanded={open} onClick={() => setAnswering(open ? null : r.id)} className={cn(button, stacked)}>
+          {looking ? null : <button type="button" aria-expanded={open} onClick={() => setAnswering(open ? null : r.id)} className={cn(button, stacked)}>
             {open ? "Close my answer" : card.answer ? "Change my answer" : "Answer"}
             <span className="sr-only">: {card.title}</span>
-          </button>
+          </button>}
+          {group === "back" ? <LeavePutOff card={card} onDone={() => finish(r.id)} className={stacked} /> : null}
+          {group === "answered" ? <TakeBack card={card} /> : null}
         </div>
       </li>
     );
   };
 
   const shownRows = rows[group];
+  const messages = talks.filter((t) => t.waiting).length;
   return (
     <div className="flex flex-col">
       <header className="flex flex-col gap-2.5 pb-7 pt-[clamp(18px,2.4vw,34px)]">
         <p className={cn(overline, "text-orbit-blue")}>{page.dateLine}</p>
         <h1 className="max-w-[1100px] text-balance font-orbit-serif text-orbit-h1 font-[450] text-orbit-ink" aria-live="polite">
-          {headlineOf(counts.waiting)}
+          {headlineOf(counts.waiting + counts.back + messages)}
         </h1>
-        <p className="max-w-[900px] text-orbit-lead text-orbit-text">{page.empty ?? meLead(counts, page.office)}</p>
+        <p className="max-w-[900px] text-orbit-lead text-orbit-text">{messages ? (messages === 1 ? "A message waits for your answer. " : `${messages} messages wait for your answer. `) : ""}
+          {page.empty ?? meLead(counts, page.office)}</p>
       </header>
+
+      <WaitingMessages rows={talks} unread={talkUnread} />
 
       {chart}
 
       {page.empty ? null : (
         <>
           <div role="group" aria-label="Show" className="flex flex-wrap gap-2 border-t border-orbit-rule py-3">
-            {ME_GROUPS.map((g) => (
+            {ME_GROUPS.filter((g) => g !== "back" || page.rows.back.length || rows.back.length).map((g) => (
               <button key={g} type="button" aria-pressed={group === g} onClick={() => setGroup(g)} className={cn(pill, group === g ? "border-orbit-ink text-orbit-ink" : "border-orbit-line text-orbit-text hover:text-orbit-ink")}>
                 {ME_GROUP_WORD[g]} <span className="font-orbit-mono text-[11.5px] text-orbit-muted">{counts[g]}</span>
               </button>
@@ -201,7 +221,7 @@ export function MeTodayScreen({ token, page, chart = null }: { token: string; pa
               <li key={m.id} className="grid items-baseline gap-x-6 gap-y-0.5 border-t border-orbit-rule py-3 min-[901px]:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto]">
                 <span className="text-[15px] font-semibold text-orbit-ink">{m.title}</span>
                 <span className="text-[15px] text-orbit-text">{m.text}</span>
-                <Link href={ownPursuitPath(m.id)} prefetch={false} className={quiet}>
+                <Link href={pursuitPath(token, m.id)} prefetch={false} className={quiet}>
                   Open Pursuits<span className="sr-only">: {m.title}</span>
                 </Link>
               </li>
@@ -210,8 +230,10 @@ export function MeTodayScreen({ token, page, chart = null }: { token: string; pa
         ) : null}
       </section>
 
+      <EarlierMessages rows={talks} />
+
       <p className="max-w-[900px] pb-2 pt-10 text-[13px] text-orbit-muted">
-        What a person sent you comes first: close dates, then whoever has waited longest. Days “to spare” are the working days left beyond what an application usually takes, which is an estimate. Opening anything here tells no one.
+        What a person sent you comes first: close dates, then whoever has waited longest. Days “to spare” are the working days left beyond what an application usually takes, which is an estimate.{page.away ? " Weeks you marked as away are left out of every count." : ""}{page.unread ? " Your weeks away and saved opportunities could not be read just now, so no week is left out." : ""} Opening anything here tells no one.
       </p>
     </div>
   );

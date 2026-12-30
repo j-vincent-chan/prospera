@@ -78,7 +78,7 @@ describe("who may decide", () => {
   it.each(every)("a member is enough, and Orbit's pages are refreshed: %s", async (_n, run) => {
     expect(await run()).toMatchObject({ ok: true });
     expect(world.guardAsks).toEqual(["member"]);
-    expect(world.paths).toEqual([`/orbit/opportunities/${NOTICE}`, "/orbit/opportunities", "/orbit"]);
+    expect(world.paths).toEqual([`/orbit/opportunities/${NOTICE}`, "/orbit/opportunities", "/orbit", "/orbit/all", "/orbit/activity"]);
   });
   it.each(every)("an id that is not an id goes nowhere: %s", async () => {
     expect(await shortlistMatchAction({ opportunityId: "x", investigatorId: PERSON })).toEqual({ ok: false, error: "Invalid request." });

@@ -13,8 +13,8 @@
  *     Outreach sender wrote, and the person's place on each notice;
  *   - what Prospera found for them: the profile's own reader
  *     (`loadInvestigatorFitSurface`) asked as an investigator, which leaves
- *     out possible leads. From each row this file takes the titles of the
- *     person's cited records and nothing else: not the reason, the gap, the
+ *     out possible leads. From each row this file takes the titles and the
+ *     numbers of the person's cited records and nothing else: not the reason, the gap, the
  *     tier or the score;
  *   - their own earlier answers;
  *   - the notices themselves, from the catalog the lists read.
@@ -26,11 +26,13 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadTeamFitEngine } from "@/lib/fit/flag";
 import { loadInvestigatorFitSurface } from "@/lib/fit/investigator-fits";
 import { resolveNoticeLinks } from "@/lib/funding-opportunities/notice-links";
-import { fromResponse, isPursuitStage, MAX_CARDS, type Answer, type AskedFact, type CardFacts, type CitedFact, type InvestigatorFacts, type InvitationFact, type PursuitStage } from "@/lib/orbit/investigator/model";
+import { fromResponse, isPursuitStage, MAX_CARDS, type Answer, type AskedFact, type CardFacts, type CitedFact, type CitedNumbers, type InvestigatorFacts, type InvitationFact, type PursuitStage } from "@/lib/orbit/investigator/model";
 import { readOwnAnswers } from "@/lib/orbit/investigator/private";
+import type { SavedNotice } from "@/lib/orbit/investigator/opportunities";
 import type { ResolvedLink } from "@/lib/orbit/links/store";
 import { CATALOG_COLUMNS, CATALOG_SOURCE, toCatalogNotice, type CatalogRow } from "@/lib/orbit/opportunities/catalog";
 import { citedKind } from "@/lib/orbit/opportunity/model";
+import { citedAwardsAndTrials, citedPmids } from "@/lib/orbit/people/raise-facts";
 import { loadOverlays } from "@/lib/orbit/today-load";
 import { matchKey } from "@/lib/review/decisions";
 import { loadTeamDecisions } from "@/lib/review/queries";
@@ -42,6 +44,13 @@ const READ_AT_ONCE = 100;
 const KIND_WORD = { paper: "Paper", award: "Award", trial: "Trial", record: "Record" } as const;
 
 const one = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? (v[0] ?? null) : (v ?? null));
+
+/** The records' own numbers, read from the titles stored with the match by the rule the office's profile uses. Nothing is matched by title. */
+function numbersOf(items: ReadonlyArray<{ id: string; title: string }>): CitedNumbers {
+  const ids = items.map((i) => i.id);
+  const titles = Object.fromEntries(items.map((i) => [i.id, i.title]));
+  return { pmids: citedPmids(ids, titles), ...citedAwardsAndTrials(ids, titles) };
+}
 
 type SentRow = {
   id: string;
@@ -63,8 +72,12 @@ type NoticeRow = CatalogRow & { guide_url?: string | null; guide_fetch_status?: 
  * `kept: true` also reads what the person answered and the page no longer
  * holds, chiefly notices that have closed since. Pursuits shows them. They
  * come back apart from the cards, which are the same with it or without it.
+ *
+ * `back` names notices the person asked to have back by today. Those they
+ * did answer, and that are still open, are cards again even where nothing
+ * finds them any more. The names come from their own plan, never a request.
  */
-export async function loadInvestigatorFacts(admin: SupabaseClient, link: Pick<ResolvedLink, "investigatorId" | "teamId">, today: string, opts: { own?: boolean; kept?: boolean } = {}): Promise<InvestigatorFacts | null> {
+export async function loadInvestigatorFacts(admin: SupabaseClient, link: Pick<ResolvedLink, "investigatorId" | "teamId">, today: string, opts: { own?: boolean; kept?: boolean; back?: readonly string[] } = {}): Promise<InvestigatorFacts | null> {
   const { investigatorId, teamId } = link;
   const [person, team, places, sent, own, engine] = await Promise.all([
     admin.from("investigators").select("id, full_name").eq("id", investigatorId).maybeSingle(),
@@ -104,6 +117,7 @@ export async function loadInvestigatorFacts(admin: SupabaseClient, link: Pick<Re
 
   // What Prospera found: the profile's own reader, asked as an investigator.
   const cited = new Map<string, CitedFact[]>();
+  const numbers = new Map<string, CitedNumbers>();
   const found: string[] = [];
   if (engine === "fit-v1" || engine === "fit-v3") {
     const [surface, decisions] = await Promise.all([
@@ -111,7 +125,8 @@ export async function loadInvestigatorFacts(admin: SupabaseClient, link: Pick<Re
       loadTeamDecisions(admin, teamId).catch(() => ({ available: false, byKey: new Map() })),
     ]);
     for (const row of surface?.recommended ?? []) {
-      // Only the titles of the person's own cited records are taken from the row.
+      // Only the titles and numbers of the person's own cited records are taken from the row.
+      numbers.set(row.opportunityId, numbersOf(row.disclosure.items));
       cited.set(row.opportunityId, row.disclosure.items.map((item) => ({ title: item.title, meta: item.meta?.trim() || null, kindWord: KIND_WORD[citedKind(item)] })));
       if (invitations.has(row.opportunityId)) continue;
       const decision = decisions.byKey.get(matchKey(row.opportunityId, investigatorId));
@@ -122,8 +137,10 @@ export async function loadInvestigatorFacts(admin: SupabaseClient, link: Pick<Re
     }
   }
 
-  const ids = Array.from(new Set([...Array.from(invitations.keys()), ...Array.from(asked.keys()), ...found])).slice(0, MAX_CARDS * 2);
-  const keptIds = opts.kept ? keepable({ invitations, asked, own, stageOf: (id) => placedOn.get(id)?.pursuit_stage ?? null }) : [];
+  const answeredBefore = opts.kept || opts.back?.length ? keepable({ invitations, asked, own, stageOf: (id) => placedOn.get(id)?.pursuit_stage ?? null }) : [];
+  const back = answeredBefore.filter((id) => opts.back?.includes(id));
+  const ids = Array.from(new Set([...back, ...Array.from(invitations.keys()), ...Array.from(asked.keys()), ...found])).slice(0, MAX_CARDS * 2);
+  const keptIds = opts.kept ? answeredBefore : [];
   const first = new Set(ids);
   const wanted = [...ids, ...keptIds.filter((id) => !first.has(id))];
   const kept = opts.kept ? { kept: [] as CardFacts[] } : {};
@@ -146,6 +163,7 @@ export async function loadInvestigatorFacts(admin: SupabaseClient, link: Pick<Re
       noticeUrl: resolveNoticeLinks(row).primary?.url ?? null,
       invitation: invitations.get(row.id) ?? null,
       cited: cited.get(row.id) ?? [],
+      ...(numbers.has(row.id) ? { numbers: numbers.get(row.id) } : {}),
       limited: overlay ? { cap: overlay.cap, internalDue: overlay.internalDue } : null,
       own: own.get(row.id) ?? null,
       asked: asked.get(row.id) ?? null,
@@ -154,6 +172,15 @@ export async function loadInvestigatorFacts(admin: SupabaseClient, link: Pick<Re
     });
   }
   return { today, person: { name: who.full_name }, office: office.name, cards, ...kept };
+}
+
+/** What the person saved, as the catalog has it now, for their own Opportunities page. The ids come from their own plan. */
+export async function loadSavedNotices(admin: SupabaseClient, ids: readonly string[], today: string): Promise<SavedNotice[]> {
+  if (!ids.length) return [];
+  const parts = Array.from({ length: Math.ceil(ids.length / READ_AT_ONCE) }, (_, i) => ids.slice(i * READ_AT_ONCE, (i + 1) * READ_AT_ONCE));
+  const [overlays, ...read] = await Promise.all([loadOverlays(admin), ...parts.map((some) => admin.from(CATALOG_SOURCE).select(`${CATALOG_COLUMNS}, guide_url, guide_fetch_status, source_system, source_opportunity_id, raw_payload_json`).in("id", some))]);
+  const byId = new Map(read.flatMap((r) => (r.data ?? []) as unknown as NoticeRow[]).map((row) => [row.id, row]));
+  return ids.flatMap((id) => { const row = byId.get(id); return row ? [{ notice: toCatalogNotice(row, today), noticeUrl: resolveNoticeLinks(row).primary?.url ?? null, limited: overlays.has(id) }] : []; });
 }
 
 /** Pure. What the person said yes or "not now" to, and what the office has recorded a stage on after writing to them. */

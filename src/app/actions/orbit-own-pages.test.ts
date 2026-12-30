@@ -4,7 +4,7 @@
  * opens: the person stored for it, and never anyone else. Nobody is real.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { addDirectionAction, answerCardAction, notMyLinkAction, searchOpenAction } from "@/app/actions/orbit-investigator-actions";
+import { addDirectionAction, answerCardAction, notMyLinkAction, searchListAction } from "@/app/actions/orbit-investigator-actions";
 import { ELI, FOUND, MAYA, OTHER_TEAM, seed, TEAM } from "@/lib/orbit/investigator/__support__/world";
 import { readSharedInterest } from "@/lib/orbit/investigator/private";
 import { hasInvestigatorView, openAccountPages, resolveAccount } from "@/lib/orbit/links/account";
@@ -72,7 +72,7 @@ describe("what it may do there", () => {
       world.team = team;
       expect(await answerCardAction(PASS)).toEqual(INVALID);
       expect(await addDirectionAction({ token: OWN_ACCOUNT, body: "Something new", shared: false })).toEqual(INVALID);
-      expect(await searchOpenAction({ token: OWN_ACCOUNT, query: "immune" })).toEqual(INVALID);
+      expect((await searchListAction({ token: OWN_ACCOUNT, query: "immune", quick: [], order: "first", calendar: "ucsf" })).ok).toBe(false);
     }
     expect(db.writes).toEqual([]);
   });

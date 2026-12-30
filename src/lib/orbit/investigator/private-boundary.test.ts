@@ -48,16 +48,17 @@ describe("who can reach a private answer", () => {
     // Plan PR 10 adds the person's other pages, all behind the same link: Pursuits, and My research through its own loader.
     // An account that is also an investigator reads its own pages at /orbit/me, from the row stored for it.
     expect(naming("loadInvestigatorFacts")).toEqual([
-      "src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx",
-      "src/app/(orbit-public)/i/[token]/page.tsx",
-      "src/app/(orbit-public)/i/[token]/pursuits/page.tsx",
       "src/app/actions/orbit-investigator-actions.ts",
+      // Messages (step 9): the person's own pages, or, for the office, the same with `own: false`.
+      "src/app/actions/orbit-talk-actions.ts",
+      // The pages, for an account and for a personal link alike (step 10).
+      "src/components/orbit/investigator/me-pages.tsx",
       "src/lib/orbit/brief/run.ts",
       "src/lib/orbit/investigator/load.ts",
       "src/lib/orbit/investigator/research.ts",
       "src/lib/orbit/investigator/view-as.ts",
     ]);
-    expect(naming("loadMyResearch")).toEqual(["src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/app/(orbit-public)/i/[token]/research/page.tsx", "src/lib/orbit/investigator/research.ts", "src/lib/orbit/investigator/view-as.ts"]);
+    expect(naming("loadMyResearch")).toEqual(["src/components/orbit/investigator/me-pages.tsx", "src/lib/orbit/investigator/research.ts", "src/lib/orbit/investigator/view-as.ts"]);
   });
 
   it("“outside my work” is read and cleared from the person's own pages only", () => {
@@ -83,7 +84,7 @@ describe("who can reach a private answer", () => {
 
   it("an investigator's search is sent in a request's body, and “I’m interested” is the only thing it can write to the office", () => {
     // The words never go into an address: no router, no search parameters, no link carrying them. Nor into the browser's own storage.
-    for (const path of ["src/components/orbit/investigator/search-screen.tsx", "src/components/orbit/investigator/me-opportunities-screen.tsx"]) {
+    for (const path of ["src/components/orbit/investigator/me-opportunities-screen.tsx"]) {
       expect(sources.find((f) => f.path === path)!.text, path).not.toMatch(/useRouter|useSearchParams|\?q=|encodeURIComponent|history\.|localStorage|sessionStorage/);
     }
     expect(naming("recordSearchInterest")).toEqual(["src/app/actions/orbit-investigator-actions.ts", "src/lib/orbit/investigator/interest.ts"]);
@@ -132,12 +133,19 @@ describe("who can reach a private answer", () => {
     expect(account).not.toMatch(/\.(insert|update|upsert|delete)\(/);
   });
 
-  it("the redesigned view adds no reader, and a personal link does not ask for it", () => {
-    expect(naming("investigatorV2On")).toEqual(["src/app/(orbit-me)/layout.tsx", "src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/app/actions/orbit-investigator-actions.ts", "src/lib/orbit/investigator/redesign-on.ts"]);
-    expect(naming("buildMeToday")).toEqual(["src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/components/orbit/investigator/me-today-screen.tsx", "src/lib/orbit/investigator/opportunities.ts", "src/lib/orbit/investigator/today.ts"]);
+  it("the view is built in one place, for an account and for a personal link, and adds no reader", () => {
+    // The older screens and the setting that chose between them are gone.
+    expect(sources.filter((f) => !isTest(f.path) && /INVESTIGATOR_V2|investigator\/(pursuits|research|record|search|decision)-screen"/.test(f.text)).map((f) => f.path)).toEqual([]);
+    expect(naming(" mePage(")).toEqual(["src/app/(orbit-as)/orbit/as/[[...page]]/page.tsx", "src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/components/orbit/investigator/link-page.tsx", "src/components/orbit/investigator/me-pages.tsx"]);
+    // On a personal link the token is checked before anything is read, and the person is the one that link was made for.
+    const linked = sources.find((f) => f.path === "src/components/orbit/investigator/link-page.tsx")!.text;
+    expect(linked.indexOf("openInvestigatorPage(token)")).toBeGreaterThan(0);
+    expect(linked.indexOf("if (!opened) return")).toBeLessThan(linked.indexOf("await mePage("));
+    expect(naming("linkPage(").filter((p) => !p.includes("(orbit-public)/i/[token]/"))).toEqual(["src/components/orbit/investigator/link-page.tsx"]);
+    expect(naming("buildMeToday")).toEqual(["src/components/orbit/investigator/me-pages.tsx", "src/components/orbit/investigator/me-today-screen.tsx", "src/lib/orbit/investigator/opportunities.ts", "src/lib/orbit/investigator/today.ts"]);
     // Step 2: the opportunity page, and the one reader of a notice's text for it.
-    expect(naming("buildMeOpportunity")).toEqual(["src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/components/orbit/investigator/me-opportunity-screen.tsx", "src/lib/orbit/investigator/opportunity-load.ts", "src/lib/orbit/investigator/opportunity.ts"]);
-    expect(naming("loadNoticeDetail")).toEqual(["src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/lib/orbit/fixtures/investigator.ts", "src/lib/orbit/investigator/opportunity-load.ts"]);
+    expect(naming("buildMeOpportunity")).toEqual(["src/components/orbit/investigator/me-opportunity-screen.tsx", "src/components/orbit/investigator/me-pages.tsx", "src/lib/orbit/investigator/opportunity-load.ts", "src/lib/orbit/investigator/opportunity.ts"]);
+    expect(naming("loadNoticeDetail")).toEqual(["src/components/orbit/investigator/me-pages.tsx", "src/lib/orbit/fixtures/investigator.ts", "src/lib/orbit/investigator/opportunity-load.ts"]);
     // Pure rules: no database, and nothing from the assessment.
     expect(sources.find((f) => f.path === "src/lib/orbit/investigator/today.ts")!.text).not.toMatch(/supabase|@\/lib\/fit|tiers|\.from\(/);
   });
@@ -158,6 +166,13 @@ describe("who can reach a private answer", () => {
       expect(calls[0], loader).toContain("own: false");
     }
     expect(text).not.toMatch(/readOwn|readOutside|\.(insert|update|upsert|delete)\(/);
+    // The pages know someone looking by the token, and then read only through this file (step 10's follow-up).
+    const pages = sources.find((f) => f.path === "src/components/orbit/investigator/me-pages.tsx")!.text;
+    expect(pages).toContain("const looking = isViewAs(token);");
+    expect(pages).toContain("isViewAs(token) ? NO_PLAN : opened ? readOwnPlan(");
+    expect(pages.match(/readOwnPlan\(/g)).toHaveLength(1);
+    for (const [loader, instead] of [["loadInvestigatorFacts", "loadFactsAs"], ["loadMyResearch", "loadResearchAs"]] as const) for (const line of pages.split("\n").filter((l) => l.includes(`${loader}(`))) expect(line.indexOf(`${instead}(`), line).toBeGreaterThan(-1);
+    for (const line of pages.split("\n").filter((l) => l.includes("loadInvestigatorFacts("))) expect(line.trimStart().startsWith("const read = looking ?"), line).toBe(true);
     expect(naming("investigator_viewers")).toEqual(["src/lib/orbit/investigator/view-as.ts"]);
     expect(naming("openViewAs")).toEqual(["src/app/(orbit-as)/orbit/as/[[...page]]/page.tsx", "src/lib/orbit/investigator/view-as.ts"]);
   });
@@ -168,23 +183,94 @@ describe("who can reach a private answer", () => {
   });
 
   it("what they answered on closed notices is read for Pursuits alone, and never the office's own notes", () => {
-    expect(naming("kept: true")).toEqual(["src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/lib/orbit/investigator/load.ts"]);
-    expect(naming("buildMePursuits")).toEqual(["src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/components/orbit/investigator/me-pursuits-screen.tsx", "src/lib/orbit/investigator/me-pursuits.ts"]);
+    expect(naming("kept: true")).toEqual(["src/app/actions/orbit-talk-actions.ts", "src/components/orbit/investigator/me-pages.tsx", "src/lib/orbit/investigator/load.ts", "src/lib/orbit/investigator/view-as.ts"]);
+    expect(naming("buildMePursuits")).toEqual(["src/components/orbit/investigator/me-pages.tsx", "src/components/orbit/investigator/me-pursuits-screen.tsx", "src/lib/orbit/investigator/me-pursuits.ts"]);
     for (const f of sources.filter((x) => !isTest(x.path) && /^src\/(lib|components)\/orbit\/investigator\//.test(x.path))) expect(f.text, f.path).not.toMatch(/next_step|pursuit_note|pursuit_outcome/);
     for (const path of ["src/lib/orbit/investigator/me-pursuits.ts", "src/components/orbit/investigator/me-pursuits-screen.tsx"]) expect(sources.find((f) => f.path === path)!.text, path).not.toMatch(/supabase|@\/lib\/fit|orbit\/tiers|opportunity\/load"|\.from\(|Action\(/);
   });
 
-  it("the chart on Today reads one person's own grants, from the account's stored row, and nothing from the assessment", () => {
-    expect(naming("loadMeGrants")).toEqual(["src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/lib/orbit/investigator/time-load.ts"]);
+  it("the chart on Today reads one person's own grants, from the account's stored row or the link, and nothing from the assessment", () => {
+    expect(naming("loadMeGrants")).toEqual(["src/components/orbit/investigator/me-pages.tsx", "src/lib/orbit/investigator/time-load.ts"]);
     expect(naming("readAtlasGrants")).toEqual(["src/lib/orbit/investigator/time-load.ts", "src/lib/orbit/people/atlas-source.ts"]);
     const text = (path: string) => sources.find((f) => f.path === path)!.text;
-    expect(text("src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx")).toContain("loadMeGrants(opened.admin, opened.link, context.today)");
+    expect(text("src/components/orbit/investigator/me-pages.tsx")).toContain("loadMeGrants(opened.admin, opened.link, context.today)");
     expect(text("src/lib/orbit/investigator/time-load.ts")).not.toMatch(/readAtlasRecord|readAtlasList|@\/lib\/fit|\.(insert|update|upsert|delete)\(/);
     for (const path of ["src/lib/orbit/investigator/time.ts", "src/lib/orbit/investigator/time-layout.ts", "src/components/orbit/investigator/me-time-chart.tsx"]) expect(text(path), path).not.toMatch(/supabase|@\/lib\/fit|orbit\/tiers|opportunity\/load"|(?<!Array)\.from\(|Action\(|localStorage|sessionStorage|document\.cookie/);
   });
 
+  it("My research reads one person's own record, from the account's stored row or the link, and brings no word for a fit to the page", () => {
+    expect(naming("loadMeRecord")).toEqual(["src/components/orbit/investigator/me-pages.tsx", "src/lib/orbit/investigator/me-research-load.ts"]);
+    expect(naming("buildMeResearch")).toEqual(["src/components/orbit/investigator/me-pages.tsx", "src/components/orbit/investigator/me-research-screen.tsx", "src/lib/orbit/investigator/me-research.ts"]);
+    const text = (path: string) => sources.find((f) => f.path === path)!.text;
+    const page = text("src/components/orbit/investigator/me-pages.tsx");
+    expect(page).toContain("loadMeRecord(opened.admin, opened.link, context.today)");
+    expect(page).toContain("loadMyResearch(opened.admin, opened.link, context.today)");
+    // Who the person is connected with is not asked for, and nothing is written.
+    expect(text("src/lib/orbit/investigator/me-research-load.ts")).toContain("readAtlasRecord(admin, link.investigatorId, { alone: true })");
+    expect(text("src/lib/orbit/investigator/me-research-load.ts")).not.toMatch(/@\/lib\/fit|\.(insert|update|upsert|delete)\(/);
+    expect(text("src/lib/orbit/investigator/me-research.ts")).not.toMatch(/supabase|@\/lib\/fit|orbit\/tiers|people\/raise|opportunity\/load"|(?<!Array)\.from\(/);
+    // The screen, and the pieces of the office's profile it shares.
+    for (const path of ["src/components/orbit/investigator/me-research-screen.tsx", "src/components/orbit/investigator/me-ring.tsx", "src/components/orbit/people/career-drawing.tsx", "src/components/orbit/people/paper-list.tsx", "src/components/orbit/people/profile-parts.tsx"]) expect(text(path), path).not.toMatch(/person-raise|tier-mark|orbit\/tiers|TIER_|@\/lib\/fit|supabase|Action\(|localStorage|sessionStorage|document\.cookie/);
+  });
+
+  it("My record writes through the two correction actions alone, reads one person's own record, and never touches a fit", () => {
+    const text = (path: string) => sources.find((f) => f.path === path)!.text;
+    expect(naming("loadRecordFacts").filter((p) => /\(orbit-me\)|me-/.test(p))).toEqual(["src/components/orbit/investigator/me-pages.tsx"]);
+    expect(text("src/components/orbit/investigator/me-pages.tsx")).toContain("loadRecordFacts(opened.admin, opened.link, context.today)");
+    expect(text("src/lib/orbit/record/load.ts")).toContain("readAtlasRecord(admin, link.investigatorId, { alone: true })");
+    const screen = text("src/components/orbit/investigator/me-record-screen.tsx");
+    expect(Array.from(new Set(screen.match(/\b\w+Action\b/g)))).toEqual(["saveCorrectionAction", "undoCorrectionAction"]);
+    expect(screen).not.toMatch(/@\/lib\/fit|tier|supabase|console\.|localStorage|sessionStorage|document\.cookie/i);
+    expect(text("src/lib/orbit/investigator/me-record.ts")).not.toMatch(/@\/lib\/fit|supabase|console\.|(?<!Array)\.from\(/);
+    // A correction never reaches matching: nothing that grades or lists matches reads one.
+    expect(sources.filter((f) => !isTest(f.path) && /record_corrections|record\/(store|rules)"/.test(f.text) && /^src\/lib\/(fit|review|outreach)\//.test(f.path)).map((f) => f.path)).toEqual([]);
+  });
+
+  it("a person's own plans are named by one file and reached from their own pages alone: no strategist's page, export, email, scheduled job or matching", () => {
+    const store = "src/lib/orbit/investigator/plan-store.ts";
+    const [actions, page] = ["src/app/actions/orbit-investigator-actions.ts", "src/components/orbit/investigator/me-pages.tsx"];
+    expect(naming("investigator_away_weeks")).toEqual([store]);
+    expect(naming("investigator_notice_notes")).toEqual([store]);
+    // Whatever way in there is to that file, these two are the only ones who take it.
+    expect(naming("investigator/plan-store")).toEqual([actions, page]);
+    expect(naming("readOwnPlan")).toEqual([actions, page, store]);
+    // Neither the brief nor someone else looking lays a plan over a page, and the loader they share reads none.
+    expect(naming("withPlan")).toEqual([actions, page, "src/lib/orbit/investigator/plan.ts"]);
+    const text = (path: string) => sources.find((f) => f.path === path)!.text;
+    expect(text("src/lib/orbit/investigator/load.ts")).not.toMatch(/readOwnPlan|bring_back_on|saved_at/);
+    expect(text(page)).toContain("readOwnPlan(opened.admin, opened.link.investigatorId, context.today)");
+    // Every read and write names the person, and nothing is offered for sharing.
+    expect(text(store)).not.toMatch(/shared|team_id|console\./i);
+    // The strategist's copy of a day travels with the answer. The action is the only one to send it.
+    expect(naming("comeBackOn")).toEqual([actions, "src/lib/outreach/response.ts"]);
+  });
+
+  it("messages and checklists are named by one file, and reached from the person's pages and the office's own screens alone", () => {
+    const store = "src/lib/orbit/talk/store.ts";
+    const [actions, page, load] = ["src/app/actions/orbit-talk-actions.ts", "src/components/orbit/investigator/me-pages.tsx", "src/lib/orbit/talk/load.ts"];
+    expect(naming("investigator_messages")).toEqual([store]);
+    expect(naming("investigator_tasks")).toEqual([store]);
+    expect(naming("talk/store")).toEqual([actions, page, load]);
+    const text = (path: string) => sources.find((f) => f.path === path)!.text;
+    // Every statement names the office.
+    const statements = text(store).split("admin.from(").slice(1);
+    expect(statements).toHaveLength(7);
+    for (const s of statements) expect(s.split(";")[0], s.slice(0, 60)).toMatch(/team_id/);
+    expect(text(store)).not.toMatch(/console\./);
+    // The person's pages ask for that person's alone. For the office, no private answer is read.
+    expect(text(page)).toContain("readTalk(opened.admin, opened.link)");
+    expect(text(actions)).toContain('w.side === "office" ? loadInvestigatorFacts(w.admin, w.whose, isoToday(), { own: false, kept: true })');
+    // The email to the office is written without the message.
+    expect(text(actions).slice(text(actions).indexOf("await notifyImmediate("), text(actions).indexOf("Notifications are best-effort"))).not.toMatch(/body/);
+    expect(naming("loadOfficeDesk")).toEqual(["src/app/(orbit)/orbit/all/page.tsx", "src/app/(orbit)/orbit/messages/page.tsx", "src/app/(orbit)/orbit/page.tsx", "src/app/(orbit)/orbit/pipeline/page.tsx", load]);
+  });
+
+  it("the numbers of cited records are read for My research alone", () => {
+    expect(sources.filter((f) => !isTest(f.path) && /\.numbers\b/.test(f.text) && /^src\/(lib|components)\/orbit\/(investigator|brief)\//.test(f.path)).map((f) => f.path)).toEqual(["src/lib/orbit/investigator/me-research.ts"]);
+  });
+
   it("nothing logs on the investigator's side", () => {
-    for (const path of ["src/lib/orbit/investigator/time.ts", "src/lib/orbit/investigator/time-layout.ts", "src/lib/orbit/investigator/time-load.ts", "src/components/orbit/investigator/me-time-chart.tsx", "src/lib/orbit/investigator/me-pursuits.ts", "src/components/orbit/investigator/me-pursuits-screen.tsx", "src/lib/orbit/investigator/opportunities.ts", "src/lib/orbit/investigator/opp-order.ts", "src/components/orbit/investigator/me-opportunities-screen.tsx", "src/lib/orbit/investigator/opportunity.ts", "src/lib/orbit/investigator/opportunity-load.ts", "src/components/orbit/investigator/me-opportunity-screen.tsx", "src/lib/orbit/investigator/today.ts", "src/lib/orbit/investigator/me-words.ts", "src/components/orbit/investigator/me-today-screen.tsx", "src/components/orbit/investigator/me-nav.tsx", "src/components/orbit/investigator/me-shell.tsx", "src/app/(orbit-me)/layout.tsx", "src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/lib/orbit/links/account.ts", "src/lib/orbit/investigator/directions.ts", "src/lib/orbit/investigator/interest.ts", "src/lib/orbit/investigator/research.ts", "src/lib/orbit/investigator/search.ts", "src/lib/orbit/investigator/open-page.ts", "src/app/(orbit-public)/i/[token]/pursuits/page.tsx", "src/app/(orbit-public)/i/[token]/search/page.tsx", "src/app/(orbit-public)/i/[token]/research/page.tsx", "src/lib/orbit/investigator/private.ts", "src/lib/orbit/investigator/load.ts", "src/lib/orbit/links/store.ts", "src/lib/orbit/links/open.ts", "src/app/actions/orbit-investigator-actions.ts", "src/app/(orbit-public)/i/[token]/page.tsx", "src/lib/orbit/investigator/view-as.ts", "src/app/(orbit-as)/layout.tsx", "src/app/(orbit-as)/orbit/as/[[...page]]/page.tsx", "src/components/orbit/investigator/view-as-list.tsx"]) {
+    for (const path of ["src/components/orbit/investigator/me-pages.tsx", "src/components/orbit/investigator/link-page.tsx", "src/components/orbit/investigator/not-me.tsx", "src/lib/orbit/investigator/open-page.ts", "src/lib/orbit/links/office.ts", "src/app/(orbit-public)/i/[token]/layout.tsx", "src/app/actions/orbit-talk-actions.ts", "src/lib/orbit/investigator/plan.ts", "src/lib/orbit/investigator/plan-store.ts", "src/components/orbit/investigator/me-plan.tsx", "src/lib/orbit/investigator/me-research.ts", "src/lib/orbit/investigator/me-research-load.ts", "src/components/orbit/investigator/me-research-screen.tsx", "src/components/orbit/investigator/me-ring.tsx", "src/components/orbit/investigator/research-parts.tsx", "src/lib/orbit/investigator/time.ts", "src/lib/orbit/investigator/time-layout.ts", "src/lib/orbit/investigator/time-load.ts", "src/components/orbit/investigator/me-time-chart.tsx", "src/lib/orbit/investigator/me-pursuits.ts", "src/components/orbit/investigator/me-pursuits-screen.tsx", "src/lib/orbit/investigator/opportunities.ts", "src/lib/orbit/investigator/opp-order.ts", "src/components/orbit/investigator/me-opportunities-screen.tsx", "src/lib/orbit/investigator/opportunity.ts", "src/lib/orbit/investigator/opportunity-load.ts", "src/components/orbit/investigator/me-opportunity-screen.tsx", "src/lib/orbit/investigator/today.ts", "src/lib/orbit/investigator/me-words.ts", "src/components/orbit/investigator/me-today-screen.tsx", "src/components/orbit/investigator/me-nav.tsx", "src/components/orbit/investigator/me-shell.tsx", "src/app/(orbit-me)/layout.tsx", "src/components/orbit/investigator/me-pages.tsx", "src/lib/orbit/links/account.ts", "src/lib/orbit/investigator/directions.ts", "src/lib/orbit/investigator/interest.ts", "src/lib/orbit/investigator/research.ts", "src/lib/orbit/investigator/search.ts", "src/lib/orbit/investigator/open-page.ts", "src/app/(orbit-public)/i/[token]/pursuits/page.tsx", "src/app/(orbit-public)/i/[token]/search/page.tsx", "src/app/(orbit-public)/i/[token]/research/page.tsx", "src/lib/orbit/investigator/private.ts", "src/lib/orbit/investigator/load.ts", "src/lib/orbit/links/store.ts", "src/lib/orbit/links/open.ts", "src/app/actions/orbit-investigator-actions.ts", "src/app/(orbit-public)/i/[token]/page.tsx", "src/lib/orbit/investigator/view-as.ts", "src/app/(orbit-as)/layout.tsx", "src/app/(orbit-as)/orbit/as/[[...page]]/page.tsx", "src/components/orbit/investigator/view-as-list.tsx"]) {
       expect(sources.find((f) => f.path === path)!.text, path).not.toMatch(/console\.(log|warn|error|info|debug)/);
     }
   });
