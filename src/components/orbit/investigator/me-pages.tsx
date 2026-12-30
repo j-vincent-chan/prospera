@@ -107,7 +107,7 @@ export async function mePage(visit: MeVisit, parts: readonly string[], searchPar
   if (isMeTab(name)) {
     if (parts.length > 1) return null;
     const tab = name;
-    // The section's own records can be corrected in place, where correcting is on: papers under Research, grants under Grants, studies under Clinical Trials.
+    // The section's own records can be corrected in place, where correcting is on: papers under Research, grants under Grants, studies under Trials.
     const kind = recordOn() ? EDITED[tab] : undefined;
     const [facts, answer, source] = opened
       ? await Promise.all([looking ? loadResearchAs(opened.admin, opened.link, context.today) : loadMyResearch(opened.admin, opened.link, context.today), loadMeRecord(opened.admin, opened.link, context.today), kind ? loadRecordFacts(opened.admin, opened.link, context.today).catch(() => null) : null])
@@ -122,7 +122,7 @@ export async function mePage(visit: MeVisit, parts: readonly string[], searchPar
     return <MeResearchScreen token={token} page={page} record={recordOn()} tab={tab} connections={connections} coAuthors={coAuthors} editing={editing} />;
   }
 
-  // Besides the sections there is New Opportunities, at the root, and one opportunity's own page. Nothing else has an address.
+  // Besides the sections there is Opportunities, at the root, and one opportunity's own page. Nothing else has an address.
   if (name && (name !== OPPORTUNITY_PAGES || !one)) return null;
   const chosen = typeof searchParams?.a === "string" && isAnswer(searchParams.a) ? searchParams.a : null;
   // Fixtures mode refuses every write, so `?answered=` is how an answered card is looked at there.

@@ -38,7 +38,7 @@ export const investigatorPath = (token: string, page: InvestigatorNavKey = "for-
  */
 export const OPPORTUNITY_PAGES = "opportunities" as const;
 /**
- * New Opportunities is one page with three lists (owner's request,
+ * Opportunities is one page with three lists (owner's request,
  * 2026-12-30): what needs the person, every match with search, and what
  * they are pursuing. The address names the list, so each can be linked to.
  */

@@ -1,7 +1,7 @@
 /**
  * Correcting your own record in the Investigator view (investigator plan,
  * step 7; since 2026-12-30 where each record is listed, under Research,
- * Grants and Clinical Trials, and no longer on a page of its own). Pure.
+ * Grants and Trials, and no longer on a page of its own). Pure.
  *
  * What can be corrected, what each correction changes and where a change
  * stands are worked out in `record/model.ts`. This adds two things:
@@ -51,9 +51,9 @@ export function fundingLines(after: readonly TimeItem[], before: readonly TimeIt
 /** Where a change to each kind of record is seen, beyond this page. Said before the person saves. */
 const AFFECTS: Partial<Record<RecordKind, Partial<Record<CorrectionField, string>>>> = {
   grant: {
-    end_date: "The funding bar on New Opportunities and your career line move to the new date, and so does the advice about when to renew. The date NIH lists stays on file beside yours.",
-    counted_as: "Whether New Opportunities shows this award as your own funding or as a shared program. A shared program is not counted toward the date your own funding ends.",
-    not_mine: "This award leaves New Opportunities and your Grants page, and your funding dates are worked out without it. It stays listed under your changes, where you can undo this.",
+    end_date: "The funding bar on Opportunities and your career line move to the new date, and so does the advice about when to renew. The date NIH lists stays on file beside yours.",
+    counted_as: "Whether Opportunities shows this award as your own funding or as a shared program. A shared program is not counted toward the date your own funding ends.",
+    not_mine: "This award leaves Opportunities and your Grants page, and your funding dates are worked out without it. It stays listed under your changes, where you can undo this.",
   },
   paper: { not_mine: "This paper stops being counted as yours: in your counts, your themes and your career line. It stays listed under your changes, where you can undo this." },
 };

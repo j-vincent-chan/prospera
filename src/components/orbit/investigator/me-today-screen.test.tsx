@@ -156,9 +156,9 @@ describe("the frame", () => {
   it("has the pages, the way back and what is private, and no My record", async () => {
     const { host } = await mount(<MeTodayScreen token={OWN_ACCOUNT} page={built()} />);
     const nav = host.querySelector('nav[aria-label="Primary"]')!;
-    expect(Array.from(nav.querySelectorAll("a")).map((a) => [a.textContent, a.getAttribute("href"), a.getAttribute("aria-current")])).toEqual([["Overview", "/orbit/me/overview", null], ["Research", "/orbit/me/research", null], ["Grants", "/orbit/me/grants", null], ["Clinical Trials", "/orbit/me/trials", null], ["Collaborators", "/orbit/me/collaborators", null], ["New Opportunities", "/orbit/me", "page"]]);
+    expect(Array.from(nav.querySelectorAll("a")).map((a) => [a.textContent, a.getAttribute("href"), a.getAttribute("aria-current")])).toEqual([["Overview", "/orbit/me/overview", null], ["Research", "/orbit/me/research", null], ["Grants", "/orbit/me/grants", null], ["Trials", "/orbit/me/trials", null], ["Collaborators", "/orbit/me/collaborators", null], ["Opportunities", "/orbit/me", "page"]]);
     // The phone bar has the same six, three under a shorter word that is still read out in full.
-    expect(Array.from(host.querySelectorAll('nav[aria-label="Primary, phone"] a')).map((a) => [a.textContent, a.getAttribute("aria-label")])).toEqual([["Overview", null], ["Research", null], ["Grants", null], ["Trials", "Clinical Trials"], ["People", "Collaborators"], ["New", "New Opportunities"]]);
+    expect(Array.from(host.querySelectorAll('nav[aria-label="Primary, phone"] a')).map((a) => [a.textContent, a.getAttribute("aria-label")])).toEqual([["Overview", null], ["Research", null], ["Grants", null], ["Trials", null], ["People", "Collaborators"], ["Opportunities", null]]);
     // One page, three lists, each an address of its own.
     expect(Array.from(host.querySelectorAll("[data-views] a")).map((a) => [a.textContent, a.getAttribute("href"), a.getAttribute("aria-current")])).toEqual([["Needs you", "/orbit/me", "page"], ["All opportunities", "/orbit/me?view=all", null], ["Pursuing", "/orbit/me?view=pursuing", null]]);
     await press(button(host, "More"));

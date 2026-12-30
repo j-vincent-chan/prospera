@@ -19,17 +19,17 @@ import { ORBIT_ROOT } from "@/lib/orbit/paths";
  * the field on Opportunities: the words are typed there and never go into an
  * address.
  */
-const LABEL: Record<InvestigatorNavKey | "opportunities", string> = { overview: "Overview", research: "Research", grants: "Grants", trials: "Clinical Trials", collaborators: "Collaborators", "for-you": "New Opportunities", opportunities: "Opportunities" };
+const LABEL: Record<InvestigatorNavKey | "opportunities", string> = { overview: "Overview", research: "Research", grants: "Grants", trials: "Trials", collaborators: "Collaborators", "for-you": "Opportunities", opportunities: "Opportunities" };
 
 /** The phone bar's words, where the full name would not fit beside five others. */
-const SHORT: Partial<Record<keyof typeof LABEL, string>> = { trials: "Trials", collaborators: "People", "for-you": "New" };
+const SHORT: Partial<Record<keyof typeof LABEL, string>> = { collaborators: "People" };
 
 /** One opportunity sits under Opportunities, wherever it was opened from. */
 function useLinks(): NavLink[] {
   const token = useMeKey();
   const path = (usePathname() ?? "").replace(/\/$/, "");
   const keys = [...ME_TABS.map(([id]) => id), "for-you"] as Array<keyof typeof LABEL>;
-  // One opportunity's own page is reached from New Opportunities, and sits under it.
+  // One opportunity's own page is reached from Opportunities, and sits under it.
   const under = [`${linkPath(token)}/${OPPORTUNITY_PAGES}`];
   return keys.map((id) => {
     const href = id === "for-you" ? linkPath(token) : `${linkPath(token)}/${id}`;
