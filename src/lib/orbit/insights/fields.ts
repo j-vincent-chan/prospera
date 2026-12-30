@@ -4,6 +4,9 @@
  * It rests on what Atlas already says about them: their themes, the subject
  * headings under each, and which papers sit in it. Each heading has a place
  * in the MeSH tree, and `FIELDS` says which parts of the tree make a field.
+ * The list is only a start: a medical subject outside it goes on a shelf
+ * named by the tree, such as "Eye Diseases", so a new community's work is
+ * counted from the first day.
  *
  *   - A heading belongs to the field with the longest branch above it, in
  *     whichever part of the tree that is. Where two are as long, to both.
@@ -61,29 +64,75 @@ export function fieldsOfHeading(trees: readonly string[]): FieldKey[] {
   return found;
 }
 
-/** Pure. The fields a theme belongs to: one, two where they tie, or none. */
-export function fieldsOfTheme(theme: Pick<AtlasTheme, "name" | "subjects">, index: HeadingIndex): FieldKey[] {
-  const votes = new Map<FieldKey, number>();
+/** A named field, or a part of the tree standing in for one: "mesh:C11". */
+export type ShelfKey = FieldKey | `mesh:${string}`;
+
+/** Body parts and functions stand with the diseases of the same part, so eye biology and eye disease share a shelf. */
+const SAME_PART: ReadonlyArray<readonly [branch: string, diseases: string]> = [
+  ["A04", "C08"],
+  ["A05", "C12"],
+  ["A06", "C19"],
+  ["A09.371", "C11"],
+  ["A09.246", "C09"],
+  ["A14", "C07"],
+  ["A15", "C15"],
+  ["A17", "C17"],
+  ["E06", "C07"],
+  ["G13", "C17"],
+  ["G14", "C11"],
+];
+/** Animal diseases, and signs and symptoms of any disease, say nothing about a field. */
+const NO_SHELF = new Set(["C22", "C23"]);
+
+/**
+ * Pure. Where a heading is shown: its fields, or else the parts of the tree
+ * its diseases or body part belong to. Empty for a heading that is not
+ * medical. It is still recorded as a subject.
+ */
+export function shelvesOfHeading(trees: readonly string[]): ShelfKey[] {
+  const fields = fieldsOfHeading(trees);
+  if (fields.length) return fields;
+  const parts = trees.flatMap((t) => {
+    const top = t.split(".")[0]!;
+    if (top === "F03" || (top.startsWith("C") && !NO_SHELF.has(top))) return [top];
+    return SAME_PART.filter(([branch]) => treeNumberIsUnder(t, branch)).map(([, diseases]) => diseases);
+  });
+  return Array.from(new Set(parts)).sort().map((p) => `mesh:${p}` as const);
+}
+
+/** Pure. A shelf's name: the owner's for a field, the tree's own for the rest. */
+export function shelfNames(rows: readonly Heading[]): (key: ShelfKey) => string {
+  const at = new Map<string, string>(LIST.map((f) => [f.key, f.name]));
+  for (const r of rows) for (const t of r.tree_numbers) if (!t.includes(".")) at.set(`mesh:${t}`, r.name);
+  return (key) => at.get(key) ?? key;
+}
+
+/** The list's order, then the tree's. */
+const byOrder = (a: ShelfKey, b: ShelfKey) => (ORDER.get(a as FieldKey) ?? LIST.length) - (ORDER.get(b as FieldKey) ?? LIST.length) || a.localeCompare(b);
+
+/** Pure. The shelves a theme belongs to: one, two where they tie, or none. */
+export function fieldsOfTheme(theme: Pick<AtlasTheme, "name" | "subjects">, index: HeadingIndex): ShelfKey[] {
+  const votes = new Map<ShelfKey, number>();
   const count = (heading: string, n: number) => {
-    for (const key of fieldsOfHeading(index.get(foldMeshName(heading)) ?? [])) votes.set(key, (votes.get(key) ?? 0) + n);
+    for (const key of shelvesOfHeading(index.get(foldMeshName(heading)) ?? [])) votes.set(key, (votes.get(key) ?? 0) + n);
   };
-  const named = fieldsOfHeading(index.get(foldMeshName(theme.name)) ?? []);
+  const named = shelvesOfHeading(index.get(foldMeshName(theme.name)) ?? []);
   count(theme.name, 2);
   for (const s of Array.from(new Set(theme.subjects))) if (s !== theme.name) count(s, 1);
-  const top = (among: Array<[FieldKey, number]>): FieldKey[] => {
+  const top = (among: Array<[ShelfKey, number]>): ShelfKey[] => {
     const most = Math.max(0, ...among.map(([, n]) => n));
     const keys = most >= FIELD_VOTES ? among.filter(([, n]) => n === most).map(([key]) => key) : [];
     // Where three or more tie, the theme's own name decides. If it cannot, the theme is only mixed.
     const kept = keys.length > 2 ? keys.filter((key) => named.includes(key)) : keys;
-    return kept.length > 2 ? [] : kept.sort((a, b) => ORDER.get(a)! - ORDER.get(b)!);
+    return kept.length > 2 ? [] : kept.sort(byOrder);
   };
   const all = Array.from(votes);
-  const own = top(all.filter(([key]) => !GENERAL.has(key)));
-  return own.length ? own : top(all.filter(([key]) => GENERAL.has(key)));
+  const own = top(all.filter(([key]) => !GENERAL.has(key as FieldKey)));
+  return own.length ? own : top(all.filter(([key]) => GENERAL.has(key as FieldKey)));
 }
 
 /** One placing and what it rests on. */
-export type Placing = { field: FieldKey; themes: string[]; papers: number };
+export type Placing = { field: ShelfKey; themes: string[]; papers: number };
 /** Why a person is in no field: Atlas has no themes for them, none of their themes belongs to a field, or too few recent papers. */
 export type Unplaced = "no_themes" | "no_field" | "few_recent";
 export type PersonFields = { placed: Placing[]; why: Unplaced | null };
@@ -108,13 +157,13 @@ export function fieldsOfPerson(person: PersonThemes, today: string, index: Headi
   for (const { paper, theme } of papersWithThemes(person.id, shownPapers(person.papers), person.paperThemes, person.themes))
     if (theme && paper.year != null && paper.year >= since) recent.set(theme.theme_index, (recent.get(theme.theme_index) ?? 0) + 1);
 
-  const at = new Map<FieldKey, Placing>();
+  const at = new Map<ShelfKey, Placing>();
   for (const t of themes)
     for (const field of fieldsOfTheme(t, index)) {
       const p = at.get(field) ?? { field, themes: [], papers: 0 };
       at.set(field, { field, themes: [...p.themes, t.name], papers: p.papers + (recent.get(t.theme_index) ?? 0) });
     }
-  const placed = Array.from(at.values()).filter((p) => p.papers >= FIELD_PAPERS).sort((a, b) => ORDER.get(a.field)! - ORDER.get(b.field)!);
+  const placed = Array.from(at.values()).filter((p) => p.papers >= FIELD_PAPERS).sort((a, b) => byOrder(a.field, b.field));
   return { placed, why: placed.length ? null : at.size ? "few_recent" : "no_field" };
 }
 
@@ -124,21 +173,23 @@ export type FieldTally = {
   why: Record<Unplaced, number>;
   /** How many people are in one field, two, and so on. */
   spread: Map<number, number>;
-  rows: Array<{ field: FieldKey; name: string; people: number; by: number[]; size: "nobody" | "thin" | "between" | "full" }>;
+  rows: Array<{ field: ShelfKey; name: string; people: number; by: number[]; size: "nobody" | "thin" | "between" | "full" }>;
 };
 
-/** Pure. How many people each field holds, in all and in each of `communities`. Counts only: no one is named. */
-export function tallyFields(people: ReadonlyArray<{ communities: readonly string[]; fields: PersonFields }>, communities: readonly string[]): FieldTally {
+/** Pure. How many people each field holds, in all and in each of `communities`, then each shelf the tree names that holds anyone. Counts only: no one is named. */
+export function tallyFields(people: ReadonlyArray<{ communities: readonly string[]; fields: PersonFields }>, communities: readonly string[], nameOf: (key: ShelfKey) => string = shelfNames([])): FieldTally {
   const why: Record<Unplaced, number> = { no_themes: 0, no_field: 0, few_recent: 0 };
   const spread = new Map<number, number>();
   for (const { fields } of people) {
     if (fields.why) why[fields.why] += 1;
     else spread.set(fields.placed.length, (spread.get(fields.placed.length) ?? 0) + 1);
   }
-  const rows = LIST.map((f) => {
-    const here = people.filter((p) => p.fields.placed.some((x) => x.field === f.key));
+  const found = new Set(people.flatMap((p) => p.fields.placed.map((x) => x.field)));
+  const extra = Array.from(found).filter((key) => !ORDER.has(key as FieldKey)).sort(byOrder);
+  const rows = [...LIST.map((f): ShelfKey => f.key), ...extra].map((key) => {
+    const here = people.filter((p) => p.fields.placed.some((x) => x.field === key));
     const n = here.length;
-    return { field: f.key, name: f.name, people: n, by: communities.map((c) => here.filter((p) => p.communities.includes(c)).length), size: n === 0 ? ("nobody" as const) : n <= THIN_BENCH ? ("thin" as const) : n >= QUIET_PEOPLE ? ("full" as const) : ("between" as const) };
+    return { field: key, name: nameOf(key), people: n, by: communities.map((c) => here.filter((p) => p.communities.includes(c)).length), size: n === 0 ? ("nobody" as const) : n <= THIN_BENCH ? ("thin" as const) : n >= QUIET_PEOPLE ? ("full" as const) : ("between" as const) };
   });
   return { people: people.length, placed: people.filter((p) => !p.fields.why).length, why, spread, rows };
 }

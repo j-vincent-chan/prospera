@@ -1,5 +1,5 @@
 /**
- * The fields of science Insights uses (step 7a). Pure data.
+ * The named fields of science Insights starts from (step 7a). Pure data.
  *
  * A field is a plain name and the parts of the National Library of
  * Medicine's subject tree (MeSH) that belong to it. The owner approves the
@@ -18,16 +18,12 @@
  * 2027's. The 2027 edition moves dementia, among others, so run
  * `npm run insights:fields` after loading it and mend what it reports.
  *
- * Adding, renaming or splitting a field changes what looks thin and what
- * looks full. Change it only on the owner's word.
+ * The list is not a limit. People and notices are recorded by exact
+ * subject, and a medical subject no field holds goes on a shelf the tree
+ * itself names (`shelvesOfHeading` in `fields.ts`). So a field can be added,
+ * renamed or split without reading anything again. It does change what looks
+ * thin and what looks full, so change it only on the owner's word.
  */
-/**
- * The edition of the list. Give it a new date whenever a field is added,
- * removed or comes to mean something else: notices read against an older
- * edition are then read again.
- */
-export const FIELD_LIST_EDITION = "2026-12-29";
-
 export type FieldKey = (typeof FIELDS)[number]["key"];
 
 export type Field = {

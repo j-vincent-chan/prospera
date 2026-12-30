@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AtlasPaper, AtlasPaperTheme, AtlasTheme } from "@/lib/atlas-share/contract";
 import { FIELDS, type Field } from "@/lib/orbit/insights/field-list";
-import { checkFields, fieldsOfHeading, fieldsOfPerson, fieldsOfTheme, headingIndex, tallyFields, type PersonFields } from "@/lib/orbit/insights/fields";
+import { checkFields, fieldsOfHeading, fieldsOfPerson, fieldsOfTheme, headingIndex, shelfNames, shelvesOfHeading, tallyFields, type PersonFields } from "@/lib/orbit/insights/fields";
 
 /** Headings and their places, from the public MeSH tree. */
 const HEADINGS = [
@@ -95,6 +95,30 @@ describe("a heading", () => {
     expect(INDEX.get("diabetes mellitus, type 1")).toEqual(INDEX.get("type 1 diabetes mellitus"));
     expect(of("Qualitative Research")).toEqual([]);
     expect(of("Not a heading")).toEqual([]);
+  });
+});
+
+describe("a shelf the tree names", () => {
+  it("takes a medical subject no field holds, and leaves the rest without one", () => {
+    expect(shelvesOfHeading(["C11.525.381"])).toEqual(["mesh:C11"]);
+    expect(shelvesOfHeading(["C08.381", "C23.888"])).toEqual(["mesh:C08"]);
+    expect(shelvesOfHeading(["C04.588.364", "C11.319"])).toEqual(["cancer"]);
+    for (const none of ["C23.550.291", "C22.180", "Z01.107", "H01.770.644"]) expect(shelvesOfHeading([none]), none).toEqual([]);
+  });
+
+  it("puts a body part with its diseases", () => {
+    expect(shelvesOfHeading(["A09.371.729"])).toEqual(["mesh:C11"]);
+    expect(shelvesOfHeading(["A04.411"])).toEqual(["mesh:C08"]);
+  });
+
+  it("is named by the tree, and holds people the day they arrive", () => {
+    const rows = [...HEADINGS, { name: "Eye Diseases", tree_numbers: ["C11"] }, { name: "Glaucoma", tree_numbers: ["C11.525.381"] }, { name: "Retina", tree_numbers: ["A09.371.729"] }];
+    const index = headingIndex(rows);
+    const fields = fieldsOfPerson(person([theme("Glaucoma", ["Retina"])], [[2024, 2025, 2026]]), TODAY, index);
+    expect(fields.placed).toEqual([{ field: "mesh:C11", themes: ["Glaucoma"], papers: 3 }]);
+    const t = tallyFields([{ communities: ["new"], fields }], ["new"], shelfNames(rows));
+    expect(t.rows).toHaveLength(FIELDS.length + 1);
+    expect(t.rows.at(-1)).toMatchObject({ field: "mesh:C11", name: "Eye Diseases", people: 1, by: [1] });
   });
 });
 

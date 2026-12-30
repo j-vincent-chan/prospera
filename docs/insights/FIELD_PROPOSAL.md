@@ -4,6 +4,17 @@ Written 29 December 2026. It answers Decisions 14 and 15 of the Insights handoff
 
 It rests on the code, the migrations and the notes in the Prospera and Atlas repositories. No live data was read, so every count below comes from an earlier written report, with its date.
 
+## Changed on 29 December 2026: subjects first, fields second
+
+A fixed list cannot keep up with new communities, so the list is no longer the foundation.
+
+- **Each notice is given exact subjects**, one to five headings from the National Library of Medicine's whole vocabulary. That is the vocabulary Atlas already uses for people. One or two of them lead.
+- **People and notices are compared on those subjects**, at whatever level of the vocabulary's tree has enough of both.
+- **Fields are shelves for browsing.** The 22 are the starting set. A medical subject none of them holds goes on a shelf the vocabulary names, such as "Eye Diseases". Once three people are on one, the count asks whether to keep, rename or merge it.
+- **Changing a shelf never asks for a new reading**, because only the subjects are stored.
+
+Where the text below says a notice is given one or two fields, it is given subjects. The rest stands.
+
 ## The recommendation
 
 **Decision 14.** Use a fixed list of about 18 fields that you approve.

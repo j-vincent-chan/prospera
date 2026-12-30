@@ -162,3 +162,6 @@ export const FIELD_YEARS = 10;
 
 /** What it takes for a theme to belong to a field: its name counts twice, each of its subjects once. */
 export const FIELD_VOTES = 2;
+
+/** A shelf the subject tree names is put to the owner, to keep, rename or merge, once this many people are on it. */
+export const SHELF_PEOPLE = 3;

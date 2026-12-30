@@ -16,8 +16,8 @@ import { createClient } from "@supabase/supabase-js";
 import type { AtlasPaper, AtlasPaperTheme, AtlasTheme } from "../src/lib/atlas-share/contract";
 import { fetchMeshDescriptorRows } from "../src/lib/fit/classify/mesh-db";
 import { foldMeshName } from "../src/lib/fit/topic/notice-mesh";
-import { checkFields, fieldsOfPerson, fieldsOfTheme, headingIndex, tallyFields } from "../src/lib/orbit/insights/fields";
-import { FIELD_PAPERS, FIELD_YEARS, QUIET_PEOPLE, THIN_BENCH } from "../src/lib/orbit/insights/rules";
+import { checkFields, fieldsOfPerson, fieldsOfTheme, headingIndex, shelfNames, tallyFields } from "../src/lib/orbit/insights/fields";
+import { FIELD_PAPERS, FIELD_YEARS, QUIET_PEOPLE, SHELF_PEOPLE, THIN_BENCH } from "../src/lib/orbit/insights/rules";
 import { fetchAllRows } from "../src/lib/supabase/fetch-all-rows";
 
 const args = process.argv.slice(2);
@@ -81,7 +81,7 @@ async function main() {
     communities: (membersOf.get(id) ?? []).map((m) => m.community),
     fields: fieldsOfPerson({ id, themes: themesOf.get(id) ?? [], paperThemes: placesOf.get(id) ?? [], papers: papersOf.get(id) ?? [] }, today, index),
   }));
-  const t = tallyFields(placed, communities.map(([id]) => id));
+  const t = tallyFields(placed, communities.map(([id]) => id), shelfNames(mesh));
 
   console.log(`${t.people} people in Atlas. ${t.placed} are in at least one field.`);
   const linked = people.filter((p) => p.investigator_id).length;
@@ -94,7 +94,12 @@ async function main() {
   names.forEach((name, i) => console.log(`  [${i + 1}] ${name}`));
   console.log(`\n  ${"Field".padEnd(48)}${"All".padStart(5)}${names.map((_, i) => `[${i + 1}]`.padStart(6)).join("")}`);
   const NOTE = { nobody: "nobody", thin: `thin (${THIN_BENCH} or fewer)`, full: `${QUIET_PEOPLE} or more`, between: "" };
-  for (const r of t.rows) console.log(`  ${r.name.padEnd(48)}${String(r.people).padStart(5)}${r.by.map((n) => String(n).padStart(6)).join("")}   ${NOTE[r.size]}`);
+  for (const r of t.rows.filter((x) => !x.field.startsWith("mesh:"))) console.log(`  ${r.name.padEnd(48)}${String(r.people).padStart(5)}${r.by.map((n) => String(n).padStart(6)).join("")}   ${NOTE[r.size]}`);
+  const grown = t.rows.filter((x) => x.field.startsWith("mesh:"));
+  if (grown.length) {
+    console.log(`\n  Shelves the vocabulary names, for medical work outside the list:`);
+    for (const r of grown) console.log(`  ${r.name.padEnd(48)}${String(r.people).padStart(5)}${r.by.map((n) => String(n).padStart(6)).join("")}   ${r.people >= SHELF_PEOPLE ? "keep, rename or merge?" : ""}`);
+  }
 
   const own = themes.filter((x) => x.is_primary && !x.is_other);
   const homeless = own.filter((x) => !fieldsOfTheme(x, index).length);
