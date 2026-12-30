@@ -90,3 +90,13 @@ export function fixtureMorning(base: TodayFacts, day: FixtureDay): Omit<MorningF
     actions,
   };
 }
+
+/** The same morning as Activity shows it: the line kept with this morning's reply is on file too. */
+export function fixtureActivity(base: TodayFacts, day: FixtureDay): Omit<MorningFacts, "routing"> {
+  const facts = fixtureMorning(base, day);
+  if (day !== "worked") return facts;
+  const id = notice("spatial");
+  const title = FIXTURE_NOTICES.find((n) => n.key === "spatial")!.title;
+  const line = { id: "00000000-0000-4000-8000-000000000921", rowId: `campus:${id}`, opportunityId: id, noticeTitle: title, line: "Reply recorded: Open to UCSF teams. Internal deadline recorded: Jan 8.", undo: { do: "campus" as const, opportunityId: id, stamp: NOW, previous: null }, settledAt: NOW };
+  return { ...facts, today: { ...facts.today, settled: [line, ...(facts.today.settled ?? [])] } };
+}

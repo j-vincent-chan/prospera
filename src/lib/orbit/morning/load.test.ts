@@ -18,7 +18,8 @@ vi.mock("@/lib/orbit/opportunities/cached-catalog", async () => {
 import type { OrbitContext } from "@/lib/orbit/context";
 import { FIXTURE_NOTICES } from "@/lib/orbit/fixtures/data";
 import { fixtureTodayFacts } from "@/lib/orbit/fixtures/today";
-import { loadMorningActions, loadMorningFacts, loadMorningRecords } from "@/lib/orbit/morning/load";
+import { loadActivityFacts, loadMorningActions, loadMorningFacts, loadMorningRecords } from "@/lib/orbit/morning/load";
+import { buildActivity } from "@/lib/orbit/morning/activity";
 import { buildMorning } from "@/lib/orbit/morning/model";
 import { memoryDb } from "@/lib/outreach/__support__/memory-db";
 
@@ -38,7 +39,7 @@ it("reads the signed-in person's own rows, in this team, and not what they remov
     orbit_morning_records: [row(), row({ user_id: "user-2", note: "Theirs" }), row({ team_id: "team-2", note: "Other team" })],
     orbit_morning_actions: [action(), action({ id: "b", user_id: "user-2" }), action({ id: "c", team_id: "team-2" }), action({ id: "d", removed_at: AT }), action({ id: "e", investigator_id: "p", question: "Q?", question_internal_due: "2027-01-08" })],
   });
-  expect(await loadMorningRecords(db as never, me)).toEqual([{ opportunityId: id("pilot"), note: "Mine", remindOn: "2026-12-21", remindSetOn: "2026-12-17", updatedAt: AT }]);
+  expect(await loadMorningRecords(db as never, me)).toEqual([{ opportunityId: id("pilot"), note: "Mine", noteAt: null, remindOn: "2026-12-21", remindSetOn: "2026-12-17", updatedAt: AT }]);
   const actions = await loadMorningActions(db as never, me);
   expect(actions.map((a) => a.id)).toEqual(["a", "e"]);
   expect(actions[1]!.question).toEqual({ investigatorId: "p", text: "Q?", internalDue: "2027-01-08" });
@@ -67,6 +68,25 @@ it("touches no database in fixtures mode", async () => {
   world.db = null;
   expect(await loadMorningFacts(context(true), null)).toMatchObject({ records: [], actions: [] });
   expect((await loadMorningFacts(context(true), null, { day: "worked" })).actions.length).toBeGreaterThan(0);
+});
+
+it("reads Activity from the person's own records alone, with the notices they are on", async () => {
+  world.facts = null;
+  const check = (over: Record<string, unknown>) => ({ team_id: "team-1", state: "asked", reported_due: null, note: null, updated_by: "user-1", updated_at: AT, ...over });
+  const line = (over: Record<string, unknown>) => ({ id: "s", team_id: "team-1", user_id: "user-1", row_id: "whom:x", opportunity_id: id("rural"), notice_title: "Kept", line: "Set aside.", undo: null, settled_at: AT, undone_at: null, ...over });
+  world.db = memoryDb({
+    orbit_morning_records: [row(), row({ user_id: "user-2", opportunity_id: id("memory"), note: "Theirs" })],
+    orbit_morning_actions: [action({ opportunity_id: id("early") }), action({ id: "b", user_id: "user-2", label: "Theirs" })],
+    orbit_today_settled: [line({}), line({ id: "t", user_id: "user-2", line: "Theirs." }), line({ id: "u", undone_at: AT })],
+    limited_submission_checks: [check({ opportunity_id: id("spatial") }), check({ opportunity_id: id("therapy"), updated_by: "user-2" })],
+    limited_submission_overlays: [],
+    funding_catalog: [],
+  });
+  const facts = await loadActivityFacts(context(false));
+  expect(Array.from(facts.today.notices.keys()).sort()).toEqual(["pilot", "early", "rural", "spatial"].map(id).sort());
+  const page = buildActivity(facts, null);
+  expect(JSON.stringify(page)).not.toContain("Theirs");
+  expect(page.history.map((l) => l.kind).sort()).toEqual(["handled", "mine", "mine", "reminder", "reply"]);
 });
 
 describe("who can reach a person's own notes", () => {

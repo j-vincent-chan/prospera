@@ -1,23 +1,24 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { closeSettledAction, recordSettledAction } from "@/app/actions/orbit-settled-actions";
-import { changeMorningAction, remindMorningAction, saveMorningQuestionAction, undoMorningAction, undoMorningRecordAction } from "@/app/actions/orbit-morning-actions";
+import { remindMorningAction, saveMorningQuestionAction, undoMorningAction, undoMorningRecordAction } from "@/app/actions/orbit-morning-actions";
 import { comparePeopleAction, setAsideNoticeAction, setTodayStageAction, shortlistNoticeAction, type ComparePerson } from "@/app/actions/orbit-today-actions";
 import { MorningEditor } from "@/components/orbit/morning/morning-editor";
 import { MorningNoticeRow } from "@/components/orbit/morning/morning-notice";
 import { MorningReview, type QuestionDraft, type Review } from "@/components/orbit/morning/morning-review";
 import { MorningTogether, type Together } from "@/components/orbit/morning/morning-together";
 import { link } from "@/components/orbit/morning/parts";
-import { saveNotice, takeBack, type Answer } from "@/components/orbit/morning/save";
+import type { Answer } from "@/components/orbit/morning/save";
+import { toggled, useLeaveGuard, useMorningEdits, without, type Change, type OpenAt } from "@/components/orbit/morning/use-morning-edits";
 import { CampusQuote } from "@/components/orbit/opportunity/campus-block";
 import { overline } from "@/components/orbit/opportunity/styles";
-import { useOrbitWrite, type WriteResult } from "@/components/orbit/opportunity/use-orbit-write";
+import type { WriteResult } from "@/components/orbit/opportunity/use-orbit-write";
 import { undoSettled } from "@/components/orbit/today/undo-settled";
 import { WriteComposer, type WriteRequest } from "@/components/orbit/write/composer";
 import { countOf, shortDate, type HolidayCalendar } from "@/lib/orbit/dates";
-import { draftError, EMPTY_DRAFT, isDirty, planOf, type MorningDraft } from "@/lib/orbit/morning/draft";
+import { isDirty } from "@/lib/orbit/morning/draft";
 import { MORNING_DECISIONS, morningRowId, type MorningDecision, type MorningMain, type MorningNotice, type MorningPage, type MorningReturn } from "@/lib/orbit/morning/model";
 import { reminderError } from "@/lib/orbit/morning/words";
 import type { TodayAction } from "@/lib/orbit/today";
@@ -40,8 +41,6 @@ import { cn } from "@/lib/utils/cn";
 type Props = { page: MorningPage; today: string; calendar: HolidayCalendar; community: string | null; /** Today's full list. */ allHref: string };
 
 type View = "brief" | "list";
-/** One change made on this visit, and the way back. */
-type Change = { id: number; undo: () => Promise<Answer & { message?: string }>; line: string | null };
 /** A row settled on this visit: shown at once, where it was, until the server's own line stands there. */
 type Line = { key: string; decisionId: string; place: number; whole: boolean; at: number; text: string; undo: SettledUndo | null; saved: string | null };
 
@@ -52,18 +51,6 @@ const TAG: Record<MorningReturn["tag"], { word: string; look: string }> = {
 };
 const RETURNS_SHOWN = 5;
 const RAIL: Partial<Record<MorningDecision["kind"], string>> = { campus: "Limited submissions", reply: "An answer to act on", write: "Ready to write", address: "An address to find", whom: "Whom to ask", quiet: "No answer yet", new: "New here", fact: "A missing fact", returned: "Reminder due", settled: "Settled" };
-
-const without = <T,>(map: Readonly<Record<string, T>>, key: string): Record<string, T> => {
-  const next = { ...map };
-  delete next[key];
-  return next;
-};
-const toggled = (set: ReadonlySet<string>, key: string, on = !set.has(key)): Set<string> => {
-  const next = new Set(set);
-  if (on) next.add(key);
-  else next.delete(key);
-  return next;
-};
 
 /** The decisions with this visit's settled rows in their places. The server's own line, once it has one, takes over. */
 export function withLines(decisions: readonly MorningDecision[], lines: readonly Line[]): MorningDecision[] {
@@ -81,27 +68,25 @@ export function withLines(decisions: readonly MorningDecision[], lines: readonly
 export function MorningScreen({ page, today, calendar, community, allHref }: Props) {
   const [view, setView] = useState<View>("brief");
   const [focus, setFocus] = useState<string | null>(null);
-  const [drafts, setDrafts] = useState<Readonly<Record<string, MorningDraft>>>({});
-  const [asking, setAsking] = useState<ReadonlySet<string>>(new Set());
-  const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
   const [reviews, setReviews] = useState<Readonly<Record<string, Review>>>({});
   const [evidence, setEvidence] = useState<ReadonlySet<string>>(new Set());
   const [questions, setQuestions] = useState<Readonly<Record<string, QuestionDraft>>>({});
   const [together, setTogether] = useState<Together | null>(null);
-  const [changes, setChanges] = useState<readonly Change[]>([]);
   const [lines, setLines] = useState<readonly Line[]>([]);
-  const [flash, setFlash] = useState<string | null>(null);
   const [why, setWhy] = useState(false);
   const [limits, setLimits] = useState(false);
   const [allReturns, setAllReturns] = useState(false);
   const [writing, setWriting] = useState<{ notice: MorningNotice; request: WriteRequest } | null>(null);
   const root = useRef<HTMLDivElement>(null);
-  const after = useRef<(() => void) | null>(null);
-  /** The notice whose control was just used. When the page is read again that control may be gone, and focus goes to the notice's next step. */
-  const last = useRef<string | null>(null);
-  const opener = useRef<Record<string, string>>({});
-  const count = useRef(0);
-  const { pending, write } = useOrbitWrite();
+  const { drafts, setDrafts, changes, flash, pending, write, go, stayWith, undo, made, openEditor: open, toggleAction, editorProps } = useMorningEdits({
+    root,
+    page,
+    today,
+    controls: (id) => [`[data-k="main:${id}"]`],
+    onUndone: (change) => {
+      if (change.line) setLines((all) => all.filter((l) => l.key !== change.line));
+    },
+  });
 
   const decisions = withLines(page.decisions, lines);
   const notices = decisions.flatMap((d) => d.notices.filter((n) => !lines.some((l) => !l.whole && l.key === n.id)));
@@ -116,138 +101,20 @@ export function MorningScreen({ page, today, calendar, community, allHref }: Pro
   const unsaved = notices.filter((n) => dirty.includes(n) || Object.entries(questions).some(([k, q]) => k.startsWith(`${n.id}:`) && q.text !== q.from));
   const limited = notices.filter((n) => n.limited);
 
-  // What has to wait until the next draw: scrolling to what opened, and moving focus into it or back to what opened it.
-  useEffect(() => {
-    const run = after.current;
-    after.current = null;
-    run?.();
-  });
-  useEffect(() => {
-    const id = last.current;
-    if (!id || (document.activeElement && document.activeElement !== document.body)) return;
-    root.current?.querySelector<HTMLElement>(`[data-k="main:${id}"]`)?.focus({ preventScroll: true });
-  }, [page]);
-  useEffect(() => {
-    if (!flash) return;
-    const t = window.setTimeout(() => setFlash(null), 1700);
-    return () => window.clearTimeout(t);
-  }, [flash]);
-  useEffect(() => {
-    if (!unsaved.length) return;
-    const stay = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", stay);
-    return () => window.removeEventListener("beforeunload", stay);
-  }, [unsaved.length]);
+  useLeaveGuard(unsaved.length > 0);
 
-  const go = (selectors: string[], opts: { focus?: boolean; block?: ScrollLogicalPosition } = {}) => {
-    after.current = () => {
-      const el = selectors.map((s) => root.current?.querySelector<HTMLElement>(s)).find(Boolean);
-      if (!el) return;
-      const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-      el.scrollIntoView?.({ block: opts.block ?? "nearest", behavior: still ? "auto" : "smooth" });
-      if (opts.focus) el.focus({ preventScroll: true });
-    };
-  };
   const goNotice = (id: string) => {
     setFocus(id);
     go([`[data-n="${id}"]`], { block: "start" });
   };
 
-  // -------------------------------------------------------------------------
-  // Changes and their Undo
-  // -------------------------------------------------------------------------
-
-  const undo = (change: Change) =>
-    write(
-      async () => {
-        const r = await change.undo();
-        // A refusal means the record has moved on, so there is no longer a way back.
-        if (!r.ok && !r.fixtures) setChanges((all) => all.filter((c) => c.id !== change.id));
-        return r;
-      },
-      (r) => {
-        setChanges((all) => all.filter((c) => c.id !== change.id));
-        if (change.line) setLines((all) => all.filter((l) => l.key !== change.line));
-        return { message: r.message ?? "Undone. Anything you have open was left as it is." };
-      },
-    );
-  /** Notes a change, and gives what the toast says with its Undo. */
-  const made = (message: string, back: Change["undo"] | null, line: string | null = null) => {
-    if (!back) return { message };
-    const change: Change = { id: ++count.current, undo: back, line };
-    setChanges((all) => [...all, change]);
-    return { message, undo: () => undo(change) };
-  };
-
-  // -------------------------------------------------------------------------
-  // The editor
-  // -------------------------------------------------------------------------
-
-  const openEditor = (n: MorningNotice, at: "reply" | "remind" | "note", from: string) => {
-    opener.current[n.id] = from;
+  const openEditor = (n: MorningNotice, at: OpenAt, from: string) => {
     setFocus(n.id);
-    if (!drafts[n.id]) setDrafts((all) => ({ ...all, [n.id]: EMPTY_DRAFT }));
-    const ed = `[data-ed="${n.id}"]`;
-    go(at === "remind" ? [`${ed} [data-remind]`, `${ed} textarea`] : at === "reply" ? [`${ed} input:checked`, `${ed} textarea`] : [`${ed} textarea`], { focus: true });
+    open(n, at, from);
   };
-  const closeEditor = (id: string) => {
-    setDrafts((all) => without(all, id));
-    setErrors((all) => without(all, id));
-    setAsking((set) => toggled(set, id, false));
-    last.current = id;
-    go([`[data-k="${opener.current[id] ?? `main:${id}`}"]`, `[data-k="main:${id}"]`], { focus: true });
-  };
-  const change = (id: string, next: Partial<MorningDraft>) => {
-    setDrafts((all) => ({ ...all, [id]: { ...(all[id] ?? EMPTY_DRAFT), ...next } }));
-    setErrors((all) => without(all, id));
-  };
-  const cancel = (n: MorningNotice) => {
-    if (!isDirty(n, drafts[n.id], today)) return closeEditor(n.id);
-    setAsking((set) => toggled(set, n.id, true));
-    go([`[data-ed="${n.id}"] [data-keep]`], { focus: true });
-  };
-  const keep = (id: string) => {
-    setAsking((set) => toggled(set, id, false));
-    go([`[data-ed="${id}"] textarea`], { focus: true });
-  };
-  const save = (n: MorningNotice) => {
-    const draft = drafts[n.id] ?? EMPTY_DRAFT;
-    const problem = draftError(n, draft, today);
-    if (problem) return setErrors((all) => ({ ...all, [n.id]: problem }));
-    const plan = planOf(n, draft, today);
-    if (!plan.said.length) return closeEditor(n.id);
-    write(
-      async (): Promise<Answer & { result?: Awaited<ReturnType<typeof saveNotice>> }> => {
-        const result = await saveNotice(n, plan);
-        // Nothing was saved and fixtures mode says why: that is information, in the usual place.
-        if (result.failed?.fixtures) return { ok: false, error: result.failed.error, fixtures: true };
-        return { ok: true, result };
-      },
-      ({ result }) => {
-        const { undo: steps, added, typed, failed } = result!;
-        const back = steps.length ? () => takeBack(steps) : null;
-        if (failed) {
-          // What did go through is no longer typed here; the rest stays, with the reason.
-          setDrafts((all) => {
-            const d = all[n.id];
-            return d ? { ...all, [n.id]: { ...d, added: d.added.filter((a) => !added.includes(a.key)), add: typed ? "" : d.add } } : all;
-          });
-          setErrors((all) => ({ ...all, [n.id]: steps.length ? `Part of this was saved. The rest was not: ${failed.error}` : failed.error }));
-          return back ? made(`${n.title}: part of this was saved.`, back) : null;
-        }
-        closeEditor(n.id);
-        setFlash(n.id);
-        return made(`${n.title}: ${plan.said.join(". ")}.`, back);
-      },
-    );
-  };
-
   const toggle = (n: MorningNotice, id: string, done: boolean) => {
-    last.current = n.id;
-    write(
-      () => changeMorningAction({ do: done ? "check" : "reopen", id }),
-      (r) => made(done ? "Action done." : "Action reopened.", () => undoMorningAction(r.change)),
-    );
+    stayWith([`[data-k="main:${n.id}"]`]);
+    toggleAction(id, done);
   };
 
   // -------------------------------------------------------------------------
@@ -342,7 +209,7 @@ export function MorningScreen({ page, today, calendar, community, allHref }: Pro
   };
   const runRow = (n: MorningNotice, a: TodayAction) => {
     setFocus(n.id);
-    last.current = n.id;
+    stayWith([`[data-k="main:${n.id}"]`]);
     /** Runs the change, then keeps its line before the page is read again, so nothing takes the row's place in between. */
     const settled = <R extends WriteResult>(call: () => Promise<R>, lineOf: (r: Extract<R, { ok: true }>) => { text: string; undo: SettledUndo | null }) =>
       write(
@@ -415,22 +282,7 @@ export function MorningScreen({ page, today, calendar, community, allHref }: Pro
       onToggle={(id, done) => toggle(n, id, done)}
     >
       {drafts[n.id] ? (
-        <MorningEditor
-          notice={n}
-          draft={drafts[n.id]!}
-          today={today}
-          calendar={calendar}
-          dirty={dirty.includes(n)}
-          main={primary === `edit:${n.id}`}
-          pending={pending}
-          error={errors[n.id] ?? null}
-          asking={asking.has(n.id)}
-          onChange={(next) => change(n.id, next)}
-          onSave={() => save(n)}
-          onCancel={() => cancel(n)}
-          onKeep={() => keep(n.id)}
-          onDiscard={() => closeEditor(n.id)}
-        />
+        <MorningEditor {...editorProps(n)} calendar={calendar} main={primary === `edit:${n.id}`} />
       ) : null}
       {reviews[n.id] ? (
         <MorningReview
