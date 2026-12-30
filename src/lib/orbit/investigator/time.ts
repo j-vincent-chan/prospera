@@ -24,7 +24,7 @@ import type { InvestigatorFacts } from "@/lib/orbit/investigator/model";
 import { placeOf } from "@/lib/orbit/investigator/me-pursuits";
 import type { TimeFunding, TimeItem, TimeLane, TimeOpen } from "@/lib/orbit/investigator/time-layout";
 import type { MeToday } from "@/lib/orbit/investigator/today";
-import { ownOpportunityPath } from "@/lib/orbit/links/paths";
+import { opportunityPath, OWN_ACCOUNT } from "@/lib/orbit/links/paths";
 import { timingOf } from "@/lib/orbit/opportunity/model";
 import type { GrantsAnswer } from "@/lib/orbit/people/atlas-source";
 import { awardTypesOf } from "@/lib/orbit/people/award-kind";
@@ -72,7 +72,7 @@ function wordsFor(label: string, due: string, size: RunupSize, left: number, wha
 const DONE = new Set(["submitted", "outcome", "parked", "closed"]);
 
 /** Pure. The opportunities, and those with no date to draw. `page` is the Today built from the same facts. */
-export function buildMeTime(facts: InvestigatorFacts, page: Pick<MeToday, "rows">, calendar: HolidayCalendar, plan?: Pick<MePlan, "state" | "away">): TimeOpen {
+export function buildMeTime(facts: InvestigatorFacts, page: Pick<MeToday, "rows">, calendar: HolidayCalendar, plan?: Pick<MePlan, "state" | "away">, /** Whose pages its links lead to. */ token: string = OWN_ACCOUNT): TimeOpen {
   const { today } = facts;
   const byId = new Map(facts.cards.map((c) => [c.opportunityId, c]));
   const items: TimeItem[] = [];
@@ -85,12 +85,12 @@ export function buildMeTime(facts: InvestigatorFacts, page: Pick<MeToday, "rows"
       const t = timingOf(n, c.limited?.internalDue?.slice(0, 10) ?? null, today, calendar);
       const due = t.control?.slice(0, 10) ?? null;
       if (!due || due < today || t.working == null) {
-        undated.push({ id, lane, title: n.title, href: ownOpportunityPath(id), said: n.dueNote ?? "No date on file." });
+        undated.push({ id, lane, title: n.title, href: opportunityPath(token, id), said: n.dueNote ?? "No date on file." });
         continue;
       }
       const letter = t.size === "letter";
       const label = t.internal ? "Campus deadline" : letter ? "Letter of intent" : n.bucket === "forecasted" ? "Expected" : "Due";
-      items.push({ id, lane, kind: "opportunity", title: n.title, href: ownOpportunityPath(id), ...wordsFor(label, due, t.size, t.working, letter ? "A letter" : "One like this", today, calendar) });
+      items.push({ id, lane, kind: "opportunity", title: n.title, href: opportunityPath(token, id), ...wordsFor(label, due, t.size, t.working, letter ? "A letter" : "One like this", today, calendar) });
     }
   };
   add("waiting", page.rows.waiting.map((r) => r.id));

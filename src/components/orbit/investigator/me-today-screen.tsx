@@ -10,7 +10,7 @@ import type { Card } from "@/lib/orbit/investigator/model";
 import type { MeRow, MeToday } from "@/lib/orbit/investigator/today";
 import { EarlierMessages, WaitingMessages } from "@/components/orbit/talk/me-messages";
 import type { MeTalkRow } from "@/lib/orbit/talk/model";
-import { ownPursuitPath, ownOpportunityPath } from "@/lib/orbit/links/paths";
+import { opportunityPath, pursuitPath } from "@/lib/orbit/links/paths";
 import { keepPlaces } from "@/lib/orbit/today-settle";
 import { headlineOf } from "@/lib/orbit/today-words";
 import { cn } from "@/lib/utils/cn";
@@ -130,7 +130,7 @@ export function MeTodayScreen({ token, page, chart = null, talks = [], talkUnrea
         <div className="flex min-w-0 flex-col gap-2">
           <p className={cn(overline, "text-orbit-blue")}>{r.over}</p>
           <h2 className="max-w-[820px] text-balance font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">
-            <Link href={ownOpportunityPath(r.id)} prefetch={false} className="text-orbit-ink hover:text-orbit-ink hover:underline hover:decoration-1 hover:underline-offset-4">
+            <Link href={opportunityPath(token, r.id)} prefetch={false} className="text-orbit-ink hover:text-orbit-ink hover:underline hover:decoration-1 hover:underline-offset-4">
               {card.title}
             </Link>
           </h2>
@@ -156,7 +156,7 @@ export function MeTodayScreen({ token, page, chart = null, talks = [], talkUnrea
           {open ? choices(card, () => (group === "answered" ? setAnswering(null) : finish(r.id))) : null}
         </div>
         <div className="flex flex-col items-stretch gap-2">
-          <Link href={ownOpportunityPath(r.id)} prefetch={false} className={cn(card.answer && !card.plan?.due ? button : primary, stacked)}>
+          <Link href={opportunityPath(token, r.id)} prefetch={false} className={cn(card.answer && !card.plan?.due ? button : primary, stacked)}>
             {card.answer && !card.plan?.due ? "Open it" : "See if it is worth it"}
             <span className="sr-only">: {card.title}</span>
           </Link>
@@ -219,7 +219,7 @@ export function MeTodayScreen({ token, page, chart = null, talks = [], talkUnrea
               <li key={m.id} className="grid items-baseline gap-x-6 gap-y-0.5 border-t border-orbit-rule py-3 min-[901px]:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto]">
                 <span className="text-[15px] font-semibold text-orbit-ink">{m.title}</span>
                 <span className="text-[15px] text-orbit-text">{m.text}</span>
-                <Link href={ownPursuitPath(m.id)} prefetch={false} className={quiet}>
+                <Link href={pursuitPath(token, m.id)} prefetch={false} className={quiet}>
                   Open Pursuits<span className="sr-only">: {m.title}</span>
                 </Link>
               </li>

@@ -30,7 +30,7 @@ import { fixtureResearch } from "@/lib/orbit/fixtures/research";
 import { buildInvestigatorPage } from "@/lib/orbit/investigator/model";
 import { buildMeResearch, litWords, type RecordAnswer } from "@/lib/orbit/investigator/me-research";
 import { loadMeRecord } from "@/lib/orbit/investigator/me-research-load";
-import { ownOpportunityPath } from "@/lib/orbit/links/paths";
+import { opportunityPath } from "@/lib/orbit/links/paths";
 import { buildCareer } from "@/lib/orbit/people/career";
 import { buildPapers, type ListedNotice } from "@/lib/orbit/people/papers";
 import { withProfileColors } from "@/lib/orbit/people/profile-colors";
@@ -83,7 +83,7 @@ describe("read against an opportunity", () => {
     for (const a of r.against) {
       expect(r.career.lit[a.id]!.length, a.title).toBeGreaterThan(0);
       expect(r.career.lit[a.id], a.title).toEqual(theirs[a.id]);
-      expect(a.href).toBe(ownOpportunityPath(a.id));
+      expect(a.href).toBe(opportunityPath("me", a.id));
     }
   });
 

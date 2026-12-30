@@ -88,6 +88,13 @@ body:has([data-interface="orbit"]) {
   outline: none;
 }
 
+/* The investigator's tab bar is fixed to the foot of a narrow screen. What the keyboard lands on stops above it. */
+@media (max-width: 900px) {
+  html:has([data-tab-bar]) {
+    scroll-padding-bottom: 88px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   [data-interface="orbit"],
   [data-interface="orbit"] * {

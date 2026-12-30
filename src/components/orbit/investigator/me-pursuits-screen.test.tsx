@@ -59,7 +59,7 @@ describe("Pursuits", () => {
     vi.stubEnv("ORBIT_INVESTIGATOR_V2", "0");
     const older = await open();
     expect(isValidElement(older)).toBe(true);
-    expect((older.props as { children: ReactElement }).children.type).toBe(PursuitsScreen);
+    expect((older.props as { children: ReactElement[] }).children[1]!.type).toBe(PursuitsScreen);
   });
 
   it("shows a submitted application on a closed notice, with where it is now", async () => {

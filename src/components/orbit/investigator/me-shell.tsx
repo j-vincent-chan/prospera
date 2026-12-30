@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
+import { MeKey } from "@/components/orbit/investigator/me-key";
+import { NotMeButton, type MePerson } from "@/components/orbit/investigator/not-me";
 import { MeMore, MeSearchLink, MeTabBar, MeTopNav } from "@/components/orbit/investigator/me-nav";
 import { WhoSeesButton } from "@/components/orbit/investigator/who-sees";
 import { OrbitLogo } from "@/components/orbit/orbit-shell";
@@ -8,20 +10,21 @@ import { OrbitToastProvider } from "@/components/orbit/orbit-toast";
 import { OrbitViewSwitch } from "@/components/orbit/orbit-view-switch";
 import { quiet } from "@/components/orbit/opportunity/styles";
 import { FIXTURES_BANNER } from "@/lib/orbit/fixtures/mode";
-import { OWN_PAGES_HREF } from "@/lib/orbit/links/paths";
+import { linkPath, OWN_ACCOUNT } from "@/lib/orbit/links/paths";
 import { cn } from "@/lib/utils/cn";
 
 /**
  * The redesigned Investigator view's frame (investigator plan, step 1): the
  * strategists' frame (`orbit-shell.tsx`) with the investigator's own pages
  * in it. Like the frame it replaces, it reads nothing. The page under it
- * decides who may look.
+ * decides who may look. On a personal link it has no way into the
+ * strategists' app: no switch, no sign-out.
  */
-export function MeShell({ fontVariables, fixtures, record, children }: { fontVariables: string; fixtures: boolean; record: boolean; children: ReactNode }) {
+export function MeShell({ fontVariables, fixtures, record, token = OWN_ACCOUNT, person = null, children }: { fontVariables: string; fixtures: boolean; record: boolean; /** Whose pages: the signed-in person's own, or a personal link's. */ token?: string; /** On a personal link: whose it is, for "This isn't me". */ person?: MePerson | null; children: ReactNode }) {
   return (
-    <div data-interface={ORBIT_INTERFACE} className={cn(fontVariables, "flex min-h-screen flex-col bg-orbit-ground pb-[58px] min-[901px]:pb-0")}>
+    <div data-tab-bar="" data-interface={ORBIT_INTERFACE} className={cn(fontVariables, "flex min-h-screen flex-col bg-orbit-ground pb-[58px] min-[901px]:pb-0")}>
       <OrbitSurfaceProvider fontVariables={fontVariables}>
-        <OrbitToastProvider>
+        <MeKey value={token}><OrbitToastProvider>
           <a href="#orbit-main" className="absolute left-[-999px] z-50 rounded-md bg-orbit-act p-2.5 font-semibold text-orbit-act-ink hover:text-orbit-act-ink focus:left-2.5 focus:top-2.5">
             Skip to content
           </a>
@@ -33,7 +36,7 @@ export function MeShell({ fontVariables, fixtures, record, children }: { fontVar
           ) : null}
           <header className="border-b border-orbit-rule px-orbit-pad">
             <div className="mx-auto flex min-h-[clamp(58px,5.4vw,76px)] max-w-[1380px] items-center gap-x-1.5 min-[901px]:gap-x-[clamp(16px,2.2vw,34px)]">
-              <Link href={OWN_PAGES_HREF} className="inline-flex min-h-[44px] shrink-0 items-center">
+              <Link href={linkPath(token)} className="inline-flex min-h-[44px] shrink-0 items-center">
                 <OrbitLogo />
                 <span className="sr-only">Prospera, your Today</span>
               </Link>
@@ -45,8 +48,8 @@ export function MeShell({ fontVariables, fixtures, record, children }: { fontVar
                   <MeSearchLink />
                 </Suspense>
                 {/* "More" holds the same way back, for a screen too narrow for this. */}
-                <OrbitViewSwitch view="investigator" className="max-[1179px]:hidden" />
-                <MeMore record={record} />
+                {token === OWN_ACCOUNT ? <OrbitViewSwitch view="investigator" className="max-[1179px]:hidden" /> : null}
+                <MeMore record={record} person={person} />
               </div>
             </div>
           </header>
@@ -55,12 +58,15 @@ export function MeShell({ fontVariables, fixtures, record, children }: { fontVar
           </main>
           <footer className="mx-orbit-pad mt-11 flex flex-wrap items-center justify-between gap-x-6 border-t border-orbit-rule pb-6 pt-2 text-[12.5px] text-orbit-muted">
             <span className="py-1.5">Prospera{fixtures ? " · fixtures mode" : ""}</span>
-            <WhoSeesButton record={record} className={quiet} />
+            <span className="flex flex-wrap items-center gap-x-5">
+              {person ? <NotMeButton person={person} className={quiet} /> : null}
+              <WhoSeesButton record={record} className={quiet} />
+            </span>
           </footer>
           <Suspense fallback={null}>
             <MeTabBar record={record} />
           </Suspense>
-        </OrbitToastProvider>
+        </OrbitToastProvider></MeKey>
       </OrbitSurfaceProvider>
     </div>
   );

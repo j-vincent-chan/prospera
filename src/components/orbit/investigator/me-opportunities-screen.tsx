@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { addDirectionAction, interestedAction, searchListAction } from "@/app/actions/orbit-investigator-actions";
+import { useMeKey } from "@/components/orbit/investigator/me-key";
 import { Choices } from "@/components/orbit/investigator/decision-screen";
 import { SaveButton, TakeBack } from "@/components/orbit/investigator/me-plan";
 import { SEARCH_FIELD } from "@/components/orbit/investigator/me-nav";
@@ -12,7 +13,7 @@ import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
 import type { TeamCalendar } from "@/lib/orbit/dates";
 import type { MeOpportunities, OppRow, OppSearch } from "@/lib/orbit/investigator/opportunities";
 import { narrowAndOrder, ORDER_WORD, ORDERS, QUICK, QUICK_WORD, type Order, type Quick } from "@/lib/orbit/investigator/opp-order";
-import { investigatorPath, ownOpportunityFromList, type OWN_ACCOUNT } from "@/lib/orbit/links/paths";
+import { investigatorPath, opportunityFromList } from "@/lib/orbit/links/paths";
 import { QUERY_MAX, withoutFilter } from "@/lib/orbit/search/query";
 import { cn } from "@/lib/utils/cn";
 
@@ -53,11 +54,12 @@ function Marked({ title, marks }: { title: string; marks: OppRow["marks"] }) {
 
 /** The title leads to the opportunity's own page where the person has one, and to the sponsor's page otherwise. */
 function Title({ row }: { row: OppRow }) {
+  const token = useMeKey();
   const look = "text-orbit-ink hover:text-orbit-ink hover:underline hover:decoration-1 hover:underline-offset-4";
   const text = <Marked title={row.title} marks={row.marks} />;
   if (row.card)
     return (
-      <Link href={ownOpportunityFromList(row.id)} prefetch={false} className={look}>
+      <Link href={opportunityFromList(token, row.id)} prefetch={false} className={look}>
         {text}
       </Link>
     );
@@ -84,7 +86,7 @@ function TimeBar({ row }: { row: OppRow }) {
   );
 }
 
-function Opened({ row, office, token, said, saved, onSaved, onAnswered, onSaid }: { row: OppRow; office: string; token: typeof OWN_ACCOUNT; /** They pressed "I'm interested" here. */ said: boolean; /** Null where saving is not kept. */ saved: boolean | null; onSaved: (saved: boolean) => void; onAnswered: () => void; onSaid: () => void }) {
+function Opened({ row, office, token, said, saved, onSaved, onAnswered, onSaid }: { row: OppRow; office: string; token: string; /** They pressed "I'm interested" here. */ said: boolean; /** Null where saving is not kept. */ saved: boolean | null; onSaved: (saved: boolean) => void; onAnswered: () => void; onSaid: () => void }) {
   const { pending, write } = useOrbitWrite();
   const [changing, setChanging] = useState(false);
   const { card } = row;
@@ -145,7 +147,7 @@ function Opened({ row, office, token, said, saved, onSaved, onAnswered, onSaid }
           </ul>
         </section>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-          <Link href={ownOpportunityFromList(row.id)} prefetch={false} className={primary}>
+          <Link href={opportunityFromList(token, row.id)} prefetch={false} className={primary}>
             {card.answer ? "Open it" : "See if it is worth it"}
             <span className="sr-only">: {row.title}</span>
           </Link>
@@ -242,7 +244,7 @@ function Compare({ rows, open, onClose }: { rows: readonly OppRow[]; open: boole
   );
 }
 
-export function MeOpportunitiesScreen({ token, page, calendar }: { token: typeof OWN_ACCOUNT; page: MeOpportunities; calendar: TeamCalendar }) {
+export function MeOpportunitiesScreen({ token, page, calendar }: { token: string; page: MeOpportunities; calendar: TeamCalendar }) {
   const { pending, write } = useOrbitWrite();
   const [query, setQuery] = useState("");
   const [result, setResult] = useState<OppSearch | null>(null);
@@ -441,6 +443,7 @@ export function MeOpportunitiesScreen({ token, page, calendar }: { token: typeof
 
       {rows.length ? (
         <>
+          {result ? null : <h2 className="sr-only">The list</h2>}
           <div aria-hidden="true" className={cn("grid gap-x-6 border-b border-orbit-line pb-2.5 max-[900px]:hidden", cols, label)}>
             <span />
             <span>Opportunity</span>

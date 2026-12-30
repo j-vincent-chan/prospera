@@ -19,7 +19,7 @@ const row = "flex min-h-[44px] w-full items-center whitespace-nowrap rounded-[6p
  * Closes on Escape, on a press outside, and when a link is followed. Links
  * to classic pages are not prefetched, so looking at Orbit never reads them.
  */
-export function OrbitMoreMenu({ links, actions = [], classic }: { links: readonly OrbitMoreLink[]; /** Things that open over the page and have no address. */ actions?: ReadonlyArray<{ label: string; onClick: () => void }>; /** "Use the classic screens"; null where no classic page can work. */ classic: OrbitMoreLink | null }) {
+export function OrbitMoreMenu({ links, actions = [], classic, account = true }: { links: readonly OrbitMoreLink[]; /** Things that open over the page and have no address. */ actions?: ReadonlyArray<{ label: string; onClick: () => void }>; /** "Use the classic screens"; null where no classic page can work. */ classic: OrbitMoreLink | null; /** Someone is signed in. On a personal link nobody is. */ account?: boolean }) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -84,7 +84,7 @@ export function OrbitMoreMenu({ links, actions = [], classic }: { links: readonl
               </button>
             ))}
           </nav>
-          <div className="mt-1.5 flex flex-col border-t border-orbit-rule pt-1.5">
+          {account ? <div className="mt-1.5 flex flex-col border-t border-orbit-rule pt-1.5">
             {classic ? (
               <Link href={classic.href} prefetch={false} onClick={() => setOpen(false)} className={cn(row, "text-orbit-muted")}>
                 {classic.label}
@@ -95,7 +95,7 @@ export function OrbitMoreMenu({ links, actions = [], classic }: { links: readonl
                 Sign out
               </button>
             </form>
-          </div>
+          </div> : null}
         </div>
       ) : null}
     </div>

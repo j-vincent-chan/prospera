@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useId, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useMeKey } from "@/components/orbit/investigator/me-key";
 import { button, fold, foldSummary, overline } from "@/components/orbit/opportunity/styles";
 import { countOf } from "@/lib/orbit/dates";
 import { firstToStart, LABEL_SHARE, LANE_NOTE, LANE_WORD, layoutTime, SPAN_WORD, TIME_LANES, type Placed, type TimeFunding, type TimeItem, type TimeLane, type TimeOpen, type TimeSpan } from "@/lib/orbit/investigator/time-layout";
-import { investigatorPath, OWN_ACCOUNT } from "@/lib/orbit/links/paths";
+import { investigatorPath } from "@/lib/orbit/links/paths";
 import { cn } from "@/lib/utils/cn";
 
 /**
@@ -22,7 +23,6 @@ import { cn } from "@/lib/utils/cn";
  * the chart. The list below has every date in words, whatever the window or
  * the filter, and is all there is at 900 pixels and below.
  */
-const RECORD_HREF = investigatorPath(OWN_ACCOUNT, "record");
 const ROW = 60;
 const GRANT = 32;
 const pct = (x: number): string => `${(x * 100).toFixed(3)}%`;
@@ -62,6 +62,7 @@ function Bar({ p, top, on, onPick }: { p: Placed; top: number; on: boolean; onPi
 }
 
 export function MeTimeChart({ time, funding, fix = false, weeks = null }: { time: TimeOpen; funding: TimeFunding | null; /** Where the person marks the weeks they are away. The chart itself writes nothing. */ weeks?: ReactNode; /** "My record" is a page here: a grant with a wrong date can be put right there. */ fix?: boolean }) {
+  const token = useMeKey();
   const id = useId();
   const [span, setSpan] = useState<TimeSpan>("weeks");
   const [only, setOnly] = useState<TimeLane | null>(null);
@@ -207,7 +208,7 @@ export function MeTimeChart({ time, funding, fix = false, weeks = null }: { time
       {fix ? (
         <p className="border-t border-orbit-rule pt-2.5 text-[14px] text-orbit-text">
           Is a grant missing, or its end date wrong?{" "}
-          <Link href={RECORD_HREF} prefetch={false} className="text-orbit-blue underline underline-offset-4 max-[900px]:inline-flex max-[900px]:min-h-[44px] max-[900px]:items-center">
+          <Link href={investigatorPath(token, "record")} prefetch={false} className="text-orbit-blue underline underline-offset-4 max-[900px]:inline-flex max-[900px]:min-h-[44px] max-[900px]:items-center">
             Fix it in My record
           </Link>
         </p>

@@ -14,7 +14,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { OrbitContext } from "@/lib/orbit/context";
 import { requireOrbit } from "@/lib/orbit/require-orbit";
-import type { ResolvedLink } from "@/lib/orbit/links/store";
+import { linksV2On } from "@/lib/orbit/investigator/redesign-on";
+import { linkedPeople, type ResolvedLink } from "@/lib/orbit/links/store";
 import { createServiceRoleClient } from "@/lib/supabase/admin-service";
 
 export const ACCOUNTS_TABLE = "investigator_accounts";
@@ -51,8 +52,8 @@ export async function openAccountForAction(): Promise<OpenedPerson | null> {
   return link ? { admin: guard.admin, link } : null;
 }
 
-/** The investigators whose own account opens their pages in this office: the ones a message here reaches. */
+/** The investigators whose pages here a message reaches: an account of theirs opens them, or a personal link from this office that still works does. */
 export async function peopleWithPages(admin: SupabaseClient, teamId: string): Promise<Set<string>> {
-  const { data, error } = await admin.from(ACCOUNTS_TABLE).select("investigator_id").eq("team_id", teamId).limit(1000);
-  return new Set(error ? [] : ((data ?? []) as Array<{ investigator_id: string }>).map((r) => r.investigator_id));
+  const [{ data, error }, linked] = await Promise.all([admin.from(ACCOUNTS_TABLE).select("investigator_id").eq("team_id", teamId).limit(1000), linksV2On() ? linkedPeople(admin, teamId) : []]);
+  return new Set([...(error ? [] : ((data ?? []) as Array<{ investigator_id: string }>).map((r) => r.investigator_id)), ...linked]);
 }

@@ -5,9 +5,13 @@
  * share on a pursuit (investigator plan, step 9).
  *
  * `person` says which side is writing. `OWN_ACCOUNT` is the investigator,
- * taken from the session and never from the request. Anything else names the
+ * taken from the session and never from the request, and a personal link's
+ * token is the investigator that link was made for. Anything else names the
  * investigator a member of the office is writing to, and the office is the
- * member's own. A personal link's token is refused.
+ * member's own.
+ *
+ * What is written from a personal link carries that beside the name: whoever
+ * holds the link can write, so the office is told how it came.
  *
  *   - The person writes about a notice on their own pages, worked out again
  *     here, or one they and the office have already written about.
@@ -26,15 +30,16 @@ import { isoToday } from "@/lib/funding-opportunities/receipt-cycles";
 import { orbitAction, type FixturesResult } from "@/lib/orbit/fixtures/action";
 import { loadInvestigatorFacts } from "@/lib/orbit/investigator/load";
 import { placeOf } from "@/lib/orbit/investigator/me-pursuits";
-import { investigatorV2On } from "@/lib/orbit/investigator/redesign-on";
+import { investigatorV2On, redesignedFor } from "@/lib/orbit/investigator/redesign-on";
 import { peopleWithPages } from "@/lib/orbit/links/account";
 import { openPages } from "@/lib/orbit/links/open";
 import { OWN_ACCOUNT } from "@/lib/orbit/links/paths";
+import { TOKEN_SHAPE } from "@/lib/orbit/links/token";
 import { TODAY_PATHS } from "@/lib/orbit/paths";
 import { requireOrbit } from "@/lib/orbit/require-orbit";
 import { heldBy, strategistOf, type Side } from "@/lib/orbit/talk/model";
 import { addMessage, addTask, readTalk, removeTask, settleMessage, tickTask, type Whose } from "@/lib/orbit/talk/store";
-import { MESSAGE_MAX, messagesHref, TASK_MAX, TASKS_MAX } from "@/lib/orbit/talk/words";
+import { MESSAGE_MAX, messagesHref, TASK_MAX, TASKS_MAX, fromLink } from "@/lib/orbit/talk/words";
 
 type Result = { ok: true } | { ok: false; error: string };
 type Writer = { admin: SupabaseClient; whose: Whose; side: Side; authorId: string | null; author: string | null };
@@ -44,16 +49,19 @@ const NOT_SENT = "Your message could not be sent. Please try again.";
 const NOT_SAVED = "That could not be saved. Please try again.";
 
 const uuid = z.string().uuid();
-const person = z.union([z.literal(OWN_ACCOUNT), uuid]);
+const link = z.string().regex(TOKEN_SHAPE);
+const person = z.union([z.literal(OWN_ACCOUNT), link, uuid]);
 
 async function writerOf(who: z.infer<typeof person>): Promise<Writer | null> {
-  if (!investigatorV2On()) return null;
-  if (who === OWN_ACCOUNT) {
-    const opened = await openPages(OWN_ACCOUNT);
+  const byLink = TOKEN_SHAPE.test(who);
+  if (byLink || who === OWN_ACCOUNT) {
+    const opened = redesignedFor(who) ? await openPages(who) : null;
     if (!opened) return null;
     const { data } = await opened.admin.from("investigators").select("full_name").eq("id", opened.link.investigatorId).maybeSingle();
-    return { admin: opened.admin, whose: { teamId: opened.link.teamId, investigatorId: opened.link.investigatorId }, side: "investigator", authorId: null, author: (data as { full_name: string } | null)?.full_name ?? null };
+    const name = (data as { full_name: string } | null)?.full_name ?? null;
+    return { admin: opened.admin, whose: { teamId: opened.link.teamId, investigatorId: opened.link.investigatorId }, side: "investigator", authorId: null, author: name && byLink ? fromLink(name) : name };
   }
+  if (!investigatorV2On()) return null;
   const guard = await requireOrbit("member");
   if (!guard.ok) return null;
   return { admin: guard.admin, whose: { teamId: guard.actor.teamId, investigatorId: who }, side: "office", authorId: guard.actor.userId, author: guard.actor.fullName ?? null };
@@ -101,7 +109,7 @@ const send = orbitAction(async (input: z.input<typeof sendInput>): Promise<Resul
       eventType: "pi_reply",
       key: `orbit_message:${w.whose.investigatorId}:${opportunityId}:${isoToday()}`,
       subject: `${facts.person.name} wrote to your office${about}`,
-      text: `${facts.person.name} wrote to ${facts.office}${about}. Read it and answer in Prospera. A reply to this email does not reach them.`,
+      text: `${w.author ?? facts.person.name} wrote to ${facts.office}${about}. Read it and answer in Prospera. A reply to this email does not reach them.`,
       href: messagesHref(w.whose.investigatorId, opportunityId),
     });
   } catch {

@@ -50,7 +50,7 @@ export function PersonLinkSection({ investigatorId, firstName, link }: { investi
       ) : (
         <div className="max-w-[760px]">
           <p className="pt-2 text-[15px] leading-relaxed text-orbit-text">
-            A personal link opens {firstName}’s own page, with no sign-in. There they can answer what this office sent them, and see what Prospera found for them. Prospera sends nothing: copy the link into your own message. Anyone who has the link can open the page, and it works for {link.days} days.
+            A personal link opens {firstName}’s own page, with no sign-in. There they can answer what this office sent them, and see what Prospera found for them.{link.writes ? " They can also write to this office there, and what they write is marked as coming from a personal link." : ""} Prospera sends nothing: copy the link into your own message. Anyone who has the link can open the page{link.writes ? `, answer and write as ${firstName}` : ""}, and it works for {link.days} days.
           </p>
 
           {made ? (

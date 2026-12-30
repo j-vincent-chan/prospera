@@ -65,7 +65,7 @@ import { searchMyOpportunities, type OppSearch } from "@/lib/orbit/investigator/
 import { calendarOf, CHECK_ANSWERS, CHECK_CODES, dueBack, NO_PLAN, savedIds, weeksAhead, withPlan } from "@/lib/orbit/investigator/plan";
 import { readBringBack, readOwnPlan, setAwayWeek, setBringBack, setCheck, setSaved } from "@/lib/orbit/investigator/plan-store";
 import { clearOutside, takeBackAnswer, writeOwnAnswer } from "@/lib/orbit/investigator/private";
-import { investigatorV2On } from "@/lib/orbit/investigator/redesign-on";
+import { redesignedFor } from "@/lib/orbit/investigator/redesign-on";
 import { loadOpenCatalog } from "@/lib/orbit/investigator/research";
 import { searchOpen, type SearchResult } from "@/lib/orbit/investigator/search";
 import { answerWaiting, undoWaiting } from "@/lib/orbit/investigator/waiting";
@@ -116,8 +116,8 @@ const answer = orbitAction(async (input: z.input<typeof answerInput>): Promise<R
   if (!opened) return { ok: false, error: INVALID };
   const { admin, link } = opened;
 
-  // The person's own plans belong to the signed-in pages alone. A personal link neither reads nor writes one.
-  const planned = v.token === OWN_ACCOUNT && investigatorV2On();
+  // The person's own plans belong to the redesigned pages. The older ones neither read nor write one.
+  const planned = redesignedFor(v.token);
   const today = isoToday();
   const plan = planned ? await readOwnPlan(admin, link.investigatorId, today) : NO_PLAN;
   const read = await loadInvestigatorFacts(admin, link, today, { back: dueBack(plan, today) });
@@ -263,8 +263,8 @@ export async function notMyLinkAction(input: z.input<typeof tokenInput>): Promis
 // Search, directions and what was learned (plan PR 10)
 // ---------------------------------------------------------------------------
 
-/** What the page with a person's cards is called: "Today" on an account's own pages once they are redesigned. */
-const homeWord = (token: string): string => (token === OWN_ACCOUNT && investigatorV2On() ? "Today" : "For you");
+/** What the page with a person's cards is called: "Today" once the pages are redesigned. */
+const homeWord = (token: string): string => (redesignedFor(token) ? "Today" : "For you");
 
 /** The sponsor's page for each notice shown, by the rule every other screen uses. */
 async function addNoticeUrls(admin: SupabaseClient, rows: Array<{ id: string; noticeUrl: string | null }>): Promise<void> {
@@ -298,22 +298,22 @@ export async function searchOpenAction(input: z.input<typeof searchInput>): Prom
   return { ok: true, result };
 }
 
-const listInput = z.object({ token: z.literal(OWN_ACCOUNT), query: z.string().max(QUERY_MAX), quick: z.array(z.enum(QUICK)).max(QUICK.length), order: z.enum(ORDERS), /** Which holidays the page counted with. It changes a count of days and nothing else. */ calendar: z.enum(["ucsf", "us_federal", "none"]) });
+const listInput = z.object({ token: pagesKey, query: z.string().max(QUERY_MAX), quick: z.array(z.enum(QUICK)).max(QUICK.length), order: z.enum(ORDERS), /** Which holidays the page counted with. It changes a count of days and nothing else. */ calendar: z.enum(["ucsf", "us_federal", "none"]) });
 
-/** The same search for the redesigned Opportunities page: a read, neither logged nor kept. The signed-in person's own pages only. */
+/** The same search for the redesigned Opportunities page: a read, neither logged nor kept. */
 export async function searchListAction(input: z.input<typeof listInput>): Promise<{ ok: true; result: OppSearch } | { ok: false; error: string }> {
   const parsed = listInput.safeParse(input);
-  if (!parsed.success || !investigatorV2On()) return { ok: false, error: "That search could not be read. Try fewer words." };
-  const { query, quick, order, calendar } = parsed.data;
+  if (!parsed.success || !redesignedFor(parsed.data.token)) return { ok: false, error: "That search could not be read. Try fewer words." };
+  const { token, query, quick, order, calendar } = parsed.data;
   if (orbitFixtures()) return { ok: true, result: fixtureListSearch(query, { quick, order, calendar }) };
-  const opened = await openPages(OWN_ACCOUNT);
+  const opened = await openPages(token);
   if (!opened) return { ok: false, error: "Your pages could not be opened. Please reload and try again." };
   const today = isoToday();
   const plan = await readOwnPlan(opened.admin, opened.link.investigatorId, today);
   const [read, catalog] = await Promise.all([loadInvestigatorFacts(opened.admin, opened.link, today, { back: dueBack(plan, today) }), loadOpenCatalog(opened.admin, today)]);
   const facts = read ? withPlan(read, plan) : null;
   if (!facts || !catalog.index) return { ok: false, error: "The list of opportunities could not be read just now. Please try again." };
-  const result = searchMyOpportunities(query, { index: catalog.index, limited: catalog.limited, facts, home: homeWord(OWN_ACCOUNT), calendar: calendarOf(calendar, plan), quick, order, ...(plan.state === "ready" ? { saved: new Set(savedIds(plan)) } : {}) });
+  const result = searchMyOpportunities(query, { index: catalog.index, limited: catalog.limited, facts, home: homeWord(token), calendar: calendarOf(calendar, plan), quick, order, ...(plan.state === "ready" ? { saved: new Set(savedIds(plan)) } : {}) });
   await addNoticeUrls(opened.admin, result.rows);
   return { ok: true, result };
 }
@@ -420,18 +420,16 @@ export async function clearLearnedAction(input: z.input<typeof clearInput>): Pro
 // ---------------------------------------------------------------------------
 
 const PLAN_NOT_SAVED = "That could not be saved. Please try again.";
-const ownNotice = z.object({ token: z.literal(OWN_ACCOUNT), opportunityId: z.string().uuid() });
+const ownNotice = z.object({ token: pagesKey, opportunityId: z.string().uuid() });
 
-/** The signed-in person, on the redesigned pages. A personal link's token is refused. Nobody is told of anything written this way, and no strategist's screen changes. */
-async function openOwn() {
-  return investigatorV2On() ? openPages(OWN_ACCOUNT) : null;
-}
+/** The person, on the redesigned pages: signed in, or on their personal link. Nobody is told of anything written this way, and no strategist's screen changes. */
+const openPlanned = async (token: string) => (redesignedFor(token) ? openPages(token) : null);
 
-const awayInput = z.object({ token: z.literal(OWN_ACCOUNT), week: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), away: z.boolean() });
+const awayInput = z.object({ token: pagesKey, week: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), away: z.boolean() });
 const away = orbitAction(async (input: z.input<typeof awayInput>): Promise<Result> => {
   const parsed = awayInput.safeParse(input);
   if (!parsed.success || !weeksAhead(isoToday()).includes(parsed.data.week)) return { ok: false, error: PLAN_NOT_SAVED };
-  const opened = await openOwn();
+  const opened = await openPlanned(parsed.data.token);
   if (!opened) return { ok: false, error: INVALID };
   return (await setAwayWeek(opened.admin, { investigatorId: opened.link.investigatorId, week: parsed.data.week, away: parsed.data.away })) ? { ok: true } : { ok: false, error: PLAN_NOT_SAVED };
 });
@@ -443,7 +441,7 @@ const savedInput = ownNotice.extend({ saved: z.boolean() });
 const save = orbitAction(async (input: z.input<typeof savedInput>): Promise<Result> => {
   const parsed = savedInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: PLAN_NOT_SAVED };
-  const opened = await openOwn();
+  const opened = await openPlanned(parsed.data.token);
   if (!opened) return { ok: false, error: INVALID };
   return (await setSaved(opened.admin, { investigatorId: opened.link.investigatorId, opportunityId: parsed.data.opportunityId, saved: parsed.data.saved })) ? { ok: true } : { ok: false, error: PLAN_NOT_SAVED };
 });
@@ -455,7 +453,7 @@ const checkInput = ownNotice.extend({ code: z.enum(CHECK_CODES), answer: z.enum(
 const check = orbitAction(async (input: z.input<typeof checkInput>): Promise<Result> => {
   const parsed = checkInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: PLAN_NOT_SAVED };
-  const opened = await openOwn();
+  const opened = await openPlanned(parsed.data.token);
   if (!opened) return { ok: false, error: INVALID };
   return (await setCheck(opened.admin, { investigatorId: opened.link.investigatorId, opportunityId: parsed.data.opportunityId, code: parsed.data.code, answer: parsed.data.answer })) ? { ok: true } : { ok: false, error: PLAN_NOT_SAVED };
 });
@@ -467,7 +465,7 @@ export async function answerCheckAction(input: z.input<typeof checkInput>): Prom
 const leave = orbitAction(async (input: z.input<typeof ownNotice>): Promise<Result> => {
   const parsed = ownNotice.safeParse(input);
   if (!parsed.success) return { ok: false, error: PLAN_NOT_SAVED };
-  const opened = await openOwn();
+  const opened = await openPlanned(parsed.data.token);
   if (!opened) return { ok: false, error: INVALID };
   const { admin, link } = opened;
   const on = await readBringBack(admin, link.investigatorId, parsed.data.opportunityId);
@@ -483,7 +481,7 @@ export async function leavePutOffAction(input: z.input<typeof ownNotice>): Promi
 const takeBack = orbitAction(async (input: z.input<typeof ownNotice>): Promise<Result> => {
   const parsed = ownNotice.safeParse(input);
   if (!parsed.success) return { ok: false, error: PLAN_NOT_SAVED };
-  const opened = await openOwn();
+  const opened = await openPlanned(parsed.data.token);
   if (!opened) return { ok: false, error: INVALID };
   const { admin, link } = opened;
   if (!(await takeBackAnswer(admin, link.investigatorId, parsed.data.opportunityId))) return { ok: false, error: "That answer could not be taken back. Please try again." };

@@ -8,6 +8,7 @@
  * token opens the invented person, and nothing is read.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { cache } from "react";
 import { isoToday } from "@/lib/funding-opportunities/receipt-cycles";
 import { FIXTURE_TODAY } from "@/lib/orbit/fixtures/data";
 import { FIXTURE_LINK_TOKEN } from "@/lib/orbit/fixtures/investigator";
@@ -17,8 +18,9 @@ import type { ResolvedLink } from "@/lib/orbit/links/store";
 
 export type OpenedPage = { fixtures: true; today: string } | { fixtures: false; today: string; admin: SupabaseClient; link: ResolvedLink };
 
-export async function openInvestigatorPage(token: string): Promise<OpenedPage | null> {
+/** Once for each request: a link's frame and the page in it ask the same thing, and a wrong token counts as one try. */
+export const openInvestigatorPage = cache(async (token: string): Promise<OpenedPage | null> => {
   if (orbitFixtures()) return token === FIXTURE_LINK_TOKEN ? { fixtures: true, today: FIXTURE_TODAY } : null;
   const opened = await openLink(token);
   return opened ? { fixtures: false, today: isoToday(), admin: opened.admin, link: opened.link } : null;
-}
+});

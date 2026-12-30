@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { useMeKey } from "@/components/orbit/investigator/me-key";
 import { overline, primary, quiet } from "@/components/orbit/opportunity/styles";
 import type { MeLater, MePursuit, MePursuits, StageStep } from "@/lib/orbit/investigator/me-pursuits";
 import { SharedTasks, Thread, WriteBox } from "@/components/orbit/talk/conversation";
 import type { MeTalk } from "@/lib/orbit/talk/model";
-import { OWN_ACCOUNT, OWN_OPPORTUNITIES_HREF, ownOpportunityFromPursuits } from "@/lib/orbit/links/paths";
+import { opportunitiesPath, opportunityFromPursuits } from "@/lib/orbit/links/paths";
 import { cn } from "@/lib/utils/cn";
 
 /**
@@ -49,6 +50,7 @@ function NoticeLink({ href, title }: { href: string | null; title: string }) {
 }
 
 function Detail({ p, office, talk }: { p: MePursuit; office: string; talk: MeTalk | null }) {
+  const token = useMeKey();
   return (
     <div className="flex min-w-0 flex-col gap-7">
       <header>
@@ -88,7 +90,7 @@ function Detail({ p, office, talk }: { p: MePursuit; office: string; talk: MeTal
           </dl>
           <div className="flex flex-wrap items-center gap-x-5 pt-3">
             {p.hasPage ? (
-              <Link href={ownOpportunityFromPursuits(p.id)} prefetch={false} className={quiet}>
+              <Link href={opportunityFromPursuits(token, p.id)} prefetch={false} className={quiet}>
                 Open the opportunity, or change your answer<span className="sr-only">: {p.title}</span>
               </Link>
             ) : null}
@@ -96,7 +98,7 @@ function Detail({ p, office, talk }: { p: MePursuit; office: string; talk: MeTal
           </div>
           {talk?.tasks ? (
             <div className="pt-7">
-              <SharedTasks person={OWN_ACCOUNT} opportunityId={p.id} view={talk.view} shared={`You and ${office} both see this and can tick it.`} canAdd />
+              <SharedTasks person={token} opportunityId={p.id} view={talk.view} shared={`You and ${office} both see this and can tick it.`} canAdd />
             </div>
           ) : null}
         </section>
@@ -106,7 +108,7 @@ function Detail({ p, office, talk }: { p: MePursuit; office: string; talk: MeTal
             What was said
           </h3>
           <Thread before={p.thread} view={talk?.view ?? null} className="mt-3" />
-          {talk ? <WriteBox person={OWN_ACCOUNT} opportunityId={p.id} title={p.title} to={talk.to} seen={`${talk.seen} Answers sent by ordinary email do not show here.`} waiting={talk.view.waiting} className="mt-5" /> : <p className="mt-3 text-[14px] text-orbit-text">{p.write} Email replies do not show here.</p>}
+          {talk ? <WriteBox person={token} opportunityId={p.id} title={p.title} to={talk.to} seen={`${talk.seen} Answers sent by ordinary email do not show here.`} waiting={talk.view.waiting} className="mt-5" /> : <p className="mt-3 text-[14px] text-orbit-text">{p.write} Email replies do not show here.</p>}
         </section>
       </div>
     </div>
@@ -114,6 +116,7 @@ function Detail({ p, office, talk }: { p: MePursuit; office: string; talk: MeTal
 }
 
 function PutOff({ later, backs }: { later: readonly MeLater[]; backs: boolean }) {
+  const token = useMeKey();
   return (
     <section aria-labelledby="me-later" className="pt-14">
       <h2 id="me-later" className="flex items-baseline gap-3 font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">
@@ -132,7 +135,7 @@ function PutOff({ later, backs }: { later: readonly MeLater[]; backs: boolean })
               {l.meta ? <p className="text-[13.5px] text-orbit-muted">{l.meta}</p> : null}
             </div>
             {l.hasPage ? (
-              <Link href={ownOpportunityFromPursuits(l.id)} prefetch={false} className={quiet}>
+              <Link href={opportunityFromPursuits(token, l.id)} prefetch={false} className={quiet}>
                 Open, or change your answer<span className="sr-only">: {l.title}</span>
               </Link>
             ) : (
@@ -146,6 +149,7 @@ function PutOff({ later, backs }: { later: readonly MeLater[]; backs: boolean })
 }
 
 export function MePursuitsScreen({ page, start = null, talks = {} }: { page: MePursuits; /** What was written about each, by notice. Empty where messages are not kept. */ talks?: Readonly<Record<string, MeTalk>>; /** The one a link asked for, where it is on the list. */ start?: string | null }) {
+  const token = useMeKey();
   const { pursuits, later } = page;
   const [picked, setPicked] = useState<string | null>(start);
   const shown = pursuits.find((p) => p.id === picked) ?? pursuits[0] ?? null;
@@ -189,7 +193,7 @@ export function MePursuitsScreen({ page, start = null, talks = {} }: { page: MeP
         <div className="border-y border-orbit-rule py-9">
           <p className="font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">Nothing yet.</p>
           <p className="mt-1.5 max-w-[760px] text-orbit-text">When you say you are interested in something, it shows here with where it stands. It stays here after the notice closes.</p>
-          <Link href={OWN_OPPORTUNITIES_HREF} prefetch={false} className={cn(primary, "mt-4")}>
+          <Link href={opportunitiesPath(token)} prefetch={false} className={cn(primary, "mt-4")}>
             See what fits your work
           </Link>
         </div>
