@@ -145,10 +145,15 @@ const config: Config = {
           "0%": { transform: "translateX(-100%)" },
           "100%": { transform: "translateX(400%)" },
         },
+        // Orbit's own: something opening in place, and a row that was just saved. Both are off under reduced motion (`orbit.css`).
+        "orbit-in": { "0%": { opacity: "0" }, "100%": { opacity: "1" } },
+        "orbit-saved": { "0%": { backgroundColor: "rgb(var(--orbit-raised))" } },
       },
       animation: {
         skeleton: "skeleton-shimmer 1.4s linear infinite",
         progress: "progress-slide 1.2s ease-in-out infinite",
+        "orbit-in": "orbit-in 180ms ease-out",
+        "orbit-saved": "orbit-saved 1.6s ease-out",
       },
     },
   },

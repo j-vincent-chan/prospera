@@ -66,6 +66,7 @@ it("is Today's own order where the tables are not there yet", async () => {
 it("touches no database in fixtures mode", async () => {
   world.db = null;
   expect(await loadMorningFacts(context(true), null)).toMatchObject({ records: [], actions: [] });
+  expect((await loadMorningFacts(context(true), null, { day: "worked" })).actions.length).toBeGreaterThan(0);
 });
 
 describe("who can reach a person's own notes", () => {

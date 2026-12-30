@@ -8,6 +8,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { OrbitContext } from "@/lib/orbit/context";
+import { fixtureDayOf, fixtureMorning } from "@/lib/orbit/fixtures/morning";
 import type { MorningAction, MorningFacts, MorningRecord } from "@/lib/orbit/morning/model";
 import { getCatalogIndex } from "@/lib/orbit/opportunities/cached-catalog";
 import type { TodayFacts } from "@/lib/orbit/today";
@@ -75,9 +76,8 @@ async function withKept(db: SupabaseClient, facts: TodayFacts, teamId: string, i
 }
 
 /** The records the brief is built from. The caller has already passed the gate (`getOrbitContext`). */
-export async function loadMorningFacts(context: OrbitContext, communitySlug: string | null): Promise<MorningFacts> {
-  // The invented day keeps nothing yet: its notes and reminders arrive with the screen that shows them.
-  if (context.fixtures) return { today: await loadTodayFacts(context, communitySlug), routing: context.routing, records: [], actions: [] };
+export async function loadMorningFacts(context: OrbitContext, communitySlug: string | null, opts: { /** Fixtures mode only: which invented morning to show. */ day?: string } = {}): Promise<MorningFacts> {
+  if (context.fixtures) return { ...fixtureMorning(await loadTodayFacts(context, communitySlug), fixtureDayOf(opts.day)), routing: context.routing };
   const db = createClient();
   const mine = { teamId: context.team.id, userId: context.viewer.id };
   const [today, records, actions] = await Promise.all([loadTodayFacts(context, communitySlug), loadMorningRecords(db, mine), loadMorningActions(db, mine)]);
