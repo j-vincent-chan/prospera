@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { answerCardAction, answerCheckAction, leavePutOffAction, saveNoticeAction, setAwayWeekAction, takeBackAnswerAction } from "@/app/actions/orbit-investigator-actions";
 import { ELI, EXPIRED_TOKEN, FOUND, MAYA, seed, SENT, TEAM, UNRELATED } from "@/lib/orbit/investigator/__support__/world";
 import { loadInvestigatorFacts } from "@/lib/orbit/investigator/load";
-import { dueBack, withPlan } from "@/lib/orbit/investigator/plan";
+import { readOwnBookmarks } from "@/lib/orbit/investigator/bookmarks";
+import { dueBack, withBookmarks, withPlan } from "@/lib/orbit/investigator/plan";
 import { readOwnPlan } from "@/lib/orbit/investigator/plan-store";
 import { buildMeToday } from "@/lib/orbit/investigator/today";
 import { OWN_ACCOUNT } from "@/lib/orbit/links/paths";
@@ -46,7 +47,7 @@ async function todayOn(day: string) {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   on("2026-12-21");
-  db = memoryDb({ ...seed(), investigator_accounts: [{ user_id: ME, investigator_id: MAYA, team_id: TEAM }], investigator_away_weeks: [], investigator_notice_notes: [] });
+  db = memoryDb({ ...seed(), investigator_accounts: [{ user_id: ME, investigator_id: MAYA, team_id: TEAM }], investigator_away_weeks: [], investigator_notice_notes: [], investigator_bookmarks: [] });
   Object.assign(world, { db, user: ME, found: true, notified: [], revalidated: [] });
 });
 afterEach(() => {
@@ -148,12 +149,19 @@ describe("weeks away, saving and the checks", () => {
     await answerCheckAction({ ...own, code: "lead:text", answer: "no" });
     const plan = await readOwnPlan(db as never, MAYA, "2026-12-21");
     expect(plan.away).toEqual(["2027-01-04"]);
-    expect(plan.notes.get(FOUND)).toMatchObject({ savedAt: expect.any(String), checks: { room: "yes", "lead:text": "no" }, back: null });
+    // A bookmark is not part of the private plan: it is kept apart, and laid over it for the person's own pages.
+    expect(plan.notes.get(FOUND)).toEqual({ savedAt: null, checks: { room: "yes", "lead:text": "no" }, back: null });
+    expect(db.tables.investigator_bookmarks!.map((r) => [r.investigator_id, r.opportunity_id])).toEqual([[MAYA, FOUND]]);
+    expect(db.tables.investigator_notice_notes!.every((r) => r.saved_at == null)).toBe(true);
+    const marks = await readOwnBookmarks(db as never, MAYA);
+    expect(withBookmarks(plan, marks).notes.get(FOUND)).toMatchObject({ savedAt: expect.any(String), checks: { room: "yes", "lead:text": "no" } });
+    expect((await readOwnBookmarks(db as never, ELI))!.size).toBe(0);
     expect((await readOwnPlan(db as never, ELI, "2026-12-21")).notes.size).toBe(0);
 
     await setAwayWeekAction({ token: OWN_ACCOUNT, week: "2027-01-04", away: false });
     await saveNoticeAction({ ...own, saved: false });
     await answerCheckAction({ ...own, code: "room", answer: null });
+    expect(db.tables.investigator_bookmarks).toEqual([]);
     const after = await readOwnPlan(db as never, MAYA, "2026-12-21");
     expect([after.away, after.notes.get(FOUND)]).toEqual([[], { savedAt: null, checks: { "lead:text": "no" }, back: null }]);
     expect([world.notified, world.revalidated]).toEqual([[], []]);

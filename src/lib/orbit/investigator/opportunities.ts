@@ -115,7 +115,7 @@ export function buildMeOpportunities(facts: InvestigatorFacts, calendar: Holiday
   const byId = new Map(facts.cards.map((c) => [c.opportunityId, c]));
   const rows = [...today.rows.waiting, ...today.rows.back, ...today.rows.found, ...today.rows.answered].map((r) => {
     const c = byId.get(r.id)!;
-    return { ...rowOf(c.notice, c, r.card, Boolean(c.limited), { today: facts.today, calendar }), ...(c.plan ? { saved: c.plan.saved } : {}) };
+    return { ...rowOf(c.notice, c, r.card, Boolean(c.limited), { today: facts.today, calendar }), ...(c.plan?.saved != null ? { saved: c.plan.saved } : {}) };
   });
   const mine = new Map(rows.map((r) => [r.id, r]));
   const keptRow = (s: SavedNotice): OppRow => {

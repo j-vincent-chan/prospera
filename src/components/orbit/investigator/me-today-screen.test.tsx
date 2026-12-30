@@ -9,8 +9,8 @@ import { act, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
-const server = vi.hoisted(() => ({ sent: [] as unknown[], answer: { ok: true } as unknown, path: "/orbit/me" }));
-vi.mock("@/app/actions/orbit-investigator-actions", () => ({ answerCardAction: async (input: unknown) => (server.sent.push(input), server.answer), notMyLinkAction: async () => ({ ok: true }) }));
+const server = vi.hoisted(() => ({ sent: [] as unknown[], marks: [] as unknown[], answer: { ok: true } as unknown, path: "/orbit/me" }));
+vi.mock("@/app/actions/orbit-investigator-actions", () => ({ answerCardAction: async (input: unknown) => (server.sent.push(input), server.answer), notMyLinkAction: async () => ({ ok: true }), saveNoticeAction: async (input: unknown) => (server.marks.push(input), { ok: true }) }));
 vi.mock("@/app/actions/orbit-talk-actions", () => ({ sendMessageAction: async () => ({ ok: true }), settleMessageAction: async () => ({ ok: true }), addTaskAction: async () => ({ ok: true }), tickTaskAction: async () => ({ ok: true }), removeTaskAction: async () => ({ ok: true }) }));
 vi.mock("@/app/actions/auth", () => ({ signOut: async () => {} }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }), usePathname: () => server.path }));
@@ -19,6 +19,7 @@ import { MeShell } from "@/components/orbit/investigator/me-shell";
 import { MeTodayScreen } from "@/components/orbit/investigator/me-today-screen";
 import { fixtureInvestigatorFacts } from "@/lib/orbit/fixtures/investigator";
 import type { InvestigatorFacts } from "@/lib/orbit/investigator/model";
+import { withBookmarks, withPlan, type MePlan } from "@/lib/orbit/investigator/plan";
 import { buildMeToday } from "@/lib/orbit/investigator/today";
 import { OWN_ACCOUNT } from "@/lib/orbit/links/paths";
 
@@ -40,6 +41,7 @@ async function mount(child: ReactElement, record = false) {
     host.remove();
     vi.unstubAllGlobals();
     server.sent.length = 0;
+    server.marks.length = 0;
     server.answer = { ok: true };
     server.path = "/orbit/me";
   });
@@ -121,6 +123,32 @@ describe("opening an opportunity", () => {
     const hrefs = Array.from(rowOf(host, id).querySelectorAll("a")).map((a) => a.getAttribute("href"));
     expect(new Set(hrefs)).toEqual(new Set([`/orbit/me/opportunities/${id}`]));
     expect(rowOf(host, id).textContent).toContain("See if it is worth it");
+  });
+});
+
+describe("bookmarking in the row", () => {
+  const ready: MePlan = { state: "ready", away: [], notes: new Map() };
+
+  it("bookmarks an opportunity to pursue, says who sees it, and takes it off again", async () => {
+    const page = built(withPlan(facts(), withBookmarks(ready, new Map())));
+    const id = page.rows.waiting[0]!.id;
+    const { host } = await mount(<MeTodayScreen token={OWN_ACCOUNT} page={page} />);
+    await press(button(rowOf(host, id), "Bookmark"));
+    expect(server.marks).toEqual([{ token: OWN_ACCOUNT, opportunityId: id, saved: true }]);
+    expect(document.body.textContent).toContain("Your research development office can see what you bookmark.");
+    const on = button(rowOf(host, id), "Bookmarked")!;
+    expect(on.getAttribute("aria-pressed")).toBe("true");
+    await press(on);
+    expect(server.marks[1]).toEqual({ token: OWN_ACCOUNT, opportunityId: id, saved: false });
+    expect(button(rowOf(host, id), "Bookmark")!.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("offers no bookmark where bookmarks are not kept, or could not be read", async () => {
+    for (const f of [facts(), withPlan(facts(), withBookmarks(ready, null))]) {
+      const page = built(f);
+      const { host } = await mount(<MeTodayScreen token={OWN_ACCOUNT} page={page} />);
+      expect(button(rowOf(host, page.rows.waiting[0]!.id), "Bookmark")).toBeUndefined();
+    }
   });
 });
 

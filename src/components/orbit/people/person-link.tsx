@@ -105,6 +105,22 @@ export function PersonLinkSection({ investigatorId, firstName, link }: { investi
             </div>
           ) : null}
 
+          {link.bookmarks.length ? (
+            <div className="mt-5" data-bookmarks>
+              <h3 className="text-[15px] font-semibold text-orbit-ink">Bookmarked to pursue, from their own page</h3>
+              <ul className="m-0 mt-1 list-none p-0">
+                {link.bookmarks.map((i) => (
+                  <li key={i.href} className="border-t border-orbit-rule py-2 text-[14.5px] text-orbit-text">
+                    <Link href={i.href} className="inline-flex min-h-[44px] items-center font-semibold text-orbit-ink hover:text-orbit-ink hover:underline hover:underline-offset-4">
+                      {i.title}
+                    </Link>
+                    <span className="block text-orbit-muted">Bookmarked {i.on}. Their page tells them the office can see this.</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
           {link.directions.length ? (
             <div className="mt-5">
               <h3 className="text-[15px] font-semibold text-orbit-ink">Where they say they are headed</h3>

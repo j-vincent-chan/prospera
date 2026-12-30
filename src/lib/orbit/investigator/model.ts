@@ -104,7 +104,7 @@ export type CardFacts = {
   /** When the office last recorded the stage. */
   stageOn?: string | null;
   /** The person's own plan for it, laid on by `plan.ts`. Absent wherever plans are not kept. `due`: the day they asked for it back has come. */
-  plan?: { saved: boolean; checks: CheckAnswers; back: string | null; due: boolean };
+  plan?: { /** Null where bookmarks could not be read: none is offered. */ saved: boolean | null; checks: CheckAnswers; back: string | null; due: boolean };
 };
 
 export type InvestigatorFacts = {
@@ -149,7 +149,8 @@ export type Card = {
 };
 
 export type CardPlan = {
-  saved: boolean;
+  /** They bookmarked it, which their office can see. Null where a bookmark is not offered. */
+  saved: boolean | null;
   /** The day it comes back, while "Not now" is their answer. */
   back: string | null;
   backSaid: string | null;

@@ -199,7 +199,7 @@ export function MeOpportunityScreen({ token, page, picked = null, from = null, t
               View the notice<span className="sr-only"> (opens the sponsor’s page in a new tab)</span>
             </a>
           ) : null}
-          {card.plan ? <SaveButton id={card.id} title={card.title} saved={card.plan.saved} /> : null}
+          {card.plan?.saved != null ? <SaveButton id={card.id} title={card.title} saved={card.plan.saved} /> : null}
         </div>
       </div>
 
