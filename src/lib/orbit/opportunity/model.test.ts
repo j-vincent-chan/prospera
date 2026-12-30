@@ -152,16 +152,53 @@ describe("what the row offers next", () => {
     expect(theo.next).toEqual({ kind: "write", mode: "first", label: "Write", primary: true });
     expect(theo.select).toBe(true);
     expect(theo.evidence.write).toEqual({ mode: "first", label: "Write to Theo" });
-    expect(theo.evidence.decide).toEqual({ shortlist: false, snooze: false, setAside: false, back: "Back to New" });
+    // The way back from a shortlist is named for what it does.
+    expect(theo.evidence.decide).toEqual({ shortlist: false, snooze: false, setAside: false, back: "Undo shortlist" });
+    expect(theo.evidence.recordOutside).toBe(true);
+    expect(theo.evidence.undoOutside).toBe(false);
     expect(shortlisted.people.rows[0]!.id).toBe(person("theo").id);
   });
-  it("offers nothing to take back for someone put on the notice by hand in Outreach", () => {
+  it("lets a shortlist made by hand in Outreach be taken back too, with no decision behind it", () => {
     const base = facts("tolerance");
     const byHand = buildOpportunityPage({ ...base, outreachLinks: true, itemId: "item-1", people: base.people.map((x): PersonFacts => (x.id === person("theo").id ? { ...x, decision: null, recipient: { id: "rec-9", status: "selected", removedAt: null, pursuitStage: null, pursuitOutcome: null, pursuitNote: null, contactedAt: null, repliedAt: null } } : x)) });
     const theo = rowOf(byHand, "theo");
     expect(theo.stateWord).toBe("Shortlisted");
-    expect(theo.evidence.decide).toEqual({ shortlist: false, snooze: false, setAside: false, back: null });
-    expect(theo.evidence.undecidable).toMatch(/put on this notice in Outreach/);
+    expect(theo.evidence.decide).toEqual({ shortlist: false, snooze: false, setAside: false, back: "Undo shortlist" });
+    expect(theo.evidence.undecidable).toBeNull();
+    // Even where the person was never assessed against the notice: the shortlist asks nothing of the assessment.
+    const unread = buildOpportunityPage({ ...base, people: base.people.map((x): PersonFacts => (x.id === person("theo").id ? { ...x, tier: null, decision: null, recipient: { id: "rec-9", status: "selected", removedAt: null, pursuitStage: null, pursuitOutcome: null, pursuitNote: null, contactedAt: null, repliedAt: null } } : x)) });
+    expect(rowOf(unread, "theo").evidence.decide.back).toBe("Undo shortlist");
+  });
+  it("stops offering Undo shortlist once the person has been written to, or a pursuit has started", () => {
+    const base = facts("tolerance");
+    const withRecipient = (over: Partial<NonNullable<PersonFacts["recipient"]>>) =>
+      rowOf(buildOpportunityPage({ ...base, people: base.people.map((x): PersonFacts => (x.id === person("theo").id ? { ...x, recipient: { id: "rec-9", status: "selected", removedAt: null, pursuitStage: null, pursuitOutcome: null, pursuitNote: null, contactedAt: null, repliedAt: null, ...over } } : x)) }), "theo");
+    expect(withRecipient({}).evidence.decide.back).toBe("Undo shortlist");
+    expect(withRecipient({ status: "contacted", contactedAt: "2026-12-18T00:00:00Z", sentCount: 1 }).evidence.decide.back).toBeNull();
+    expect(withRecipient({ pursuitStage: "pursuing" }).evidence.decide.back).toBeNull();
+  });
+  it("records a contact made outside Prospera only for someone Prospera has not written to, and takes back only one recorded that way", () => {
+    const base = facts("tolerance");
+    const theoWith = (recipient: PersonFacts["recipient"], over: Partial<PersonFacts> = {}) => rowOf(buildOpportunityPage({ ...base, people: base.people.map((x): PersonFacts => (x.id === person("theo").id ? { ...x, recipient, ...over } : x)) }), "theo");
+    const place = { id: "rec-9", status: "selected" as const, removedAt: null, pursuitStage: null, pursuitOutcome: null, pursuitNote: null, contactedAt: null, repliedAt: null };
+    // New: it can be recorded, and shortlists on the way, as a first message does.
+    expect(theoWith(null).evidence).toMatchObject({ recordOutside: true, undoOutside: false });
+    expect(theoWith(null, { doNotContact: true }).evidence.recordOutside).toBe(false);
+    // Recorded: Asked, said to be outside Prospera, with the way back. The count of messages from Prospera is what tells it apart.
+    const outside = theoWith({ ...place, status: "contacted", contactedAt: `${FIXTURE_TODAY}T20:00:00.000Z`, sentCount: 0 });
+    expect(outside.stateWord).toBe("Asked");
+    expect(outside.stateNote).toBe("Waiting on Theo, since today · contacted outside Prospera");
+    expect(outside.evidence).toMatchObject({ recordOutside: false, undoOutside: true, recordAnswer: true });
+    expect(outside.next).toMatchObject({ kind: "write", mode: "nudge" });
+    // Written to from Prospera: nothing to record, nothing to take back.
+    const sent = theoWith({ ...place, status: "contacted", contactedAt: `${FIXTURE_TODAY}T20:00:00.000Z`, sentCount: 1 });
+    expect(sent.stateNote).toBe("Waiting on Theo, since today");
+    expect(sent.evidence).toMatchObject({ recordOutside: false, undoOutside: false });
+    // An older row that carries no count is never taken for an outside contact.
+    expect(theoWith({ ...place, status: "contacted", contactedAt: `${FIXTURE_TODAY}T20:00:00.000Z` }).evidence.undoOutside).toBe(false);
+    // Once they answer, or a pursuit starts, the contact is part of a conversation and stays.
+    expect(theoWith({ ...place, status: "replied_interested", contactedAt: `${FIXTURE_TODAY}T20:00:00.000Z`, repliedAt: `${FIXTURE_TODAY}T21:00:00.000Z`, sentCount: 0 }).evidence.undoOutside).toBe(false);
+    expect(theoWith({ ...place, status: "contacted", sentCount: 0, pursuitStage: "pursuing" }).evidence.undoOutside).toBe(false);
   });
   it("says the award record could not be read, which is not the same as holding nothing", () => {
     const base = facts("tolerance");

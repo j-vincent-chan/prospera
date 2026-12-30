@@ -17,7 +17,7 @@ const { world, stand } = vi.hoisted(() => {
   return { world, stand };
 });
 
-vi.mock("@/app/actions/orbit-match-actions", () => ({ shortlistMatchAction: stand("shortlist"), snoozeMatchAction: stand("snooze"), setAsideMatchAction: stand("setAside"), bringBackMatchAction: stand("bringBack") }));
+vi.mock("@/app/actions/orbit-match-actions", () => ({ shortlistMatchAction: stand("shortlist"), snoozeMatchAction: stand("snooze"), setAsideMatchAction: stand("setAside"), bringBackMatchAction: stand("bringBack"), undoShortlistMatchAction: stand("unshortlist") }));
 vi.mock("@/app/actions/orbit-campus-actions", () => ({ recordCampusAction: stand("record"), clearCampusAction: stand("clear"), undoCampusAction: stand("undoCampus") }));
 vi.mock("@/app/actions/orbit-opportunity-actions", () => ({ watchOpportunityAction: stand("watch") }));
 vi.mock("@/app/actions/orbit-write-actions", async () => {
@@ -29,6 +29,8 @@ vi.mock("@/app/actions/orbit-write-actions", async () => {
     sendMessageAction: stand("send"),
     sendFollowUpAction: stand("reply"),
     recordAnswerAction: stand("answer"),
+    recordContactedOutsideAction: stand("outside"),
+    undoContactedOutsideOrbitAction: stand("undoOutside"),
   };
 });
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => void (world.refreshed += 1) }) }));
@@ -340,7 +342,96 @@ describe("decisions", () => {
     expect(toasts().join(" ")).toContain(`Shortlisted ${person("theo").name}. Nothing has been sent.`);
     expect(world.refreshed).toBe(1);
     await click(named(document.body, "Undo"));
-    expect(world.calls[1]).toEqual(["bringBack", { opportunityId: id("tolerance"), investigatorId: person("theo").id }]);
+    expect(world.calls[1]).toEqual(["unshortlist", { opportunityId: id("tolerance"), investigatorId: person("theo").id }]);
+  });
+  it("keeps Undo shortlist on the row of someone shortlisted, for after the message at the top has gone", async () => {
+    const host = await mount(screen(pageFor("memory")));
+    const maya = Array.from(host.querySelectorAll("tbody tr")).find((r) => r.textContent?.includes(person("maya").name))!;
+    expect(maya.textContent).toContain("Shortlisted");
+    await click(named(maya, `Undo shortlist of ${person("maya").name}`));
+    expect(world.calls).toEqual([["unshortlist", { opportunityId: id("memory"), investigatorId: person("maya").id }]]);
+    expect(toasts().join(" ")).toContain(`${person("maya").name} is no longer shortlisted. Nothing had been sent.`);
+    expect(world.refreshed).toBe(1);
+  });
+  it("offers no Undo shortlist once someone has been written to, or before they are shortlisted", async () => {
+    const host = await mount(screen(pageFor("tolerance")));
+    // Maya has been asked about this notice; Theo is new.
+    expect(named(host, /^Undo shortlist/)).toBeUndefined();
+    expect(host.querySelector("[data-row-extras]")).toBeNull();
+  });
+  it("says the same in the evidence panel, where the way back used to read Back to New", async () => {
+    const host = await mount(screen(pageFor("memory")));
+    await click(named(host, `Read evidence for ${person("maya").name}`));
+    const panel = dialog()!;
+    expect(named(panel, "Back to New")).toBeUndefined();
+    expect(panel.textContent).toContain("Undo shortlist takes this person off the notice’s list in Outreach.");
+    await click(named(panel, "Undo shortlist"));
+    expect(world.calls).toEqual([["unshortlist", { opportunityId: id("memory"), investigatorId: person("maya").id }]]);
+  });
+});
+
+describe("a contact made outside Prospera", () => {
+  const mayaRow = (host: HTMLElement) => Array.from(host.querySelectorAll("tbody tr")).find((r) => r.textContent?.includes(person("maya").name))!;
+  /** Maya on the memory notice, recorded as contacted by the strategist's own email: Asked, with no message from Prospera. */
+  const contacted = (): Partial<PageFacts> => ({
+    people: fixturePageFacts(id("memory"), { community: null, includeLeads: false })!.people.map((p) => (p.id === person("maya").id && p.recipient ? { ...p, recipient: { ...p.recipient, status: "contacted" as const, contactedAt: "2026-12-20T20:00:00.000Z", sentCount: 0 } } : p)),
+  });
+
+  it("is recorded from the row of someone shortlisted: the panel opens on its form, and nothing is sent", async () => {
+    const host = await mount(screen(pageFor("memory")));
+    await click(named(mayaRow(host), /^Contacted outside Prospera/));
+    const panel = dialog()!;
+    expect(panel.textContent).toContain(`How did you contact ${person("maya").name.split(" ")[0]}?`);
+    const ways = Array.from(panel.querySelectorAll<HTMLInputElement>('input[type="radio"]'));
+    expect(ways.map((r) => [r.value, r.checked])).toEqual([["email", true], ["conversation", false], ["other", false]]);
+    const day = panel.querySelector<HTMLInputElement>('input[type="date"]')!;
+    expect(day.value).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(day.max).toBe(day.value);
+    await setValue(panel.querySelector("textarea")!, "  Sent her the notice from my own inbox.  ");
+    await click(named(panel, "Record"));
+    expect(world.calls).toEqual([["outside", { opportunityId: id("memory"), investigatorId: person("maya").id, how: "email", on: day.value, note: "Sent her the notice from my own inbox." }]]);
+    expect(toasts().join(" ")).toContain(`Recorded: you contacted ${person("maya").name} outside Prospera. Nothing was sent.`);
+    await click(named(document.body, "Undo"));
+    expect(world.calls[1]).toEqual(["undoOutside", { opportunityId: id("memory"), investigatorId: person("maya").id }]);
+  });
+  it("can be put away without recording anything", async () => {
+    const host = await mount(screen(pageFor("memory")));
+    await click(named(mayaRow(host), /^Contacted outside Prospera/));
+    await click(named(dialog()!, "Cancel"));
+    expect(dialog()!.textContent).not.toContain("How did you contact");
+    expect(named(dialog()!, "Contacted outside Prospera")).toBeDefined();
+    expect(world.calls).toEqual([]);
+  });
+  it("is offered in the panel for someone new too, beside writing to them, and says it shortlists on the way", async () => {
+    const host = await mount(screen(pageFor("tolerance")));
+    await click(named(host, `Read evidence for ${person("theo").name}`));
+    const panel = dialog()!;
+    await click(named(panel, "Contacted outside Prospera"));
+    expect(panel.textContent).toContain("and is shortlisted on the way. Nothing is sent.");
+  });
+  it("is not offered for someone Prospera has already written to", async () => {
+    const host = await mount(screen(pageFor("tolerance")));
+    await click(named(host, `Read evidence for ${person("maya").name}`));
+    expect(named(dialog()!, "Contacted outside Prospera")).toBeUndefined();
+    expect(named(dialog()!, "Undo contacted")).toBeUndefined();
+  });
+  it("shows on the row afterwards, with its own way back", async () => {
+    const host = await mount(screen(pageFor("memory", contacted())));
+    const row = mayaRow(host);
+    expect(row.textContent).toContain("Asked");
+    expect(row.textContent).toContain("contacted outside Prospera");
+    expect(named(row, /^Undo shortlist/)).toBeUndefined();
+    await click(named(row, /^Undo contacted/));
+    expect(world.calls).toEqual([["undoOutside", { opportunityId: id("memory"), investigatorId: person("maya").id }]]);
+    expect(toasts().join(" ")).toContain(`${person("maya").name} is shortlisted again, with nothing sent.`);
+  });
+  it("can be taken back from the panel as well, where their answer can also be recorded", async () => {
+    const host = await mount(screen(pageFor("memory", contacted())));
+    await click(named(host, `Read evidence for ${person("maya").name}`));
+    const panel = dialog()!;
+    expect(named(panel, "Record their answer")).toBeDefined();
+    await click(named(panel, "Undo contacted"));
+    expect(world.calls).toEqual([["undoOutside", { opportunityId: id("memory"), investigatorId: person("maya").id }]]);
   });
   it("offers one main action in a row: a nudge for someone asked is there, and is not the main one", async () => {
     const host = await mount(screen(pageFor("tolerance")));
@@ -558,7 +649,7 @@ describe("the evidence panel", () => {
     const panel = await open("tolerance", "theo");
     expect(panel.querySelector('[data-reading="depends"]')).toBeNull();
     const bar = panel.querySelector<HTMLElement>('[data-reading="actions"]')!;
-    expect(Array.from(bar.querySelectorAll("button")).map((b) => b.textContent)).toEqual(["Write to Theo", "Shortlist", "Snooze", "Not a fit"]);
+    expect(Array.from(bar.querySelectorAll("button")).map((b) => b.textContent)).toEqual(["Write to Theo", "Shortlist", "Snooze", "Not a fit", "Contacted outside Prospera"]);
     expect(bar.textContent).toContain("Sending it shortlists them too.");
     expect(bar.textContent).toContain("It never changes the assessment.");
     // There is one of each button in the panel, not a second set further up.

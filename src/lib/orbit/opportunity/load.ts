@@ -126,7 +126,7 @@ async function loadDecisions(db: SupabaseClient, teamId: string, opportunityId: 
   return { available: true, byPerson };
 }
 
-type RecipientRow = { id: string; investigator_id: string | null; status: RecipientStatus; contacted_at: string | null; replied_at: string | null; pursuit_stage?: PursuitStage | null; pursuit_outcome?: Outcome | null; next_step_date?: string | null };
+type RecipientRow = { id: string; investigator_id: string | null; status: RecipientStatus; contacted_at: string | null; replied_at: string | null; contact_count?: number | null; pursuit_stage?: PursuitStage | null; pursuit_outcome?: Outcome | null; next_step_date?: string | null };
 
 async function loadOutreach(db: SupabaseClient, teamId: string, opportunityId: string): Promise<{ itemId: string | null; recipients: Map<string, PersonRecipient> }> {
   const recipients = new Map<string, PersonRecipient>();
@@ -137,9 +137,9 @@ async function loadOutreach(db: SupabaseClient, teamId: string, opportunityId: s
   const itemId = itemIds[0] ?? null;
   if (!itemId) return { itemId: null, recipients };
   const read = async (columns: string) => (await db.from("outreach_recipients").select(columns).in("item_id", itemIds).eq("kind", "person").is("removed_at", null).limit(1000)) as unknown as { data: RecipientRow[] | null; error: { message: string } | null };
-  let res = await read("id, investigator_id, status, contacted_at, replied_at, pursuit_stage, pursuit_outcome, next_step_date");
+  let res = await read("id, investigator_id, status, contacted_at, replied_at, contact_count, pursuit_stage, pursuit_outcome, next_step_date");
   // Before the match-stage migration: the rows without their stage, as the Outreach board reads them.
-  if (res.error && MISSING.test(res.error.message)) res = await read("id, investigator_id, status, contacted_at, replied_at");
+  if (res.error && MISSING.test(res.error.message)) res = await read("id, investigator_id, status, contacted_at, replied_at, contact_count");
   if (res.error) {
     warn("outreach_recipients", res.error.message);
     return { itemId, recipients };
@@ -147,7 +147,7 @@ async function loadOutreach(db: SupabaseClient, teamId: string, opportunityId: s
   for (const r of res.data ?? []) {
     // Where a person is on two items, the one that has gone furthest stands.
     if (!r.investigator_id || (recipients.has(r.investigator_id) && r.status === "selected")) continue;
-    recipients.set(r.investigator_id, { id: r.id, status: r.status, removedAt: null, pursuitStage: r.pursuit_stage ?? null, pursuitOutcome: r.pursuit_outcome ?? null, pursuitNote: null, contactedAt: r.contacted_at, repliedAt: r.replied_at, nextStepDate: r.next_step_date ?? null });
+    recipients.set(r.investigator_id, { id: r.id, status: r.status, removedAt: null, pursuitStage: r.pursuit_stage ?? null, pursuitOutcome: r.pursuit_outcome ?? null, pursuitNote: null, contactedAt: r.contacted_at, repliedAt: r.replied_at, nextStepDate: r.next_step_date ?? null, sentCount: r.contact_count ?? null });
   }
   return { itemId, recipients };
 }

@@ -13,6 +13,8 @@ const world = vi.hoisted(() => ({
   undo: [] as Array<Record<string, unknown>>,
   decideAnswer: null as unknown,
   undoAnswer: null as unknown,
+  removed: [] as string[],
+  removeAnswer: null as unknown,
   paths: [] as string[],
 }));
 
@@ -30,26 +32,38 @@ vi.mock("@/app/actions/review-actions", () => ({
   undoDecisionAction: async (input: Record<string, unknown>) => (world.undo.push(input), world.undoAnswer),
 }));
 
-import { bringBackMatchAction, setAsideMatchAction, shortlistMatchAction, snoozeMatchAction } from "@/app/actions/orbit-match-actions";
+vi.mock("@/app/actions/outreach-actions", () => ({ removeRecipientAction: async (id: string) => (world.removed.push(id), world.removeAnswer) }));
+
+import { bringBackMatchAction, setAsideMatchAction, shortlistMatchAction, snoozeMatchAction, undoShortlistMatchAction } from "@/app/actions/orbit-match-actions";
+import { memoryDb, type MemoryDb } from "@/lib/outreach/__support__/memory-db";
 
 const NOTICE = "00000000-0000-4000-8000-000000000101";
 const PERSON = "00000000-0000-4000-8000-000000000001";
 const pair = { opportunityId: NOTICE, investigatorId: PERSON };
 
+let db: MemoryDb;
+/** The person's place on the notice in Outreach, with the item as the query joins it. */
+const place = (id: string, over: Record<string, unknown> = {}) => ({ id, kind: "person", investigator_id: PERSON, status: "selected", pursuit_stage: null, removed_at: null, outreach_items: { team_id: "team-1", opportunity_id: NOTICE }, ...over });
+const decided = (status: string) => ({ team_id: "team-1", opportunity_id: NOTICE, investigator_id: PERSON, status });
+
 beforeEach(() => {
-  world.guard = { ok: true, actor: { userId: "user-1", teamId: "team-1", role: "member", email: null, authEmail: null, fullName: null }, admin: {}, session: {} };
+  // Shortlisted by a decision, and queued on the notice with nothing sent: the ordinary case.
+  db = memoryDb({ outreach_recipients: [place("rec-1")], fit_match_decisions: [decided("confirmed")] });
+  world.guard = { ok: true, actor: { userId: "user-1", teamId: "team-1", role: "member", email: null, authEmail: null, fullName: null }, admin: db, session: {} };
   world.guardAsks = [];
   world.teamInterface = "orbit_preview";
   world.decide = [];
   world.undo = [];
   world.decideAnswer = { ok: true, decision: { resurfaceOn: null }, cleared: [], itemId: null };
   world.undoAnswer = { ok: true };
+  world.removed = [];
+  world.removeAnswer = { ok: true, itemId: "item-1", name: "Someone" };
   world.paths = [];
   vi.stubEnv("ORBIT_FIXTURES", "");
 });
 afterEach(() => vi.unstubAllEnvs());
 
-const wrote = () => world.decide.length + world.undo.length;
+const wrote = () => world.decide.length + world.undo.length + world.removed.length + db.writes.length;
 
 describe("who may decide", () => {
   const every = [
@@ -57,6 +71,7 @@ describe("who may decide", () => {
     ["snooze", () => snoozeMatchAction(pair)],
     ["set aside", () => setAsideMatchAction({ ...pair, reason: "wrong_area" })],
     ["bring back", () => bringBackMatchAction(pair)],
+    ["undo a shortlist", () => undoShortlistMatchAction(pair)],
   ] as const;
 
   it.each(every)("fixtures mode answers and stops before anyone is asked who they are: %s", async (_n, run) => {
@@ -117,6 +132,60 @@ describe("each decision is the classic one", () => {
     expect(await shortlistMatchAction(pair)).toEqual({ ok: false, error: "This match is no longer in the results." });
     world.undoAnswer = { ok: false, error: "Nothing to undo." };
     expect(await bringBackMatchAction(pair)).toEqual({ ok: false, error: "Nothing to undo." });
+    expect(world.paths).toEqual([]);
+  });
+});
+
+describe("undoing a shortlist", () => {
+  it("takes back a shortlist made by a decision through the classic undo, which also empties the queue place", async () => {
+    expect(await undoShortlistMatchAction(pair)).toEqual({ ok: true });
+    expect(world.undo).toEqual([pair]);
+    expect(world.removed).toEqual([]);
+    expect(world.paths).toContain(`/orbit/opportunities/${NOTICE}`);
+  });
+  it("still works when the decision is on file and the queue place has gone", async () => {
+    db.tables.outreach_recipients = [];
+    expect(await undoShortlistMatchAction(pair)).toEqual({ ok: true });
+    expect(world.undo).toEqual([pair]);
+  });
+  it("takes back a place made by hand in Outreach, with no decision behind it, by removing the place", async () => {
+    db.tables.fit_match_decisions = [];
+    expect(await undoShortlistMatchAction(pair)).toEqual({ ok: true });
+    expect(world.removed).toEqual(["rec-1"]);
+    expect(world.undo).toEqual([]);
+  });
+  it("leaves another kind of decision alone when the place was made by hand", async () => {
+    // A snooze that has run out is still on file. It is not what shortlisted them, so it is not what is undone.
+    db.tables.fit_match_decisions = [decided("watch")];
+    expect(await undoShortlistMatchAction(pair)).toEqual({ ok: true });
+    expect(world.removed).toEqual(["rec-1"]);
+    expect(world.undo).toEqual([]);
+  });
+  it.each([
+    ["written to", { status: "contacted" }],
+    ["answered", { status: "replied_interested" }],
+    ["a pursuit is under way", { pursuit_stage: "pursuing" }],
+  ])("refuses once anyone has been in touch about the notice: %s", async (_n, over) => {
+    db.tables.outreach_recipients = [place("rec-1", over)];
+    expect(await undoShortlistMatchAction(pair)).toEqual({ ok: false, error: "Someone has been in touch with them about this notice since, so the shortlist stays. Nothing was undone." });
+    expect(wrote()).toBe(0);
+    expect(world.paths).toEqual([]);
+  });
+  it("says so when there is no shortlist left to undo", async () => {
+    db.tables.outreach_recipients = [];
+    db.tables.fit_match_decisions = [];
+    expect(await undoShortlistMatchAction(pair)).toEqual({ ok: false, error: "They are not shortlisted for this notice any more. Nothing was changed." });
+    // Another team's place on the same notice is not this team's to read or remove.
+    db.tables.outreach_recipients = [place("rec-other", { outreach_items: { team_id: "team-2", opportunity_id: NOTICE } })];
+    expect(await undoShortlistMatchAction(pair)).toMatchObject({ ok: false });
+    expect(wrote()).toBe(0);
+  });
+  it("passes a refusal from the classic actions through, and refreshes nothing", async () => {
+    world.undoAnswer = { ok: false, error: "Nothing to undo." };
+    expect(await undoShortlistMatchAction(pair)).toEqual({ ok: false, error: "Nothing to undo." });
+    db.tables.fit_match_decisions = [];
+    world.removeAnswer = { ok: false, error: "Recipient not found." };
+    expect(await undoShortlistMatchAction(pair)).toEqual({ ok: false, error: "Recipient not found." });
     expect(world.paths).toEqual([]);
   });
 });

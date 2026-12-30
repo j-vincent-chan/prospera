@@ -20,6 +20,7 @@ import { MISSING_TABLE } from "@/lib/fit/results";
 import { cycleFactsFromRow, daysBetween, dueDisplay, fmtMonD, internalRoutingDate, type CycleColumns, type RoutingRule } from "@/lib/funding-opportunities/receipt-cycles";
 import { carriedLine, matchView, sortRows, type MatchFilter, type MatchGroup, type MatchRow, type PursuitStage, type RecipientOrigin, type ThreadEntry } from "@/lib/outreach/matches";
 import { matchesFilter, FILTER_ORDER } from "@/lib/outreach/matches";
+import { outsideNoteBody, outsidePayload, outsideThreadWords } from "@/lib/outreach/outside-contact";
 import type { OutreachStage, RecipientStatus } from "@/lib/outreach/types";
 import { loadTeamDecisions } from "@/lib/review/queries";
 
@@ -136,6 +137,13 @@ export async function loadMatchBoard(db: SupabaseClient, opts: { teamId: string;
   for (const n of (notes.data ?? []) as Array<{ item_id: string; actor_name: string; text: string; created_at: string; payload: { investigator_id?: string; call?: boolean } | null }>) {
     const inv = n.payload?.investigator_id;
     if (!inv) continue;
+    // A first contact made outside Prospera: the day is the day it was made, which can be earlier than the day it was recorded.
+    const outside = outsidePayload(n.payload);
+    if (outside) {
+      const day = outside.on || n.created_at.slice(0, 10);
+      push(`${n.item_id}:${inv}`, { when: n.created_at, kind: "note", head: `${fmtMonD(day, today)} · ${n.actor_name} ${outsideThreadWords(outside.how)}`, body: outsideNoteBody(n.text) });
+      continue;
+    }
     // A logged call's activity text is "call with <name> — <what was said>", written for the notice's feed; the thread already knows who.
     const call = n.payload?.call === true;
     push(`${n.item_id}:${inv}`, { when: n.created_at, kind: "note", head: `${fmtMonD(n.created_at.slice(0, 10), today)} · ${n.actor_name}${call ? " logged a call" : ""}`, body: call ? n.text.replace(/^call with [^—]+ — /, "") : n.text });

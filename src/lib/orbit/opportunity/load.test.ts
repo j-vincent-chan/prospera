@@ -320,7 +320,21 @@ describe("one set of facts", () => {
     world.tables.outreach_recipients = [{ id: "rec-1", item_id: "item-1", kind: "person", investigator_id: person("eli").id, status: "selected", contacted_at: null, replied_at: null, pursuit_stage: null, pursuit_outcome: null }];
     const page = (await load())!;
     expect(page.people.rows[0]).toMatchObject({ firstName: "Eli", stateWord: "Shortlisted", next: { kind: "write", mode: "first", label: "Write", primary: true }, select: true });
-    expect(page.people.rows[0]!.evidence.decide).toEqual({ shortlist: false, snooze: false, setAside: false, back: "Back to New" });
+    expect(page.people.rows[0]!.evidence.decide).toEqual({ shortlist: false, snooze: false, setAside: false, back: "Undo shortlist" });
+  });
+  it("reads a contact recorded as made outside Prospera from the count of messages Prospera sent, which is none", async () => {
+    world.tables.fit_match_decisions = [decision("eli", "confirmed")];
+    world.tables.outreach_items = [{ id: "item-1", team_id: FIXTURE_TEAM.id, opportunity_id: NOTICE }];
+    const place = { id: "rec-1", item_id: "item-1", kind: "person", investigator_id: person("eli").id, status: "contacted", contacted_at: "2026-12-18T20:00:00.000Z", replied_at: null, pursuit_stage: null, pursuit_outcome: null };
+    world.tables.outreach_recipients = [{ ...place, contact_count: 0 }];
+    const outside = (await load())!.people.rows.find((r) => r.firstName === "Eli")!;
+    expect(outside.stateWord).toBe("Asked");
+    expect(outside.stateNote).toContain("contacted outside Prospera");
+    expect(outside.evidence).toMatchObject({ undoOutside: true, recordOutside: false });
+    world.tables.outreach_recipients = [{ ...place, contact_count: 1 }];
+    const sent = (await load())!.people.rows.find((r) => r.firstName === "Eli")!;
+    expect(sent.stateNote).not.toContain("outside Prospera");
+    expect(sent.evidence.undoOutside).toBe(false);
   });
   it("shows where a conversation in Outreach stands, with what was said, and offers no decision on it", async () => {
     world.tables.outreach_items = [{ id: "item-1", team_id: FIXTURE_TEAM.id, opportunity_id: NOTICE }];

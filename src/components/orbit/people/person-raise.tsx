@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useId, useState } from "react";
-import { bringBackMatchAction, shortlistMatchAction } from "@/app/actions/orbit-match-actions";
+import { shortlistMatchAction, undoShortlistMatchAction } from "@/app/actions/orbit-match-actions";
 import { loadRaiseDetailAction } from "@/app/actions/orbit-raise-actions";
 import { button, fold, foldSummary, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
 import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
@@ -172,7 +172,7 @@ export function RaiseEvidence({ row, loaded }: { row: RaiseRow; loaded: Loaded |
   );
 }
 
-function Row({ row, firstName, pending, tagGeneral, onEvidence, onShortlist, onWrite }: { row: RaiseRow; firstName: string; pending: boolean; /** Say on the row that it is a general NIH notice: the one list has no group heading to say it. */ tagGeneral: boolean; onEvidence: (row: RaiseRow) => void; onShortlist: (row: RaiseRow) => void; onWrite: (row: RaiseRow) => void }) {
+function Row({ row, firstName, pending, tagGeneral, onEvidence, onShortlist, onUnshortlist, onWrite }: { row: RaiseRow; firstName: string; pending: boolean; /** Say on the row that it is a general NIH notice: the one list has no group heading to say it. */ tagGeneral: boolean; onEvidence: (row: RaiseRow) => void; onShortlist: (row: RaiseRow) => void; onUnshortlist: (row: RaiseRow) => void; onWrite: (row: RaiseRow) => void }) {
   return (
     <li data-notice={row.opportunityId} className="flex flex-col gap-3 border-t border-orbit-rule py-4">
       <div className="flex flex-wrap items-start gap-x-6 gap-y-2">
@@ -206,6 +206,12 @@ function Row({ row, firstName, pending, tagGeneral, onEvidence, onShortlist, onW
             Read evidence
             <span className="sr-only"> for {row.title}</span>
           </button>
+          {/* Shortlisted and not written to yet: the shortlist can still be taken back, here as on the notice's own page. */}
+          {row.state === "shortlisted" && row.write?.mode === "first" ? (
+            <button type="button" className="inline-flex min-h-[32px] items-center text-[13px] font-[580] text-orbit-muted underline decoration-orbit-line underline-offset-4 hover:text-orbit-ink disabled:cursor-not-allowed disabled:opacity-45 max-[900px]:min-h-[44px]" disabled={pending} onClick={() => onUnshortlist(row)}>
+              Undo shortlist<span className="sr-only"> of {firstName} for {row.title}</span>
+            </button>
+          ) : null}
         </div>
       </div>
     </li>
@@ -337,7 +343,8 @@ function Made({ made, leftOut, more, firstName, leads }: { made: MadeView; leftO
  * is a message. Any other decision is made in the panel.
  *
  * Nothing is sent from here. A decision made here is the one record every
- * other screen reads, and each has Undo.
+ * other screen reads, and each has Undo. A shortlist keeps its Undo on the row
+ * for as long as nobody has been written to.
  */
 export function PersonRaise({ page, raise, made, leftOut, leftOutMore }: { page: PersonPage; raise: RaiseView; made: MadeView | null; leftOut: readonly LeftOut[]; leftOutMore: number }) {
   const router = useRouter();
@@ -351,11 +358,11 @@ export function PersonRaise({ page, raise, made, leftOut, leftOutMore }: { page:
   const evidence = (row: RaiseRow) => setReading({ opportunityId: row.opportunityId, title: row.title, href: row.href });
 
   const pair = (row: RaiseRow) => ({ opportunityId: row.opportunityId, investigatorId: page.id });
-  const back = (row: RaiseRow) => write(() => bringBackMatchAction(pair(row)), () => ({ message: `${row.title} is back under New for ${first}.` }));
-  const shortlist = (row: RaiseRow) => write(() => shortlistMatchAction({ ...pair(row), label: row.label }), () => ({ message: `Shortlisted ${first} for ${row.title}. Nothing has been sent.`, undo: () => back(row) }));
+  const unshortlist = (row: RaiseRow) => write(() => undoShortlistMatchAction(pair(row)), () => ({ message: `${first} is no longer shortlisted for ${row.title}. Nothing had been sent.` }));
+  const shortlist = (row: RaiseRow) => write(() => shortlistMatchAction({ ...pair(row), label: row.label }), () => ({ message: `Shortlisted ${first} for ${row.title}. Nothing has been sent.`, undo: () => unshortlist(row) }));
   const rowsOf = (rows: RaiseRow[], tagGeneral: boolean) =>
     rows.map((row) => (
-      <Row key={row.opportunityId} row={row} firstName={first} pending={pending} tagGeneral={tagGeneral && row.general} onEvidence={evidence} onShortlist={shortlist} onWrite={(r) => setComposing({ opportunityId: r.opportunityId, people: [page.id] })} />
+      <Row key={row.opportunityId} row={row} firstName={first} pending={pending} tagGeneral={tagGeneral && row.general} onEvidence={evidence} onShortlist={shortlist} onUnshortlist={unshortlist} onWrite={(r) => setComposing({ opportunityId: r.opportunityId, people: [page.id] })} />
     ));
 
   return (

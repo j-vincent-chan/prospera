@@ -3,7 +3,9 @@
 import { revalidatePath, revalidateTag } from "next/cache";
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isoToday } from "@/lib/funding-opportunities/receipt-cycles";
 import { isPursuitStage, type PursuitStage } from "@/lib/outreach/matches";
+import { OUTSIDE_WAYS, outsideMoment, outsideNoteText, type OutsidePayload } from "@/lib/outreach/outside-contact";
 import { OUTCOME_LABEL, type Outcome, type OutreachStage } from "@/lib/outreach/types";
 import { REVIEW_BADGES_TAG } from "@/lib/review/badges";
 import { requireTeamRole, type TeamActor } from "@/lib/team/require-team";
@@ -179,6 +181,70 @@ export async function logMatchCallAction(input: z.input<typeof callInput>): Prom
   const g = await guardRecipient(shape.data.recipientId);
   if (!g.ok) return g;
   await log(g, "note", `call with ${g.name} — ${shape.data.note}`, { call: true });
+  revalidate(g.item.id);
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// A first contact made outside Prospera, and its Undo
+// ---------------------------------------------------------------------------
+
+const outsideInput = z.object({ recipientId: uuid, how: z.enum(OUTSIDE_WAYS), on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), note: z.string().trim().max(1000).nullable().optional() });
+
+/**
+ * "Contacted outside Prospera": the strategist reached the person themself,
+ * by their own email, by phone or in person. The match moves from queued to
+ * Contacted on the day given, exactly where a first message from Prospera
+ * would leave it, and one note on the notice's activity says how. Nothing is
+ * sent and no message is recorded, so the count of messages stays at zero:
+ * that is how the record shows the contact was made elsewhere.
+ *
+ * Only someone nobody has written to yet. Anyone further on already has a
+ * conversation on file.
+ */
+export async function markContactedOutsideAction(input: z.input<typeof outsideInput>): Promise<Result> {
+  const shape = outsideInput.safeParse(input);
+  if (!shape.success) return { ok: false, error: "Choose how and when you contacted them." };
+  const v = shape.data;
+  const today = isoToday();
+  if (v.on > today) return { ok: false, error: "That day has not come yet. Choose today or an earlier day." };
+  const g = await guardRecipient(v.recipientId);
+  if (!g.ok) return g;
+  if (g.recipient.status !== "selected" || g.recipient.pursuit_stage) return { ok: false, error: `A conversation with ${g.name} is already on file for this notice. Nothing was changed.` };
+  const { data, error } = await g.admin.from("outreach_recipients").update({ status: "contacted", contacted_at: outsideMoment(v.on, today, new Date()) }).eq("id", g.recipient.id).eq("status", "selected").is("removed_at", null).select("id");
+  if (error) return { ok: false, error: error.message };
+  if (!(data ?? []).length) return { ok: false, error: `${g.name}'s place on this notice changed just now. Nothing was changed.` };
+  const payload: OutsidePayload = { outside: true, how: v.how, on: v.on };
+  await log(g, "note", outsideNoteText(g.name, v.how, v.note ?? null), payload);
+  // A notice somebody has been asked about is being worked, as it is after a first message from Prospera.
+  if (g.item.stage === "triage") await g.admin.from("outreach_items").update({ stage: "contacting" }).eq("id", g.item.id).eq("stage", "triage");
+  revalidate(g.item.id);
+  return { ok: true };
+}
+
+/**
+ * Undo of the above: the match is queued again, with nothing sent, and the
+ * note is taken off the notice's activity. Refused once anything has followed
+ * from the contact: a message from Prospera, an answer, or a pursuit.
+ */
+export async function undoContactedOutsideAction(input: { recipientId: string }): Promise<Result> {
+  const g = await guardRecipient(input.recipientId);
+  if (!g.ok) return g;
+  const moved = `Something has been recorded with ${g.name} on this notice since. Nothing was undone.`;
+  if (g.recipient.status !== "contacted" || g.recipient.pursuit_stage) return { ok: false, error: moved };
+  const marker = { investigator_id: g.recipient.investigator_id, outside: true };
+  const { data: notes, error: notesError } = await g.admin.from("outreach_activity").select("id").eq("item_id", g.item.id).eq("kind", "note").contains("payload", marker);
+  if (notesError) return { ok: false, error: notesError.message };
+  if (!(notes ?? []).length) return { ok: false, error: `${g.name} was written to from Prospera, so there is nothing to undo here.` };
+  const { data, error } = await g.admin.from("outreach_recipients").update({ status: "selected", contacted_at: null }).eq("id", g.recipient.id).eq("status", "contacted").eq("contact_count", 0).is("replied_at", null).select("id");
+  if (error) return { ok: false, error: error.message };
+  if (!(data ?? []).length) return { ok: false, error: moved };
+  await g.admin.from("outreach_activity").delete().eq("item_id", g.item.id).eq("kind", "note").contains("payload", marker);
+  // The notice goes back to its first stage only if this was the one person asked.
+  if (g.item.stage === "contacting") {
+    const { data: others } = await g.admin.from("outreach_recipients").select("id").eq("item_id", g.item.id).eq("kind", "person").is("removed_at", null).neq("status", "selected").limit(1);
+    if (!(others ?? []).length) await g.admin.from("outreach_items").update({ stage: "triage" }).eq("id", g.item.id).eq("stage", "contacting");
+  }
   revalidate(g.item.id);
   return { ok: true };
 }

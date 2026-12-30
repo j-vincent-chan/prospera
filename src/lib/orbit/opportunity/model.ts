@@ -51,7 +51,20 @@ export type CitedInput = { id: string; title: string; meta?: string | null; sour
 /** One line of a conversation, as the Outreach board composes it (`ThreadEntry`). */
 export type ThreadLine = { when: string; kind: "sent" | "reply" | "note"; head: string; body: string | null };
 
-export type PersonRecipient = RecipientRecord & { id: string; contactedAt: string | null; repliedAt: string | null; /** The day the strategist said to look again, when one was set. */ nextStepDate?: string | null };
+export type PersonRecipient = RecipientRecord & {
+  id: string;
+  contactedAt: string | null;
+  repliedAt: string | null;
+  /** The day the strategist said to look again, when one was set. */
+  nextStepDate?: string | null;
+  /** How many messages Prospera has sent this person about the notice. Zero on someone who stands at Asked means they were contacted outside Prospera. */
+  sentCount?: number | null;
+};
+
+/** Pure. The person stands at Asked because the office recorded a contact made outside Prospera, and nothing has followed from it yet. */
+export function contactedOutside(r: PersonRecipient | null | undefined): boolean {
+  return Boolean(r && !r.removedAt && r.status === "contacted" && r.sentCount === 0 && !r.pursuitStage);
+}
 
 export type PersonFacts = {
   id: string;
@@ -222,8 +235,8 @@ export type Evidence = {
   /** Against, or to check: the gap, unsettled eligibility, days short of the usual run-up. */
   against: string[];
   conversation: Array<{ head: string; body: string | null }>;
-  /** Which decisions the panel offers. They never change the assessment. */
-  decide: { shortlist: boolean; snooze: boolean; setAside: boolean; back: "Back to New" | null };
+  /** Which decisions the panel offers. They never change the assessment. `back` is the way back from one, named for what it takes back. */
+  decide: { shortlist: boolean; snooze: boolean; setAside: boolean; back: "Back to New" | "Undo shortlist" | null };
   /** Why no decision is offered, when none is. */
   undecidable: string | null;
   /** The message this person can be sent from here, or the sentence that says why none can. */
@@ -233,6 +246,10 @@ export type Evidence = {
   outreachHref: string | null;
   /** They have been written to, so an answer that came by email or in person can be recorded. */
   recordAnswer: boolean;
+  /** Nobody has written to them from Prospera yet, so a first contact made outside it (the strategist's own email, a call) can be recorded. */
+  recordOutside: boolean;
+  /** They stand at Asked only because such a contact was recorded, so it can be taken back. */
+  undoOutside: boolean;
 };
 
 export type PersonRow = {
@@ -428,7 +445,7 @@ function stateNoteOf(p: PersonFacts, state: OrbitState | null, ms: ReturnType<ty
       return "Not written to yet";
     case "asked": {
       const d = since(p.recipient?.contactedAt ?? null);
-      return `${d ? `Waiting on ${first}, ${d}` : `Waiting on ${first}`}${again}`;
+      return `${d ? `Waiting on ${first}, ${d}` : `Waiting on ${first}`}${contactedOutside(p.recipient) ? " · contacted outside Prospera" : ""}${again}`;
     }
     case "question":
     case "interested": {
@@ -616,10 +633,11 @@ function evidenceOf(p: PersonFacts, state: OrbitState | null, ms: ReturnType<typ
   // A decision is offered only on a pair the assessment placed in range, and only before a conversation has started.
   const inRange = p.tier === "strong" || p.tier === "moderate" || p.tier === "exploratory";
   const talking = Boolean(p.recipient && !p.recipient.removedAt && p.recipient.status !== "selected") || Boolean(p.recipient?.pursuitStage);
-  // Someone put on the notice by hand in Outreach is shortlisted with no decision behind it. There is nothing here to take back.
-  const byHand = state === "shortlisted" && p.decision?.status !== "confirmed";
   const decided = ms?.source === "decision" || state === "shortlisted";
-  const open = facts.canDecide && inRange && !p.cannotAssess && !talking && !byHand;
+  const open = facts.canDecide && inRange && !p.cannotAssess && !talking;
+  // A shortlist can be taken back for as long as nobody has been written to, whoever made it and wherever: by a decision
+  // here, or by putting the person on the notice in Outreach. It asks nothing of the assessment.
+  const unshortlist = state === "shortlisted" && !talking;
   const undecidable = !facts.canDecide
     ? "Decisions cannot be recorded here yet."
     : !assessed
@@ -630,9 +648,7 @@ function evidenceOf(p: PersonFacts, state: OrbitState | null, ms: ReturnType<typ
           ? "The assessment ruled this pair out."
           : talking
             ? `The conversation with ${first} has started, so this is no longer a decision.`
-            : byHand
-              ? `${first} was put on this notice in Outreach, not by a decision here. To change that, remove them there.`
-              : null;
+            : null;
 
   const live = p.recipient && !p.recipient.removedAt ? p.recipient : null;
   const standing = writeStanding({ firstName: first, tier: p.tier, cannotAssess: p.cannotAssess, doNotContact: p.doNotContact, state, recipient: live, canDecide: facts.canDecide });
@@ -646,12 +662,14 @@ function evidenceOf(p: PersonFacts, state: OrbitState | null, ms: ReturnType<typ
     rests: assessed ? restsOn(cited) : "No record is cited, because there is no assessment.",
     against,
     conversation: p.thread.map((t) => ({ head: t.head, body: t.body })),
-    decide: { shortlist: open && !decided && !p.doNotContact, snooze: open && !decided, setAside: open && !decided, back: open && decided ? "Back to New" : null },
+    decide: { shortlist: open && !decided && !p.doNotContact, snooze: open && !decided, setAside: open && !decided, back: unshortlist ? "Undo shortlist" : open && decided ? "Back to New" : null },
     undecidable,
     write: standing.mode ? { mode: standing.mode, label: standing.mode === "nudge" ? `${verb} ${first}` : `${verb} to ${first}` } : null,
     notWritable: standing.blocked,
     outreachHref: live && facts.outreachLinks && facts.itemId ? `/outreach?item=${facts.itemId}` : null,
     recordAnswer: Boolean(live && live.status !== "selected" && live.status !== "bounced" && (live.pursuitStage == null || live.pursuitStage === "pursuing")),
+    recordOutside: standing.mode === "first",
+    undoOutside: contactedOutside(live),
   };
 }
 

@@ -5,9 +5,12 @@ import { useEffect, useId, useRef, useState } from "react";
 import { OrbitPanel } from "@/components/orbit/orbit-panel";
 import { ANSWER_WORD, type AnswerKind } from "@/components/orbit/opportunity/answers";
 import { ReadingView } from "@/components/orbit/opportunity/reading-view";
-import { button, lines, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
+import { button, field, lines, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
+import type { OutsideContact } from "@/components/orbit/opportunity/use-match-decisions";
 import { TierMark } from "@/components/orbit/tier-mark";
 import type { CitedRecord, EvidenceAccount, PersonRow, SetAsideReason } from "@/lib/orbit/opportunity/model";
+import { isoToday } from "@/lib/funding-opportunities/receipt-cycles";
+import { OUTSIDE_WAY_LABEL, OUTSIDE_WAYS, type OutsideWay } from "@/lib/outreach/outside-contact";
 import { cn } from "@/lib/utils/cn";
 
 /**
@@ -146,6 +149,9 @@ export function EvidencePanel({
   onBack,
   onWrite,
   onRecordAnswer,
+  onRecordOutside,
+  onUndoOutside,
+  ask = null,
 }: {
   /** The person whose evidence is open; null closes the panel, unless it is `waiting`. */
   row: PersonRow | null;
@@ -163,12 +169,22 @@ export function EvidencePanel({
   /** Opens the composer for this person. */
   onWrite: (row: PersonRow) => void;
   onRecordAnswer: (row: PersonRow, answer: AnswerKind, note: string) => void;
+  /** Records that the strategist reached this person themself, outside Prospera. Nothing is sent. */
+  onRecordOutside: (row: PersonRow, contact: OutsideContact) => void;
+  /** Takes such a record back: the person is shortlisted again. */
+  onUndoOutside: (row: PersonRow) => void;
+  /** Open with this form already showing, for a page whose row offers it directly. */
+  ask?: "outside" | null;
 }) {
   const [choosing, setChoosing] = useState(false);
   const [reason, setReason] = useState<string | null>(null);
   const [recording, setRecording] = useState(false);
   const [answer, setAnswer] = useState<AnswerKind | null>(null);
   const [note, setNote] = useState("");
+  const [outside, setOutside] = useState(false);
+  const [how, setHow] = useState<OutsideWay>("email");
+  const [on, setOn] = useState("");
+  const [outsideNote, setOutsideNote] = useState("");
   const id = useId();
   const personId = row?.id ?? null;
   const canSetAside = row?.evidence.decide.setAside ?? false;
@@ -185,11 +201,21 @@ export function EvidencePanel({
     setNote("");
   }, [personId, stateWord]);
 
-  // With a reading, the reasons open in the bar at the bottom, which is longer than what is in view: bring all of it up.
-  const bar = useRef<HTMLDivElement>(null);
+  // A new person, or a contact that has just been recorded, puts that form away. A page can ask for it to be open from the start.
+  const canRecordOutside = row?.evidence.recordOutside ?? false;
   useEffect(() => {
-    if (choosing) bar.current?.scrollIntoView?.({ block: "end" });
-  }, [choosing]);
+    setOutside(ask === "outside" && canRecordOutside);
+    setHow("email");
+    setOn(isoToday());
+    setOutsideNote("");
+  }, [personId, canRecordOutside, ask]);
+
+  // With a reading, the reasons and the outside-contact form open in the bar at the bottom, which is longer than what is in view: bring all of it up.
+  const bar = useRef<HTMLDivElement>(null);
+  const outsideForm = useRef<HTMLFieldSetElement>(null);
+  useEffect(() => {
+    if (choosing || outside) (bar.current ?? outsideForm.current)?.scrollIntoView?.({ block: "end" });
+  }, [choosing, outside]);
 
   if (!row) {
     return (
@@ -239,7 +265,44 @@ export function EvidencePanel({
       </div>
     </fieldset>
   );
-  const decideNote = `${d.shortlist ? "Shortlisting queues this person on the notice in Outreach. Nothing is sent. " : ""}A decision is the team’s own record. It never changes the assessment.`;
+  const today = isoToday();
+  const outsideButton = e.recordOutside ? (
+    <button type="button" className={button} disabled={pending} aria-expanded={false} onClick={() => (setChoosing(false), setOutside(true))}>
+      Contacted outside Prospera
+    </button>
+  ) : null;
+  const outsideFields = (
+    <fieldset ref={outsideForm} className="flex flex-col gap-1">
+      <legend className="mb-1 text-[15px] font-semibold text-orbit-ink">How did you contact {row.firstName}?</legend>
+      {OUTSIDE_WAYS.map((w) => (
+        <label key={w} className="flex min-h-[44px] cursor-pointer items-center gap-3 py-2 text-[15px] text-orbit-ink">
+          <input type="radio" name={`${id}-how`} value={w} checked={how === w} onChange={() => setHow(w)} className="size-4 flex-none accent-[rgb(var(--orbit-blue))]" />
+          {OUTSIDE_WAY_LABEL[w]}
+        </label>
+      ))}
+      <label htmlFor={`${id}-on`} className="mt-1 text-[14px] font-semibold text-orbit-ink">
+        When
+      </label>
+      <input id={`${id}-on`} type="date" value={on} max={today} onChange={(ev) => setOn(ev.target.value)} className={cn(field, "max-w-[220px]")} />
+      <label htmlFor={`${id}-outside-note`} className="mt-2 text-[14px] font-semibold text-orbit-ink">
+        A note, if it helps
+      </label>
+      <textarea id={`${id}-outside-note`} value={outsideNote} maxLength={1000} onChange={(ev) => setOutsideNote(ev.target.value)} className={lines} aria-describedby={`${id}-outside-s`} />
+      <p id={`${id}-outside-s`} className="text-[13px] text-orbit-muted">
+        {row.firstName} moves to Asked, as after a message from Prospera{d.shortlist ? ", and is shortlisted on the way" : ""}. Nothing is sent.
+      </p>
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <button type="button" className={primary} disabled={pending || !on || on > today} onClick={() => onRecordOutside(row, { how, on, note: outsideNote })}>
+          Record
+        </button>
+        <button type="button" className={quiet} onClick={() => setOutside(false)}>
+          Cancel
+        </button>
+      </div>
+    </fieldset>
+  );
+  const outsideOpen = outside && e.recordOutside;
+  const decideNote = `${d.shortlist ? "Shortlisting queues this person on the notice in Outreach. Nothing is sent. " : ""}${d.back === "Undo shortlist" ? "Undo shortlist takes this person off the notice’s list in Outreach. Nothing has been sent to them. " : ""}A decision is the team’s own record. It never changes the assessment.`;
   const writeNote = e.write?.mode === "reply" ? "A reply is plain text. Their answer stays as it stands." : d.shortlist ? "Opens the message for you to read and edit. Sending it shortlists them too." : "Opens the message for you to read and edit. Nothing is sent until you press Send there.";
 
   return (
@@ -361,16 +424,22 @@ export function EvidencePanel({
 
       <section aria-labelledby={`${id}-write`} className="flex flex-col gap-2.5 border-t border-orbit-rule pt-4">
         <h3 id={`${id}-write`} className={cn(overline, "text-orbit-muted")}>
-          Write
+          {outsideOpen ? "Contacted outside Prospera" : "Write"}
         </h3>
-        {e.write ? (
+        {outside && e.recordOutside ? (
+          outsideFields
+        ) : e.write ? (
           <>
-            <div>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <button type="button" className={writeFirst ? primary : button} onClick={() => onWrite(row)}>
                 {e.write.label}
               </button>
+              {outsideButton}
             </div>
-            <p className="text-[13px] text-orbit-muted">{writeNote}</p>
+            <p className="text-[13px] text-orbit-muted">
+              {writeNote}
+              {e.recordOutside ? " If you have already written or spoken to them yourself, record that instead." : ""}
+            </p>
           </>
         ) : (
           <p className="text-[14px] text-orbit-text">{e.notWritable ?? "There is nobody to write to here."}</p>
@@ -395,6 +464,16 @@ export function EvidencePanel({
         ) : (
           <p className="text-[14px] text-orbit-muted">Nothing has been sent from Prospera or logged for this pair.</p>
         )}
+        {e.undoOutside ? (
+          <div className="flex flex-col gap-1">
+            <div>
+              <button type="button" className={button} disabled={pending} onClick={() => onUndoOutside(row)}>
+                Undo contacted
+              </button>
+            </div>
+            <p className="text-[13px] text-orbit-muted">You recorded this contact yourself. Undo puts {row.firstName} back at Shortlisted, with nothing sent.</p>
+          </div>
+        ) : null}
         {e.recordAnswer ? (
           !recording ? (
             <div className="flex flex-col gap-1">
@@ -442,9 +521,11 @@ export function EvidencePanel({
       </section>
 
       {reading ? (
-        <div ref={bar} data-reading="actions" className={cn("-mx-[clamp(16px,3vw,28px)] -mb-[26px] flex flex-col gap-2 rounded-b-xl border-t border-orbit-line bg-orbit-raised px-[clamp(16px,3vw,28px)] pb-4 pt-3.5", !choosing && "sticky bottom-0")}>
+        <div ref={bar} data-reading="actions" className={cn("-mx-[clamp(16px,3vw,28px)] -mb-[26px] flex flex-col gap-2 rounded-b-xl border-t border-orbit-line bg-orbit-raised px-[clamp(16px,3vw,28px)] pb-4 pt-3.5", !choosing && !outsideOpen && "sticky bottom-0")}>
           {choosing ? (
             whyNot
+          ) : outsideOpen ? (
+            outsideFields
           ) : e.write || offered ? (
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
               {e.write ? (
@@ -472,9 +553,10 @@ export function EvidencePanel({
                   {d.back}
                 </button>
               ) : null}
+              {outsideButton}
             </div>
           ) : null}
-          {choosing ? null : (
+          {choosing || outsideOpen ? null : (
             <p role="status" className="text-[13px] leading-[1.5] text-orbit-muted">
               {e.write ? writeNote : (e.notWritable ?? "There is nobody to write to here.")} {offered ? decideNote : (e.undecidable ?? "There is nothing to decide here.")}
             </p>

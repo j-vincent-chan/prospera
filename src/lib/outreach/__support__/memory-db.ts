@@ -2,7 +2,7 @@
  * A small in-memory stand-in for the Supabase client, for tests that follow a
  * write through several tables (the sender, Orbit's send actions). It holds
  * rows per table and understands the calls those paths make: select, insert,
- * update, upsert, delete, and the filters eq / in / is / not / gte. A filter on a column of a
+ * update, upsert, delete, and the filters eq / neq / in / is / not / gte / contains. A filter on a column of a
  * joined table ("outreach_items.team_id") applies where a row carries that
  * table as an object, and is skipped where it does not.
  *
@@ -79,6 +79,8 @@ export function memoryDb(seed: Record<string, Row[]> = {}): MemoryDb {
       is: (col: string, v: unknown) => (filters.push((r) => (r[col] ?? null) === v), q),
       not: (col: string, _op: string, v: unknown) => (filters.push((r) => (r[col] ?? null) !== v), q),
       gte: (col: string, v: string) => (filters.push((r) => String(r[col] ?? "") >= v), q),
+      /** A JSON column that holds at least these keys with these values. */
+      contains: (col: string, v: Row) => (filters.push((r) => typeof r[col] === "object" && r[col] !== null && Object.entries(v).every(([k, want]) => (r[col] as Row)[k] === want)), q),
       order: () => q,
       limit: () => q,
       /** Every row at once, as `limit`: a seed is smaller than any page. */

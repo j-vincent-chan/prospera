@@ -24,6 +24,10 @@
  *     answered. It sends as a follow-up, which keeps their status and the
  *     day they answered (live map, trap 1).
  *
+ * A first contact made outside Prospera (the strategist's own email, a call)
+ * is recorded here too, because it stands where a first message would: the
+ * person moves to Asked, and nothing is sent.
+ *
  * Nothing here sends on its own: each send action is called from the
  * composer's Send button, after the full message has been on screen.
  *
@@ -33,16 +37,20 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { recordReplyAction, sendOutreachAction } from "@/app/actions/outreach-actions";
-import { setMatchNextStepAction } from "@/app/actions/outreach-match-actions";
+import { markContactedOutsideAction, setMatchNextStepAction, undoContactedOutsideAction } from "@/app/actions/outreach-match-actions";
 import { decideMatchAction } from "@/app/actions/review-actions";
 import { getOrbitContext } from "@/lib/orbit/context";
 import { orbitAction, type FixturesResult } from "@/lib/orbit/fixtures/action";
 import { orbitFixtures } from "@/lib/orbit/fixtures/mode";
 import { TODAY_PATHS } from "@/lib/orbit/paths";
 import { requireOrbit } from "@/lib/orbit/require-orbit";
+import { firstNameOf } from "@/lib/orbit/talk/words";
+import { matchState } from "@/lib/orbit/state";
 import { loadComposer, loadWriteFacts } from "@/lib/orbit/write/load";
+import { writeStanding } from "@/lib/orbit/write/mode";
 import { buildComposer, MAX_PEOPLE, type Composer } from "@/lib/orbit/write/model";
 import { assembleBody } from "@/lib/outreach/beats";
+import { OUTSIDE_WAYS } from "@/lib/outreach/outside-contact";
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 export type SentResult = Result<{ sent: number; failed: Array<{ name: string; error: string }> }>;
@@ -303,4 +311,92 @@ const recordAnswer = orbitAction(async (input: z.input<typeof answerInput>): Pro
  */
 export async function recordAnswerAction(input: z.input<typeof answerInput>): Promise<Result | FixturesResult> {
   return recordAnswer(input);
+}
+
+// ---------------------------------------------------------------------------
+// A first contact made outside Prospera
+// ---------------------------------------------------------------------------
+
+const outsideInput = z.object({ opportunityId: uuid, investigatorId: uuid, how: z.enum(OUTSIDE_WAYS), on: day, note: z.string().trim().max(1000).nullable() });
+
+const recordOutside = orbitAction(async (input: z.input<typeof outsideInput>): Promise<Result<{ shortlisted: boolean }>> => {
+  const parsed = outsideInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Choose how and when you contacted them." };
+  const v = parsed.data;
+  const guard = await requireOrbit("member");
+  if (!guard.ok) return guard;
+  const context = await getOrbitContext();
+  if (v.on > context.today) return { ok: false, error: "That day has not come yet. Choose today or an earlier day." };
+
+  // The same standing a first message needs, read from the records as they are now. An address on file and the
+  // team's limit for the quarter are not asked for: they are about what Prospera sends, and this sends nothing.
+  const facts = await loadWriteFacts(context, { opportunityId: v.opportunityId, people: [v.investigatorId] });
+  if (!facts) return { ok: false, error: "That opportunity could not be opened." };
+  const p = facts.page.people.find((x) => x.id === v.investigatorId);
+  if (!p) return { ok: false, error: "Nothing was recorded. They are not listed on this notice." };
+  const firstName = firstNameOf(p.name);
+  const live = p.recipient && !p.recipient.removedAt ? p.recipient : null;
+  const state = matchState({ tier: p.tier, decision: p.decision, recipient: p.recipient }, { today: context.today, includeLeads: true })?.state ?? null;
+  const standing = writeStanding({ firstName, tier: p.tier, cannotAssess: p.cannotAssess, doNotContact: p.doNotContact, state, recipient: live, canDecide: facts.page.canDecide });
+  if (!standing.mode) return { ok: false, error: `Nothing was recorded. ${standing.blocked}` };
+  if (standing.mode !== "first") return { ok: false, error: `Nothing was recorded, because a conversation with ${firstName} is already on file. ${AGAIN}` };
+
+  // Someone with no place on the notice yet is shortlisted first, as a first message does.
+  if (standing.shortlists) {
+    const res = await decideMatchAction({ opportunityId: v.opportunityId, investigatorId: p.id, status: "confirmed", label: p.label });
+    if (!res.ok) return { ok: false, error: `Nothing was recorded. ${p.name} could not be shortlisted: ${res.error}` };
+  }
+
+  const shown = new Map(facts.page.people.flatMap((p) => (p.recipient && !p.recipient.removedAt ? [[p.id, p.recipient.id] as const] : [])));
+  let recipient: RecipientRow | undefined;
+  try {
+    recipient = (await recipientsOf(guard, v.opportunityId, [v.investigatorId], shown)).get(v.investigatorId);
+  } catch {
+    return { ok: false, error: "Nothing was recorded. The records could not be read. Try again." };
+  }
+  if (!recipient || recipient.status !== "selected") {
+    revalidateOrbit(v.opportunityId);
+    return { ok: false, error: `Nothing was recorded, because ${firstName}’s place on this notice changed while this was open. ${AGAIN}` };
+  }
+  const res = await markContactedOutsideAction({ recipientId: recipient.id, how: v.how, on: v.on, note: v.note || null });
+  revalidateOrbit(v.opportunityId);
+  if (!res.ok) return res;
+  return { ok: true, shortlisted: standing.shortlists };
+});
+
+/**
+ * Records that the strategist reached this person themself, outside
+ * Prospera: by their own email, by phone, in person. The person moves to
+ * Asked on the day given, as after a first message, and the conversation
+ * shows a line saying how. Nothing is sent. Someone new is shortlisted on the
+ * way, as a first message does.
+ */
+export async function recordContactedOutsideAction(input: z.input<typeof outsideInput>): Promise<Result<{ shortlisted: boolean }> | FixturesResult> {
+  return recordOutside(input);
+}
+
+const outsidePair = z.object({ opportunityId: uuid, investigatorId: uuid });
+
+const undoOutside = orbitAction(async (input: z.input<typeof outsidePair>): Promise<Result> => {
+  const parsed = outsidePair.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Invalid request." };
+  const v = parsed.data;
+  const guard = await requireOrbit("member");
+  if (!guard.ok) return guard;
+  let recipient: RecipientRow | undefined;
+  try {
+    recipient = (await recipientsOf(guard, v.opportunityId, [v.investigatorId], new Map())).get(v.investigatorId);
+  } catch {
+    return { ok: false, error: "The records could not be read, so nothing was undone." };
+  }
+  if (!recipient) return { ok: false, error: "They are not on this notice any more. Nothing was undone." };
+  const res = await undoContactedOutsideAction({ recipientId: recipient.id });
+  if (!res.ok) return res;
+  revalidateOrbit(v.opportunityId);
+  return { ok: true };
+});
+
+/** Takes back a contact recorded as made outside Prospera: the person is shortlisted again, with nothing sent. Refused once anything has followed from it. */
+export async function undoContactedOutsideOrbitAction(input: z.input<typeof outsidePair>): Promise<Result | FixturesResult> {
+  return undoOutside(input);
 }

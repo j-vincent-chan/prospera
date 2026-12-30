@@ -9,11 +9,12 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
-const calls = vi.hoisted(() => ({ shortlist: [] as unknown[], aside: [] as unknown[], back: [] as unknown[], evidence: [] as unknown[], snooze: [] as unknown[], composer: [] as unknown[] }));
+const calls = vi.hoisted(() => ({ shortlist: [] as unknown[], aside: [] as unknown[], back: [] as unknown[], unshortlist: [] as unknown[], evidence: [] as unknown[], snooze: [] as unknown[], composer: [] as unknown[] }));
 vi.mock("@/app/actions/orbit-match-actions", () => ({
   shortlistMatchAction: async (input: unknown) => (calls.shortlist.push(input), { ok: true }),
   setAsideMatchAction: async (input: unknown) => (calls.aside.push(input), { ok: true }),
   bringBackMatchAction: async (input: unknown) => (calls.back.push(input), { ok: true }),
+  undoShortlistMatchAction: async (input: unknown) => (calls.unshortlist.push(input), { ok: true }),
   snoozeMatchAction: async (input: unknown) => (calls.snooze.push(input), { ok: true, resurfaceOn: null }),
 }));
 /** What the evidence read answers. By default it is the invented notice's own page, as the server builds it; a test can change a person's facts, hold the answer back, or refuse. */
@@ -107,6 +108,8 @@ const text = (el: Element | null | undefined) => (el?.textContent ?? "").replace
 const click = (el: Element | null | undefined) => act(async () => void el!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 })));
 const buttons = (root: ParentNode) => Array.from(root.querySelectorAll<HTMLButtonElement>("button"));
 const button = (root: ParentNode, starts: string) => buttons(root).find((b) => text(b).startsWith(starts));
+/** The Undo in the message at the top of the screen, and not a row's own "Undo shortlist". */
+const toastUndo = () => buttons(document.body).find((b) => text(b) === "Undo");
 const groups = (host: ParentNode) => Array.from(host.querySelectorAll<HTMLElement>("[data-group]"));
 const rowOf = (host: ParentNode, id: string) => host.querySelector<HTMLElement>(`li[data-notice="${id}"]`)!;
 const dialog = () => document.body.querySelector<HTMLElement>('[role="dialog"]');
@@ -170,16 +173,27 @@ describe("what to raise", () => {
     expect(groups(host).length).toBe(3);
   });
 
-  it("shortlists through the existing action, and Undo brings the match back", async () => {
+  it("shortlists through the existing action, and Undo takes the shortlist back", async () => {
     const host = await mount(one("maya"));
     const row = rowOf(host, noticeId("repair"));
     await click(button(row, "Shortlist"));
     await settle();
     expect(calls.shortlist).toEqual([{ opportunityId: noticeId("repair"), investigatorId: person("maya").id, label: "moderate" }]);
     expect(text(document.body)).toContain("Nothing has been sent.");
-    await click(button(document.body, "Undo"));
+    await click(toastUndo());
     await settle();
-    expect(calls.back).toEqual([{ opportunityId: noticeId("repair"), investigatorId: person("maya").id }]);
+    expect(calls.unshortlist).toEqual([{ opportunityId: noticeId("repair"), investigatorId: person("maya").id }]);
+    expect(calls.back).toEqual([]);
+  });
+
+  it("keeps Undo shortlist on the row of a notice the person is shortlisted for, and on no other row", async () => {
+    const host = await mount(one("maya"));
+    // Maya is shortlisted for the memory notice with nothing sent, has been asked about tolerance, and is new on repair.
+    expect(buttons(host).filter((b) => text(b).startsWith("Undo shortlist")).map((b) => b.closest("li")?.getAttribute("data-notice"))).toEqual([noticeId("memory")]);
+    await click(button(rowOf(host, noticeId("memory")), "Undo shortlist"));
+    await settle();
+    expect(calls.unshortlist).toEqual([{ opportunityId: noticeId("memory"), investigatorId: person("maya").id }]);
+    expect(text(document.body)).toContain("is no longer shortlisted for");
   });
 
   it("keeps the message a row already offered, and shows no Shortlist once someone has decided", async () => {
@@ -263,7 +277,7 @@ describe("what to raise", () => {
     expect(calls.aside).toEqual([{ opportunityId: noticeId("repair"), investigatorId: person("maya").id, reason: "already_aware", label: "moderate" }]);
     expect(calls.evidence).toHaveLength(2);
     expect(text(document.body)).toContain(`Set aside ${person("maya").name}: already aware.`);
-    await click(button(document.body, "Undo"));
+    await click(toastUndo());
     await settle();
     expect(calls.back).toEqual([{ opportunityId: noticeId("repair"), investigatorId: person("maya").id }]);
     expect(calls.evidence).toHaveLength(3);
@@ -278,7 +292,7 @@ describe("what to raise", () => {
     expect(calls.snooze).toHaveLength(1);
     await click(dialog()!.querySelector('[aria-label="Close"]'));
     const before = calls.evidence.length;
-    await click(button(document.body, "Undo"));
+    await click(toastUndo());
     await settle();
     expect(calls.back).toHaveLength(1);
     expect(calls.evidence).toHaveLength(before);
