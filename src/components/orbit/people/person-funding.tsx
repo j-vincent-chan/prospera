@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { td } from "@/components/orbit/opportunity/styles";
 import { body, cellLabel, cellLink, columnHead, h2, SupportsLine } from "@/components/orbit/people/profile-parts";
+import { EditCell, EditHead, EditUnder, type RowEdit } from "@/components/orbit/people/row-edit";
 import type { FundingBar, FundingView } from "@/lib/orbit/people/funding";
 import { cn } from "@/lib/utils/cn";
 
@@ -167,7 +168,7 @@ const outside = { target: "_blank", rel: "noopener noreferrer" } as const;
  * award or a trial says "Supports" only where the stored answer for a notice
  * in the person's list cites it by number.
  */
-export function PersonFunding({ funding, firstName, you = false, show = "all" }: { funding: FundingView; firstName: string; /** The Investigator view sets grants and trials on pages of their own. */ show?: "all" | "grants" | "trials"; /** The page is the person's own: the words speak to them, and `firstName` is not used. */ you?: boolean }) {
+export function PersonFunding({ funding, firstName, you = false, show = "all", edit, after }: { /** The person's own page: each award or study can be corrected in place. */ edit?: { awards?: RowEdit; trials?: RowEdit }; /** Set after each table, inside its section. */ after?: { awards?: ReactNode; trials?: ReactNode }; funding: FundingView; firstName: string; /** The Investigator view sets grants and trials on pages of their own. */ show?: "all" | "grants" | "trials"; /** The page is the person's own: the words speak to them, and `firstName` is not used. */ you?: boolean }) {
   const { chart, notes, awards, trials } = funding;
   const part = you ? "Your part" : "Their part";
   const lead = you ? "Helped find" : "Supports";
@@ -210,11 +211,13 @@ export function PersonFunding({ funding, firstName, you = false, show = "all" }:
                     {h}
                   </th>
                 ))}
+                <EditHead edit={edit?.awards} />
               </tr>
             </thead>
             <tbody role="rowgroup" className="max-[900px]:block">
               {awards.rows.map((r) => (
-                <tr key={r.key} role="row" data-award={r.key} className="max-[900px]:block max-[900px]:border-b max-[900px]:border-orbit-rule max-[900px]:py-2.5">
+                <Fragment key={r.key}>
+                <tr role="row" data-award={r.key} className="max-[900px]:block max-[900px]:border-b max-[900px]:border-orbit-rule max-[900px]:py-2.5">
                   <td role="cell" className={cn(td, "min-[901px]:w-[48%]")}>
                     <span className="flex flex-col gap-0.5">
                       {r.href ? (
@@ -242,11 +245,15 @@ export function PersonFunding({ funding, firstName, you = false, show = "all" }:
                   <td role="cell" data-l="End date" data-tone={r.tone} className={cn(td, cellLabel, END_TONE[r.tone])}>
                     {r.ends}
                   </td>
+                  <EditCell edit={edit?.awards} id={r.key} />
                 </tr>
+                <EditUnder edit={edit?.awards} id={r.key} span={5} />
+                </Fragment>
               ))}
             </tbody>
           </table>
         ) : null}
+        {after?.awards}
       </section>
       </>
       )}
@@ -266,11 +273,13 @@ export function PersonFunding({ funding, firstName, you = false, show = "all" }:
                     {h}
                   </th>
                 ))}
+                <EditHead edit={edit?.trials} />
               </tr>
             </thead>
             <tbody role="rowgroup" className="max-[900px]:block">
               {trials.rows.map((r) => (
-                <tr key={r.nct} role="row" data-trial={r.nct} className="max-[900px]:block max-[900px]:border-b max-[900px]:border-orbit-rule max-[900px]:py-2.5">
+                <Fragment key={r.nct}>
+                <tr role="row" data-trial={r.nct} className="max-[900px]:block max-[900px]:border-b max-[900px]:border-orbit-rule max-[900px]:py-2.5">
                   <td role="cell" className={cn(td, "min-[901px]:w-[48%]")}>
                     <span className="flex flex-col gap-0.5">
                       {r.href ? (
@@ -301,11 +310,15 @@ export function PersonFunding({ funding, firstName, you = false, show = "all" }:
                   <td role="cell" data-l="Status" data-running={r.running || undefined} className={cn(td, cellLabel, r.running ? "text-orbit-mint" : "text-orbit-text")}>
                     {r.status}
                   </td>
+                  <EditCell edit={edit?.trials} id={r.nct} />
                 </tr>
+                <EditUnder edit={edit?.trials} id={r.nct} span={5} />
+                </Fragment>
               ))}
             </tbody>
           </table>
         ) : null}
+        {after?.trials}
       </section>
       )}
     </div>

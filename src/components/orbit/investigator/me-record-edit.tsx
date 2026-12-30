@@ -1,20 +1,23 @@
 "use client";
 
 /**
- * My record in the Investigator view (investigator plan, step 7): the
- * person's papers, grants and studies, each corrected and put back in its
- * own row, and what Today's funding shows as a result.
+ * Correcting your own record where it is shown (owner's request,
+ * 2026-12-30): the papers under Research, the grants under Grants and the
+ * studies under Clinical Trials each have "Fix" beside every row, a way to
+ * ask for a missing one, and the changes made so far. Before that it was a
+ * page of its own, "My record" (investigator plan, step 7).
  *
- * The screen holds no rules of its own: which answers a field takes, what
- * the source says, what a change affects and who sees it all come in the
- * page's model (`me-record.ts`), and the server checks every answer again.
- * After a save or an undo the pages are read again from the server, so what
- * is shown is what is kept.
+ * This holds no rules of its own: which answers a field takes, what the
+ * source says, what a change affects and who sees it all come in the page's
+ * model (`me-record.ts`), and the server checks every answer again. After a
+ * save or an undo the pages are read again from the server, so what is
+ * shown is what is kept.
  */
 import Link from "next/link";
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { saveCorrectionAction, undoCorrectionAction } from "@/app/actions/orbit-record-actions";
 import { button, field, fold, foldSummary, lines, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
+import type { RowEdit } from "@/components/orbit/people/row-edit";
 import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
 import type { FundingLine, MeRecord } from "@/lib/orbit/investigator/me-record";
 import { investigatorPath, isViewAs } from "@/lib/orbit/links/paths";
@@ -22,19 +25,16 @@ import type { RecordChange, RecordForm, RecordList, RecordRow } from "@/lib/orbi
 import type { CorrectionField, RecordKind } from "@/lib/orbit/record/rules";
 import { cn } from "@/lib/utils/cn";
 
-const FIRST = 10;
-const MORE = 20;
 const NOTE_MAX = 600;
 const ADD_MAX = 300;
 
-type Tab = RecordKind | "changes";
 type Saving = { token: string; pending: boolean; write: ReturnType<typeof useOrbitWrite>["write"] };
 
 const label = "block text-[14px] text-orbit-text";
 const chip = "inline-flex min-h-[44px] items-center rounded-full border px-[17px] text-[14.5px] font-[560]";
 const WORD: Record<RecordKind, string> = { paper: "paper", grant: "grant", trial: "study" };
 /** Where a change shows once it is saved. */
-const SAVED: Record<RecordKind, string> = { grant: "Saved. Today and My research use it now.", paper: "Saved. My research uses it now.", trial: "Saved. My research uses it now." };
+const SAVED: Record<RecordKind, string> = { grant: "Saved. New Opportunities and your Grants page use it now.", paper: "Saved. Your Research page uses it now.", trial: "Saved. Your Clinical Trials page uses it now." };
 const UNDONE = "Undone. Your pages show the source’s value again.";
 
 /** Puts the person back where they were once a form closes: its button is gone. */
@@ -181,14 +181,14 @@ function Add({ page, kind, list, saving }: { page: MeRecord; kind: RecordKind; l
       () => saveCorrectionAction({ token, kind, key: null, field: "add", value: value.trim(), note: note.trim() || null }),
       (res) => {
         close();
-        return { message: "Saved. It is listed under Your changes.", undo: () => write(() => undoCorrectionAction({ token, id: res.id }), () => ({ message: "Undone." })) };
+        return { message: "Saved. It is listed under your changes, below.", undo: () => write(() => undoCorrectionAction({ token, id: res.id }), () => ({ message: "Undone." })) };
       },
     );
   };
 
   if (!open)
     return (
-      <button id={`${id}-open`} type="button" onClick={() => setOpen(true)} className={cn(button, "mt-4")}>
+      <button id={`${id}-open`} type="button" onClick={() => setOpen(true)} className={cn(button, "mt-4 self-start")}>
         Add a missing {WORD[kind]}
       </button>
     );
@@ -228,64 +228,16 @@ function Add({ page, kind, list, saving }: { page: MeRecord; kind: RecordKind; l
   );
 }
 
-function Row({ page, row, open, canSave, saving, onOpen }: { page: MeRecord; row: RecordRow; open: boolean; canSave: boolean; saving: Saving; onOpen: (key: string | null) => void }) {
-  const id = useId();
-  const made = page.made[`${row.kind}:${row.key}`] ?? [];
-  return (
-    <li data-record-row={row.key} className="border-b border-orbit-rule py-3.5">
-      <div className="flex flex-wrap items-center gap-x-8 gap-y-2">
-        <div className="min-w-0 flex-[1_1_340px]">
-          <p className={cn("break-words text-[16px] font-semibold leading-snug", row.notMine ? "text-orbit-muted line-through" : "text-orbit-ink")}>{row.title}</p>
-          {row.meta ? <p className="mt-0.5 break-words text-[13.5px] text-orbit-muted">{row.meta}</p> : null}
-        </div>
-        {row.notMine ? null : (
-          <div className="flex-[0_1_250px] text-[14px] leading-snug">
-            <p className="text-orbit-text">{row.facts[0]}</p>
-            <p className={cn("mt-0.5", row.ahead ? "text-orbit-ink" : "text-orbit-muted")}>{row.facts[1]}</p>
-          </div>
-        )}
-        {canSave && !row.notMine ? (
-          <button id={`${id}-fix`} type="button" aria-expanded={open} onClick={() => onOpen(open ? null : row.key)} className={cn(button, "min-w-[84px] flex-none")}>
-            {open ? "Close" : "Fix"}
-            <span className="sr-only">: {row.title}</span>
-          </button>
-        ) : null}
-      </div>
-      {made.map((c) => (
-        <div key={c.id} data-record-made={c.id} className="mt-1 flex flex-wrap items-center gap-x-4 text-[14px] text-orbit-text">
-          <p>
-            <span className="font-[560] text-orbit-violet">{row.mark ?? "Your change"}.</span> {c.line}
-          </p>
-          {isViewAs(saving.token) ? null : <button type="button" disabled={saving.pending} onClick={() => saving.write(() => undoCorrectionAction({ token: saving.token, id: c.id }), () => ({ message: UNDONE }))} className={quiet}>
-            Undo<span className="sr-only">: {row.title}</span>
-          </button>}
-        </div>
-      ))}
-      {open ? (
-        <Fix
-          page={page}
-          row={row}
-          saving={saving}
-          onDone={() => {
-            onOpen(null);
-            focusOn(`${id}-fix`);
-          }}
-        />
-      ) : null}
-    </li>
-  );
-}
-
 /** What Today's funding shows from the list of grants as it stands. */
 function OnToday({ funding, today }: { funding: { lines: FundingLine[]; note: string | null }; today: string }) {
   return (
     <section aria-labelledby="record-today" data-record-funding className="mt-7 rounded-[10px] border border-orbit-line px-[clamp(16px,2vw,26px)] py-4">
       <div className="flex flex-wrap items-center justify-between gap-x-6">
         <h2 id="record-today" className={cn(overline, "text-orbit-blue")}>
-          What Today shows from these grants
+          What New Opportunities shows from these grants
         </h2>
         <Link href={today} prefetch={false} className={quiet}>
-          See it on Today
+          See it on New Opportunities
         </Link>
       </div>
       <ul>
@@ -304,72 +256,12 @@ function OnToday({ funding, today }: { funding: { lines: FundingLine[]; note: st
   );
 }
 
-function Rows({ page, kind, list, canSave, saving, children }: { page: MeRecord; kind: RecordKind; list: RecordList; canSave: boolean; saving: Saving; children?: ReactNode }) {
-  const [shown, setShown] = useState(FIRST);
-  const [open, setOpen] = useState<string | null>(null);
-  const [find, setFind] = useState("");
-  const words = find.toLowerCase().split(/\s+/).filter(Boolean);
-  const found = words.length ? list.rows.filter((r) => words.every((w) => `${r.title} ${r.meta ?? ""} ${r.key}`.toLowerCase().includes(w))) : list.rows;
-  const rows = found.slice(0, shown);
-  const left = found.length - rows.length;
-
-  return (
-    <section aria-label={list.heading} data-record-list={kind}>
-      {list.line ? <p className="max-w-[900px] pt-4 text-[14.5px] leading-normal text-orbit-text">{list.line}</p> : null}
-      {list.rows.length > FIRST ? (
-        <div className="max-w-[480px] pt-3">
-          <label htmlFor={`record-${kind}-find`} className={label}>
-            Find a {WORD[kind]}
-          </label>
-          <input
-            id={`record-${kind}-find`}
-            type="search"
-            value={find}
-            autoComplete="off"
-            onChange={(e) => {
-              setFind(e.target.value);
-              setShown(FIRST);
-            }}
-            placeholder="Words from the title, journal or year"
-            className={cn(field, "mt-1.5")}
-          />
-        </div>
-      ) : null}
-      {words.length ? (
-        <p role="status" className="pt-3 text-[14.5px] text-orbit-text">
-          {found.length ? `${found.length.toLocaleString("en-US")} of ${list.rows.length.toLocaleString("en-US")} match.` : "Nothing on your list matches that. If it is missing, you can ask for it to be added below."}
-        </p>
-      ) : null}
-      {rows.length ? (
-        <ul className="mt-3 border-t border-orbit-rule">
-          {rows.map((r) => (
-            <Row key={r.key} page={page} row={r} open={open === r.key} canSave={canSave} saving={saving} onOpen={setOpen} />
-          ))}
-        </ul>
-      ) : null}
-      {left > 0 ? (
-        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
-          <button type="button" onClick={() => setShown((n) => n + MORE)} className={button}>
-            Show {Math.min(MORE, left)} more
-          </button>
-          <span className="text-[13.5px] text-orbit-muted">
-            Showing {rows.length} of {found.length.toLocaleString("en-US")}
-          </span>
-        </div>
-      ) : null}
-      {canSave ? <Add page={page} kind={kind} list={list} saving={saving} /> : null}
-      {children}
-    </section>
-  );
-}
-
 const STATE_LOOK: Record<RecordChange["state"], string> = { saved: "text-orbit-violet", sent: "text-orbit-violet", asked: "text-orbit-amber", accepted: "text-orbit-mint", declined: "text-orbit-amber", undone: "text-orbit-muted", replaced: "text-orbit-muted" };
 
 function Changes({ changes, saving }: { changes: readonly RecordChange[]; saving: Saving }) {
-  if (!changes.length) return <p className="pt-4 text-[15px] text-orbit-text">You have not changed anything yet.</p>;
   return (
-    <section aria-label="Your changes" data-record-list="changes">
-      <p className="pt-4 text-[14.5px] text-orbit-text">Newest first, with where each one stands.{isViewAs(saving.token) ? "" : " You can undo any that still stands."}</p>
+    <div data-record-list="changes">
+      <p className="pt-2 text-[14.5px] text-orbit-text">Newest first, with where each one stands.{isViewAs(saving.token) ? "" : " You can undo any that still stands."}</p>
       <ul className="mt-3 border-t border-orbit-rule">
         {changes.map((c) => (
           <li key={c.id} data-record-change={c.state} className="flex flex-wrap items-center gap-x-8 gap-y-2 border-b border-orbit-rule py-3.5">
@@ -389,78 +281,123 @@ function Changes({ changes, saving }: { changes: readonly RecordChange[]; saving
           </li>
         ))}
       </ul>
-    </section>
+    </div>
   );
 }
 
-export function MeRecordScreen({ token, page }: { token: string; page: MeRecord }) {
+/** How each kind is named in its own section. */
+const MANY: Record<RecordKind, string> = { paper: "papers", grant: "grants", trial: "studies" };
+
+/**
+ * One section's records, with correcting them in place. `children` draws the
+ * section's own table and is handed what lets each row be corrected: nothing
+ * where there is no record to correct, so the table is then as it always was.
+ * Under it: asking for a missing one, what New Opportunities shows from the
+ * grants, the changes so far, and what happens to a change.
+ */
+export function RecordEditor({ token, page, kind, children }: { token: string; /** Null where correcting is not on, or the record could not be read. */ page: MeRecord | null; kind: RecordKind; children: (edit: RowEdit | undefined, after: ReactNode) => ReactNode }) {
   const saving: Saving = { token, ...useOrbitWrite() };
-  const [tab, setTab] = useState<Tab>("grant");
-  const canSave = page.cannotKeep == null && !isViewAs(token);
-  const lists: Record<RecordKind, RecordList> = { paper: page.papers, grant: page.grants, trial: page.trials };
-  const tabs: Array<[Tab, string, number]> = [
-    ["paper", "Papers", page.papers.rows.length],
-    ["grant", "Grants", page.grants.rows.length],
-    ["trial", "Studies", page.trials.rows.length],
-    ["changes", "Your changes", page.changes.length],
-  ];
+  const id = useId();
+  const [open, setOpen] = useState<string | null>(null);
+  const list = page ? { paper: page.papers, grant: page.grants, trial: page.trials }[kind] : null;
+  const rows = useMemo(() => new Map((list?.rows ?? []).map((r) => [r.key, r])), [list]);
+  if (!page || !list || page.none) return <>{children(undefined, null)}</>;
 
-  return (
-    <div data-me-record className="flex flex-col">
-      <header className="flex flex-col gap-2.5 pb-7 pt-[clamp(18px,2.4vw,34px)]">
-        <p className={cn(overline, "text-orbit-blue")}>My record</p>
-        <h1 className="text-balance font-orbit-serif text-orbit-h1 font-[450] text-orbit-ink">{page.heading}</h1>
-        <p className="max-w-[900px] text-orbit-lead text-orbit-text">{page.lead}</p>
-      </header>
+  const looking = isViewAs(token);
+  const canSave = page.cannotKeep == null && !looking;
+  const fixId = (key: string) => `${id}-fix-${key}`;
+  const changes = page.changes.filter((c) => c.kind === kind);
 
-      {page.none ? (
-        <div data-record-none className="border-t border-orbit-rule pt-5">
-          <p className="max-w-[760px] text-[15px] text-orbit-text">{page.none}</p>
-        </div>
-      ) : (
+  const edit: RowEdit = {
+    head: "Fix",
+    button: (key) => {
+      const row = rows.get(key);
+      if (!row || !canSave || row.notMine) return null;
+      const on = open === key;
+      return (
+        <button id={fixId(key)} type="button" data-fix={key} aria-expanded={on} onClick={() => setOpen(on ? null : key)} className={cn(button, "min-w-[84px]")}>
+          {on ? "Close" : "Fix"}
+          <span className="sr-only">: {row.title}</span>
+        </button>
+      );
+    },
+    under: (key) => {
+      const row = rows.get(key);
+      if (!row) return null;
+      const made = page.made[`${kind}:${key}`] ?? [];
+      const on = open === key && canSave && !row.notMine;
+      if (!made.length && !on) return null;
+      return (
         <>
-          {page.cannotKeep ? (
-            <p role="note" className="pb-4 text-[14.5px] text-orbit-amber">
-              {page.cannotKeep}
-            </p>
+          {made.map((c) => (
+            <div key={c.id} data-record-made={c.id} className="flex flex-wrap items-center gap-x-4 text-[14px] text-orbit-text">
+              <p>{c.line}</p>
+              {looking ? null : (
+                <button type="button" disabled={saving.pending} onClick={() => saving.write(() => undoCorrectionAction({ token, id: c.id }), () => ({ message: UNDONE }))} className={quiet}>
+                  Undo<span className="sr-only">: {row.title}</span>
+                </button>
+              )}
+            </div>
+          ))}
+          {on ? (
+            <Fix
+              page={page}
+              row={row}
+              saving={saving}
+              onDone={() => {
+                setOpen(null);
+                focusOn(fixId(key));
+              }}
+            />
           ) : null}
-          <div role="group" aria-label="Parts of your record" className="flex flex-wrap gap-x-1 border-b border-orbit-rule">
-            {tabs.map(([key, word, count]) => (
-              <button key={key} type="button" aria-pressed={key === tab} onClick={() => setTab(key)} className={cn("-mb-px inline-flex min-h-[46px] items-center gap-1.5 border-b-2 px-3 text-[15px] font-[560] hover:text-orbit-ink", key === tab ? "border-orbit-blue text-orbit-ink" : "border-transparent text-orbit-text")}>
-                {word}
-                <span className="font-orbit-mono text-[12.5px] text-orbit-muted">{count.toLocaleString("en-US")}</span>
-              </button>
-            ))}
-          </div>
-          {tab === "changes" ? (
-            <Changes changes={page.changes} saving={saving} />
-          ) : (
-            <Rows key={tab} page={page} kind={tab} list={lists[tab]} canSave={canSave} saving={saving}>
-              {tab === "grant" && page.funding ? <OnToday funding={page.funding} today={investigatorPath(token, "for-you")} /> : null}
-            </Rows>
-          )}
-
-          <details data-record-steps className={cn(fold, "mt-10 border-b")}>
-            <summary className={foldSummary}>
-              <span aria-hidden="true" className="text-orbit-muted group-open:rotate-90">
-                ›
-              </span>
-              What happens to a change you make
-            </summary>
-            <ol className="grid gap-x-8 gap-y-5 pb-4 pt-1 min-[620px]:grid-cols-2 min-[1100px]:grid-cols-4">
-              {page.steps.map((s, i) => (
-                <li key={s.head}>
-                  <p className="text-[15.5px] font-semibold text-orbit-ink">
-                    {i + 1}. {s.head}
-                  </p>
-                  <p className="mt-1 text-[14px] leading-normal text-orbit-text">{s.text}</p>
-                </li>
-              ))}
-            </ol>
-            <p className="pb-4 text-[14px] text-orbit-text">{page.who}</p>
-          </details>
         </>
-      )}
+      );
+    },
+  };
+
+  const after = (
+    <div data-record-edit={kind} className="flex flex-col">
+      {page.cannotKeep ? (
+        <p role="note" className="text-[14.5px] text-orbit-amber">
+          {page.cannotKeep}
+        </p>
+      ) : canSave ? (
+        <p className="max-w-[76ch] text-[14.5px] leading-normal text-orbit-text">
+          Is something here wrong? Press Fix beside it. {page.who}
+        </p>
+      ) : null}
+      {canSave ? <Add page={page} kind={kind} list={list} saving={saving} /> : null}
+      {kind === "grant" && page.funding ? <OnToday funding={page.funding} today={investigatorPath(token, "for-you")} /> : null}
+      {changes.length ? (
+        <section aria-labelledby={`${id}-changes`} className="mt-7">
+          <h3 id={`${id}-changes`} className={cn(overline, "text-orbit-text")}>
+            Your changes to your {MANY[kind]}
+          </h3>
+          <Changes changes={changes} saving={saving} />
+        </section>
+      ) : null}
+      {canSave || changes.length ? (
+        <details data-record-steps className={cn(fold, "mt-7 border-b")}>
+          <summary className={foldSummary}>
+            <span aria-hidden="true" className="text-orbit-muted group-open:rotate-90">
+              ›
+            </span>
+            What happens to a change you make
+          </summary>
+          <ol className="grid gap-x-8 gap-y-5 pb-4 pt-1 min-[620px]:grid-cols-2 min-[1100px]:grid-cols-4">
+            {page.steps.map((s, i) => (
+              <li key={s.head}>
+                <p className="text-[15.5px] font-semibold text-orbit-ink">
+                  {i + 1}. {s.head}
+                </p>
+                <p className="mt-1 text-[14px] leading-normal text-orbit-text">{s.text}</p>
+              </li>
+            ))}
+          </ol>
+          <p className="pb-4 text-[14px] text-orbit-text">{page.who}</p>
+        </details>
+      ) : null}
     </div>
   );
+  return <>{children(edit, after)}</>;
 }

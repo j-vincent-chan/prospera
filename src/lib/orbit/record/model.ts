@@ -64,6 +64,8 @@ export type RecordForm = {
 
 export type RecordChange = {
   id: string;
+  /** The kind of record it is on, so that each section lists its own. */
+  kind: RecordKind;
   /** "The end date of “Regulatory T cells and beta cell survival”". */
   what: string;
   /** "May 31, 2028. NIH said May 31, 2027." Null where there is no value to show. */
@@ -236,6 +238,7 @@ export function buildRecordPage(input: RecordFacts): RecordPage {
     const said = c.field === "other" || c.field === "add" || c.field === "not_mine" ? null : `${valueWord(c.kind, c.field, c.newValue, true)}. ${c.field === "counted_as" ? sourceLabel(c.kind, c.field) : `${sourceWord(c.kind).replace(/ says$/, "")} said`}: ${valueWord(c.kind, c.field, c.oldValue, true)}.`;
     return {
       id: c.id,
+      kind: c.kind,
       what: c.field === "add" ? `Asked to add a ${kindWord(c.kind)}: ${c.newValue ?? c.label}` : c.field === "other" ? `A note about “${c.label}”` : c.field === "not_mine" ? `“${c.label}” is not yours` : `${fieldWord(c.field).replace(/^My part$/, "Your part")} in “${c.label}”`.replace(/^The (end date|theme) in /, "The $1 of ").replace(/^(Where it stands|How it is counted) in “(.*)”$/, (_m, a: string, b: string) => `${a === "Where it stands" ? "Where “" + b + "” stands" : "How “" + b + "” is counted"}`),
       values: said,
       note: c.note,

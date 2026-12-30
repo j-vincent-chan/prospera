@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { lazy, Suspense, useMemo, useState } from "react";
 import { OwnConnections } from "@/components/orbit/investigator/me-connections";
+import { RecordEditor } from "@/components/orbit/investigator/me-record-edit";
 import { BriefCadence } from "@/components/orbit/investigator/brief-cadence";
 import { DirectionsPart, LearnedPart } from "@/components/orbit/investigator/research-parts";
 import { WaitingPapers } from "@/components/orbit/investigator/waiting-papers";
@@ -16,6 +17,7 @@ import { PersonBackground, PersonDirection } from "@/components/orbit/people/pro
 import { glyph } from "@/lib/orbit/atlas/geometry";
 import type { CoAuthorsView } from "@/lib/orbit/coauthors/model";
 import type { PersonConnections } from "@/lib/orbit/connections/load";
+import type { MeRecord } from "@/lib/orbit/investigator/me-record";
 import type { MeFact, MeResearch } from "@/lib/orbit/investigator/me-research";
 import { ME_TABS, type MeTab } from "@/lib/orbit/investigator/me-tabs";
 import { investigatorPath, isViewAs } from "@/lib/orbit/links/paths";
@@ -66,7 +68,7 @@ function Facts({ facts, token }: { facts: MeFact[]; token: string }) {
 }
 
 /** The career line, and "Read it against" an opportunity of their own. */
-function Career({ page, record, recordHref }: { page: MeResearch; record: Rec; recordHref: string | null }) {
+function Career({ page, record, fix }: { page: MeResearch; record: Rec; /** Where each kind of record is corrected. Null where correcting is not on. */ fix: Array<[string, string]> | null }) {
   const { career, papers, against } = record;
   const [notice, setNotice] = useState<string | null>(null);
   const chosen = against.find((a) => a.id === notice) ?? null;
@@ -134,14 +136,19 @@ function Career({ page, record, recordHref }: { page: MeResearch; record: Rec; r
       ) : null}
       <p className={note}>
         Papers are counted only where it has been checked that they are yours. {page.office} sees the same record.{page.asOf ? ` It was last updated ${page.asOf}.` : ""}{" "}
-        {recordHref ? (
-          <>
-            If something is wrong,{" "}
-            <Link href={recordHref} prefetch={false} className="text-orbit-blue underline underline-offset-4">
-              fix it in My record
-            </Link>
+        {fix ? (
+          <span data-fix-where>
+            If something is wrong, fix it where it is listed:{" "}
+            {fix.map(([word, href], i) => (
+              <span key={href}>
+                {i ? (i === fix.length - 1 ? " or " : ", ") : null}
+                <Link href={href} prefetch={false} className="text-orbit-blue underline underline-offset-4">
+                  {word}
+                </Link>
+              </span>
+            ))}
             .
-          </>
+          </span>
         ) : (
           <>If something is wrong, tell {page.office}.</>
         )}
@@ -151,10 +158,11 @@ function Career({ page, record, recordHref }: { page: MeResearch; record: Rec; r
 }
 
 /**
- * `record` is true where "My record" is a page here (`record/on.ts`); the line about a wrong record then links to it.
+ * `record` is true where a person can correct their record here (`record/on.ts`); the line about a wrong record then says where.
+ * `editing` is what the open section's records are corrected from: their papers under Research, grants under Grants, studies under Clinical Trials. Null on the other sections, and where correcting is not on.
  * `connections` is what the map is drawn from: undefined until the page is asked for with that section open, and null where it could not be read.
  */
-export function MeResearchScreen({ token, page, record = false, tab = "overview", connections, coAuthors }: { token: string; page: MeResearch; record?: boolean; tab?: MeTab; coAuthors?: CoAuthorsView; connections?: PersonConnections | null }) {
+export function MeResearchScreen({ token, page, record = false, tab = "overview", connections, coAuthors, editing = null }: { editing?: MeRecord | null; token: string; page: MeResearch; record?: boolean; tab?: MeTab; coAuthors?: CoAuthorsView; connections?: PersonConnections | null }) {
   const router = useRouter();
   const after = () => router.refresh();
   const r = page.record;
@@ -239,7 +247,7 @@ export function MeResearchScreen({ token, page, record = false, tab = "overview"
           <div className={gap}>
             {waiting}
             <Facts facts={r.facts} token={token} />
-            <Career page={page} record={r} recordHref={record ? investigatorPath(token, "record") : null} />
+            <Career page={page} record={r} fix={record ? [["Research", investigatorPath(token, "research")], ["Grants", investigatorPath(token, "grants")], ["Clinical Trials", investigatorPath(token, "trials")]] : null} />
             {r.direction ? <PersonDirection direction={r.direction} /> : null}
             <PersonBackground research={{ summary: r.background }} />
             <div className="border-t border-orbit-rule pt-[clamp(24px,3.4vw,40px)]">{own}</div>
@@ -253,10 +261,26 @@ export function MeResearchScreen({ token, page, record = false, tab = "overview"
               </p>
             }
           >
-            <Research research={{ research: r.themes, fingerprint: r.fingerprint }} papers={r.papers} firstName="You" own={PAPER_WORDS} />
+            <RecordEditor token={token} page={editing} kind="paper">
+              {(edit, below) => (
+                <div className="flex flex-col gap-6">
+                  <Research research={{ research: r.themes, fingerprint: r.fingerprint }} papers={r.papers} firstName="You" own={PAPER_WORDS} edit={edit} />
+                  {below}
+                </div>
+              )}
+            </RecordEditor>
           </Suspense>
         ) : null}
-        {tab === "grants" || tab === "trials" ? <PersonFunding funding={r.funding} firstName="You" you show={tab} /> : null}
+        {tab === "grants" ? (
+          <RecordEditor token={token} page={editing} kind="grant">
+            {(edit, below) => <PersonFunding funding={r.funding} firstName="You" you show="grants" edit={{ awards: edit }} after={{ awards: below }} />}
+          </RecordEditor>
+        ) : null}
+        {tab === "trials" ? (
+          <RecordEditor token={token} page={editing} kind="trial">
+            {(edit, below) => <PersonFunding funding={r.funding} firstName="You" you show="trials" edit={{ trials: edit }} after={{ trials: below }} />}
+          </RecordEditor>
+        ) : null}
         {tab === "collaborators" ? <OwnConnections token={token} fingerprint={r.fingerprint} map={connections} coAuthors={coAuthors} papers={r.papers.rows} /> : null}
       </div>
     </div>

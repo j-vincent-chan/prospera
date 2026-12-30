@@ -153,7 +153,7 @@ describe("bookmarking in the row", () => {
 });
 
 describe("the frame", () => {
-  it("has the pages, the way back and what is private, and My record only where it is on", async () => {
+  it("has the pages, the way back and what is private, and no My record", async () => {
     const { host } = await mount(<MeTodayScreen token={OWN_ACCOUNT} page={built()} />);
     const nav = host.querySelector('nav[aria-label="Primary"]')!;
     expect(Array.from(nav.querySelectorAll("a")).map((a) => [a.textContent, a.getAttribute("href"), a.getAttribute("aria-current")])).toEqual([["Overview", "/orbit/me/overview", null], ["Research", "/orbit/me/research", null], ["Grants", "/orbit/me/grants", null], ["Clinical Trials", "/orbit/me/trials", null], ["Collaborators", "/orbit/me/collaborators", null], ["New Opportunities", "/orbit/me", "page"]]);
@@ -169,10 +169,10 @@ describe("the frame", () => {
     expect(host.textContent).not.toContain("My record");
   });
 
-  it("marks New Opportunities while My record is open, which is reached from it", async () => {
-    server.path = "/orbit/me/record";
+  it("marks Grants while its page is open, and says who sees a correction where one can be made", async () => {
+    server.path = "/orbit/me/grants";
     const { host } = await mount(<p>page</p>, true);
-    expect(host.querySelector('nav[aria-label="Primary"] a[aria-current="page"]')!.textContent).toBe("New Opportunities");
+    expect(host.querySelector('nav[aria-label="Primary"] a[aria-current="page"]')!.textContent).toBe("Grants");
     // A correction goes to the Atlas team as well, and the panel has to say so.
     await press(button(host.querySelector("footer")!, "Who sees what"));
     expect(document.querySelector('[role="dialog"]')!.textContent).toContain("Your office and the Atlas team");

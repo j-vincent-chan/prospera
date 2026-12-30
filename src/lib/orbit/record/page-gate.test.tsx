@@ -1,7 +1,8 @@
 /**
- * The page's own setting. Off, the address opens nothing and nothing is
- * read: no link is resolved, so a caller cannot even learn whether a token
- * is good. Everyone here is invented.
+ * Where "My record" was. The address hands the visit on like every other
+ * address under a link, whatever the setting, and the pages lead it to
+ * Grants. Whether a record can be corrected there is the setting's to say
+ * (`me-pages.tsx`). Everyone here is invented.
  */
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -24,14 +25,8 @@ beforeEach(() => {
 });
 
 describe("/i/<token>/record", () => {
-  it("opens nothing, and resolves no link, while the setting is off", async () => {
-    const out = await html();
-    expect(out).toContain("This link does not open anything.");
-    expect(world.opened).toBe(0);
-  });
-
-  it("is the page once the setting is on", async () => {
-    world.on = true;
+  it.each([[false], [true]])("hands the visit to the link's pages, with the setting %s", async (on) => {
+    world.on = on;
     const out = await html();
     expect(out).toContain("<h1>record</h1>");
     expect(world.opened).toBe(1);

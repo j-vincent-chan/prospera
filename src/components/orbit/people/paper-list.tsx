@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, Fragment } from "react";
 import { button, field, quiet, td } from "@/components/orbit/opportunity/styles";
+import { EditCell, EditHead, EditUnder, type RowEdit } from "@/components/orbit/people/row-edit";
 import { body, cellLabel, columnHead, h2, small, SupportsLine } from "@/components/orbit/people/profile-parts";
 import { hexOf } from "@/lib/orbit/atlas/geometry";
 import type { PapersView } from "@/lib/orbit/people/papers";
@@ -31,7 +32,7 @@ export const profilePaperWords = (firstName: string): PaperWords => ({ first: "R
  * filters. The office's profile of a person (`person-research.tsx`) and the
  * person's own My research both show it.
  */
-export function Papers({ themes, papers, words, theme, setTheme, headClass = h2 }: { /** The theme list, for each theme's colour. */ themes: ReadonlyArray<Pick<ResearchView["research"]["rows"][number], "k" | "rgb">>; papers: PapersView; words: PaperWords; theme: number | null; setTheme: (k: number | null) => void; headClass?: string }) {
+export function Papers({ themes, papers, words, theme, setTheme, headClass = h2, edit }: { /** The person's own page: each paper can be corrected in place. */ edit?: RowEdit; /** The theme list, for each theme's colour. */ themes: ReadonlyArray<Pick<ResearchView["research"]["rows"][number], "k" | "rgb">>; papers: PapersView; words: PaperWords; theme: number | null; setTheme: (k: number | null) => void; headClass?: string }) {
   const setWord: Record<PaperSet, string> = { first: words.first, led: "Led", all: "All" };
   const [set, setSet] = useState<PaperSet>(papers.first.length ? "first" : "all");
   const [q, setQ] = useState("");
@@ -126,11 +127,13 @@ export function Papers({ themes, papers, words, theme, setTheme, headClass = h2 
                       {h}
                     </th>
                   ))}
+                  <EditHead edit={edit} />
                 </tr>
               </thead>
               <tbody role="rowgroup" className="max-[900px]:block">
                 {found.slice(0, shown).map((r) => (
-                  <tr key={r.pmid} role="row" data-paper={r.pmid} className="max-[900px]:block max-[900px]:border-b max-[900px]:border-orbit-rule max-[900px]:py-2.5">
+                  <Fragment key={r.pmid}>
+                  <tr role="row" data-paper={r.pmid} className="max-[900px]:block max-[900px]:border-b max-[900px]:border-orbit-rule max-[900px]:py-2.5">
                     <td role="cell" className={cn(td, "font-orbit-mono text-[13px] text-orbit-muted min-[901px]:w-[8%]")}>
                       {r.year ?? "No year"}
                     </td>
@@ -167,7 +170,10 @@ export function Papers({ themes, papers, words, theme, setTheme, headClass = h2 
                     <td role="cell" data-l={words.part} className={cn(td, cellLabel, r.led ? "text-orbit-ink" : "text-orbit-text")}>
                       {r.part}
                     </td>
+                    <EditCell edit={edit} id={r.pmid} />
                   </tr>
+                  <EditUnder edit={edit} id={r.pmid} span={5} />
+                  </Fragment>
                 ))}
               </tbody>
             </table>

@@ -6,6 +6,7 @@ import type { EngineInput } from "@/components/orbit/people/atlas-engine";
 import { Papers, profilePaperWords, type PaperWords } from "@/components/orbit/people/paper-list";
 import { body, h2, small } from "@/components/orbit/people/profile-parts";
 import { fingerprintLabels, fingerprintReadout, geo, hexOf } from "@/lib/orbit/atlas/geometry";
+import type { RowEdit } from "@/components/orbit/people/row-edit";
 import type { PapersView } from "@/lib/orbit/people/papers";
 import type { ResearchView } from "@/lib/orbit/people/research";
 import { cn } from "@/lib/utils/cn";
@@ -23,7 +24,7 @@ import { cn } from "@/lib/utils/cn";
  * the stored answer for a notice in the person's list cites it by PubMed
  * number (`lib/orbit/people/papers.ts`).
  */
-export function PersonResearch({ research, papers, firstName, own }: { research: Pick<ResearchView, "research" | "fingerprint">; papers: PapersView; firstName: string; /** The page is the person's own: the words that speak to them. `firstName` is then not used. */ own?: PaperWords }) {
+export function PersonResearch({ research, papers, firstName, own, edit }: { /** The person's own page: each paper can be corrected in place. */ edit?: RowEdit; research: Pick<ResearchView, "research" | "fingerprint">; papers: PapersView; firstName: string; /** The page is the person's own: the words that speak to them. `firstName` is then not used. */ own?: PaperWords }) {
   const [theme, setTheme] = useState<number | null>(null);
   const toggle = (k: number) => setTheme((t) => (t === k ? null : k));
   const words = useMemo(() => own ?? profilePaperWords(firstName), [own, firstName]);
@@ -31,7 +32,7 @@ export function PersonResearch({ research, papers, firstName, own }: { research:
     <div className="flex flex-col gap-[clamp(32px,4.4vw,56px)]">
       <Themes research={research} theme={theme} toggle={toggle} you={own != null} />
       <div id="profile-papers" className="scroll-mt-6">
-        <Papers themes={research.research.rows} papers={papers} words={words} theme={theme} setTheme={setTheme} />
+        <Papers themes={research.research.rows} papers={papers} words={words} theme={theme} setTheme={setTheme} edit={edit} />
       </div>
     </div>
   );

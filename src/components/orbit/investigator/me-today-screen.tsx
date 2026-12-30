@@ -11,7 +11,7 @@ import type { Card } from "@/lib/orbit/investigator/model";
 import type { MeRow, MeToday } from "@/lib/orbit/investigator/today";
 import { EarlierMessages, WaitingMessages } from "@/components/orbit/talk/me-messages";
 import type { MeTalkRow } from "@/lib/orbit/talk/model";
-import { investigatorPath, linkPath, opportunitiesPath, opportunityPath, pursuitPath, pursuitsPath, type MeView } from "@/lib/orbit/links/paths";
+import { linkPath, opportunitiesPath, opportunityPath, pursuitPath, pursuitsPath, type MeView } from "@/lib/orbit/links/paths";
 import { keepPlaces } from "@/lib/orbit/today-settle";
 import { headlineOf } from "@/lib/orbit/today-words";
 import { cn } from "@/lib/utils/cn";
@@ -40,7 +40,7 @@ const EMPTY: Record<MeGroup, string> = {
 type Rows = Record<MeGroup, MeRow[]>;
 
 /** `chart` is the person's time and money, which the server may still be finishing when the list is already here. */
-export function MeTodayScreen({ token, page, chart = null, talks = [], talkUnread = false, record = false, view = "today", children = null }: { /** Which of the three lists is open, and the list itself where it is not the first. */ view?: MeView; children?: ReactNode; /** "My record" is a page here (`record/on.ts`). */ record?: boolean; token: string; page: MeToday; chart?: ReactNode; /** Every conversation with the office. */ talks?: readonly MeTalkRow[]; /** The conversations could not be read. */ talkUnread?: boolean }) {
+export function MeTodayScreen({ token, page, chart = null, talks = [], talkUnread = false, view = "today", children = null }: { /** Which of the three lists is open, and the list itself where it is not the first. */ view?: MeView; children?: ReactNode; token: string; page: MeToday; chart?: ReactNode; /** Every conversation with the office. */ talks?: readonly MeTalkRow[]; /** The conversations could not be read. */ talkUnread?: boolean }) {
   const looking = useLooking();
   const [group, setGroup] = useState<MeGroup>(() => ME_GROUPS.find((g) => page.rows[g].length) ?? "waiting");
   const [answering, setAnswering] = useState<string | null>(null);
@@ -206,11 +206,6 @@ export function MeTodayScreen({ token, page, chart = null, talks = [], talkUnrea
             {word}
           </Link>
         ))}
-        {record ? (
-          <Link href={investigatorPath(token, "record")} prefetch={false} className="ml-auto inline-flex min-h-[44px] items-center text-[15px] text-orbit-blue hover:underline hover:underline-offset-4">
-            My record
-          </Link>
-        ) : null}
       </nav>
 
       {view !== "today" ? (

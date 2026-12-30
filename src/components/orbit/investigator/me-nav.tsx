@@ -8,7 +8,7 @@ import { NotMePanel, type MePerson } from "@/components/orbit/investigator/not-m
 import { WhoSeesPanel } from "@/components/orbit/investigator/who-sees";
 import { OrbitMoreMenu } from "@/components/orbit/orbit-more-menu";
 import { TabBarLinks, TopNavLinks, type NavLink } from "@/components/orbit/orbit-nav";
-import { isViewAs, linkPath, opportunitiesPath, OPPORTUNITY_PAGES, OWN_ACCOUNT, RECORD_PAGE, VIEW_AS_HREF, type InvestigatorNavKey } from "@/lib/orbit/links/paths";
+import { isViewAs, linkPath, opportunitiesPath, OPPORTUNITY_PAGES, OWN_ACCOUNT, VIEW_AS_HREF, type InvestigatorNavKey } from "@/lib/orbit/links/paths";
 import { ME_TABS } from "@/lib/orbit/investigator/me-tabs";
 import { ORBIT_ROOT } from "@/lib/orbit/paths";
 
@@ -19,28 +19,28 @@ import { ORBIT_ROOT } from "@/lib/orbit/paths";
  * the field on Opportunities: the words are typed there and never go into an
  * address.
  */
-const LABEL: Record<InvestigatorNavKey | "opportunities", string> = { overview: "Overview", research: "Research", grants: "Grants", trials: "Clinical Trials", collaborators: "Collaborators", "for-you": "New Opportunities", opportunities: "Opportunities", record: "My record" };
+const LABEL: Record<InvestigatorNavKey | "opportunities", string> = { overview: "Overview", research: "Research", grants: "Grants", trials: "Clinical Trials", collaborators: "Collaborators", "for-you": "New Opportunities", opportunities: "Opportunities" };
 
 /** The phone bar's words, where the full name would not fit beside five others. */
 const SHORT: Partial<Record<keyof typeof LABEL, string>> = { trials: "Trials", collaborators: "People", "for-you": "New" };
 
 /** One opportunity sits under Opportunities, wherever it was opened from. */
-function useLinks(record: boolean): NavLink[] {
+function useLinks(): NavLink[] {
   const token = useMeKey();
   const path = (usePathname() ?? "").replace(/\/$/, "");
   const keys = [...ME_TABS.map(([id]) => id), "for-you"] as Array<keyof typeof LABEL>;
-  // The list, Pursuits and My record are reached from New Opportunities, and sit under it.
-  const under = [OPPORTUNITY_PAGES, ...(record ? [RECORD_PAGE] : [])].map((p) => `${linkPath(token)}/${p}`);
+  // One opportunity's own page is reached from New Opportunities, and sits under it.
+  const under = [`${linkPath(token)}/${OPPORTUNITY_PAGES}`];
   return keys.map((id) => {
     const href = id === "for-you" ? linkPath(token) : `${linkPath(token)}/${id}`;
     return { id, label: LABEL[id], short: SHORT[id], href, current: path === href || (id === "for-you" && under.some((u) => path === u || path.startsWith(`${u}/`))) };
   });
 }
 
-type Props = { /** "My record" is a page only where its setting is on. */ record: boolean };
+type Props = { /** A person can correct their record here, only where its setting is on. */ record: boolean };
 
-export const MeTopNav = ({ record }: Props) => <TopNavLinks links={useLinks(record)} />;
-export const MeTabBar = ({ record }: Props) => <TabBarLinks links={useLinks(record)} />;
+export const MeTopNav = () => <TopNavLinks links={useLinks()} />;
+export const MeTabBar = () => <TabBarLinks links={useLinks()} />;
 
 /** The search field's id on Opportunities. */
 export const SEARCH_FIELD = "me-search";

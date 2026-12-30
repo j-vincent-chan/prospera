@@ -1,5 +1,7 @@
 /**
- * My record in the Investigator view (investigator plan, step 7). Pure.
+ * Correcting your own record in the Investigator view (investigator plan,
+ * step 7; since 2026-12-30 where each record is listed, under Research,
+ * Grants and Clinical Trials, and no longer on a page of its own). Pure.
  *
  * What can be corrected, what each correction changes and where a change
  * stands are worked out in `record/model.ts`. This adds two things:
@@ -49,11 +51,11 @@ export function fundingLines(after: readonly TimeItem[], before: readonly TimeIt
 /** Where a change to each kind of record is seen, beyond this page. Said before the person saves. */
 const AFFECTS: Partial<Record<RecordKind, Partial<Record<CorrectionField, string>>>> = {
   grant: {
-    end_date: "The funding bar on your Today and your career line move to the new date, and so does the advice about when to renew. The date NIH lists stays on file beside yours.",
-    counted_as: "Whether Today shows this award as your own funding or as a shared program. A shared program is not counted toward the date your own funding ends.",
-    not_mine: "This award leaves Today and My research, and your funding dates are worked out without it.",
+    end_date: "The funding bar on New Opportunities and your career line move to the new date, and so does the advice about when to renew. The date NIH lists stays on file beside yours.",
+    counted_as: "Whether New Opportunities shows this award as your own funding or as a shared program. A shared program is not counted toward the date your own funding ends.",
+    not_mine: "This award leaves New Opportunities and your Grants page, and your funding dates are worked out without it. It stays listed under your changes, where you can undo this.",
   },
-  paper: { not_mine: "This paper stops being counted as yours in My research: in your counts, your themes and your career line." },
+  paper: { not_mine: "This paper stops being counted as yours: in your counts, your themes and your career line. It stays listed under your changes, where you can undo this." },
 };
 
 /** Pure. */
@@ -69,7 +71,7 @@ export function buildMeRecord(facts: RecordFacts, calendar: HolidayCalendar): Me
   const after = record?.grants && laid ? work(laid.record.grants) : null;
   return {
     ...page,
-    lead: "What Prospera says about you rests on this list. If something is wrong, fix it here.",
+    lead: "What Prospera says about you rests on these records. If something is wrong, fix it here.",
     who: `${office} and the Atlas team, who keep the shared record Prospera reads from, see a change you make. Nobody else does.`,
     none: facts.state === "not_in_atlas" ? `Atlas does not hold a record for you yet, so there is nothing to correct here. ${office} can ask for you to be added.` : page.none,
     forms: Object.fromEntries(Object.entries(page.forms).map(([k, forms]) => [k, forms.map((f) => ({ ...f, affects: AFFECTS[k as RecordKind]?.[f.field] ?? f.affects }))])) as RecordPage["forms"],

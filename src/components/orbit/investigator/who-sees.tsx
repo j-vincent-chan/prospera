@@ -51,7 +51,7 @@ const CORRECTIONS: (typeof PARTS)[number] = {
   lines: ["Corrections you make to your record. The Atlas team keeps the shared record Prospera reads from."],
 };
 
-export function WhoSeesPanel({ open, onClose, record }: { open: boolean; onClose: () => void; /** "My record" is on. */ record: boolean }) {
+export function WhoSeesPanel({ open, onClose, record }: { open: boolean; onClose: () => void; /** They can correct their record here. */ record: boolean }) {
   const looking = useLooking();
   const byLink = useMeKey() !== OWN_ACCOUNT && !looking;
   const parts = record ? [...PARTS.slice(0, 2), CORRECTIONS, ...PARTS.slice(2)] : PARTS;
