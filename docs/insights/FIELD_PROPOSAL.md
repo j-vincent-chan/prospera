@@ -99,6 +99,7 @@ Two answers sit beside the list: **"Any field"**, for a notice that leaves the s
 - Where stored topics exist, they are compared with the reading. A disagreement goes to a person.
 - The answer is stored on the notice, with its basis (a reading, or a person's decision), evidence, date and a fingerprint of the text. A person's decision is never overwritten.
 - This adds columns to the notices table and no new table, so your rule about new tables holds.
+- Each answer also says whether the notice pays for research. Many federal notices pay for services, and a count of openings for investigators should be able to leave those out. (Added when 7b was built.)
 - Matching never reads it. A field cannot change a fit, a tier or who is in range.
 
 ### The cost

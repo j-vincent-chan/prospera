@@ -21,6 +21,13 @@
  * Adding, renaming or splitting a field changes what looks thin and what
  * looks full. Change it only on the owner's word.
  */
+/**
+ * The edition of the list. Give it a new date whenever a field is added,
+ * removed or comes to mean something else: notices read against an older
+ * edition are then read again.
+ */
+export const FIELD_LIST_EDITION = "2026-12-29";
+
 export type FieldKey = (typeof FIELDS)[number]["key"];
 
 export type Field = {
