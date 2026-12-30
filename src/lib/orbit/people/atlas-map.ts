@@ -11,6 +11,7 @@
  * Nothing here measures fit.
  */
 import { isLed, shownPapers, type AtlasAsOf, type AtlasListPerson, type AtlasPersonCopy } from "@/lib/atlas-share/people";
+import { placesByTheme, placesOfPaper } from "@/lib/orbit/people/places";
 import { glyph, hexOf, rgbFromHex, themeRgb, type FingerprintPerson } from "@/lib/orbit/atlas/geometry";
 import type { AwardFacts } from "@/lib/orbit/people/profile";
 import { fundingRunway, lastFundedOf, roleWord, type GrantRow, type ListResearch, type ResearchPaper, type ResearchRecord, type ResearchTheme, type RunwayAward, type TrialRow } from "@/lib/orbit/people/research";
@@ -58,13 +59,18 @@ export function recordFromAtlas(person: AtlasPersonCopy, asOf: AtlasAsOf): Resea
   const community = (person.themes.find((t) => t.is_primary) ?? person.themes[0])?.community ?? null;
   const set = [...firstSet(person.themes, community)].sort((a, b) => a.theme_index - b.theme_index);
   const place = new Map(set.map((t, i) => [t.theme_index, i]));
-  const themes: ResearchTheme[] = set.map((t, i) => ({ name: t.name, rgb: t.color ? rgbFromHex(t.color) : themeRgb(i), other: t.is_other || undefined, subjects: t.subjects, methods: t.methods, summary: text(t.summary) }));
+  const named: ResearchTheme[] = set.map((t, i) => ({ name: t.name, rgb: t.color ? rgbFromHex(t.color) : themeRgb(i), other: t.is_other || undefined, subjects: t.subjects, methods: t.methods, summary: text(t.summary) }));
   const themeOf = new Map(firstSet(person.paperThemes, community).map((t) => [t.pmid, t]));
 
   const papers: ResearchPaper[] = shownPapers(person.papers).map((p) => {
     const mine = themeOf.get(p.pmid);
     return { pmid: p.pmid, title: text(p.title) ?? "Title not on file", journal: text(p.journal), year: p.year, k: mine ? (place.get(mine.theme_index) ?? -1) : -1, led: isLed(p), decision: "accept", role: roleWord(p.author_role), tags: mine?.theme_subjects ?? [] };
   });
+
+  // Where each theme's papers are about: the place headings on its papers, or a place named in the title of a paper with no headings yet.
+  const subjectsOf = new Map(person.paperSubjects.map((s) => [s.pmid, s.subjects]));
+  const places = placesByTheme(named.length, papers.map((p) => ({ k: p.k, places: placesOfPaper(subjectsOf.get(p.pmid), p.title) })));
+  const themes: ResearchTheme[] = named.map((t, i) => (places[i]!.length ? { ...t, places: places[i]! } : t));
 
   const grants = grantRowsFromAtlas(summary.grants_checked_on, person.grants);
   const trials: TrialRow[] | null = summary.trials_checked_on

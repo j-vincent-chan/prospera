@@ -151,6 +151,17 @@ describe("reading one person from the copy", () => {
     expect(reads.every((t) => t.startsWith("atlas_"))).toBe(true);
   });
 
+  it("reads the subject headings of their own papers and of no one else's, in one read", async () => {
+    const { db, reads, named, columns } = fakeDb(copyOf());
+    const answer = await readAtlasPerson(db, "inv-ana");
+    if (answer.state !== "ready") throw new Error(answer.state);
+    // Her four paper rows are asked for by id; paper 2001 is Bo's and is not.
+    expect(answer.person.paperSubjects).toEqual([{ pmid: "1001", subjects: ["Islets", "T cells"] }, { pmid: "1002", subjects: ["Insulin"] }]);
+    expect(named.filter(([table]) => table === "atlas_paper_subjects")).toEqual([["atlas_paper_subjects", "pmid", 4]]);
+    expect(reads.filter((t) => t === "atlas_paper_subjects")).toHaveLength(1);
+    expect(columns.filter(([table]) => table === "atlas_paper_subjects")).toEqual([["atlas_paper_subjects", "pmid, subjects"]]);
+  });
+
   it("asks for no other person where the page is the person's own, and gives the same record", async () => {
     const whole = await readAtlasPerson(fakeDb(copyOf()).db, "inv-ana");
     const { db, reads } = fakeDb(copyOf());

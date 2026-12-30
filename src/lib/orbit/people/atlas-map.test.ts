@@ -71,6 +71,7 @@ function copyOf(id: string): AtlasPersonCopy {
     themes: of(rows("themes"), id),
     paperThemes: of(rows("paper_themes"), id),
     subjects: of(rows("subjects"), id),
+    paperSubjects: rows("paper_subjects").filter((s) => of(rows("papers"), id).some((p) => p.pmid === s.pmid)),
     papers: sortPapers(of(rows("papers"), id)),
     grants: sortGrants(of(rows("grants"), id)),
     grantYears: of(rows("grant_years"), id),
@@ -93,6 +94,17 @@ describe("one person's record from Atlas", () => {
     expect(record.themes.map((t) => t.name)).toEqual(["Islets", "Other topics"]);
     expect(record.themes[0]).toMatchObject({ rgb: [0x7f, 0xb8, 0xe6], subjects: ["Islets", "Insulin"], methods: ["Knockout Mice"], summary: "Invented work on islets." });
     expect(record.themes[1]!.other).toBe(true);
+  });
+
+  it("lists under each theme the places its papers are about, and none where no two papers share one", () => {
+    // As the copy stands, no paper of hers is about a place.
+    expect(record.themes.every((t) => t.places === undefined)).toBe(true);
+    const abroad = recordFromAtlas({ ...copyOf(ANA), paperSubjects: [{ pmid: "1001", subjects: ["Islets", "Uganda", "Kenya"] }, { pmid: "1002", subjects: ["Uganda", "Insulin"] }, { pmid: "1003", subjects: ["Uganda"] }] }, AS_OF);
+    // Both grouped papers are about Uganda; one is about Kenya, which is under the floor of two. Paper 1003 is in no theme yet, so it counts nowhere.
+    expect(abroad.themes[0]!.places).toEqual([{ name: "Uganda", papers: 2 }]);
+    expect(abroad.themes[1]!.places).toBeUndefined();
+    // The themes themselves are Atlas's, unchanged.
+    expect(abroad.themes.map((t) => t.name)).toEqual(record.themes.map((t) => t.name));
   });
 
   it("counts papers by Atlas's rules: a correction notice is left out, and led is first, last or sole", () => {

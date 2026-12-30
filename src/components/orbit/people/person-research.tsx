@@ -123,6 +123,7 @@ function Themes({ research, theme, toggle, you }: { research: Pick<ResearchView,
                   </span>
                 </div>
                 {row.line ? <p className="text-[14px] leading-[1.5] text-orbit-text">{row.line}</p> : null}
+                {row.places ? <p className="text-[14px] leading-[1.5] text-orbit-muted">{row.places}</p> : null}
                 <div aria-hidden="true" className="flex h-3 gap-[2px]">
                   {row.strip.map((c, i) => (
                     <span key={i} style={{ background: c ? `rgba(${row.rgb.join(",")},${(0.3 + 0.7 * c).toFixed(2)})` : "rgba(255,255,255,.05)" }} className="min-w-0 flex-1" />

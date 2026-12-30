@@ -15,6 +15,7 @@ import { sharedAward } from "@/lib/orbit/people/award-kind";
 import { geo, glyph, hexOf, type AtlasPaper, type AtlasTheme, type FingerprintPerson, type Rgb } from "@/lib/orbit/atlas/geometry";
 import { addDays, calendarDaysBetween } from "@/lib/orbit/dates";
 import { nextNewDate } from "@/lib/orbit/people/nih-dates";
+import { isPlace, placeLine, type ThemePlace } from "@/lib/orbit/people/places";
 
 export type ResearchTheme = AtlasTheme & {
   /** The subjects that make the theme, most characteristic first. */
@@ -22,6 +23,8 @@ export type ResearchTheme = AtlasTheme & {
   methods: readonly string[];
   /** A paragraph on the theme, where the source wrote one. */
   summary: string | null;
+  /** The places its papers are about, the most papers first (`people/places.ts`). */
+  places?: readonly ThemePlace[];
 };
 
 export type ResearchPaper = AtlasPaper & {
@@ -102,7 +105,8 @@ const listOf = (a: readonly string[]): string => (a.length > 2 ? `${a.slice(0, -
 const count = (n: number, one: string, many: string): string => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 const NUM = ["No", "One", "Two", "Three", "Four", "Five"] as const;
 const firstSentence = (t: string | null | undefined): string => /^.*?[.!?](?=\s|$)/.exec((t ?? "").trim())?.[0] ?? "";
-const lower = (s: string): string => (/^[A-Z][a-z]/.test(s) ? s[0]!.toLowerCase() + s.slice(1) : s);
+/** A subject inside a sentence: "Islet repair" is "islet repair". A place keeps its capital: "Uganda". */
+const lower = (s: string): string => (!isPlace(s) && /^[A-Z][a-z]/.test(s) ? s[0]!.toLowerCase() + s.slice(1) : s);
 
 // ---------------------------------------------------------------------------
 // Funding runway
@@ -297,6 +301,8 @@ export type ThemeRow = {
   led: number;
   /** The first sentence of the theme's summary, or its first subjects. */
   line: string;
+  /** "Places: Nigeria (9 papers), Kenya (5), Uganda (4)", where its papers are about any. */
+  places: string | null;
   /** One cell for each year from the first to the last: how strongly it is filled, 0 to 1. */
   strip: number[];
 };
@@ -396,7 +402,7 @@ export function buildResearch(facts: ResearchFacts): ResearchView {
     .filter((k) => G.n[k]! > 0)
     .map((k) => {
       const t = record.themes[k]!;
-      return { k, name: t.name, rgb: t.rgb, other: !!t.other, papers: G.n[k]!, led: G.led[k]!, line: firstSentence(t.summary) || (t.subjects.length ? `${listOf(t.subjects.slice(0, 3))}.` : ""), strip: G.years.map((y) => G.cnt(k, y) / maxC) };
+      return { k, name: t.name, rgb: t.rgb, other: !!t.other, papers: G.n[k]!, led: G.led[k]!, line: firstSentence(t.summary) || (t.subjects.length ? `${listOf(t.subjects.slice(0, 3))}.` : ""), places: placeLine(t.name, t.places), strip: G.years.map((y) => G.cnt(k, y) / maxC) };
     });
   const namedRows = rows.filter((r) => !r.other);
   const researchSentence = !accepted.length

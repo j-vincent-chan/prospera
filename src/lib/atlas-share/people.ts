@@ -23,6 +23,7 @@ import type {
   AtlasGrant,
   AtlasGrantYear,
   AtlasPaper,
+  AtlasPaperSubjects,
   AtlasPaperTheme,
   AtlasProfile,
   AtlasSharedPaper,
@@ -102,6 +103,8 @@ export type AtlasPersonCopy = {
   themes: AtlasTheme[];
   paperThemes: AtlasPaperTheme[];
   subjects: AtlasSubject[];
+  /** The subject headings of each of this person's papers, for the places under a theme. A paper PubMed has not indexed yet has no row. */
+  paperSubjects: AtlasPaperSubjects[];
   /** Every accepted paper row, in Atlas's order (`sortPapers`). Includes correction notices and retracted papers: see `shownPapers`. */
   papers: AtlasPaper[];
   /** In Atlas's order (`sortGrants`, `sortGrantYears`, `sortTrials`). */
@@ -259,6 +262,9 @@ const SUMMARY_COLUMNS = Object.keys(summarySchema.shape).join(", ");
 type Page<T> = { data: T[] | null; error: { message: string } | null };
 
 /** Every row a filter matches, past the Data API's 1,000-row page. Null when the copy's tables are not there. */
+/** Paper ids asked for in one read of `atlas_paper_subjects`: short enough for one address. */
+const SUBJECTS_AT_A_TIME = 200;
+
 async function all<T>(what: string, page: (from: number, to: number) => PromiseLike<Page<unknown>>): Promise<T[] | null> {
   const res = await fetchAllRows<T>(async (from, to) => (await page(from, to)) as Page<T>);
   if (res.error) {
@@ -355,6 +361,15 @@ export async function readAtlasPerson(db: SupabaseClient, investigatorId: string
     opts.alone ? null : all<AtlasPartner>("atlas_people_summary", (from, to) => db.from("atlas_people_summary").select("person_id, case_id, name, investigator_id, accepted_papers").order("person_id", { ascending: true }).range(from, to)),
   ]);
 
+  // Each paper's subject headings are kept by paper, not by person, so they are read once the papers are known.
+  const pmids = Array.from(new Set((papers ?? []).map((p) => p.pmid))).sort();
+  const subjectParts = await Promise.all(
+    Array.from({ length: Math.ceil(pmids.length / SUBJECTS_AT_A_TIME) }, (_, i) => pmids.slice(i * SUBJECTS_AT_A_TIME, (i + 1) * SUBJECTS_AT_A_TIME)).map((part) =>
+      all<AtlasPaperSubjects>("atlas_paper_subjects", (from, to) => db.from("atlas_paper_subjects").select("pmid, subjects").in("pmid", part).order("pmid", { ascending: true }).range(from, to)),
+    ),
+  );
+  const paperSubjects = subjectParts.flatMap((part) => part ?? []);
+
   const connections = [...(asA ?? []), ...(asB ?? [])];
   const named = new Set<string>([...connections.flatMap((c) => [c.person_id_a, c.person_id_b]), ...(sharedPapers ?? []).map((s) => s.other_person_id)]);
   named.delete(id);
@@ -372,6 +387,7 @@ export async function readAtlasPerson(db: SupabaseClient, investigatorId: string
       themes: themes ?? [],
       paperThemes: paperThemes ?? [],
       subjects: subjects ?? [],
+      paperSubjects,
       papers: sortPapers(papers ?? []),
       grants: sortGrants(grants ?? []),
       grantYears: sortGrantYears(grantYears ?? []),
