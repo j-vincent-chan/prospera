@@ -263,7 +263,8 @@ export async function fetchPubmedRecordsXml(
   return byPmid;
 }
 
-async function fetchPubmedSummaries(pmids: string[]): Promise<EsummaryResult["result"]> {
+/** Exported for the author-list backfill, which reads each summary's `authors`. */
+export async function fetchPubmedSummaries(pmids: string[]): Promise<EsummaryResult["result"]> {
   const merged: NonNullable<EsummaryResult["result"]> = {};
 
   for (let i = 0; i < pmids.length; i += ESUMMARY_BATCH) {

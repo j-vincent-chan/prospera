@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 const server = vi.hoisted(() => ({ sent: [] as unknown[], answer: { ok: true } as unknown }));
 // The map of My research is read on the server, by code a browser test cannot load.
 vi.mock("@/lib/orbit/connections/load", () => ({ loadOwnConnections: async () => null }));
+vi.mock("@/lib/orbit/coauthors/load", () => ({ loadOwnCoAuthors: async () => null }));
 vi.mock("@/lib/orbit/record/load", () => ({ loadRecordFacts: async () => null }));
 // The page is run outside a server here, where React has no per-request cache.
 vi.mock("react", async (original) => ({ ...(await original<typeof import("react")>()), cache: (fn: unknown) => fn }));

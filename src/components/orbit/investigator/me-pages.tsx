@@ -8,6 +8,7 @@ import { MeRecordScreen } from "@/components/orbit/investigator/me-record-screen
 import { MeResearchScreen } from "@/components/orbit/investigator/me-research-screen";
 import { MeTimeChart } from "@/components/orbit/investigator/me-time-chart";
 import { MeTodayScreen } from "@/components/orbit/investigator/me-today-screen";
+import { loadOwnCoAuthors } from "@/lib/orbit/coauthors/load";
 import { loadOwnConnections } from "@/lib/orbit/connections/load";
 import type { RoutingRule } from "@/lib/funding-opportunities/receipt-cycles";
 import { fixtureGrants, fixtureInvestigatorFacts, fixtureMeRecord, fixtureNoticeDetail, fixturePlan, fixturePlanned, fixturePursuitFacts, fixtureResearchFacts, fixtureSaved } from "@/lib/orbit/fixtures/investigator";
@@ -99,7 +100,10 @@ export async function mePage(visit: MeVisit, parts: readonly string[], searchPar
     const tab = meTabOf(searchParams?.[ME_TAB_PARAM]);
     // The map is read only where the page is asked for with its section open, and only for someone who has a record to stand at its centre.
     const connections = tab === "connections" && answer.state === "ready" ? await loadOwnConnections(opened?.admin ?? null, opened?.link.investigatorId ?? FIXTURE_ME).catch(() => null) : undefined;
-    return <MeResearchScreen token={token} page={buildMeResearch({ facts: looking ? researchWithoutPrivate(facts) : facts, answer, token })} record={recordOn()} tab={tab} connections={connections} />;
+    const page = buildMeResearch({ facts: looking ? researchWithoutPrivate(facts) : facts, answer, token });
+    // Their co-authors are counted from the same papers the page lists, and read with the map.
+    const coAuthors = connections !== undefined && page.record ? await loadOwnCoAuthors(opened?.admin ?? null, { name: page.name, today: context.today, papers: page.record.papers.rows.filter((p) => !p.note).map((p) => ({ pmid: p.pmid, year: p.year, led: p.led })) }) : undefined;
+    return <MeResearchScreen token={token} page={page} record={recordOn()} tab={tab} connections={connections} coAuthors={coAuthors} />;
   }
 
   // Search is part of Opportunities.

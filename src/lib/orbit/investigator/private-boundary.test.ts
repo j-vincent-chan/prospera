@@ -226,6 +226,13 @@ describe("who can reach a private answer", () => {
     const map = text("src/components/orbit/investigator/me-connections.tsx");
     expect(map.match(/\w+Action\(/g)).toEqual(["loadOwnPairEvidenceAction("]);
     expect(map).not.toMatch(/person-raise|tier-mark|orbit\/tiers|@\/lib\/fit|supabase|localStorage|sessionStorage|document\.cookie/);
+    // Everyone they have written with is counted from the public author lists of their own papers, read by one file and changed by none.
+    expect(naming("loadOwnCoAuthors")).toEqual(["src/components/orbit/investigator/me-pages.tsx", "src/lib/orbit/coauthors/load.ts"]);
+    expect(naming("paper_authors").filter((p) => !p.startsWith("scripts/"))).toEqual(["src/lib/orbit/coauthors/load.ts"]);
+    expect(text("src/lib/orbit/coauthors/load.ts")).not.toMatch(/\.(insert|update|upsert|delete)\(/);
+    const list = text("src/components/orbit/investigator/me-coauthors.tsx");
+    expect(list).not.toMatch(/Action\(|href=\{?["`]\/|@\/lib\/fit|orbit\/tiers|supabase|fetch\(|localStorage|sessionStorage|document\.cookie/);
+    expect(text("src/lib/orbit/coauthors/model.ts")).not.toMatch(/^import /m);
     expect(naming("loadOwnPairEvidence(")).toEqual(["src/app/actions/orbit-own-connections-actions.ts", "src/lib/orbit/connections/load.ts"]);
     const action = text("src/app/actions/orbit-own-connections-actions.ts");
     expect(action).not.toMatch(/\.(insert|update|upsert|delete)\(|console\.|investigatorId: z\./);

@@ -1,0 +1,102 @@
+/** Everyone here is invented. */
+import { describe, expect, it } from "vitest";
+import { authorsFromSummary, BIG_PAPER, buildCoAuthors, isSelf, KEEP, MAX_ROWS, nameParts, selfOf, type OwnPaper, type PaperAuthors } from "@/lib/orbit/coauthors/model";
+
+const paper = (pmid: string, year: number | null, led = false): OwnPaper => ({ pmid, year, led });
+const lists = (o: Record<string, string[] | PaperAuthors>) => new Map(Object.entries(o).map(([k, v]) => [k, Array.isArray(v) ? { authors: v, count: v.length } : v]));
+const build = (papers: OwnPaper[], authors: Map<string, PaperAuthors> | null, name = "Maya Chen") => buildCoAuthors({ name, today: "2026-12-30", papers, authors });
+
+describe("names as PubMed prints them", () => {
+  it("splits a family name from initials, and leaves a name without initials whole", () => {
+    expect(nameParts("Duarte I")).toEqual({ family: "duarte", initials: "i" });
+    expect(nameParts("van der Berg JT")).toEqual({ family: "van der berg", initials: "jt" });
+    expect(nameParts("Ríos P")).toEqual({ family: "rios", initials: "p" });
+    expect(nameParts("Example Study Group")).toEqual({ family: "example study group", initials: "" });
+  });
+
+  it("knows the person on their own paper, written either way round, and not a namesake with another initial", () => {
+    for (const name of ["Maya Chen", "Chen, Maya", "Maya K. Chen"]) {
+      expect(isSelf("Chen M", selfOf(name)), name).toBe(true);
+      expect(isSelf("Chen MK", selfOf(name)), name).toBe(true);
+      expect(isSelf("Chen L", selfOf(name)), name).toBe(false);
+      expect(isSelf("Cheng M", selfOf(name)), name).toBe(false);
+    }
+    expect(isSelf("van der Berg J", selfOf("Jo Berg"))).toBe(true);
+  });
+});
+
+describe("everyone a person has written with", () => {
+  const papers = [paper("1", 2026, true), paper("2", 2024), paper("3", 2019, true), paper("4", null)];
+  const view = build(papers, lists({ "1": ["Chen M", "Duarte I", "Okafor C"], "2": ["Duarte I", "Chen M", "Brandt L"], "3": ["Okafor C", "Duarte I", "Chen M"], "4": ["Chen M", "Duarte I"] }));
+
+  it("counts each name once a paper, most papers together first, and never the person", () => {
+    expect(view.state).toBe("ready");
+    expect(view.rows.map((r) => [r.name, r.papers])).toEqual([["Duarte I", 4], ["Okafor C", 2], ["Brandt L", 1]]);
+    expect(view.line).toBe("3 people have written with you, across your 4 papers.");
+    expect(view.notes).toEqual([]);
+    expect(build([paper("1", 2020)], lists({ "1": ["Chen M", "Duarte I", "Duarte I"] })).rows).toMatchObject([{ name: "Duarte I", papers: 1 }]);
+  });
+
+  it("says the years, what is recent, who led, and which papers, newest first", () => {
+    expect(view.since).toBe(2024);
+    expect(view.rows[0]).toMatchObject({ years: "2019 to 2026", recent: 2, theyLed: 2, youLed: 2, pmids: ["1", "2", "3", "4"], pmidsMore: 0 });
+    expect(view.rows[1]).toMatchObject({ years: "2019 to 2026", recent: 1, theyLed: 2, youLed: 2 });
+    expect(view.rows[2]).toMatchObject({ years: "2024", recent: 1, theyLed: 1, youLed: 0 });
+  });
+
+  it("holds one row for a name whatever its case or accents, and two for two printings of it", () => {
+    const v = build([paper("1", 2020), paper("2", 2021), paper("3", 2022)], lists({ "1": ["Ríos P", "Chen M"], "2": ["Rios P", "Chen M"], "3": ["Rios PA", "Chen M"] }));
+    expect(v.rows.map((r) => [r.name, r.papers])).toEqual([["Ríos P", 2], ["Rios PA", 1]]);
+  });
+
+  it("leaves out a paper whose list has not been read, and says so", () => {
+    const v = build(papers, lists({ "1": ["Chen M", "Duarte I"] }));
+    expect(v.line).toBe("1 person has written with you, across 1 of your 4 papers.");
+    expect(v.notes).toEqual(["3 papers are not counted: their author lists have not been read yet."]);
+  });
+
+  it("leaves out a study group's paper, so that hundreds of names do not fill the list", () => {
+    const crowd = Array.from({ length: BIG_PAPER + 1 }, (_, i) => `Person${i} A`);
+    const v = build([paper("1", 2020), paper("2", 2021), paper("3", 2022)], lists({ "1": ["Chen M", "Duarte I"], "2": crowd, "3": { authors: [], count: 412 } }));
+    expect(v.rows.map((r) => r.name)).toEqual(["Duarte I"]);
+    expect(v.notes).toEqual([`2 papers with more than ${BIG_PAPER} authors are left out, so that a large study group does not fill the list.`]);
+  });
+
+  it("does not say who led a paper whose list was not kept whole", () => {
+    const v = build([paper("1", 2020)], lists({ "1": { authors: ["Duarte I", "Chen M"], count: 9 } }));
+    expect(v.rows[0]).toMatchObject({ papers: 1, theyLed: 0 });
+  });
+
+  it("takes the person off where most of their papers print them another way", () => {
+    const own = Array.from({ length: 6 }, (_, i) => paper(String(i), 2020));
+    const v = build(own, lists(Object.fromEntries(own.map((p, i) => [p.pmid, ["Chen KM", "Duarte I", ...(i === 0 ? ["Chen L"] : [])]]))), "Maya Chen");
+    expect(v.rows.map((r) => r.name)).toEqual(["Duarte I", "Chen L"]);
+  });
+
+  it("is plain about nothing to count", () => {
+    expect(build([], lists({}))).toMatchObject({ state: "none", rows: [] });
+    expect(build(papers, null)).toMatchObject({ state: "unread", rows: [] });
+    expect(build(papers, lists({}))).toMatchObject({ state: "unread", line: "The author lists of your papers have not been read yet, so your co-authors cannot be counted." });
+    expect(build([paper("1", 2020)], lists({ "1": ["Chen M"] }))).toMatchObject({ state: "ready", rows: [], line: "No co-author is listed on the one paper that could be read." });
+  });
+
+  it("lists at most a set number, and says how many more there are", () => {
+    const many = Array.from({ length: BIG_PAPER - 1 }, (_, i) => `Person${i} A`);
+    const own = Array.from({ length: 8 }, (_, i) => paper(String(i), 2020));
+    const v = build(own, lists(Object.fromEntries(own.map((p, i) => [p.pmid, ["Chen M", ...many.map((m) => `${m}${i}`.replace(/ A(\d)$/, "$1 A"))]]))));
+    expect(v.rows).toHaveLength(MAX_ROWS);
+    expect(v.more).toBe(8 * (BIG_PAPER - 1) - MAX_ROWS);
+  });
+
+  it("says nothing of fit, and names no one's page", () => {
+    expect(JSON.stringify(view)).not.toMatch(/fit|tier|score|href|investigatorId/i);
+  });
+});
+
+describe("what is kept of PubMed's summary of a paper", () => {
+  it("keeps people in order, study groups apart, and nothing of a very large paper but its size", () => {
+    expect(authorsFromSummary({ authors: [{ name: "Duarte I", authtype: "Author" }, { name: " Chen  M ", authtype: "Author" }, { name: "Example Study Group", authtype: "CollectiveName" }, { name: 7 }, null] })).toEqual({ authors: ["Duarte I", "Chen M"], collectives: ["Example Study Group"], count: 2 });
+    expect(authorsFromSummary({ authors: Array.from({ length: KEEP + 1 }, (_, i) => ({ name: `P${i} A`, authtype: "Author" })) })).toEqual({ authors: [], collectives: [], count: KEEP + 1 });
+    for (const bad of [null, {}, { authors: "x" }, "x"]) expect(authorsFromSummary(bad)).toEqual({ authors: [], collectives: [], count: 0 });
+  });
+});
