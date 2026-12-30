@@ -20,6 +20,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { decideMatchAction, undoDecisionAction } from "@/app/actions/review-actions";
 import { orbitAction, type FixturesResult } from "@/lib/orbit/fixtures/action";
+import { TODAY_PATHS } from "@/lib/orbit/paths";
 import { requireOrbit } from "@/lib/orbit/require-orbit";
 import { REVIEW_REASONS } from "@/lib/review/reasons";
 
@@ -34,7 +35,7 @@ const setAsideInput = pair.extend({ reason: z.string().trim().refine((r) => REAS
 function revalidateOrbit(opportunityId: string) {
   revalidatePath(`/orbit/opportunities/${opportunityId}`);
   revalidatePath("/orbit/opportunities");
-  revalidatePath("/orbit");
+  for (const path of TODAY_PATHS) revalidatePath(path);
 }
 
 type PairInput = z.input<typeof pair>;

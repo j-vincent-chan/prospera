@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { closeSettledAction, recordSettledAction } from "@/app/actions/orbit-settled-actions";
 import { remindMorningAction, saveMorningQuestionAction, undoMorningAction, undoMorningRecordAction } from "@/app/actions/orbit-morning-actions";
 import { comparePeopleAction, setAsideNoticeAction, setTodayStageAction, shortlistNoticeAction, type ComparePerson } from "@/app/actions/orbit-today-actions";
@@ -38,7 +38,7 @@ import { cn } from "@/lib/utils/cn";
  * notice the person is on, or the Save of what is open there.
  */
 
-type Props = { page: MorningPage; today: string; calendar: HolidayCalendar; community: string | null; /** Today's full list. */ allHref: string };
+type Props = { page: MorningPage; today: string; calendar: HolidayCalendar; community: string | null; /** Today's full list. */ allHref: string; /** What investigators wrote and nobody here has answered. */ messages?: ReactNode };
 
 type View = "brief" | "list";
 /** A row settled on this visit: shown at once, where it was, until the server's own line stands there. */
@@ -65,7 +65,7 @@ export function withLines(decisions: readonly MorningDecision[], lines: readonly
   return out.slice(0, MORNING_DECISIONS);
 }
 
-export function MorningScreen({ page, today, calendar, community, allHref }: Props) {
+export function MorningScreen({ page, today, calendar, community, allHref, messages = null }: Props) {
   const [view, setView] = useState<View>("brief");
   const [focus, setFocus] = useState<string | null>(null);
   const [reviews, setReviews] = useState<Readonly<Record<string, Review>>>({});
@@ -463,6 +463,8 @@ export function MorningScreen({ page, today, calendar, community, allHref }: Pro
           ) : null}
         </div>
       ) : null}
+
+      {messages ? <div className="mt-6 empty:hidden">{messages}</div> : null}
 
       {page.returns.length ? (
         <section aria-labelledby="morning-returns" className="mt-6 rounded-[12px] border border-orbit-line bg-orbit-panel px-5 py-4 max-[680px]:px-4">

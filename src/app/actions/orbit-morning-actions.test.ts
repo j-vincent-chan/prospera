@@ -118,7 +118,7 @@ describe("the note and the reminder", () => {
     const res = await saveMorningRecordAction({ opportunityId: A, note: "  Called the office.  " });
     expect(res).toEqual({ ok: true, change: { opportunityId: A, stamp: NOW, previous: null } });
     expect(recordOf(A)).toMatchObject({ note: "Called the office.", note_at: NOW, remind_on: null, remind_set_on: null });
-    expect(world.paths).toEqual(["/orbit", "/orbit/morning", "/orbit/activity"]);
+    expect(world.paths).toEqual(["/orbit", "/orbit/all", "/orbit/activity"]);
   });
   it("saves both at once, and one Undo takes both back", async () => {
     const res = await saveMorningRecordAction({ opportunityId: A, note: "Called.", remindOn: "2027-01-04" });

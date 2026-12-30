@@ -71,6 +71,7 @@ import { searchOpen, type SearchResult } from "@/lib/orbit/investigator/search";
 import { answerWaiting, undoWaiting } from "@/lib/orbit/investigator/waiting";
 import { revalidateDirectory } from "@/lib/investigators/cached-directory";
 import { syncSourceCountsFromCaches } from "@/lib/investigators/refresh-sources";
+import { TODAY_PATHS } from "@/lib/orbit/paths";
 import { QUERY_MAX } from "@/lib/orbit/search/query";
 import { openLink, openPages } from "@/lib/orbit/links/open";
 import { OWN_ACCOUNT } from "@/lib/orbit/links/paths";
@@ -105,7 +106,7 @@ const isDay = (iso: string): boolean => { const t = Date.parse(`${iso}T00:00:00Z
 const firstOf = (name: string): string => name.trim().split(/\s+/)[0] || name;
 
 /** The office's screens that show a person's place on a notice. */
-const officePaths = (opportunityId: string, investigatorId: string): string[] => ["/outreach", "/review", "/orbit", "/orbit/pipeline", "/orbit/opportunities", `/orbit/opportunities/${opportunityId}`, `/orbit/people/${investigatorId}`];
+const officePaths = (opportunityId: string, investigatorId: string): string[] => ["/outreach", "/review", ...TODAY_PATHS, "/orbit/pipeline", "/orbit/opportunities", `/orbit/opportunities/${opportunityId}`, `/orbit/people/${investigatorId}`];
 
 const answer = orbitAction(async (input: z.input<typeof answerInput>): Promise<Result> => {
   const parsed = answerInput.safeParse(input);

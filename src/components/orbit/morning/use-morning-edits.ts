@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { changeMorningAction, undoMorningAction } from "@/app/actions/orbit-morning-actions";
 import { saveNotice, takeBack, type Answer } from "@/components/orbit/morning/save";
+import { holdUnsaved } from "@/components/orbit/morning/unsaved";
 import { useOrbitWrite, type Said } from "@/components/orbit/opportunity/use-orbit-write";
 import { draftError, EMPTY_DRAFT, isDirty, planOf, type MorningDraft } from "@/lib/orbit/morning/draft";
 import type { MorningNotice } from "@/lib/orbit/morning/model";
@@ -28,8 +29,12 @@ export function useLeaveGuard(unsaved: boolean): void {
   useEffect(() => {
     if (!unsaved) return;
     const stay = (e: BeforeUnloadEvent) => e.preventDefault();
+    const release = holdUnsaved();
     window.addEventListener("beforeunload", stay);
-    return () => window.removeEventListener("beforeunload", stay);
+    return () => {
+      release();
+      window.removeEventListener("beforeunload", stay);
+    };
   }, [unsaved]);
 }
 

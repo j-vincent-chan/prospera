@@ -19,6 +19,7 @@ vi.mock("@/app/actions/orbit-settled-actions", () => ({ recordSettledAction: sta
 vi.mock("@/app/actions/orbit-today-actions", () => ({ undoSetAsideNoticeAction: stand("undoSetAside"), undoShortlistNoticeAction: stand("undoShortlist"), undoTodayStageAction: stand("undoStage") }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined }) }));
 
+import { hasUnsaved } from "@/components/orbit/morning/unsaved";
 import { ActivityScreen } from "@/components/orbit/morning/activity-screen";
 import { OrbitSurfaceProvider } from "@/components/orbit/orbit-surface";
 import { OrbitToastProvider } from "@/components/orbit/orbit-toast";
@@ -155,4 +156,13 @@ it("says what each part is for when there is nothing in it", async () => {
   expect(text(host)).toContain("None set.");
   expect(text(host)).toContain("Nothing recorded yet.");
   expect(text(host)).not.toContain("Left Today");
+});
+
+it("says something is unsaved while a draft differs from what is kept, so the tabs can ask", async () => {
+  const { host } = await mount(page());
+  expect(hasUnsaved()).toBe(false);
+  await press(named(host.querySelector("[data-group]")!, /note and actions/i));
+  expect(hasUnsaved()).toBe(false);
+  await type(host.querySelector<HTMLTextAreaElement>("[data-ed] textarea")!, "Half a thought.");
+  expect(hasUnsaved()).toBe(true);
 });

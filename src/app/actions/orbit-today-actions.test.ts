@@ -174,7 +174,7 @@ describe("shortlist", () => {
     ]);
     expect(res).toEqual({ ok: true, done: [{ investigatorId: A, decidedAt: `stamp-${A}` }, { investigatorId: B, decidedAt: `stamp-${B}` }], failed: 1 });
     expect(world.calls.every(([n]) => n === "decide")).toBe(true);
-    expect(world.paths).toEqual([`/orbit/opportunities/${NOTICE}`, "/orbit/opportunities", "/orbit"]);
+    expect(world.paths).toEqual([`/orbit/opportunities/${NOTICE}`, "/orbit/opportunities", "/orbit", "/orbit/all", "/orbit/activity"]);
   });
 
   it("says how many could not be shortlisted, and fails when none could", async () => {
@@ -274,7 +274,7 @@ describe("a match's stage", () => {
     const res = await setTodayStageAction({ recipientId: REC, opportunityId: NOTICE, stage: "pursuing" });
     expect(called("setStage")).toEqual([{ recipientId: REC, stage: "pursuing" }]);
     expect(res).toEqual({ ok: true, previous: { stage: null, itemStage: "contacting" }, stamp: "2026-12-21T18:00:00.000Z" });
-    expect(world.paths).toEqual([`/orbit/opportunities/${NOTICE}`, "/orbit/opportunities", "/orbit"]);
+    expect(world.paths).toEqual([`/orbit/opportunities/${NOTICE}`, "/orbit/opportunities", "/orbit", "/orbit/all", "/orbit/activity"]);
   });
 
   it("passes on the classic action's refusal and revalidates nothing", async () => {

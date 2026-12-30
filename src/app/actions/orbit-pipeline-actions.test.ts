@@ -89,7 +89,7 @@ const admin = {
 
 const guardFor = (userId: string, teamId = "team-1") => ({ ok: true, actor: { userId, teamId, role: "member", email: null, authEmail: null, fullName: null }, admin, session: {} });
 const place = (over: Partial<Place> = {}): Place => ({ team_id: "team-1", investigator_id: MAYA, pursuit_stage: null, pursuit_changed_at: null, next_step: null, next_step_date: null, ...over });
-const ORBIT_PATHS = ["/orbit/pipeline", `/orbit/opportunities/${NOTICE}`, "/orbit/opportunities", "/orbit", `/orbit/people/${MAYA}`];
+const ORBIT_PATHS = ["/orbit/pipeline", `/orbit/opportunities/${NOTICE}`, "/orbit/opportunities", "/orbit", "/orbit/all", "/orbit/activity", `/orbit/people/${MAYA}`];
 
 beforeEach(() => {
   world.guard = guardFor("user-1");

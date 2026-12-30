@@ -27,6 +27,7 @@ import { morningLimits, type MorningLimits } from "@/lib/orbit/morning/limits";
 import { reminderError } from "@/lib/orbit/morning/words";
 import { CATALOG_COLUMNS, CATALOG_SOURCE, toCatalogNotice, type CatalogRow } from "@/lib/orbit/opportunities/catalog";
 import { isCheckState, isIsoDay, type CampusCheck, type PublishedOverlay } from "@/lib/orbit/opportunity/campus";
+import { TODAY_PATHS } from "@/lib/orbit/paths";
 import { requireOrbit } from "@/lib/orbit/require-orbit";
 
 type Fail = { ok: false; error: string };
@@ -60,9 +61,7 @@ const noteText = z.string().trim().max(2000);
 const label = z.string().trim().min(1).max(300);
 
 function revalidate() {
-  revalidatePath("/orbit");
-  revalidatePath("/orbit/morning");
-  revalidatePath("/orbit/activity");
+  for (const path of TODAY_PATHS) revalidatePath(path);
 }
 
 // ---------------------------------------------------------------------------

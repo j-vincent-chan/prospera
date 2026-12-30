@@ -152,7 +152,7 @@ describe("“I’m interested” on something nobody matched to them", () => {
   it("tells the office, and refreshes the screens that show a person's place on a notice", async () => {
     await interestedAction({ token: TOKEN, opportunityId: UNRELATED });
     expect(world.notified).toHaveLength(1);
-    expect(world.notified[0]).toMatchObject({ teamId: TEAM, subject: "Maya Chen is interested in Reaching rural families with diabetes care", href: "/orbit" });
+    expect(world.notified[0]).toMatchObject({ teamId: TEAM, subject: "Maya Chen is interested in Reaching rural families with diabetes care", href: "/orbit/all" });
     expect(String(world.notified[0]!.text)).toContain("by searching from their own page");
     for (const path of ["/orbit", "/outreach", "/review", `/orbit/opportunities/${UNRELATED}`, `/orbit/people/${MAYA}`]) expect(world.revalidated).toContain(path);
     expect(written("outreach_activity")[0]!.rows[0]).toMatchObject({ team_id: TEAM, actor_name: "Maya Chen", kind: "reply", text: "said they are interested, after searching from their own page" });
