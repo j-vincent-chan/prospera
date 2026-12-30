@@ -26,8 +26,6 @@ export const viewAsId = (token: string): string | null => (isViewAs(token) ? tok
 /** The address a token opens, or the signed-in person's own pages, or the pages of the person being looked at. */
 export const linkPath = (token: string): string => (token === OWN_ACCOUNT ? OWN_PAGES_HREF : isViewAs(token) ? `/orbit/${token}` : `/i/${token}`);
 
-/** "My record" was a page of its own. Its address leads to Grants: each record is corrected where it is listed. */
-export const RECORD_PAGE = "record" as const;
 /** The investigator's pages. "for-you" is Today, at the link's own address. */
 export type InvestigatorNavKey = "for-you" | "overview" | "research" | "grants" | "trials" | "collaborators";
 /** Pure. */

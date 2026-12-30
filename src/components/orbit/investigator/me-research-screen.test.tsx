@@ -109,11 +109,9 @@ describe("My research", () => {
     expect(trials.textContent).not.toContain("When the grants end");
   });
 
-  it("an address from when the sections were tabs of one page leads to the section's own page", async () => {
-    const old = (tab: string) => OwnPages({ params: { page: ["research"] }, searchParams: { tab } });
-    await expect(old("funding")).rejects.toThrow("REDIRECT /orbit/me/grants");
-    await expect(old("connections")).rejects.toThrow("REDIRECT /orbit/me/collaborators");
-    await expect(old("overview")).rejects.toThrow("REDIRECT /orbit/me/overview");
+  it("Research is Research, whatever an old address adds to it", async () => {
+    const host = await mount(await open({ tab: "funding" }, "research"));
+    expect(host.querySelector("#me-panel")!.getAttribute("data-tab")).toBe("research");
   });
 
   it("the map is read only for Collaborators, and only for someone with a record", async () => {

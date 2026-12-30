@@ -25,10 +25,7 @@ vi.mock("next/navigation", () => ({
 
 import LinkLayout from "@/app/(orbit-public)/i/[token]/layout";
 import Today from "@/app/(orbit-public)/i/[token]/page";
-import Pursuits from "@/app/(orbit-public)/i/[token]/pursuits/page";
 import Overview from "@/app/(orbit-public)/i/[token]/overview/page";
-import Search from "@/app/(orbit-public)/i/[token]/search/page";
-import Opportunities from "@/app/(orbit-public)/i/[token]/opportunities/page";
 import Opportunity from "@/app/(orbit-public)/i/[token]/opportunities/[id]/page";
 import { FIXTURE_LINK_TOKEN as TOKEN } from "@/lib/orbit/fixtures/investigator";
 
@@ -67,10 +64,6 @@ describe("behind a personal link", () => {
 
   it("an answer link from the brief leads to the opportunity with the answer chosen", async () => {
     await expect(Today({ params: p, searchParams: { o: NOTICE, a: "interested" } })).rejects.toThrow(`REDIRECT ${BASE}/opportunities/${NOTICE}?a=interested`);
-    // The list and Pursuits were pages of their own. Their addresses, and Search's, lead to New Opportunities' lists.
-    await expect(Search({ params: p })).rejects.toThrow(`REDIRECT ${BASE}?view=all`);
-    await expect(Opportunities({ params: p })).rejects.toThrow(`REDIRECT ${BASE}?view=all`);
-    await expect(Pursuits({ params: p })).rejects.toThrow(`REDIRECT ${BASE}?view=pursuing`);
   });
 
   it("a link that opens nothing, and a page that is not theirs, say the same", async () => {

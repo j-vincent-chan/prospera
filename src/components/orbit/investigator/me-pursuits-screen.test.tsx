@@ -106,9 +106,7 @@ describe("Pursuits", () => {
     expect(off.querySelector("[data-bookmarked]")).toBeNull();
   });
 
-  it("its old address leads to the list, open on the one a link asked for", async () => {
-    const old = (searchParams: Record<string, string>) => OwnPages({ params: { page: ["pursuits"] }, searchParams });
-    await expect(old({})).rejects.toThrow("REDIRECT /orbit/me?view=pursuing");
-    await expect(old({ p: "fixture-pursuit-outcome" })).rejects.toThrow("REDIRECT /orbit/me?view=pursuing&p=fixture-pursuit-outcome");
+  it("has no address of its own any more: it is a list of New Opportunities", async () => {
+    await expect(OwnPages({ params: { page: ["pursuits"] }, searchParams: {} })).rejects.toThrow("NOT_FOUND");
   });
 });

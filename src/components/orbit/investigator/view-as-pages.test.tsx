@@ -100,8 +100,8 @@ describe("every page, in the invented world", () => {
     if (rest[0] === "grants") expect(html).toMatch(/data-record-made="fixture-change-1"/);
   });
 
-  it("the old address of My record leads to the person's grants", async () => {
-    await expect(draw(FIXTURE_MAYA, ["record"], ask)).rejects.toThrow(`REDIRECT /orbit/as/${FIXTURE_MAYA}/grants`);
+  it("My record has no address there any more", async () => {
+    expect(await draw(FIXTURE_MAYA, ["record"], ask)).toContain("There is nothing at this address");
   });
 });
 
