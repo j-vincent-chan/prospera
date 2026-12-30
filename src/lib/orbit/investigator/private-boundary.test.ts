@@ -236,6 +236,13 @@ describe("who can reach a private answer", () => {
     // The counting and the map's layout are pure: the one thing either brings in is the other.
     expect(text("src/lib/orbit/coauthors/model.ts").match(/^import .*$/gm)).toEqual(['import { buildCoAuthorMap, type CoAuthorMap } from "@/lib/orbit/coauthors/map";']);
     expect(text("src/lib/orbit/coauthors/map.ts")).not.toMatch(/^import /m);
+    // The picture is the Connections map's own drawing: its rings and its types, and nothing that reads or scores.
+    expect(text("src/lib/orbit/coauthors/scene.ts").match(/^import .*$/gm)).toEqual([
+      'import type { Rgb } from "@/lib/orbit/atlas/geometry";',
+      'import type { CoAuthorMap } from "@/lib/orbit/coauthors/map";',
+      'import type { Scene, SceneEdge, SceneNode } from "@/lib/orbit/connections/model";',
+      'import { egoLayout } from "@/lib/orbit/connections/netcalc";',
+    ]);
     expect(naming("loadOwnPairEvidence(")).toEqual(["src/app/actions/orbit-own-connections-actions.ts", "src/lib/orbit/connections/load.ts"]);
     const action = text("src/app/actions/orbit-own-connections-actions.ts");
     expect(action).not.toMatch(/\.(insert|update|upsert|delete)\(|console\.|investigatorId: z\./);

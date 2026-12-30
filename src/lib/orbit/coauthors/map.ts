@@ -1,63 +1,68 @@
 /**
  * The map of a person's co-authors (owner's request, 2026-12-30): the people
- * they have written with most, set round them. Pure, and worked out on the
- * server, so the same papers always draw the same picture.
+ * they have written with most, set round them on the rings of the
+ * Connections map ("Within Prospera"), so the two views read the same way.
+ * Pure, and worked out on the server, so the same papers always draw the
+ * same picture.
  *
  *   - **Who is on it**: the `MAP_NODES` co-authors with the most papers
- *     together. The rest are in the list under it.
- *   - **How close**: more papers together sits nearer the person. The scale
- *     is by ratio, so that one long collaboration does not push everyone
- *     else to the edge.
+ *     together (the owner's number, 2026-12-30: more names than that cannot
+ *     be read on the rings). The rest are in the list under it.
+ *   - **Which ring**: Closest, Regular or Occasional, by papers together.
+ *     About a quarter are Closest and about a third Occasional. People with
+ *     the same count are always on the same ring, so a ring can be empty.
  *   - **Where round the circle**: beside the others who share the same
  *     theme of the person's own work, the theme most of their papers
  *     together are in. Nothing is known of a co-author's own field: the
  *     theme is the person's.
- *   - **Lines**: two co-authors are joined where they are together on
- *     several of *the person's* papers. What the two have written apart from
- *     the person is not known here, and the page says so. The fewest lines
- *     that keep the picture readable are drawn: the bar is raised until no
- *     more than `MOST_LINES` pass it.
+ *     Within a theme each ring's people are spread out, so that names on
+ *     one ring do not sit on top of each other.
+ *   - **Lines**: two co-authors are joined where they are together on two
+ *     or more of *the person's* papers. What the two have written apart from
+ *     the person is not known here, and the page says so. The lines are
+ *     shown for one co-author at a time.
  *
- * A name is what PubMed prints, as in the list (`model.ts`).
+ * A name is what PubMed prints, as in the list (`model.ts`). On the map it
+ * is written without its initials, as the Connections map writes a last
+ * name (owner's request, 2026-12-30), unless two people there share it.
  */
 
-export const MAP_NODES = 48;
+export const MAP_NODES = 16;
 /** Fewer co-authors than this are a list, not a map. */
 export const MAP_MIN = 3;
-export const MOST_LINES = 70;
 /** How many of a co-author's companions are named when they are selected. */
 export const MOST_WITH = 6;
-/** Degrees left open at the top, where the rings are numbered, and between two themes. */
-const TOP_GAP = 30;
-const GROUP_GAP = 5;
-/** The nearest a co-author sits to the centre, as a part of the way to the rim. */
-const NEAREST = 0.26;
+/** Two co-authors are joined where they are together on this many of the person's papers. */
+export const LINK_AT = 2;
+/** The inner ring holds about this part of the people, and the two inner rings together about this part. */
+const CLOSEST = 0.25;
+const REGULAR = 0.6;
 
+export type MapRing = 0 | 1 | 2;
 export type MapNode = {
   key: string;
   name: string;
+  /** The name written on the map, as the Connections map writes one: the family name, with the initials only where two people on the map share it. */
+  short: string;
   papers: number;
   /** The theme of the person's own work most of the papers together are in. Null where those papers have none. */
   theme: number | null;
-  /** Degrees clockwise from the top. */
-  angle: number;
-  /** 1 at the rim, toward 0 at the centre. */
-  at: number;
+  /** 0 Closest, 1 Regular, 2 Occasional. */
+  ring: MapRing;
   /** Who else on the map is on the same papers of the person's, the most first. */
   with: Array<{ key: string; name: string; papers: number }>;
 };
 export type MapLink = { a: string; b: string; papers: number };
 export type CoAuthorMap = {
-  /** In order round the circle. */
+  /** In order round the circle: a theme's people side by side. */
   nodes: MapNode[];
+  /** Every two on the map who are together on `LINK_AT` or more of the person's papers, the most first. */
   links: MapLink[];
-  /** The circles that say what a distance means. */
-  rings: Array<{ papers: number; at: number }>;
-  /** Each theme's part of the circle, in degrees. */
-  groups: Array<{ theme: number | null; count: number; from: number; to: number }>;
-  /** A line means at least this many of the person's papers. Null where no line is drawn. */
-  linkAt: number | null;
-  /** "The 48 people you have written with most, of 412." */
+  /** The rings that hold someone, from the centre out, with the most and the fewest papers together on each. */
+  rings: Array<{ ring: MapRing; count: number; most: number; fewest: number }>;
+  /** The themes on the map, in order round the circle. */
+  groups: Array<{ theme: number | null; count: number }>;
+  /** "The 16 people you have written with most, of 412." */
   line: string;
   /** What a line means, or why there is none. */
   lines: string;
@@ -66,9 +71,39 @@ export type CoAuthorMap = {
 /** What the map needs of one co-author beyond the list's row. */
 export type MapSource = { key: string; name: string; papers: number; /** Papers together by theme of the person's work. */ themes: ReadonlyMap<number, number> };
 
-const NICE = [1, 2, 3, 5, 10, 20, 30, 50, 100, 200, 500, 1000];
+/** "Duarte I" → "Duarte": the name without the initials PubMed prints after it. A name with no initials is left as it is. */
+export function familyOf(printed: string): string {
+  const words = printed.trim().split(/\s+/);
+  const last = (words[words.length - 1] ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  return words.length > 1 && /^[A-Z]{1,4}$/.test(last) ? words.slice(0, -1).join(" ") : words.join(" ");
+}
+
 const n = (v: number): string => v.toLocaleString("en-US");
 const pairKey = (a: string, b: string): string => (a < b ? `${a}\n${b}` : `${b}\n${a}`);
+
+/**
+ * Pure. Which ring each of these sits on, given their papers together, the
+ * most first. People with the same count share a ring: the inner ring takes
+ * whole counts until it holds about a quarter, the middle one until the two
+ * hold about three in five, and each takes at least one count.
+ */
+export function ringsOf(papers: readonly number[]): MapRing[] {
+  const out: MapRing[] = [];
+  const full = [Math.floor(papers.length * CLOSEST) + 1, Math.floor(papers.length * REGULAR) + 1];
+  let ring: MapRing = 0;
+  let began = 0;
+  for (let i = 0; i < papers.length; ) {
+    let j = i;
+    while (j < papers.length && papers[j] === papers[i]) j += 1;
+    if (ring < 2 && i > began && j > full[ring]!) {
+      ring = (ring + 1) as MapRing;
+      began = i;
+    }
+    for (let k = i; k < j; k += 1) out.push(ring);
+    i = j;
+  }
+  return out;
+}
 
 /**
  * Pure. `people` is everyone, the most papers together first. `papers` is,
@@ -80,6 +115,9 @@ export function buildCoAuthorMap(input: { people: readonly MapSource[]; papers: 
   if (picked.length < MAP_MIN) return null;
   const on = new Set(picked.map((p) => p.key));
   const nameOf = new Map(picked.map((p) => [p.key, p.name]));
+  const families = new Map<string, number>();
+  for (const p of picked) families.set(familyOf(p.name).toLowerCase(), (families.get(familyOf(p.name).toLowerCase()) ?? 0) + 1);
+  const shortOf = (name: string): string => (families.get(familyOf(name).toLowerCase()) === 1 ? familyOf(name) : name);
 
   // How many of the person's papers each two are on together.
   const pairs = new Map<string, number>();
@@ -95,51 +133,43 @@ export function buildCoAuthorMap(input: { people: readonly MapSource[]; papers: 
     for (const [k, count] of Array.from(p.themes).sort((x, y) => x[0] - y[0])) if (k >= 0 && count > most) [best, most] = [k, count];
     return best;
   };
+  const ringAt = ringsOf(picked.map((p) => p.papers));
+  const ringOf = new Map(picked.map((p, i) => [p.key, ringAt[i]!]));
+
   const byTheme = new Map<number | null, MapSource[]>();
   for (const p of picked) {
     const k = themeOf(p);
     byTheme.set(k, [...(byTheme.get(k) ?? []), p]);
   }
-  const themes = Array.from(byTheme.keys()).sort((a, b) => (a ?? Infinity) - (b ?? Infinity));
+  // The theme with the most papers together comes first round the circle, and the papers in no theme last.
+  const weight = (k: number | null): number => byTheme.get(k)!.reduce((sum, p) => sum + p.papers, 0);
+  const themes = Array.from(byTheme.keys()).sort((a, b) => (a == null ? 1 : 0) - (b == null ? 1 : 0) || weight(b) - weight(a) || (a ?? 0) - (b ?? 0));
 
-  // Within a theme, each is set beside the one they share most papers with.
-  const chain = (group: MapSource[]): MapSource[] => {
-    const left = [...group];
-    const out = [left.shift()!];
-    while (left.length) {
-      const last = out[out.length - 1]!;
-      let at = 0;
-      for (let i = 1; i < left.length; i += 1) if (shared(last.key, left[i]!.key) > shared(last.key, left[at]!.key)) at = i;
-      out.push(left.splice(at, 1)[0]!);
-    }
-    return out;
-  };
-
-  const [lo, hi] = [picked[picked.length - 1]!.papers, picked[0]!.papers];
-  const atOf = (papers: number): number => (hi === lo ? 0.62 : 1 - (1 - NEAREST) * (Math.log(papers / lo) / Math.log(hi / lo)));
-
-  const step = (360 - TOP_GAP - GROUP_GAP * (themes.length - 1)) / picked.length;
-  let angle = TOP_GAP / 2;
   const nodes: MapNode[] = [];
   const groups: CoAuthorMap["groups"] = [];
   for (const theme of themes) {
-    const group = chain(byTheme.get(theme)!);
-    groups.push({ theme, count: group.length, from: angle, to: angle + group.length * step });
-    group.forEach((p, i) => {
-      const others = picked.flatMap((o) => (o.key !== p.key && shared(p.key, o.key) >= 2 ? [{ key: o.key, name: nameOf.get(o.key)!, papers: shared(p.key, o.key) }] : []));
-      nodes.push({ key: p.key, name: p.name, papers: p.papers, theme, angle: angle + (i + 0.5) * step, at: atOf(p.papers), with: others.sort((x, y) => y.papers - x.papers || x.name.localeCompare(y.name)).slice(0, MOST_WITH) });
-    });
-    angle += group.length * step + GROUP_GAP;
+    // Within a theme each ring's people are spread evenly along the theme's part of the circle, so that the closest are not all side by side with their names on top of each other.
+    const along = new Map<string, number>();
+    for (const ring of [0, 1, 2]) {
+      const here = byTheme.get(theme)!.filter((p) => ringOf.get(p.key) === ring);
+      here.forEach((p, j) => along.set(p.key, (j + 0.5) / here.length));
+    }
+    const group = [...byTheme.get(theme)!].sort((a, b) => along.get(a.key)! - along.get(b.key)! || ringOf.get(a.key)! - ringOf.get(b.key)!);
+    groups.push({ theme, count: group.length });
+    for (const p of group) {
+      const others = picked.flatMap((o) => (o.key !== p.key && shared(p.key, o.key) >= LINK_AT ? [{ key: o.key, name: nameOf.get(o.key)!, papers: shared(p.key, o.key) }] : []));
+      nodes.push({ key: p.key, name: p.name, short: shortOf(p.name), papers: p.papers, theme, ring: ringOf.get(p.key)!, with: others.sort((x, y) => y.papers - x.papers || x.name.localeCompare(y.name)).slice(0, MOST_WITH) });
+    }
   }
 
-  // The fewest papers a line stands for: two at least, and more where two would draw too many.
-  const counts = Array.from(pairs.values()).filter((c) => c >= 2).sort((a, b) => b - a);
-  const linkAt = counts.length ? Math.max(2, counts.length > MOST_LINES ? counts[MOST_LINES - 1]! + (counts[MOST_LINES]! === counts[MOST_LINES - 1]! ? 1 : 0) : 2) : null;
-  const links: MapLink[] = linkAt == null ? [] : Array.from(pairs, ([key, papers]): MapLink => ({ a: key.split("\n")[0]!, b: key.split("\n")[1]!, papers })).filter((l) => l.papers >= linkAt).sort((x, y) => y.papers - x.papers || x.a.localeCompare(y.a) || x.b.localeCompare(y.b));
+  const links: MapLink[] = Array.from(pairs, ([key, papers]): MapLink => ({ a: key.split("\n")[0]!, b: key.split("\n")[1]!, papers }))
+    .filter((l) => l.papers >= LINK_AT)
+    .sort((x, y) => y.papers - x.papers || x.a.localeCompare(y.a) || x.b.localeCompare(y.b));
 
-  const between = NICE.filter((v) => v > lo && v < hi);
-  const marks = hi === lo ? [lo] : [lo, ...(between.length > 2 ? [between[Math.floor((between.length - 1) / 3)]!, between[Math.floor(((between.length - 1) * 2) / 3)]!] : between), hi];
-  const rings = Array.from(new Set(marks)).map((papers) => ({ papers, at: atOf(papers) }));
+  const rings = ([0, 1, 2] as const).flatMap((ring) => {
+    const here = picked.filter((p) => ringOf.get(p.key) === ring).map((p) => p.papers);
+    return here.length ? [{ ring, count: here.length, most: Math.max(...here), fewest: Math.min(...here) }] : [];
+  });
 
   const total = input.people.length;
   return {
@@ -147,8 +177,7 @@ export function buildCoAuthorMap(input: { people: readonly MapSource[]; papers: 
     links,
     rings,
     groups,
-    linkAt,
     line: total > picked.length ? `The ${n(picked.length)} people you have written with most, of ${n(total)}. Everyone is in the list below.` : `The ${n(picked.length)} people you have written with.`,
-    lines: linkAt == null ? "No two of them are together on more than one of your papers, so no lines are drawn." : links.length ? `A line joins two of them who are together on ${n(linkAt)} or more of your papers. What they have written without you is not known here.` : "No lines are drawn: too many of them are on the same papers of yours to tell apart.",
+    lines: links.length ? `Point at or select someone to see who else is on those papers: a line joins two who are together on ${n(LINK_AT)} or more of your papers. What they have written without you is not known here.` : "No two of them are together on more than one of your papers, so no lines are drawn between them.",
   };
 }
