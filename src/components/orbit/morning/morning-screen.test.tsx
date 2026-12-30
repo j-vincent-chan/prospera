@@ -78,7 +78,7 @@ async function mount(first: MorningPage) {
       root.render(
         <OrbitSurfaceProvider fontVariables="font-a">
           <OrbitToastProvider>
-            <MorningScreen page={page} today={FIXTURE_TODAY} calendar="ucsf" community={null} allHref="/orbit" />
+            <MorningScreen page={page} today={FIXTURE_TODAY} calendar="ucsf" community={null} allHref="/orbit/all" />
           </OrbitToastProvider>
         </OrbitSurfaceProvider>,
       ),
@@ -415,7 +415,7 @@ describe("the page as a whole", () => {
   it("has an empty morning that points to the full list", async () => {
     const { host } = await mount(buildMorning(facts("clear")));
     expect(text(host.querySelector("h1"))).toBe("Nothing left for this morning.");
-    expect(named(host, "Open the full list").getAttribute("href")).toBe("/orbit");
+    expect(named(host, "Open the full list").getAttribute("href")).toBe("/orbit/all");
   });
 
   it("changes nothing in fixtures mode, says so, and keeps what was typed", async () => {

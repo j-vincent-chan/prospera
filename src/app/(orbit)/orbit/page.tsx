@@ -1,36 +1,40 @@
 import type { Metadata } from "next";
-import { cookies } from "next/headers";
-import { TodayScreen } from "@/components/orbit/today/today-screen";
+import { MorningScreen } from "@/components/orbit/morning/morning-screen";
 import { OfficeMessagesStrip } from "@/components/orbit/talk/office-messages";
-import { loadOfficeDesk } from "@/lib/orbit/talk/load";
+import { TodayTabs } from "@/components/orbit/today/today-tabs";
 import { getOrbitContext } from "@/lib/orbit/context";
-import { COMMUNITY_PARAM, ORBIT_LABELS, chosenCommunity } from "@/lib/orbit/paths";
-import { loadToday } from "@/lib/orbit/today-load";
-import { STRIP_VIEW_COOKIE, stripViewOf } from "@/lib/orbit/today-strip";
+import { loadMorningFacts } from "@/lib/orbit/morning/load";
+import { buildMorning } from "@/lib/orbit/morning/model";
+import { COMMUNITY_PARAM, ORBIT_ALL, ORBIT_LABELS, chosenCommunity, withCommunity } from "@/lib/orbit/paths";
+import { loadOfficeDesk } from "@/lib/orbit/talk/load";
+import { buildToday } from "@/lib/orbit/today";
+import { totalOf } from "@/lib/orbit/today-words";
 import type { OrbitPageProps } from "./section-page";
 
 export const metadata: Metadata = { title: ORBIT_LABELS.today };
 
-/** Fixtures mode only: `?dates=25` draws the strip with that many invented dates, to look at it with none, one or many (`?dates=160` for a day that holds dozens). */
-function stripDatesOf(value: string | string[] | undefined): number | null {
-  if (typeof value !== "string" || !/^\d{1,3}$/.test(value)) return null;
-  return Number(value);
-}
-
 /**
- * Today (spec section 2): what needs this person, in order. The gate comes
- * first, as on every Orbit page: `getOrbitContext` answers 404 for a team
- * without the switch before any record is read.
+ * Today: the morning brief, a few decisions from the full list
+ * (`/orbit/all`). The gate comes first, as on every Orbit page:
+ * `getOrbitContext` answers 404 for a team without the switch before any
+ * record is read.
  *
- * The page is rendered for each request. It reads the team's own records
- * through the loaders Discover and Outreach use, and after a change the
- * screen asks for it again.
+ * It does not stamp the visit that moves "New" forward: only the full list
+ * shows everything that is new, so only the full list may say it was seen.
+ *
+ * In fixtures mode `?day=worked`, `returned` or `clear` shows another
+ * invented morning.
  */
 export default async function OrbitTodayPage({ searchParams }: OrbitPageProps) {
   const context = await getOrbitContext();
-  const community = chosenCommunity(context.communities, searchParams?.[COMMUNITY_PARAM]);
-  const [page, desk] = await Promise.all([loadToday(context, community?.slug ?? null, { stripDates: context.fixtures ? stripDatesOf(searchParams?.dates) : null, searched: context.fixtures && searchParams?.searched === "1" }), loadOfficeDesk(context, searchParams?.talk)]);
-  // The approach opens on the picture this browser last chose: the line, until someone chooses the rings.
-  const strip = { today: context.today, view: stripViewOf(cookies().get(STRIP_VIEW_COOKIE)?.value) };
-  return <TodayScreen page={page} strip={strip} community={community?.slug ?? null} messages={<OfficeMessagesStrip talks={desk.talks} unread={desk.state === "unread"} />} showSettled={context.fixtures && searchParams?.settled === "1"} />;
+  const slug = chosenCommunity(context.communities, searchParams?.[COMMUNITY_PARAM])?.slug ?? null;
+  const day = context.fixtures && typeof searchParams?.day === "string" ? searchParams.day : null;
+  const [facts, desk] = await Promise.all([loadMorningFacts(context, slug, { day: day ?? undefined }), loadOfficeDesk(context, searchParams?.talk)]);
+  const page = buildMorning(facts);
+  return (
+    <>
+      <TodayTabs current="today" community={slug} day={day} all={totalOf(buildToday(facts.full).counts)} open={page.openActions} />
+      <MorningScreen page={page} today={context.today} calendar={context.calendar} community={slug} allHref={withCommunity(ORBIT_ALL, slug)} messages={<OfficeMessagesStrip talks={desk.talks} unread={desk.state === "unread"} />} />
+    </>
+  );
 }

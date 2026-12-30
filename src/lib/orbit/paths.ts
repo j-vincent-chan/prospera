@@ -35,11 +35,18 @@ export const ORBIT_SECTIONS: readonly OrbitSection[] = [
   { id: "landscape", label: ORBIT_LABELS.landscape, href: `${ORBIT_ROOT}/landscape` },
 ];
 
-/** Pure. The section a path belongs to: Today for `/orbit` itself, otherwise the section whose address the path sits under. Null outside Orbit. */
+/** Today's other two tabs: the full list of what needs someone, and the person's own record. */
+export const ORBIT_ALL = `${ORBIT_ROOT}/all`;
+export const ORBIT_ACTIVITY = `${ORBIT_ROOT}/activity`;
+
+/** Every page of the Today section. What changes one of them can change the others' rows or counts, so an action that revalidates Today revalidates these. */
+export const TODAY_PATHS: readonly string[] = [ORBIT_ROOT, ORBIT_ALL, ORBIT_ACTIVITY];
+
+/** Pure. The section a path belongs to: Today for its own three pages, otherwise the section whose address the path sits under. Null outside Orbit. */
 export function orbitSectionOf(path: string): OrbitSectionId | null {
   if (!isOrbitPath(path)) return null;
   const clean = path.replace(/\/+$/, "") || ORBIT_ROOT;
-  if (clean === ORBIT_ROOT) return "today";
+  if (TODAY_PATHS.includes(clean)) return "today";
   const found = ORBIT_SECTIONS.find((s) => s.id !== "today" && (clean === s.href || clean.startsWith(`${s.href}/`)));
   return found?.id ?? null;
 }
@@ -57,6 +64,24 @@ export function withCommunity(href: string, slug: string | null | undefined): st
   const params = new URLSearchParams(query);
   params.set(COMMUNITY_PARAM, slug);
   return `${path}?${params.toString()}`;
+}
+
+export type TodayTab = "today" | "all" | "activity";
+
+/** Pure. Today's three tabs in order, with the chosen community carried along. `day` is fixtures mode's invented morning. */
+export function todayTabs(slug?: string | null, day?: string | null): Array<{ id: TodayTab; label: string; href: string }> {
+  const to = (href: string) => withCommunity(day ? `${href}?day=${encodeURIComponent(day)}` : href, slug);
+  return [
+    { id: "today", label: ORBIT_LABELS.today, href: to(ORBIT_ROOT) },
+    { id: "all", label: "All", href: to(ORBIT_ALL) },
+    { id: "activity", label: "Activity", href: to(ORBIT_ACTIVITY) },
+  ];
+}
+
+/** Pure. Where a page that moved now is, with everything the old address carried. */
+export function movedTo(path: string, params?: Record<string, string | string[] | undefined>): string {
+  const query = new URLSearchParams(Object.entries(params ?? {}).flatMap(([k, v]) => (v === undefined ? [] : [v].flat().map((one) => [k, one])))).toString();
+  return query ? `${path}?${query}` : path;
 }
 
 /** The address parameter that names whose evidence is open on an opportunity's page. */

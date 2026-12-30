@@ -30,6 +30,7 @@ import { investigatorV2On } from "@/lib/orbit/investigator/redesign-on";
 import { peopleWithPages } from "@/lib/orbit/links/account";
 import { openPages } from "@/lib/orbit/links/open";
 import { OWN_ACCOUNT } from "@/lib/orbit/links/paths";
+import { TODAY_PATHS } from "@/lib/orbit/paths";
 import { requireOrbit } from "@/lib/orbit/require-orbit";
 import { heldBy, strategistOf, type Side } from "@/lib/orbit/talk/model";
 import { addMessage, addTask, readTalk, removeTask, settleMessage, tickTask, type Whose } from "@/lib/orbit/talk/store";
@@ -62,7 +63,7 @@ async function writerOf(who: z.infer<typeof person>): Promise<Writer | null> {
 const factsFor = (w: Writer) => (w.side === "office" ? loadInvestigatorFacts(w.admin, w.whose, isoToday(), { own: false, kept: true }) : loadInvestigatorFacts(w.admin, w.whose, isoToday(), { kept: true }));
 
 const refresh = (w: Writer, opportunityId?: string) => {
-  for (const p of ["/orbit", "/orbit/messages", "/orbit/pipeline", ...(opportunityId ? [`/orbit/opportunities/${opportunityId}`] : [])]) revalidatePath(p);
+  for (const p of [...TODAY_PATHS, "/orbit/messages", "/orbit/pipeline", ...(opportunityId ? [`/orbit/opportunities/${opportunityId}`] : [])]) revalidatePath(p);
 };
 
 const sendInput = z.object({ person, opportunityId: uuid, body: z.string().trim().min(1).max(MESSAGE_MAX) });

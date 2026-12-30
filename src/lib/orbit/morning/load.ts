@@ -62,6 +62,15 @@ export async function loadMorningActions(db: SupabaseClient, { teamId, userId }:
   }));
 }
 
+/** How many of the person's own actions are unfinished, for the tabs. Null where they could not be counted. */
+export async function countOpenActions(context: OrbitContext, opts: { /** Fixtures mode only. */ day?: string | null } = {}): Promise<number | null> {
+  if (context.fixtures) return fixtureMorning(await loadTodayFacts(context, null), fixtureDayOf(opts.day ?? undefined)).actions.filter((a) => !a.doneAt).length;
+  const { data, error } = await createClient().from("orbit_morning_actions").select("id").eq("team_id", context.team.id).eq("user_id", context.viewer.id).is("removed_at", null).is("done_at", null).limit(LIMIT);
+  if (!error) return data?.length ?? 0;
+  warn("orbit_morning_actions", error.message);
+  return null;
+}
+
 /** Today's facts, with the notices the person has a record on and Today does not already hold. */
 async function withKept(db: SupabaseClient, facts: TodayFacts, teamId: string, ids: readonly string[]): Promise<TodayFacts> {
   const missing = Array.from(new Set(ids)).filter((id) => !facts.notices.has(id));
@@ -76,13 +85,19 @@ async function withKept(db: SupabaseClient, facts: TodayFacts, teamId: string, i
   return { ...facts, notices };
 }
 
+/** What the brief is built from, and Today's facts as the full list reads them, for its total. */
+export type LoadedMorning = MorningFacts & { full: TodayFacts };
+
 /** The records the brief is built from. The caller has already passed the gate (`getOrbitContext`). */
-export async function loadMorningFacts(context: OrbitContext, communitySlug: string | null, opts: { /** Fixtures mode only: which invented morning to show. */ day?: string } = {}): Promise<MorningFacts> {
-  if (context.fixtures) return { ...fixtureMorning(await loadTodayFacts(context, communitySlug), fixtureDayOf(opts.day)), routing: context.routing };
+export async function loadMorningFacts(context: OrbitContext, communitySlug: string | null, opts: { /** Fixtures mode only: which invented morning to show. */ day?: string } = {}): Promise<LoadedMorning> {
+  if (context.fixtures) {
+    const full = await loadTodayFacts(context, communitySlug);
+    return { ...fixtureMorning(full, fixtureDayOf(opts.day)), routing: context.routing, full };
+  }
   const db = createClient();
   const mine = { teamId: context.team.id, userId: context.viewer.id };
   const [today, records, actions] = await Promise.all([loadTodayFacts(context, communitySlug), loadMorningRecords(db, mine), loadMorningActions(db, mine)]);
-  return { today: await withKept(db, today, mine.teamId, records.map((r) => r.opportunityId)), routing: context.routing, records, actions };
+  return { today: await withKept(db, today, mine.teamId, records.map((r) => r.opportunityId)), routing: context.routing, records, actions, full: today };
 }
 
 /** Notices asked for by id at once. */
@@ -104,7 +119,7 @@ async function readNotices(db: SupabaseClient, ids: readonly string[], today: st
  * the community chosen elsewhere does not narrow it.
  */
 export async function loadActivityFacts(context: OrbitContext, opts: { /** Fixtures mode only: whose invented morning it follows. */ day?: string } = {}): Promise<MorningFacts> {
-  if (context.fixtures) return { ...fixtureActivity(await loadTodayFacts(context, null), fixtureDayOf(opts.day ?? "worked")), routing: context.routing };
+  if (context.fixtures) return { ...fixtureActivity(await loadTodayFacts(context, null), fixtureDayOf(opts.day)), routing: context.routing };
   const db = createClient();
   const { today } = context;
   const mine = { teamId: context.team.id, userId: context.viewer.id };

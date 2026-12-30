@@ -41,7 +41,7 @@ import { orbitAction, type FixturesResult } from "@/lib/orbit/fixtures/action";
 import { orbitFixtures } from "@/lib/orbit/fixtures/mode";
 import { loadOpportunityFacts } from "@/lib/orbit/opportunity/load";
 import { buildOpportunityPage } from "@/lib/orbit/opportunity/model";
-import { chosenCommunity } from "@/lib/orbit/paths";
+import { chosenCommunity, TODAY_PATHS } from "@/lib/orbit/paths";
 import { loadPagePhotos } from "@/lib/orbit/photos-load";
 import { requireOrbit } from "@/lib/orbit/require-orbit";
 import { STATE_WORD } from "@/lib/orbit/state";
@@ -62,7 +62,7 @@ const CHANGED = "Someone has changed this since. Nothing was undone.";
 function revalidateOrbit(opportunityId: string) {
   revalidatePath(`/orbit/opportunities/${opportunityId}`);
   revalidatePath("/orbit/opportunities");
-  revalidatePath("/orbit");
+  for (const path of TODAY_PATHS) revalidatePath(path);
 }
 
 // ---------------------------------------------------------------------------

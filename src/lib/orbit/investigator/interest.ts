@@ -14,6 +14,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Answer } from "@/lib/orbit/investigator/model";
+import { ORBIT_ALL } from "@/lib/orbit/paths";
 
 export const SEARCH_SOURCE = "investigator_search";
 const STATUS: Record<Answer, "replied_interested" | "replied_not_now" | "declined"> = { interested: "replied_interested", not_now: "replied_not_now", not_for_me: "declined" };
@@ -76,7 +77,7 @@ export async function recordSearchInterest(
     key: `orbit_search_interest:${recipientId}:${now}`,
     subject: `${input.personName} is interested in ${input.noticeTitle}`,
     text: `${input.personName} found ${input.noticeTitle} by searching from their own page and said they are interested. Nobody had written to them about it.`,
-    href: "/orbit",
+    href: ORBIT_ALL,
   });
   return { ok: true, itemId, recipientId, changed: true };
 }
@@ -97,7 +98,7 @@ export async function changeAskedAnswer(
     key: `orbit_search_interest:${input.recipientId}:${now}`,
     subject: `${input.personName} changed their answer to ${WORD[input.answer]}`,
     text: `${input.personName} changed their answer on ${input.noticeTitle} to ${WORD[input.answer]}, from their own page${note ? `: “${note.slice(0, 200)}”` : ""}.`,
-    href: "/orbit",
+    href: ORBIT_ALL,
   });
   return { ok: true };
 }

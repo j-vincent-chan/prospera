@@ -249,7 +249,7 @@ describe("who can reach a private answer", () => {
     expect(text(actions)).toContain('w.side === "office" ? loadInvestigatorFacts(w.admin, w.whose, isoToday(), { own: false, kept: true })');
     // The email to the office is written without the message.
     expect(text(actions).slice(text(actions).indexOf("await notifyImmediate("), text(actions).indexOf("Notifications are best-effort"))).not.toMatch(/body/);
-    expect(naming("loadOfficeDesk")).toEqual(["src/app/(orbit)/orbit/messages/page.tsx", "src/app/(orbit)/orbit/page.tsx", "src/app/(orbit)/orbit/pipeline/page.tsx", load]);
+    expect(naming("loadOfficeDesk")).toEqual(["src/app/(orbit)/orbit/all/page.tsx", "src/app/(orbit)/orbit/messages/page.tsx", "src/app/(orbit)/orbit/page.tsx", "src/app/(orbit)/orbit/pipeline/page.tsx", load]);
   });
 
   it("the numbers of cited records are read for My research alone", () => {

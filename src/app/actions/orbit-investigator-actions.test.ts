@@ -132,7 +132,7 @@ describe("an answer to a message a strategist sent", () => {
     expect(world.notified).toEqual([expect.objectContaining({ teamId: TEAM, subject: "Maya Chen replied Not for me" })]);
     // The sender sees it. The private table is not used for it.
     expect(written("investigator_private_answers")).toEqual([]);
-    expect(world.revalidated).toEqual(expect.arrayContaining(["/outreach", "/orbit", "/orbit/pipeline", `/orbit/people/${MAYA}`, `/orbit/opportunities/${SENT}`]));
+    expect(world.revalidated).toEqual(expect.arrayContaining(["/outreach", "/orbit", "/orbit/all", "/orbit/pipeline", `/orbit/people/${MAYA}`, `/orbit/opportunities/${SENT}`]));
   });
 
   it("“Not now” is the stored “pass”, and “Interested” sets the match to interested", async () => {

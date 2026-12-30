@@ -18,7 +18,7 @@ vi.mock("@/lib/orbit/opportunities/cached-catalog", async () => {
 import type { OrbitContext } from "@/lib/orbit/context";
 import { FIXTURE_NOTICES } from "@/lib/orbit/fixtures/data";
 import { fixtureTodayFacts } from "@/lib/orbit/fixtures/today";
-import { loadActivityFacts, loadMorningActions, loadMorningFacts, loadMorningRecords } from "@/lib/orbit/morning/load";
+import { countOpenActions, loadActivityFacts, loadMorningActions, loadMorningFacts, loadMorningRecords } from "@/lib/orbit/morning/load";
 import { buildActivity } from "@/lib/orbit/morning/activity";
 import { buildMorning } from "@/lib/orbit/morning/model";
 import { memoryDb } from "@/lib/outreach/__support__/memory-db";
@@ -52,6 +52,8 @@ it("brings back a notice Today does not hold when its reminder is due, with the 
   world.facts = { ...facts, notices, pairs: facts.pairs.filter((p) => p.opportunityId !== id("pilot")), matches: facts.matches.filter((m) => m.opportunityId !== id("pilot")) };
   world.db = memoryDb({ orbit_morning_records: [row(), row({ opportunity_id: "no-longer-in-the-catalog" })], limited_submission_checks: [{ team_id: "team-1", opportunity_id: id("pilot"), state: "asked", reported_due: null, note: null, updated_by: "user-2", updated_at: AT }] });
   const page = buildMorning(await loadMorningFacts(context(false), null));
+  // The full list is counted without what was only brought back here.
+  expect((await loadMorningFacts(context(false), null)).full).toBe(world.facts);
   expect(page.decisions[0]!.notices[0]).toMatchObject({ id: id("pilot"), campus: { step: "asked" }, note: "Mine" });
 });
 
@@ -68,6 +70,16 @@ it("touches no database in fixtures mode", async () => {
   world.db = null;
   expect(await loadMorningFacts(context(true), null)).toMatchObject({ records: [], actions: [] });
   expect((await loadMorningFacts(context(true), null, { day: "worked" })).actions.length).toBeGreaterThan(0);
+});
+
+it("counts the person's own unfinished actions, and says nothing where it cannot", async () => {
+  world.db = memoryDb({ orbit_morning_actions: [action(), action({ id: "b", user_id: "user-2" }), action({ id: "c", team_id: "team-2" }), action({ id: "d", removed_at: AT }), action({ id: "e", done_at: AT }), action({ id: "f" })] });
+  expect(await countOpenActions(context(false))).toBe(2);
+  const answer = { data: null, error: { message: "Could not find the table in the schema cache" } };
+  const q: Record<string, unknown> = { then: (resolve: (v: unknown) => unknown) => Promise.resolve(answer).then(resolve) };
+  for (const k of ["select", "eq", "is", "limit"]) q[k] = () => q;
+  world.db = { from: () => q };
+  expect(await countOpenActions(context(false))).toBeNull();
 });
 
 it("reads Activity from the person's own records alone, with the notices they are on", async () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isPublicPath } from "@/lib/auth/public-paths";
 import { skipsSessionForFixtures } from "@/lib/orbit/fixtures/mode";
-import { chosenCommunity, isOrbitPath, opportunityHref, ORBIT_SECTIONS, orbitSectionOf, withCommunity } from "@/lib/orbit/paths";
+import { chosenCommunity, isOrbitPath, movedTo, opportunityHref, ORBIT_SECTIONS, orbitSectionOf, TODAY_PATHS, todayTabs, withCommunity } from "@/lib/orbit/paths";
 
 describe("isOrbitPath", () => {
   it("is /orbit and everything under it", () => {
@@ -44,6 +44,8 @@ describe("the five sections", () => {
   it("marks the section a path sits under", () => {
     expect(orbitSectionOf("/orbit")).toBe("today");
     expect(orbitSectionOf("/orbit/")).toBe("today");
+    for (const path of TODAY_PATHS) expect(orbitSectionOf(path), path).toBe("today");
+    expect(orbitSectionOf("/orbit/all/")).toBe("today");
     expect(orbitSectionOf("/orbit/opportunities")).toBe("opportunities");
     expect(orbitSectionOf("/orbit/opportunities/123")).toBe("opportunities");
     expect(orbitSectionOf("/orbit/people/abc")).toBe("people");
@@ -54,7 +56,26 @@ describe("the five sections", () => {
   it("marks none for an unknown Orbit address or a classic one", () => {
     expect(orbitSectionOf("/orbit/nowhere")).toBeNull();
     expect(orbitSectionOf("/orbit/peoples")).toBeNull();
+    expect(orbitSectionOf("/orbit/allies")).toBeNull();
     expect(orbitSectionOf("/review")).toBeNull();
+  });
+});
+
+describe("Today's tabs", () => {
+  it("are the brief, the full list and the person's own record, and revalidated together", () => {
+    expect(todayTabs().map((t) => [t.label, t.href])).toEqual([["Today", "/orbit"], ["All", "/orbit/all"], ["Activity", "/orbit/activity"]]);
+    expect(todayTabs().map((t) => t.href)).toEqual(TODAY_PATHS);
+  });
+  it("carry the chosen community, and fixtures mode's morning", () => {
+    expect(todayTabs("immunox").map((t) => t.href)).toEqual(["/orbit?community=immunox", "/orbit/all?community=immunox", "/orbit/activity?community=immunox"]);
+    expect(todayTabs("immunox", "worked")[1]!.href).toBe("/orbit/all?day=worked&community=immunox");
+  });
+});
+
+describe("movedTo", () => {
+  it("keeps everything the old address carried", () => {
+    expect(movedTo("/orbit")).toBe("/orbit");
+    expect(movedTo("/orbit", { community: "immunox", day: undefined, tag: ["a", "b"] })).toBe("/orbit?community=immunox&tag=a&tag=b");
   });
 });
 

@@ -18,6 +18,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { orbitAction, type FixturesResult } from "@/lib/orbit/fixtures/action";
+import { TODAY_PATHS } from "@/lib/orbit/paths";
 import { requireOrbit } from "@/lib/orbit/require-orbit";
 
 type Fail = { ok: false; error: string };
@@ -76,7 +77,7 @@ const close = orbitAction(async (input: z.input<typeof closeInput>): Promise<Res
   const change = parsed.data.outcome === "undone" ? { undone_at: new Date().toISOString() } : { undo: null };
   const { error } = await guard.admin.from(TABLE).update(change).eq("id", parsed.data.id).eq("team_id", guard.actor.teamId).eq("user_id", guard.actor.userId);
   if (error && !MISSING.test(error.message)) return { ok: false, error: error.message };
-  revalidatePath("/orbit");
+  for (const path of TODAY_PATHS) revalidatePath(path);
   return { ok: true };
 });
 
