@@ -10,7 +10,7 @@ import { OrbitToastProvider } from "@/components/orbit/orbit-toast";
 import { OrbitViewSwitch } from "@/components/orbit/orbit-view-switch";
 import { quiet } from "@/components/orbit/opportunity/styles";
 import { FIXTURES_BANNER } from "@/lib/orbit/fixtures/mode";
-import { linkPath, OWN_ACCOUNT } from "@/lib/orbit/links/paths";
+import { isViewAs, linkPath, OWN_ACCOUNT, VIEW_AS_HREF } from "@/lib/orbit/links/paths";
 import { cn } from "@/lib/utils/cn";
 
 /**
@@ -20,7 +20,8 @@ import { cn } from "@/lib/utils/cn";
  * decides who may look. On a personal link it has no way into the
  * strategists' app: no switch, no sign-out.
  */
-export function MeShell({ fontVariables, fixtures, record, token = OWN_ACCOUNT, person = null, children }: { fontVariables: string; fixtures: boolean; record: boolean; /** Whose pages: the signed-in person's own, or a personal link's. */ token?: string; /** On a personal link: whose it is, for "This isn't me". */ person?: MePerson | null; children: ReactNode }) {
+export function MeShell({ fontVariables, fixtures, record, token = OWN_ACCOUNT, person = null, children }: { fontVariables: string; fixtures: boolean; record: boolean; /** Whose pages: the signed-in person's own, a personal link's, or those of someone being looked at. */ token?: string; /** On a personal link: whose it is, for "This isn't me". */ person?: MePerson | null; children: ReactNode }) {
+  const looking = isViewAs(token);
   return (
     <div data-tab-bar="" data-interface={ORBIT_INTERFACE} className={cn(fontVariables, "flex min-h-screen flex-col bg-orbit-ground pb-[58px] min-[901px]:pb-0")}>
       <OrbitSurfaceProvider fontVariables={fontVariables}>
@@ -38,7 +39,7 @@ export function MeShell({ fontVariables, fixtures, record, token = OWN_ACCOUNT, 
             <div className="mx-auto flex min-h-[clamp(58px,5.4vw,76px)] max-w-[1380px] items-center gap-x-1.5 min-[901px]:gap-x-[clamp(16px,2.2vw,34px)]">
               <Link href={linkPath(token)} className="inline-flex min-h-[44px] shrink-0 items-center">
                 <OrbitLogo />
-                <span className="sr-only">Prospera, your Today</span>
+                <span className="sr-only">{looking ? "Prospera, their Today" : "Prospera, your Today"}</span>
               </Link>
               <Suspense fallback={null}>
                 <MeTopNav record={record} />
@@ -48,7 +49,7 @@ export function MeShell({ fontVariables, fixtures, record, token = OWN_ACCOUNT, 
                   <MeSearchLink />
                 </Suspense>
                 {/* "More" holds the same way back, for a screen too narrow for this. */}
-                {token === OWN_ACCOUNT ? <OrbitViewSwitch view="investigator" className="max-[1179px]:hidden" /> : null}
+                {token === OWN_ACCOUNT || looking ? <OrbitViewSwitch view="investigator" investigatorHref={looking ? VIEW_AS_HREF : undefined} className="max-[1179px]:hidden" /> : null}
                 <MeMore record={record} person={person} />
               </div>
             </div>

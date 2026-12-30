@@ -11,7 +11,7 @@ import { CareerDrawing, CareerList, type CareerWords } from "@/components/orbit/
 import { Papers, type PaperWords } from "@/components/orbit/people/paper-list";
 import { SupportsLine } from "@/components/orbit/people/profile-parts";
 import type { MeResearch, MeTheme } from "@/lib/orbit/investigator/me-research";
-import { investigatorPath } from "@/lib/orbit/links/paths";
+import { investigatorPath, isViewAs } from "@/lib/orbit/links/paths";
 import { cn } from "@/lib/utils/cn";
 
 /**
@@ -230,7 +230,8 @@ export function MeResearchScreen({ token, page, record = false }: { token: strin
       <div className="grid gap-x-14 gap-y-12 pt-14 min-[1001px]:grid-cols-2">
         <DirectionsPart token={token} page={page.own} after={after} className="min-w-0" title={title} />
         <div className="flex min-w-0 flex-col gap-12">
-          <LearnedPart token={token} page={page.own} after={after} className="min-w-0" title={title} />
+          {/* Learned from private answers, so it is left out where someone else is looking. */}
+          {isViewAs(token) ? null : <LearnedPart token={token} page={page.own} after={after} className="min-w-0" title={title} />}
           <BriefCadence token={token} cadence={page.own.cadence} office={page.own.office} title={title} />
         </div>
       </div>

@@ -17,7 +17,7 @@ import { saveCorrectionAction, undoCorrectionAction } from "@/app/actions/orbit-
 import { button, field, fold, foldSummary, lines, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
 import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
 import type { FundingLine, MeRecord } from "@/lib/orbit/investigator/me-record";
-import { investigatorPath } from "@/lib/orbit/links/paths";
+import { investigatorPath, isViewAs } from "@/lib/orbit/links/paths";
 import type { RecordChange, RecordForm, RecordList, RecordRow } from "@/lib/orbit/record/model";
 import type { CorrectionField, RecordKind } from "@/lib/orbit/record/rules";
 import { cn } from "@/lib/utils/cn";
@@ -256,9 +256,9 @@ function Row({ page, row, open, canSave, saving, onOpen }: { page: MeRecord; row
           <p>
             <span className="font-[560] text-orbit-violet">{row.mark ?? "Your change"}.</span> {c.line}
           </p>
-          <button type="button" disabled={saving.pending} onClick={() => saving.write(() => undoCorrectionAction({ token: saving.token, id: c.id }), () => ({ message: UNDONE }))} className={quiet}>
+          {isViewAs(saving.token) ? null : <button type="button" disabled={saving.pending} onClick={() => saving.write(() => undoCorrectionAction({ token: saving.token, id: c.id }), () => ({ message: UNDONE }))} className={quiet}>
             Undo<span className="sr-only">: {row.title}</span>
-          </button>
+          </button>}
         </div>
       ))}
       {open ? (
@@ -369,7 +369,7 @@ function Changes({ changes, saving }: { changes: readonly RecordChange[]; saving
   if (!changes.length) return <p className="pt-4 text-[15px] text-orbit-text">You have not changed anything yet.</p>;
   return (
     <section aria-label="Your changes" data-record-list="changes">
-      <p className="pt-4 text-[14.5px] text-orbit-text">Newest first, with where each one stands. You can undo any that still stands.</p>
+      <p className="pt-4 text-[14.5px] text-orbit-text">Newest first, with where each one stands.{isViewAs(saving.token) ? "" : " You can undo any that still stands."}</p>
       <ul className="mt-3 border-t border-orbit-rule">
         {changes.map((c) => (
           <li key={c.id} data-record-change={c.state} className="flex flex-wrap items-center gap-x-8 gap-y-2 border-b border-orbit-rule py-3.5">
@@ -381,7 +381,7 @@ function Changes({ changes, saving }: { changes: readonly RecordChange[]; saving
                 {c.when}. {c.stateLine}
               </p>
             </div>
-            {c.canUndo ? (
+            {c.canUndo && !isViewAs(saving.token) ? (
               <button type="button" disabled={saving.pending} onClick={() => saving.write(() => undoCorrectionAction({ token: saving.token, id: c.id }), () => ({ message: UNDONE }))} className={cn(button, "flex-none")}>
                 Undo<span className="sr-only">: {c.what}</span>
               </button>
@@ -396,7 +396,7 @@ function Changes({ changes, saving }: { changes: readonly RecordChange[]; saving
 export function MeRecordScreen({ token, page }: { token: string; page: MeRecord }) {
   const saving: Saving = { token, ...useOrbitWrite() };
   const [tab, setTab] = useState<Tab>("grant");
-  const canSave = page.cannotKeep == null;
+  const canSave = page.cannotKeep == null && !isViewAs(token);
   const lists: Record<RecordKind, RecordList> = { paper: page.papers, grant: page.grants, trial: page.trials };
   const tabs: Array<[Tab, string, number]> = [
     ["paper", "Papers", page.papers.rows.length],

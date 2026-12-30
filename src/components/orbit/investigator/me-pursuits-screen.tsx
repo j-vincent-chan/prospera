@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { useMeKey } from "@/components/orbit/investigator/me-key";
+import { useLooking, useMeKey } from "@/components/orbit/investigator/me-key";
 import { overline, primary, quiet } from "@/components/orbit/opportunity/styles";
 import type { MeLater, MePursuit, MePursuits, StageStep } from "@/lib/orbit/investigator/me-pursuits";
 import { SharedTasks, Thread, WriteBox } from "@/components/orbit/talk/conversation";
@@ -50,6 +50,7 @@ function NoticeLink({ href, title }: { href: string | null; title: string }) {
 }
 
 function Detail({ p, office, talk }: { p: MePursuit; office: string; talk: MeTalk | null }) {
+  const looking = useLooking();
   const token = useMeKey();
   return (
     <div className="flex min-w-0 flex-col gap-7">
@@ -91,14 +92,14 @@ function Detail({ p, office, talk }: { p: MePursuit; office: string; talk: MeTal
           <div className="flex flex-wrap items-center gap-x-5 pt-3">
             {p.hasPage ? (
               <Link href={opportunityFromPursuits(token, p.id)} prefetch={false} className={quiet}>
-                Open the opportunity, or change your answer<span className="sr-only">: {p.title}</span>
+                {looking ? "Open the opportunity" : "Open the opportunity, or change your answer"}<span className="sr-only">: {p.title}</span>
               </Link>
             ) : null}
             <NoticeLink href={p.noticeUrl} title={p.title} />
           </div>
           {talk?.tasks ? (
             <div className="pt-7">
-              <SharedTasks person={token} opportunityId={p.id} view={talk.view} shared={`You and ${office} both see this and can tick it.`} canAdd />
+              <SharedTasks person={token} opportunityId={p.id} view={talk.view} shared={`You and ${office} both see this and can tick it.`} canAdd={!looking} />
             </div>
           ) : null}
         </section>
@@ -116,6 +117,7 @@ function Detail({ p, office, talk }: { p: MePursuit; office: string; talk: MeTal
 }
 
 function PutOff({ later, backs }: { later: readonly MeLater[]; backs: boolean }) {
+  const looking = useLooking();
   const token = useMeKey();
   return (
     <section aria-labelledby="me-later" className="pt-14">
@@ -136,7 +138,7 @@ function PutOff({ later, backs }: { later: readonly MeLater[]; backs: boolean })
             </div>
             {l.hasPage ? (
               <Link href={opportunityFromPursuits(token, l.id)} prefetch={false} className={quiet}>
-                Open, or change your answer<span className="sr-only">: {l.title}</span>
+                {looking ? "Open it" : "Open, or change your answer"}<span className="sr-only">: {l.title}</span>
               </Link>
             ) : (
               <NoticeLink href={l.noticeUrl} title={l.title} />

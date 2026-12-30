@@ -3,12 +3,12 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { useMeKey } from "@/components/orbit/investigator/me-key";
+import { useLooking, useMeKey } from "@/components/orbit/investigator/me-key";
 import { NotMePanel, type MePerson } from "@/components/orbit/investigator/not-me";
 import { WhoSeesPanel } from "@/components/orbit/investigator/who-sees";
 import { OrbitMoreMenu } from "@/components/orbit/orbit-more-menu";
 import { TabBarLinks, TopNavLinks, type NavLink } from "@/components/orbit/orbit-nav";
-import { linkPath, opportunitiesPath, OWN_ACCOUNT, RECORD_PAGE, type InvestigatorNavKey } from "@/lib/orbit/links/paths";
+import { isViewAs, linkPath, opportunitiesPath, OWN_ACCOUNT, RECORD_PAGE, VIEW_AS_HREF, type InvestigatorNavKey } from "@/lib/orbit/links/paths";
 import { ORBIT_ROOT } from "@/lib/orbit/paths";
 
 /**
@@ -41,6 +41,7 @@ export const SEARCH_FIELD = "me-search";
 
 export function MeSearchLink() {
   const token = useMeKey();
+  if (isViewAs(token)) return null;
   return (
     <Link
       href={`${opportunitiesPath(token)}#${SEARCH_FIELD}`}
@@ -61,12 +62,13 @@ export function MeSearchLink() {
  * "This isn't me".
  */
 export function MeMore({ record, person }: Props & { person: MePerson | null }) {
-  const own = useMeKey() === OWN_ACCOUNT;
+  const looking = useLooking();
+  const own = useMeKey() === OWN_ACCOUNT || looking;
   const [open, setOpen] = useState<"who" | "not-me" | null>(null);
   const close = () => setOpen(null);
   return (
     <>
-      <OrbitMoreMenu links={own ? [{ href: ORBIT_ROOT, label: "Strategist view" }] : []} actions={[{ label: "Who sees what", onClick: () => setOpen("who") }, ...(person ? [{ label: "This isn’t me", onClick: () => setOpen("not-me") }] : [])]} classic={null} account={own} />
+      <OrbitMoreMenu links={own ? [{ href: ORBIT_ROOT, label: "Strategist view" }, ...(looking ? [{ href: VIEW_AS_HREF, label: "View as someone else" }] : [])] : []} actions={[{ label: "Who sees what", onClick: () => setOpen("who") }, ...(person ? [{ label: "This isn’t me", onClick: () => setOpen("not-me") }] : [])]} classic={null} account={own} />
       <WhoSeesPanel open={open === "who"} onClose={close} record={record} />
       {person ? <NotMePanel open={open === "not-me"} onClose={close} person={person} /> : null}
     </>
