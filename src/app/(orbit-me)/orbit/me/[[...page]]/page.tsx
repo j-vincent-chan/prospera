@@ -42,6 +42,10 @@ import { buildRecordPage } from "@/lib/orbit/record/model";
 import { recordOn } from "@/lib/orbit/record/on";
 import type { HolidayCalendar } from "@/lib/orbit/dates";
 import { calendarOf, dueBack, NO_PLAN, savedIds, withPlan } from "@/lib/orbit/investigator/plan";
+import { FIXTURE_ME, fixtureTalk, fixtureTalkKnown } from "@/lib/orbit/fixtures/talk";
+import { titlesOf } from "@/lib/orbit/talk/load";
+import { meTalkOf, meTalkRows, NO_TALK, type MeTalk, type Talk } from "@/lib/orbit/talk/model";
+import { readTalk } from "@/lib/orbit/talk/store";
 import { readOwnPlan } from "@/lib/orbit/investigator/plan-store";
 
 export const dynamic = "force-dynamic";
@@ -73,6 +77,9 @@ function Framed({ active, note, children }: { active: InvestigatorNavKey; note: 
 }
 
 const weeksOf = (time: TimeOpen): ReactNode => (time.weeks ? <AwayWeeks weeks={time.weeks} /> : null);
+
+/** What the person and the office wrote to each other. The redesigned pages alone ask. */
+const talkFor = (opened: Awaited<ReturnType<typeof openAccountPages>>, look: string | string[] | undefined): Promise<Talk> => (opened ? readTalk(opened.admin, opened.link).catch(() => ({ ...NO_TALK, state: "unread" as const })) : Promise.resolve(fixtureTalk(look)));
 
 /** The chart once the grants are read. Today's list does not wait for them. */
 async function TimeWithGrants({ time, grants, calendar }: { time: TimeOpen; grants: Promise<GrantsAnswer>; calendar: HolidayCalendar }) {
@@ -137,13 +144,18 @@ export default async function OwnPages({ params, searchParams }: { params: { pag
   }
 
   if (active === "pursuits" && investigatorV2On()) {
+    const talking = talkFor(opened, searchParams?.talk);
     // `kept`: also what they answered on notices that have closed since. No other page asks for those.
     const plan = opened ? await readOwnPlan(opened.admin, opened.link.investigatorId, context.today) : fixturePlan(searchParams?.plan);
     const read = opened ? await loadInvestigatorFacts(opened.admin, opened.link, context.today, { kept: true, back: dueBack(plan, context.today) }) : fixturePursuitFacts();
     if (!read) notFound();
     const facts = withPlan(read, plan);
     const p = searchParams?.[PURSUIT_PARAM];
-    return <MePursuitsScreen page={buildMePursuits(facts, calendarOf(context.calendar, plan))} start={typeof p === "string" ? p : null} />;
+    const page = buildMePursuits(facts, calendarOf(context.calendar, plan));
+    const talk = await talking;
+    const me = opened?.link.investigatorId ?? FIXTURE_ME;
+    const talks = Object.fromEntries(page.pursuits.flatMap((x): Array<[string, MeTalk]> => { const t = meTalkOf(talk, me, facts, x.id); return t ? [[x.id, t]] : []; }));
+    return <MePursuitsScreen page={page} talks={talks} start={typeof p === "string" ? p : null} />;
   }
 
   const chosen = typeof searchParams?.a === "string" && isAnswer(searchParams.a) ? searchParams.a : null;
@@ -166,7 +178,8 @@ export default async function OwnPages({ params, searchParams }: { params: { pag
     // Null for anything not on this person's own pages: the notice's text was read, and is not shown.
     const page = buildMeOpportunity({ facts, id: one, detail: detail ? await detail : fixtureNoticeDetail(one), calendar, routing: routingFor(facts, one, context.routing) });
     if (!page) notFound();
-    return <MeOpportunityScreen key={`${one}:${chosen ?? ""}`} token={OWN_ACCOUNT} page={page} picked={chosen} from={searchParams?.from === FROM_LIST ? FROM_LIST : searchParams?.from === FROM_PURSUITS ? FROM_PURSUITS : null} />;
+    const talk = meTalkOf(await talkFor(opened, searchParams?.talk), opened?.link.investigatorId ?? FIXTURE_ME, facts, one);
+    return <MeOpportunityScreen key={`${one}:${chosen ?? ""}`} token={OWN_ACCOUNT} page={page} picked={chosen} talk={talk} from={searchParams?.from === FROM_LIST ? FROM_LIST : searchParams?.from === FROM_PURSUITS ? FROM_PURSUITS : null} />;
   }
 
   if (active === "pursuits") {
@@ -192,7 +205,9 @@ export default async function OwnPages({ params, searchParams }: { params: { pag
         <TimeWithGrants time={time} grants={grants} calendar={calendar} />
       </Suspense>
     );
-    return <MeTodayScreen token={OWN_ACCOUNT} page={today} chart={chart} />;
+    const talk = await talkFor(opened, searchParams?.talk);
+    const titles = !opened ? fixtureTalkKnown().titles : talk.messages.length ? await titlesOf(opened.admin, talk) : new Map<string, string>();
+    return <MeTodayScreen token={OWN_ACCOUNT} page={today} chart={chart} talkUnread={talk.state === "unread"} talks={meTalkRows(talk, opened?.link.investigatorId ?? FIXTURE_ME, facts, titles)} />;
   }
   return <DecisionScreen token={OWN_ACCOUNT} page={page} fixturesNote={note} start={start} />;
 }

@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 vi.mock("@/lib/orbit/record/load", () => ({ loadRecordFacts: async () => null }));
 vi.mock("react", async (original) => ({ ...(await original<typeof import("react")>()), cache: (fn: unknown) => fn }));
 vi.mock("@/app/actions/orbit-investigator-actions", () => ({ answerCardAction: async () => ({ ok: true }), notMyLinkAction: async () => ({ ok: true }) }));
+vi.mock("@/app/actions/orbit-talk-actions", () => ({ sendMessageAction: async () => ({ ok: true }), settleMessageAction: async () => ({ ok: true }), addTaskAction: async () => ({ ok: true }), tickTaskAction: async () => ({ ok: true }), removeTaskAction: async () => ({ ok: true }) }));
 vi.mock("@/app/actions/auth", () => ({ signOut: async () => {} }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: () => {} }),
@@ -24,6 +25,8 @@ vi.mock("next/navigation", () => ({
 }));
 
 import OwnPages from "@/app/(orbit-me)/orbit/me/[[...page]]/page";
+import { OrbitSurfaceProvider } from "@/components/orbit/orbit-surface";
+import { OrbitToastProvider } from "@/components/orbit/orbit-toast";
 import { MePursuitsScreen } from "@/components/orbit/investigator/me-pursuits-screen";
 import { PursuitsScreen } from "@/components/orbit/investigator/pursuits-screen";
 
@@ -45,7 +48,7 @@ async function mount(child: ReactElement) {
     host.remove();
     vi.unstubAllGlobals();
   });
-  await act(async () => root.render(child));
+  await act(async () => root.render(<OrbitSurfaceProvider fontVariables=""><OrbitToastProvider>{child}</OrbitToastProvider></OrbitSurfaceProvider>));
   return host;
 }
 const press = (el: Element) => act(async () => (el as HTMLElement).click());

@@ -9,6 +9,8 @@ import { ARCS, DatesSection, FactStrip, heading, WantsSection } from "@/componen
 import { button, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
 import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
 import { CHECK_ANSWERS } from "@/lib/orbit/investigator/plan";
+import { OpportunityMessages } from "@/components/orbit/talk/me-messages";
+import type { MeTalk } from "@/lib/orbit/talk/model";
 import type { Answer, Card } from "@/lib/orbit/investigator/model";
 import type { MeCheck, MeCheckStatus, MeOpportunity } from "@/lib/orbit/investigator/opportunity";
 import { type FROM_LIST, type FROM_PURSUITS, OWN_ACCOUNT, investigatorPath, OWN_OPPORTUNITIES_HREF, OWN_PAGES_HREF } from "@/lib/orbit/links/paths";
@@ -147,11 +149,11 @@ function Records({ cited, asks }: { cited: MeOpportunity["cited"]; /** What the 
   );
 }
 
-function AnswerPanel({ card, token, picked }: { card: Card; token: string; picked: Answer | null }) {
+function AnswerPanel({ card, token, picked, still = false }: { card: Card; token: string; picked: Answer | null; /** Something stands under it, so it does not follow the page. */ still?: boolean }) {
   // An answer chosen in the brief opens the choices, also over an earlier answer.
   const [open, setOpen] = useState(!card.answer || Boolean(picked && picked !== card.answer.value));
   return (
-    <aside id="me-answer" aria-labelledby="me-answer-heading" className="scroll-mt-4 self-start rounded-[12px] border border-orbit-line p-[clamp(18px,1.6vw,22px)] min-[1101px]:sticky min-[1101px]:top-5">
+    <aside id="me-answer" aria-labelledby="me-answer-heading" className={cn("scroll-mt-4 rounded-[12px] border border-orbit-line p-[clamp(18px,1.6vw,22px)]", still ? null : "self-start min-[1101px]:sticky min-[1101px]:top-5")}>
       <h2 id="me-answer-heading" className="mb-3 text-[17px] font-semibold text-orbit-ink">
         Your answer
       </h2>
@@ -179,7 +181,7 @@ function AnswerPanel({ card, token, picked }: { card: Card; token: string; picke
   );
 }
 
-export function MeOpportunityScreen({ token, page, picked = null, from = null }: { token: string; page: MeOpportunity; picked?: Answer | null; /** The page it was opened from, where that was not Today. */ from?: typeof FROM_LIST | typeof FROM_PURSUITS | null }) {
+export function MeOpportunityScreen({ token, page, picked = null, from = null, talk = null }: { token: string; page: MeOpportunity; /** What they and the office wrote about it. Null where messages are not kept. */ talk?: MeTalk | null; picked?: Answer | null; /** The page it was opened from, where that was not Today. */ from?: typeof FROM_LIST | typeof FROM_PURSUITS | null }) {
   const back = from === "list" ? { href: OWN_OPPORTUNITIES_HREF, word: "Opportunities" } : from === "pursuits" ? { href: investigatorPath(OWN_ACCOUNT, "pursuits"), word: "Pursuits" } : { href: OWN_PAGES_HREF, word: "Today" };
   const { card } = page;
   return (
@@ -237,7 +239,14 @@ export function MeOpportunityScreen({ token, page, picked = null, from = null }:
             <DatesSection brief={{ dates: page.dates, cycles: [] }} />
           </div>
         </div>
-        <AnswerPanel card={card} token={token} picked={picked} />
+        {talk ? (
+          <div className="flex flex-col gap-6 self-start">
+            <AnswerPanel card={card} token={token} picked={picked} still />
+            <OpportunityMessages id={card.id} title={card.title} talk={talk} />
+          </div>
+        ) : (
+          <AnswerPanel card={card} token={token} picked={picked} />
+        )}
       </div>
     </article>
   );
