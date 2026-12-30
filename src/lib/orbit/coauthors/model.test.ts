@@ -11,6 +11,7 @@ describe("names as PubMed prints them", () => {
     expect(nameParts("Duarte I")).toEqual({ family: "duarte", initials: "i" });
     expect(nameParts("van der Berg JT")).toEqual({ family: "van der berg", initials: "jt" });
     expect(nameParts("Ríos P")).toEqual({ family: "rios", initials: "p" });
+    expect(nameParts("Ruiz-Ávila JÁ")).toEqual({ family: "ruiz-avila", initials: "ja" });
     expect(nameParts("Example Study Group")).toEqual({ family: "example study group", initials: "" });
   });
 
@@ -71,6 +72,12 @@ describe("everyone a person has written with", () => {
     const own = Array.from({ length: 6 }, (_, i) => paper(String(i), 2020));
     const v = build(own, lists(Object.fromEntries(own.map((p, i) => [p.pmid, ["Chen KM", "Duarte I", ...(i === 0 ? ["Chen L"] : [])]]))), "Maya Chen");
     expect(v.rows.map((r) => r.name)).toEqual(["Duarte I", "Chen L"]);
+  });
+
+  it.each([["Ana Ruiz-Lindqvist", "Ruiz A"], ["Ana Ruiz Lindqvist", "Ruiz AB"], ["Ana Ruiz Lindqvist", "Ruiz-Lindqvist A"]])("takes %s off where most of their papers print them as %s, and keeps a mentor who is on as many", (name, printed) => {
+    const own = Array.from({ length: 6 }, (_, i) => paper(String(i), 2020));
+    const v = build(own, lists(Object.fromEntries(own.map((p) => [p.pmid, [printed, "Duarte I", "Ruiz C", "Okafor A"]]))), name);
+    expect(v.rows.map((r) => r.name).sort()).toEqual(["Duarte I", "Okafor A", "Ruiz C"]);
   });
 
   it("is plain about nothing to count", () => {

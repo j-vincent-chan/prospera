@@ -16,8 +16,8 @@
  *     consortium paper would put hundreds of names on the list who have
  *     never worked with the person.
  *   - The person is taken off their own list by family name and first
- *     initial, and so is the same family name printed another way where it
- *     is on most of their papers.
+ *     initial, and so is a name on most of their papers that is theirs
+ *     printed another way: other initials, or part of a longer family name.
  *
  * No fit, no score, nothing about opportunities.
  */
@@ -77,7 +77,7 @@ const count = (v: number, one: string, many = `${one}s`): string => `${n(v)} ${v
 export function nameParts(printed: string): { family: string; initials: string } {
   const words = plain(printed).split(" ").filter(Boolean);
   const last = words[words.length - 1] ?? "";
-  if (words.length > 1 && /^[a-z]{1,4}$/.test(last) && /^[A-Z]{1,4}$/.test(printed.trim().split(/\s+/).pop() ?? "")) return { family: words.slice(0, -1).join(" "), initials: last };
+  if (words.length > 1 && /^[a-z]{1,4}$/.test(last) && /^[A-Z]{1,4}$/.test((printed.trim().split(/\s+/).pop() ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, ""))) return { family: words.slice(0, -1).join(" "), initials: last };
   return { family: words.join(" "), initials: "" };
 }
 
@@ -138,8 +138,16 @@ export function buildCoAuthors(input: { /** The person's name, to take them off 
   }
   if (!read && !big) return empty("unread", "The author lists of your papers have not been read yet, so your co-authors cannot be counted.");
 
-  // The person printed another way ("Chen MK" for someone who goes by a middle name): the same family name on most of their own papers.
-  if (read >= 5) for (const [key, t] of tally) if (nameParts(t.name).family === self.family && t.rows.length > read * 0.6) tally.delete(key);
+  // The person printed another way, on most of their own papers: the same family name with other initials ("Chen KM" for someone who goes by
+  // a middle name), or the same first initial with part of a longer family name ("Ashouri J" for Ashouri-Sinha, "Gonzalez H" for Gonzalez Velozo).
+  if (read >= 5) {
+    const own = new Set(plain(input.name.replace(",", " ")).split(/[ -]/).filter((w) => w.length > 1));
+    for (const [key, t] of tally) {
+      if (t.rows.length <= read * 0.6) continue;
+      const { family, initials } = nameParts(t.name);
+      if (family === self.family || (initials.charAt(0) === self.initial && family.split(/[ -]/).some((w) => own.has(w)))) tally.delete(key);
+    }
+  }
 
   const all = Array.from(tally.entries(), ([key, t]): CoAuthorRow => {
     const rows = [...t.rows].sort((a, b) => (b.year ?? 0) - (a.year ?? 0) || b.pmid.localeCompare(a.pmid));
