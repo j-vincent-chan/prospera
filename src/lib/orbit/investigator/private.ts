@@ -3,10 +3,11 @@
  * only, with the service-role client: the table has no policy.
  *
  * This is the only file that names the table, and a test keeps it so
- * (`private-boundary.test.ts`). It offers exactly three things:
+ * (`private-boundary.test.ts`). It offers exactly these:
  *
  *   - `readOwnAnswers`: the investigator's own answers, for their own page.
  *   - `writeOwnAnswer`: one answer, written from their own page.
+ *   - `takeBackAnswer`: removes a "Not now" or "Not for me", from their own page.
  *   - `clearOutside`: takes back "outside my work", from their own page.
  *   - `readSharedInterest`: for the office that gave them a link, the
  *     notices they said "Interested" on. It asks the database for those
@@ -46,6 +47,12 @@ export async function writeOwnAnswer(admin: SupabaseClient, input: { investigato
   // A database without the PR 10 column: the answer is still kept, without the mark.
   const { error } = await admin.from(TABLE).upsert(row, { onConflict: "investigator_id,opportunity_id" });
   return !error;
+}
+
+/** Takes back a private answer, as if it was never given. "Interested" was shared, so it is not one of them. False where there was none. */
+export async function takeBackAnswer(admin: SupabaseClient, investigatorId: string, opportunityId: string): Promise<boolean> {
+  const { data, error } = await admin.from(TABLE).delete().eq("investigator_id", investigatorId).eq("opportunity_id", opportunityId).in("answer", ["not_now", "not_for_me"]).select("opportunity_id");
+  return !error && (data ?? []).length > 0;
 }
 
 /** Takes back "outside my work" on one notice, or on all of them. The answers themselves stay. */

@@ -28,6 +28,7 @@ import { loadInvestigatorFitSurface } from "@/lib/fit/investigator-fits";
 import { resolveNoticeLinks } from "@/lib/funding-opportunities/notice-links";
 import { fromResponse, isPursuitStage, MAX_CARDS, type Answer, type AskedFact, type CardFacts, type CitedFact, type CitedNumbers, type InvestigatorFacts, type InvitationFact, type PursuitStage } from "@/lib/orbit/investigator/model";
 import { readOwnAnswers } from "@/lib/orbit/investigator/private";
+import type { SavedNotice } from "@/lib/orbit/investigator/opportunities";
 import type { ResolvedLink } from "@/lib/orbit/links/store";
 import { CATALOG_COLUMNS, CATALOG_SOURCE, toCatalogNotice, type CatalogRow } from "@/lib/orbit/opportunities/catalog";
 import { citedKind } from "@/lib/orbit/opportunity/model";
@@ -71,8 +72,12 @@ type NoticeRow = CatalogRow & { guide_url?: string | null; guide_fetch_status?: 
  * `kept: true` also reads what the person answered and the page no longer
  * holds, chiefly notices that have closed since. Pursuits shows them. They
  * come back apart from the cards, which are the same with it or without it.
+ *
+ * `back` names notices the person asked to have back by today. Those they
+ * did answer, and that are still open, are cards again even where nothing
+ * finds them any more. The names come from their own plan, never a request.
  */
-export async function loadInvestigatorFacts(admin: SupabaseClient, link: Pick<ResolvedLink, "investigatorId" | "teamId">, today: string, opts: { own?: boolean; kept?: boolean } = {}): Promise<InvestigatorFacts | null> {
+export async function loadInvestigatorFacts(admin: SupabaseClient, link: Pick<ResolvedLink, "investigatorId" | "teamId">, today: string, opts: { own?: boolean; kept?: boolean; back?: readonly string[] } = {}): Promise<InvestigatorFacts | null> {
   const { investigatorId, teamId } = link;
   const [person, team, places, sent, own, engine] = await Promise.all([
     admin.from("investigators").select("id, full_name").eq("id", investigatorId).maybeSingle(),
@@ -132,8 +137,10 @@ export async function loadInvestigatorFacts(admin: SupabaseClient, link: Pick<Re
     }
   }
 
-  const ids = Array.from(new Set([...Array.from(invitations.keys()), ...Array.from(asked.keys()), ...found])).slice(0, MAX_CARDS * 2);
-  const keptIds = opts.kept ? keepable({ invitations, asked, own, stageOf: (id) => placedOn.get(id)?.pursuit_stage ?? null }) : [];
+  const answeredBefore = opts.kept || opts.back?.length ? keepable({ invitations, asked, own, stageOf: (id) => placedOn.get(id)?.pursuit_stage ?? null }) : [];
+  const back = answeredBefore.filter((id) => opts.back?.includes(id));
+  const ids = Array.from(new Set([...back, ...Array.from(invitations.keys()), ...Array.from(asked.keys()), ...found])).slice(0, MAX_CARDS * 2);
+  const keptIds = opts.kept ? answeredBefore : [];
   const first = new Set(ids);
   const wanted = [...ids, ...keptIds.filter((id) => !first.has(id))];
   const kept = opts.kept ? { kept: [] as CardFacts[] } : {};
@@ -165,6 +172,15 @@ export async function loadInvestigatorFacts(admin: SupabaseClient, link: Pick<Re
     });
   }
   return { today, person: { name: who.full_name }, office: office.name, cards, ...kept };
+}
+
+/** What the person saved, as the catalog has it now, for their own Opportunities page. The ids come from their own plan. */
+export async function loadSavedNotices(admin: SupabaseClient, ids: readonly string[], today: string): Promise<SavedNotice[]> {
+  if (!ids.length) return [];
+  const parts = Array.from({ length: Math.ceil(ids.length / READ_AT_ONCE) }, (_, i) => ids.slice(i * READ_AT_ONCE, (i + 1) * READ_AT_ONCE));
+  const [overlays, ...read] = await Promise.all([loadOverlays(admin), ...parts.map((some) => admin.from(CATALOG_SOURCE).select(`${CATALOG_COLUMNS}, guide_url, guide_fetch_status, source_system, source_opportunity_id, raw_payload_json`).in("id", some))]);
+  const byId = new Map(read.flatMap((r) => (r.data ?? []) as unknown as NoticeRow[]).map((row) => [row.id, row]));
+  return ids.flatMap((id) => { const row = byId.get(id); return row ? [{ notice: toCatalogNotice(row, today), noticeUrl: resolveNoticeLinks(row).primary?.url ?? null, limited: overlays.has(id) }] : []; });
 }
 
 /** Pure. What the person said yes or "not now" to, and what the office has recorded a stage on after writing to them. */

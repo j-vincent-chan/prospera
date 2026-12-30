@@ -4,11 +4,12 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { addDirectionAction, interestedAction, searchListAction } from "@/app/actions/orbit-investigator-actions";
 import { Choices } from "@/components/orbit/investigator/decision-screen";
+import { SaveButton, TakeBack } from "@/components/orbit/investigator/me-plan";
 import { SEARCH_FIELD } from "@/components/orbit/investigator/me-nav";
 import { OrbitPanel } from "@/components/orbit/orbit-panel";
 import { button, field, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
 import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
-import type { HolidayCalendar } from "@/lib/orbit/dates";
+import type { TeamCalendar } from "@/lib/orbit/dates";
 import type { MeOpportunities, OppRow, OppSearch } from "@/lib/orbit/investigator/opportunities";
 import { narrowAndOrder, ORDER_WORD, ORDERS, QUICK, QUICK_WORD, type Order, type Quick } from "@/lib/orbit/investigator/opp-order";
 import { investigatorPath, ownOpportunityFromList, type OWN_ACCOUNT } from "@/lib/orbit/links/paths";
@@ -29,6 +30,8 @@ const pill = "inline-flex min-h-[44px] items-center gap-2 rounded-full border px
 const chip = "inline-flex min-h-[44px] items-center gap-2 rounded-full border px-3.5 text-[14px] font-[560] hover:bg-orbit-raised";
 const cols = "min-[901px]:grid-cols-[28px_minmax(0,2.3fr)_minmax(0,1.6fr)_minmax(0,0.9fr)_minmax(0,1.5fr)_44px]";
 const COMPARE_MAX = 3;
+type Show = "all" | "sent" | "saved";
+const SHOW_WORD: Record<Show, string> = { all: "For you", sent: "Sent to you", saved: "Saved" };
 const TRY = ["R01 due before March", "over $300k", "early career", "foundations"];
 const TRIAL_WORD: Record<OppRow["facts"]["trial"], string> = { required: "Required", allowed: "Allowed, not required", not_allowed: "Not allowed", unknown: "Not on file" };
 
@@ -81,7 +84,7 @@ function TimeBar({ row }: { row: OppRow }) {
   );
 }
 
-function Opened({ row, office, token, said, onAnswered, onSaid }: { row: OppRow; office: string; token: typeof OWN_ACCOUNT; /** They pressed "I'm interested" here. */ said: boolean; onAnswered: () => void; onSaid: () => void }) {
+function Opened({ row, office, token, said, saved, onSaved, onAnswered, onSaid }: { row: OppRow; office: string; token: typeof OWN_ACCOUNT; /** They pressed "I'm interested" here. */ said: boolean; /** Null where saving is not kept. */ saved: boolean | null; onSaved: (saved: boolean) => void; onAnswered: () => void; onSaid: () => void }) {
   const { pending, write } = useOrbitWrite();
   const [changing, setChanging] = useState(false);
   const { card } = row;
@@ -90,6 +93,8 @@ function Opened({ row, office, token, said, onAnswered, onSaid }: { row: OppRow;
       View the notice<span className="sr-only">: {row.title} (opens the sponsor’s page in a new tab)</span>
     </a>
   ) : null;
+
+  const save = saved == null ? null : <SaveButton id={row.id} title={row.title} saved={saved} onDone={onSaved} />;
 
   if (!card)
     return (
@@ -105,6 +110,7 @@ function Opened({ row, office, token, said, onAnswered, onSaid }: { row: OppRow;
               I’m interested<span className="sr-only">: {row.title}</span>
             </button>
           ) : null}
+          {save}
           {notice}
         </div>
         {row.canAsk && !said ? <p className="text-[13.5px] text-orbit-muted">Saying you’re interested tells {office}, and nothing is committed.</p> : null}
@@ -143,6 +149,7 @@ function Opened({ row, office, token, said, onAnswered, onSaid }: { row: OppRow;
             {card.answer ? "Open it" : "See if it is worth it"}
             <span className="sr-only">: {row.title}</span>
           </Link>
+          {save}
           {notice}
         </div>
       </div>
@@ -153,9 +160,13 @@ function Opened({ row, office, token, said, onAnswered, onSaid }: { row: OppRow;
           <>
             <p className="text-[15.5px] text-orbit-ink">{card.answer.said}</p>
             {card.answer.reason ? <p className="mt-1 text-[14.5px] text-orbit-text">Your reason: “{card.answer.reason}”</p> : null}
-            <button type="button" className={cn(button, "mt-3")} onClick={() => setChanging(true)}>
-              Change my answer
-            </button>
+            {card.plan?.backSaid ? <p className="mt-1 text-[14.5px] text-orbit-text">{card.plan.backSaid}</p> : null}
+            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
+              <button type="button" className={button} onClick={() => setChanging(true)}>
+                Change my answer
+              </button>
+              <TakeBack card={card} onDone={onAnswered} />
+            </div>
           </>
         ) : (
           <Choices
@@ -231,13 +242,15 @@ function Compare({ rows, open, onClose }: { rows: readonly OppRow[]; open: boole
   );
 }
 
-export function MeOpportunitiesScreen({ token, page, calendar }: { token: typeof OWN_ACCOUNT; page: MeOpportunities; calendar: HolidayCalendar }) {
+export function MeOpportunitiesScreen({ token, page, calendar }: { token: typeof OWN_ACCOUNT; page: MeOpportunities; calendar: TeamCalendar }) {
   const { pending, write } = useOrbitWrite();
   const [query, setQuery] = useState("");
   const [result, setResult] = useState<OppSearch | null>(null);
   const [searching, setSearching] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [sentOnly, setSentOnly] = useState(false);
+  const [show, setShow] = useState<Show>("all");
+  /** Saved, or not any more, since the page was read. A search's rows are not read again after a press. */
+  const [savedHere, setSavedHere] = useState<ReadonlyMap<string, boolean>>(() => new Map());
   const [quick, setQuick] = useState<readonly Quick[]>([]);
   const [order, setOrder] = useState<Order>("first");
   const [opened, setOpened] = useState<string | null>(null);
@@ -300,8 +313,10 @@ export function MeOpportunitiesScreen({ token, page, calendar }: { token: typeof
   const matches = useMemo(() => {
     const at = new Map(places.map((id, i) => [id, i]));
     const held = [...page.rows].sort((a, b) => (at.get(a.id) ?? Infinity) - (at.get(b.id) ?? Infinity) || 0);
-    return narrowAndOrder(sentOnly ? held.filter((r) => r.card?.invited) : held, (r) => r.facts, quick, order);
-  }, [page.rows, places, sentOnly, quick, order]);
+    const from = show === "saved" ? (page.saved ?? []) : show === "sent" ? held.filter((r) => r.card?.invited) : held;
+    return narrowAndOrder(from, (r) => r.facts, quick, order);
+  }, [page.rows, page.saved, places, show, quick, order]);
+  const savedOf = (r: OppRow): boolean | null => (r.saved == null ? null : (savedHere.get(r.id) ?? r.saved));
 
   const rows = result ? result.rows : matches;
   const total = result ? result.rows.length + result.more : matches.length;
@@ -389,9 +404,9 @@ export function MeOpportunitiesScreen({ token, page, calendar }: { token: typeof
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3 pt-4">
         {result ? null : (
           <div role="group" aria-label="Show" className="flex flex-wrap gap-2">
-            {([false, true] as const).map((only) => (
-              <button key={String(only)} type="button" aria-pressed={sentOnly === only} onClick={() => setSentOnly(only)} className={cn(pill, sentOnly === only ? "border-orbit-ink text-orbit-ink" : "border-orbit-line text-orbit-text hover:text-orbit-ink")}>
-                {only ? "Sent to you" : "For you"} <span className="font-orbit-mono text-[11.5px] text-orbit-muted">{only ? page.rows.filter((r) => r.card?.invited).length : page.rows.length}</span>
+            {(page.saved ? (["all", "sent", "saved"] as const) : (["all", "sent"] as const)).map((s) => (
+              <button key={s} type="button" aria-pressed={show === s} onClick={() => setShow(s)} className={cn(pill, show === s ? "border-orbit-ink text-orbit-ink" : "border-orbit-line text-orbit-text hover:text-orbit-ink")}>
+                {SHOW_WORD[s]} <span className="font-orbit-mono text-[11.5px] text-orbit-muted">{s === "saved" ? page.saved!.length : s === "sent" ? page.rows.filter((r) => r.card?.invited).length : page.rows.length}</span>
               </button>
             ))}
           </div>
@@ -448,7 +463,10 @@ export function MeOpportunitiesScreen({ token, page, calendar }: { token: typeof
                       <h3 className="break-words text-[16.5px] font-semibold leading-[1.35] text-orbit-ink">
                         <Title row={r} />
                       </h3>
-                      <p className="mt-0.5 text-[13px] text-orbit-muted">{r.source}</p>
+                      <p className="mt-0.5 text-[13px] text-orbit-muted">
+                        {r.source}
+                        {savedOf(r) ? <span className="text-orbit-blue"> · Saved</span> : null}
+                      </p>
                     </div>
                     <div className="min-w-0 max-[900px]:col-start-2">
                       <p className="text-[14.5px] text-orbit-ink">{r.date}</p>
@@ -475,7 +493,7 @@ export function MeOpportunitiesScreen({ token, page, calendar }: { token: typeof
                   </div>
                   {open ? (
                     <div className="mt-3.5 rounded-[12px] bg-orbit-raised p-[clamp(16px,2vw,28px)]">
-                      <Opened row={r} office={page.office} token={token} said={yes} onSaid={() => setSaid((s) => new Set(s).add(r.id))} onAnswered={() => void (result && run(result.query, { quick, order }))} />
+                      <Opened row={r} office={page.office} token={token} said={yes} saved={savedOf(r)} onSaved={(now) => setSavedHere((m) => new Map(m).set(r.id, now))} onSaid={() => setSaid((s) => new Set(s).add(r.id))} onAnswered={() => void (result && run(result.query, { quick, order }))} />
                     </div>
                   ) : null}
                 </li>
@@ -486,8 +504,8 @@ export function MeOpportunitiesScreen({ token, page, calendar }: { token: typeof
         </>
       ) : (
         <div className="border-y border-orbit-rule py-9">
-          <p className="font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">{quick.length ? "Nothing passes all of that." : result ? "Nothing to show for those words." : "Nothing here yet."}</p>
-          <p className="mt-1.5 max-w-[760px] text-orbit-text">{quick.length ? "A notice without that fact on file is left out too. Take one filter away." : result ? "Try fewer words, or a broader one." : sentOnly ? `${page.office} has not sent you anything that is still open.` : page.empty}</p>
+          <p className="font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">{quick.length ? "Nothing passes all of that." : result ? "Nothing to show for those words." : show === "saved" ? "Nothing saved yet." : "Nothing here yet."}</p>
+          <p className="mt-1.5 max-w-[760px] text-orbit-text">{quick.length ? "A notice without that fact on file is left out too. Take one filter away." : result ? "Try fewer words, or a broader one." : show === "saved" ? "Open a row and press Save to keep it here. Only you can see what you save." : show === "sent" ? `${page.office} has not sent you anything that is still open.` : page.empty}</p>
           {quick.length ? (
             <button type="button" className={cn(button, "mt-4")} onClick={() => change({ quick: [] })}>
               Take the filters away
@@ -512,7 +530,7 @@ export function MeOpportunitiesScreen({ token, page, calendar }: { token: typeof
       ) : null}
       <Compare rows={picked} open={comparing} onClose={() => setComparing(false)} />
 
-      <p className="max-w-[900px] pb-2 pt-9 text-[13px] text-orbit-muted">The days one usually takes are a working assumption: 30 for an R01 or larger, 15 for a smaller one, 5 for a letter. Opening or comparing anything here tells no one.</p>
+      <p className="max-w-[900px] pb-2 pt-9 text-[13px] text-orbit-muted">The days one usually takes are a working assumption: 30 for an R01 or larger, 15 for a smaller one, 5 for a letter.{page.away ? " Weeks you marked as away on Today are left out of the days counted." : ""} Opening or comparing anything here tells no one.</p>
     </div>
   );
 }

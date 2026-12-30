@@ -113,14 +113,14 @@ function Detail({ p }: { p: MePursuit }) {
   );
 }
 
-function PutOff({ later }: { later: readonly MeLater[] }) {
+function PutOff({ later, backs }: { later: readonly MeLater[]; backs: boolean }) {
   return (
     <section aria-labelledby="me-later" className="pt-14">
       <h2 id="me-later" className="flex items-baseline gap-3 font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">
         Put off for now
         <span className="font-orbit-mono text-[12px] tracking-normal text-orbit-muted">{later.length}</span>
       </h2>
-      <p className="pb-4 pt-1 text-[14px] text-orbit-muted">What you answered “Not now”. Nothing here is followed up for you.</p>
+      <p className="pb-4 pt-1 text-[14px] text-orbit-muted">What you answered “Not now”. {backs ? "One comes back to Today only if you chose a day for it." : "Nothing here is followed up for you."}</p>
       <ul className="flex flex-col border-b border-orbit-rule">
         {later.map((l) => (
           <li key={l.id} data-later={l.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-t border-orbit-rule py-3">
@@ -128,6 +128,7 @@ function PutOff({ later }: { later: readonly MeLater[] }) {
               <h3 className="break-words text-[16px] font-semibold leading-snug text-orbit-ink">{l.title}</h3>
               <p className="mt-0.5 text-[14px] text-orbit-text">{l.said}</p>
               {l.reason ? <p className="text-[14px] text-orbit-text">Your reason: “{l.reason}”</p> : null}
+              {l.back ? <p className="text-[14px] text-orbit-ink">{l.back}</p> : null}
               {l.meta ? <p className="text-[13.5px] text-orbit-muted">{l.meta}</p> : null}
             </div>
             {l.hasPage ? (
@@ -194,7 +195,7 @@ export function MePursuitsScreen({ page, start = null }: { page: MePursuits; /**
         </div>
       )}
 
-      {later.length ? <PutOff later={later} /> : null}
+      {later.length ? <PutOff later={later} backs={page.backs} /> : null}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { DecisionScreen, type DecisionStart } from "@/components/orbit/investiga
 import { InvestigatorNav } from "@/components/orbit/investigator/investigator-nav";
 import { MeOpportunitiesScreen } from "@/components/orbit/investigator/me-opportunities-screen";
 import { MeOpportunityScreen } from "@/components/orbit/investigator/me-opportunity-screen";
+import { AwayWeeks } from "@/components/orbit/investigator/me-plan";
 import { MePursuitsScreen } from "@/components/orbit/investigator/me-pursuits-screen";
 import { MeRecordScreen } from "@/components/orbit/investigator/me-record-screen";
 import { MeResearchScreen } from "@/components/orbit/investigator/me-research-screen";
@@ -14,10 +15,10 @@ import { RecordScreen } from "@/components/orbit/investigator/record-screen";
 import { ResearchScreen } from "@/components/orbit/investigator/research-screen";
 import { SearchScreen } from "@/components/orbit/investigator/search-screen";
 import { getOrbitContext } from "@/lib/orbit/context";
-import { fixtureGrants, fixtureInvestigatorFacts, fixtureMeRecord, fixtureNoticeDetail, fixturePursuitFacts, fixtureResearchFacts } from "@/lib/orbit/fixtures/investigator";
+import { fixtureGrants, fixtureInvestigatorFacts, fixtureMeRecord, fixtureNoticeDetail, fixturePlan, fixturePlanned, fixturePursuitFacts, fixtureSaved, fixtureResearchFacts } from "@/lib/orbit/fixtures/investigator";
 import { FIXTURES_BANNER } from "@/lib/orbit/fixtures/mode";
 import { fixtureRecordFacts } from "@/lib/orbit/fixtures/record";
-import { loadInvestigatorFacts } from "@/lib/orbit/investigator/load";
+import { loadInvestigatorFacts, loadSavedNotices } from "@/lib/orbit/investigator/load";
 import { buildMePursuits } from "@/lib/orbit/investigator/me-pursuits";
 import { buildMeRecord } from "@/lib/orbit/investigator/me-record";
 import { buildMeResearch } from "@/lib/orbit/investigator/me-research";
@@ -40,6 +41,8 @@ import { loadRecordFacts } from "@/lib/orbit/record/load";
 import { buildRecordPage } from "@/lib/orbit/record/model";
 import { recordOn } from "@/lib/orbit/record/on";
 import type { HolidayCalendar } from "@/lib/orbit/dates";
+import { calendarOf, dueBack, NO_PLAN, savedIds, withPlan } from "@/lib/orbit/investigator/plan";
+import { readOwnPlan } from "@/lib/orbit/investigator/plan-store";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -69,9 +72,11 @@ function Framed({ active, note, children }: { active: InvestigatorNavKey; note: 
   );
 }
 
+const weeksOf = (time: TimeOpen): ReactNode => (time.weeks ? <AwayWeeks weeks={time.weeks} /> : null);
+
 /** The chart once the grants are read. Today's list does not wait for them. */
 async function TimeWithGrants({ time, grants, calendar }: { time: TimeOpen; grants: Promise<GrantsAnswer>; calendar: HolidayCalendar }) {
-  return <MeTimeChart time={time} funding={buildMeFunding(await grants, time.today, calendar)} fix={recordOn()} />;
+  return <MeTimeChart time={time} funding={buildMeFunding(await grants, time.today, calendar)} fix={recordOn()} weeks={weeksOf(time)} />;
 }
 
 /**
@@ -133,24 +138,33 @@ export default async function OwnPages({ params, searchParams }: { params: { pag
 
   if (active === "pursuits" && investigatorV2On()) {
     // `kept`: also what they answered on notices that have closed since. No other page asks for those.
-    const facts = opened ? await loadInvestigatorFacts(opened.admin, opened.link, context.today, { kept: true }) : fixturePursuitFacts();
-    if (!facts) notFound();
+    const plan = opened ? await readOwnPlan(opened.admin, opened.link.investigatorId, context.today) : fixturePlan(searchParams?.plan);
+    const read = opened ? await loadInvestigatorFacts(opened.admin, opened.link, context.today, { kept: true, back: dueBack(plan, context.today) }) : fixturePursuitFacts();
+    if (!read) notFound();
+    const facts = withPlan(read, plan);
     const p = searchParams?.[PURSUIT_PARAM];
-    return <MePursuitsScreen page={buildMePursuits(facts, context.calendar)} start={typeof p === "string" ? p : null} />;
+    return <MePursuitsScreen page={buildMePursuits(facts, calendarOf(context.calendar, plan))} start={typeof p === "string" ? p : null} />;
   }
 
   const chosen = typeof searchParams?.a === "string" && isAnswer(searchParams.a) ? searchParams.a : null;
   // Fixtures mode refuses every write, so `?answered=` is how an answered card is looked at there, as on a personal link.
   const answered = typeof searchParams?.answered === "string" && isAnswer(searchParams.answered) ? searchParams.answered : null;
   const detail = one && opened ? loadNoticeDetail(opened.admin, opened.link.teamId, one).catch(() => NO_DETAIL) : null;
-  const facts = opened ? await loadInvestigatorFacts(opened.admin, opened.link, context.today) : fixtureInvestigatorFacts({ answered: active === "pursuits" ? "interested" : answered });
-  if (!facts) notFound();
+  // The person's own plans, on the redesigned pages alone. Read first: what they asked to have back by today is one of the cards.
+  const plan = !investigatorV2On() ? NO_PLAN : opened ? await readOwnPlan(opened.admin, opened.link.investigatorId, context.today) : fixturePlan(searchParams?.plan);
+  const read = opened ? await loadInvestigatorFacts(opened.admin, opened.link, context.today, { back: dueBack(plan, context.today) }) : fixturePlanned(fixtureInvestigatorFacts({ answered: active === "pursuits" ? "interested" : answered }), plan);
+  if (!read) notFound();
+  const facts = withPlan(read, plan);
+  const calendar = calendarOf(context.calendar, plan);
 
-  if (list) return <MeOpportunitiesScreen token={OWN_ACCOUNT} page={buildMeOpportunities(facts, context.calendar)} calendar={context.calendar} />;
+  if (list) {
+    const saved = plan.state !== "ready" ? null : opened ? await loadSavedNotices(opened.admin, savedIds(plan), context.today) : fixtureSaved(plan);
+    return <MeOpportunitiesScreen token={OWN_ACCOUNT} page={buildMeOpportunities(facts, calendar, saved)} calendar={context.calendar} />;
+  }
 
   if (one) {
     // Null for anything not on this person's own pages: the notice's text was read, and is not shown.
-    const page = buildMeOpportunity({ facts, id: one, detail: detail ? await detail : fixtureNoticeDetail(one), calendar: context.calendar, routing: routingFor(facts, one, context.routing) });
+    const page = buildMeOpportunity({ facts, id: one, detail: detail ? await detail : fixtureNoticeDetail(one), calendar, routing: routingFor(facts, one, context.routing) });
     if (!page) notFound();
     return <MeOpportunityScreen key={`${one}:${chosen ?? ""}`} token={OWN_ACCOUNT} page={page} picked={chosen} from={searchParams?.from === FROM_LIST ? FROM_LIST : searchParams?.from === FROM_PURSUITS ? FROM_PURSUITS : null} />;
   }
@@ -169,13 +183,13 @@ export default async function OwnPages({ params, searchParams }: { params: { pag
   if (investigatorV2On()) {
     // An answer link from the brief, or a link from another page here: the opportunity has a page of its own.
     if (start) redirect(ownOpportunityPath(start.cardId, start.answer));
-    const today = buildMeToday(facts, context.calendar);
-    const time = buildMeTime(facts, today, context.calendar);
+    const today = { ...buildMeToday(facts, calendar), ...(plan.state === "unread" ? { unread: true } : {}) };
+    const time = buildMeTime(facts, today, calendar, plan);
     // Read once the list is ready, and streamed in after it.
     const grants = opened ? loadMeGrants(opened.admin, opened.link, context.today) : fixtureGrants(searchParams?.grants, changes);
     const chart = (
-      <Suspense fallback={<MeTimeChart time={time} funding={null} fix={recordOn()} />}>
-        <TimeWithGrants time={time} grants={grants} calendar={context.calendar} />
+      <Suspense fallback={<MeTimeChart time={time} funding={null} fix={recordOn()} weeks={weeksOf(time)} />}>
+        <TimeWithGrants time={time} grants={grants} calendar={calendar} />
       </Suspense>
     );
     return <MeTodayScreen token={OWN_ACCOUNT} page={today} chart={chart} />;
