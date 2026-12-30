@@ -91,6 +91,20 @@ describe("Ahead on screen", () => {
     for (const words of ["Someone is a close fit", "Worth checking, and no close fit", "Hollow: in motion", "Forecast", "Usual run-up, not started", "In motion", "Run-up already gone"]) expect(key).toContain(words);
   });
 
+  it("opens a renewal to who it is about, without reading fit, and sets one person aside as the Briefing does", async () => {
+    await draw();
+    const row = view().groups.flatMap((g) => g.rows).find((r) => r.renewal)!;
+    expect(host.querySelectorAll('[data-line="renewal"]')).toHaveLength(1);
+    expect(host.querySelector('[aria-label="Key"]')!.textContent).toContain("Renewals due, on an NIH renewal date");
+    await press(button(row.title));
+    expect(calls.read).toEqual([]);
+    for (const words of [row.why, "R01 ends Aug 31, 2027.", "Open the finding"]) expect(host.textContent).toContain(words);
+    expect(host.textContent).not.toContain("Not pursuing");
+    await press(button("Not a gap: Maya Chen, funding continuity"));
+    await press(button("Already in hand"));
+    expect(calls.aside).toEqual([{ ...row.renewal!.people.find((p) => p.name === "Maya Chen")!.target, reason: "in_hand", note: "" }]);
+  });
+
   it("turns the switch by its address", async () => {
     await draw();
     const toggle = host.querySelector('[role="switch"]')!;

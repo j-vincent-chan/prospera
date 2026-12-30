@@ -16,7 +16,7 @@ function world(notices: CatalogNotice[], pairs: BriefingPair[], over: Partial<Br
   const people = [1, 2, 3].map((n) => ({ id: `p${n}`, name: `Person ${n}`, role: null, open: 0 }));
   return {
     today: TODAY, calendar: "ucsf", community: null, people, communities: [], matching: "ready", pairs, cutShort: false, standingRead: true, motion: new Map(), watching: new Set(),
-    notices: new Map(notices.map((n) => [n.id, n])), internal: new Map(), messages: null, stands: new Map(), coverage: null, withRecord: null, watched: null, atlasAsOf: null, settle: { state: "ready", asides: [], seen: null }, classic: true, ...over,
+    notices: new Map(notices.map((n) => [n.id, n])), internal: new Map(), messages: null, stands: new Map(), coverage: null, withRecord: null, watched: null, atlasAsOf: null, awards: new Map(), settle: { state: "ready", asides: [], seen: null }, classic: true, ...over,
   };
 }
 const fixture = (show: InsightsCase | null = null, slug: string | null = null) => fixtureBriefingFacts({ community: slug, show, watched: null });
@@ -204,12 +204,15 @@ describe("the strip", () => {
 });
 
 describe("when something cannot be read", () => {
-  it.each([["no-matching", UNREAD.not_set_up], ["fit-unread", UNREAD.unavailable], ["no-standing", UNREAD.standing], ["no-catalog", UNREAD.catalog], ["no-people", UNREAD.directory]] as Array<[InsightsCase, string]>)("%s says so, lists no notice and says nothing about what lapses", (show, line) => {
+  it.each([["no-matching", UNREAD.not_set_up], ["fit-unread", UNREAD.unavailable], ["no-standing", UNREAD.standing], ["no-catalog", UNREAD.catalog], ["no-people", UNREAD.directory]] as Array<[InsightsCase, string]>)("%s says so, lists no notice, and keeps to what lapses in awards", (show, line) => {
     const v = ahead(fixture(show), { motion: true });
     expect(v.unread).toContain(line);
-    expect([v.headline, v.sentence, v.motion.count]).toEqual([NOT_READ_IN_FULL, null, null]);
-    expect(rows(v).every((r) => r.kind === "Forecast")).toBe(true);
-    expect(rows(v).length > 0).toBe(show !== "no-catalog");
+    // Who has an award ending is known without fit or the catalog. Without the people, nothing is.
+    const awards = show !== "no-people";
+    expect([v.headline, v.sentence, v.motion.count]).toEqual(awards ? ["At least one thing should start in the next month.", "If nothing changes by Jun 21: six investigators pass the last renewal date without a gap and two awards end before a renewal could start.", null] : [NOT_READ_IN_FULL, null, null]);
+    expect(rows(v).every((r) => r.kind === "Forecast" || r.kind === "Renewals")).toBe(true);
+    expect(rows(v).filter((r) => r.renewal)).toHaveLength(awards ? 1 : 0);
+    expect(rows(v).some((r) => r.kind === "Forecast")).toBe(show !== "no-catalog");
   });
   it("keeps its dates without the internal deadlines, and says so", () => {
     const v = ahead(fixture("no-internal"));
@@ -218,8 +221,8 @@ describe("when something cannot be read", () => {
   });
   it("says at least once a read was cut short, and never that nothing lapses", () => {
     const v = ahead(fixture("cut-short"));
-    expect(v.headline).toMatch(/^At least three things should start this week, and at least two more/);
-    expect(v.sentence).toMatch(/at least .* and at least /);
+    expect(v.headline).toMatch(/^At least three things should start this week, and at least three more/);
+    expect(v.sentence).toMatch(/at least .*, at least /);
     expect(v.groups.filter((g) => g.key !== "expected").every((g) => g.count.startsWith("at least "))).toBe(true);
     expect(lapseSentence(world([], [], { cutShort: true }), 6)).toBeNull();
     expect(ahead(world([], [], { cutShort: true })).headline).toBe(NOT_READ_IN_FULL);
@@ -259,17 +262,18 @@ describe("words", () => {
   it("never uses a word from the list, in any case, scope, window or grouping", () => {
     const said = new Set<string>();
     for (const show of [null, ...(Object.keys(INSIGHTS_CASES) as InsightsCase[])])
-      for (const slug of [null, "immunox", "diabetes-center"])
+      for (const facts of [null, "immunox", "diabetes-center"].map((slug) => fixture(show, slug)))
         for (const months of AHEAD_MONTHS)
           for (const group of AHEAD_GROUPINGS) {
-            const v = ahead(fixture(show, slug), { months, group, motion: true });
+            const v = ahead(facts, { months, group, motion: true });
             for (const s of [v.headline, v.sentence, v.foot, v.strip.says, ...v.unread, ...v.asides.flatMap((a) => [a.text, a.who]), ...v.windows.map((w) => w.word), ...v.groupings.map((g) => g.word), ...v.groups.flatMap((g) => [g.title, g.note]), ...v.blind.flatMap((b) => [b.text, b.link?.label ?? null])]) if (s) said.add(s);
             // A row's own words: the notice's title is stored, and is not ours to change.
-            for (const r of rows(v)) [r.line, r.when.main, r.when.sub, r.dateLabel, r.why, r.back, ...r.people.map((p) => p.stands)].forEach((s) => s && said.add(s));
+            for (const r of rows(v)) [r.line, r.when.main, r.when.sub, r.dateLabel, r.why, r.back, ...(r.renewal?.people.flatMap((p) => [p.awards, p.gap]) ?? []), ...r.people.map((p) => p.stands)].forEach((s) => s && said.add(s));
           }
     expect(said.size).toBeGreaterThan(80);
     // The one sentence that names a score says that nothing here is one.
     said.delete(AHEAD_FOOT);
-    for (const s of Array.from(said)) for (const bad of NEVER) expect(s, String(bad)).not.toMatch(bad);
-  });
+    expect(Array.from(said).flatMap((s) => NEVER.filter((bad) => bad.test(s)).map((bad) => `${bad}: ${s}`))).toEqual([]);
+    // Some 800 pages are built here, which is slow beside the rest of the suite.
+  }, 30_000);
 });

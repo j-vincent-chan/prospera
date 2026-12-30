@@ -64,10 +64,10 @@ describe("with the setting on", () => {
   it("opens the three addresses", async () => {
     const briefing = await open();
     expect(tabs(briefing)).toEqual(["Briefing", "Ahead", "Connections"]);
-    expect([current(briefing), headline(briefing)]).toEqual(["Briefing", "Two things you may be missing."]);
+    expect([current(briefing), headline(briefing)]).toEqual(["Briefing", "Three things you may be missing."]);
     expect(under(briefing)).toContain("What this briefing cannot see.");
     const ahead = await open({ view: "ahead" });
-    expect([current(ahead), headline(ahead)]).toEqual(["Ahead", "Three things should start this week, and two more in the next month."]);
+    expect([current(ahead), headline(ahead)]).toEqual(["Ahead", "Three things should start this week, and three more in the next month."]);
     expect(under(ahead)).toContain("Start this week");
     expect(under(ahead)).not.toContain("Already in motion");
     expect(under(await open({ view: "ahead", motion: "1" }))).toContain("Already in motion");

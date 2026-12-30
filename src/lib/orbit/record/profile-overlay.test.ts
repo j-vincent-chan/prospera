@@ -6,7 +6,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const world = vi.hoisted(() => ({ on: true, db: null as unknown, asked: [] as string[] }));
+const world = vi.hoisted(() => ({ on: true, db: null as unknown, asked: [] as string[], unread: false }));
 vi.mock("server-only", () => ({}));
 vi.mock("react", async (original) => ({ ...(await original<typeof import("react")>()), cache: <T,>(fn: T) => fn }));
 vi.mock("next/cache", () => ({ unstable_cache: <T,>(fn: T) => fn }));
@@ -16,14 +16,15 @@ vi.mock("@/lib/orbit/record/on", () => ({ recordOn: () => world.on, recordSendOn
 // Prospera's copy of Atlas, standing in.
 vi.mock("@/lib/orbit/people/atlas-source", async () => {
   const { fixtureResearch: record } = await import("@/lib/orbit/fixtures/research");
-  return { readAtlasRecord: async (_db: unknown, id: string) => (world.asked.push(id), { state: "ready", name: "An invented person", record: record(id)! }), readAtlasList: async () => new Map() };
+  return { readAtlasRecord: async (_db: unknown, id: string) => (world.asked.push(id), world.unread ? { state: "unavailable" } : { state: "ready", name: "An invented person", record: record(id)! }), readAtlasList: async () => new Map(),
+    readAtlasRunning: async () => new Map(["maya", "eli"].map((key, i) => { const id = `00000000-0000-4000-8000-00000000000${i + 1}`; return [id, record(id)!.grants]; })) };
 });
 
 import { FIXTURE_PEOPLE, FIXTURE_TODAY } from "@/lib/orbit/fixtures/data";
 import { buildFunding } from "@/lib/orbit/people/funding";
 import { buildPapers } from "@/lib/orbit/people/papers";
 import { ownFunding } from "@/lib/orbit/people/profile";
-import { loadResearch } from "@/lib/orbit/people/research-load";
+import { loadResearch, loadRunningAwards } from "@/lib/orbit/people/research-load";
 import { keepCorrection } from "@/lib/orbit/record/store";
 import { memoryDb } from "@/lib/outreach/__support__/memory-db";
 
@@ -45,6 +46,7 @@ beforeEach(async () => {
   world.db = db;
   world.on = true;
   world.asked = [];
+  world.unread = false;
   const admin = db as never;
   const now = new Date(`${FIXTURE_TODAY}T18:00:00Z`);
   await keepCorrection(admin, { investigatorId: MAYA.id, teamId: OFFICE, row: { kind: "grant", key: AWARD, label: "Regulatory T cells and beta cell survival", field: "end_date", oldValue: "2027-08-31", newValue: "2028-08-31", note: "A NOTE-FOR-THE-REVIEWER" }, replaces: [], now });
@@ -105,5 +107,21 @@ describe("the office's profile", () => {
     expect(plain.corrected).toEqual([]);
     const looked = await ready(loadResearch(fixtures, MAYA.id, MAYA.name, { colors: "profile", correctedBy: "Maya", changes: true }));
     expect(looked.corrected!.map((c) => c.field)).toEqual(["not_mine", "end_date"]);
+  });
+});
+
+describe("everyone's running awards, for Insights", () => {
+  const end = async (team?: string) => (await loadRunningAwards(live(team)))!.get(MAYA.id)?.find((g) => g.key === AWARD)?.end;
+  it("have the end date the person's own page shows, for this office alone", async () => {
+    expect(await end()).toBe("2028-08-31");
+    expect(world.asked).toEqual([MAYA.id]);
+    expect(await end(OTHER_OFFICE)).toBe("2027-08-31");
+    world.on = false;
+    expect(await end()).toBe("2027-08-31");
+  });
+  it("leave out someone whose corrected awards cannot be read, and nobody else", async () => {
+    world.unread = true;
+    const running = (await loadRunningAwards(live()))!;
+    expect([running.get(MAYA.id), running.get(ELI.id)!.length > 0]).toEqual([null, true]);
   });
 });

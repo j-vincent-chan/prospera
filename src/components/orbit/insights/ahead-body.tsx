@@ -6,7 +6,7 @@ import { useEffect, useId, useState } from "react";
 import { loadAheadReadingsAction } from "@/app/actions/orbit-insights-actions";
 import { bringBackMatchAction, shortlistMatchAction } from "@/app/actions/orbit-match-actions";
 import { watchOpportunityAction } from "@/app/actions/orbit-opportunity-actions";
-import { action, BlindSpotList, field, label, PersonName, small, subhead } from "@/components/orbit/insights/briefing-body";
+import { action, BlindSpotList, field, label, PersonName, RenewPerson, small, subhead } from "@/components/orbit/insights/briefing-body";
 import { AsideList, Back, Settleable, SettledWord, useSettling, type Settling } from "@/components/orbit/insights/settle-controls";
 import { chip } from "@/components/orbit/landscape/landscape-screen";
 import { button } from "@/components/orbit/opportunity/styles";
@@ -53,6 +53,8 @@ export function AheadBody({ view }: { view: AheadView }) {
     );
   const shortlisting: Shortlisting = { held, pending, add, undo };
   const settling = useSettling("Your team is not pursuing this notice.");
+  // One person set aside from a renewal is the Briefing's answer, in its words.
+  const renewing = useSettling();
 
   return (
     <div className="flex flex-col">
@@ -89,7 +91,7 @@ export function AheadBody({ view }: { view: AheadView }) {
 
       <div className="mt-7">
         {view.groups.map((g) => (
-          <Group key={g.key} group={g} view={view} shortlisting={shortlisting} settling={settling} />
+          <Group key={g.key} group={g} view={view} shortlisting={shortlisting} settling={settling} renewing={renewing} />
         ))}
       </div>
 
@@ -168,13 +170,15 @@ function Controls({ view }: { view: AheadView }) {
 // ---------------------------------------------------------------------------
 
 /** Circle, diamond or dashed ring. Hollow is in motion. The word beside it, or in the key, says the same. */
-function Shape({ mark, className }: { mark: Pick<StripShape, "tier" | "motion" | "forecast">; className?: string }) {
+function Shape({ mark, className }: { mark: Pick<StripShape, "tier" | "motion" | "forecast" | "renewal">; className?: string }) {
   return (
     <span
       aria-hidden="true"
       className={cn(
         "size-[11px] flex-none",
-        mark.forecast
+        mark.renewal
+          ? "rotate-45 bg-orbit-gold"
+          : mark.forecast
           ? "rounded-full border-[1.5px] border-dashed border-orbit-violet"
           : mark.tier === "close_fit"
             ? cn("rounded-full", mark.motion ? "border-[1.5px] border-orbit-mint bg-orbit-ground" : "bg-orbit-mint")
@@ -195,10 +199,11 @@ function Strip({ view }: { view: AheadView }) {
   const { strip, axis } = view;
   const height = strip.lanes * LANE + 12;
   const moving = strip.marks.some((m) => m.motion);
-  const keys: Array<[Pick<StripShape, "tier" | "motion" | "forecast">, string, boolean]> = [
+  const keys: Array<[Pick<StripShape, "tier" | "motion" | "forecast" | "renewal">, string, boolean]> = [
     [{ tier: "close_fit", motion: false, forecast: false }, "Someone is a close fit", strip.marks.some((m) => m.tier === "close_fit")],
     [{ tier: "worth_checking", motion: false, forecast: false }, "Worth checking, and no close fit", strip.marks.some((m) => m.tier === "worth_checking")],
     [{ tier: "close_fit", motion: true, forecast: false }, "Hollow: in motion", moving],
+    [{ tier: null, motion: false, forecast: false, renewal: true }, "Renewals due, on an NIH renewal date", strip.marks.some((m) => m.renewal)],
     [{ tier: null, motion: false, forecast: true }, "Forecast, on the sponsor’s estimate", strip.marks.some((m) => m.forecast)],
   ];
   return (
@@ -208,6 +213,9 @@ function Strip({ view }: { view: AheadView }) {
         <div className="relative border-y border-orbit-line bg-orbit-panel" style={{ height }}>
           {axis.ticks.map((t) => (
             <span key={t.x} className="absolute inset-y-0 w-px bg-orbit-rule" style={{ left: pct(t.x) }} />
+          ))}
+          {axis.renewals.map((x) => (
+            <span key={x} data-line="renewal" className="absolute inset-y-0 w-px bg-orbit-gold/40" style={{ left: pct(x) }} />
           ))}
           <span className="absolute inset-y-0 w-px bg-orbit-blue" style={{ left: pct(axis.today) }} />
           {strip.marks.map((m, i) => (
@@ -243,10 +251,17 @@ function Strip({ view }: { view: AheadView }) {
             </li>
           ) : null,
         )}
+        {axis.renewals.length ? (
+          <li className="hidden items-center gap-2 min-[721px]:inline-flex">
+            <span aria-hidden="true" className="h-3.5 w-px flex-none bg-orbit-gold/40" />
+            NIH renewal date
+          </li>
+        ) : null}
         {(
           [
             ["border border-orbit-muted", "Usual run-up, not started", true],
             ["bg-orbit-blue", "In motion", moving],
+            ["bg-orbit-gold/40", "Renewal date to the last award’s end", strip.marks.some((m) => m.renewal)],
             [cn("border border-orbit-amber", HATCH), "Run-up already gone", true],
           ] as Array<[string, string, boolean]>
         ).map(([look, words, shown]) =>
@@ -274,9 +289,17 @@ function Bar({ row, today }: { row: AheadRow; today: number }) {
           {b.gone != null && b.gone > b.from ? <span className={cn("absolute top-[7px] h-2 border border-orbit-amber", HATCH)} style={{ left: pct(b.from), width: pct(b.gone - b.from) }} /> : null}
         </>
       ) : null}
+      {row.renewal ? (
+        <>
+          <span className="absolute top-[9px] h-1 bg-orbit-gold/40" style={{ left: pct(row.at), width: pct(row.renewal.tail - row.at) }} />
+          {row.renewal.ends.map((x, i) => (
+            <span key={i} className="absolute top-[5px] h-3 w-px bg-orbit-gold" style={{ left: pct(x) }} />
+          ))}
+        </>
+      ) : null}
       <span className="absolute inset-y-0 w-px bg-orbit-blue" style={{ left: pct(today) }} />
       <span className="absolute top-[5.5px] -translate-x-1/2" style={{ left: pct(row.at) }}>
-        <Shape mark={{ tier: row.tier, motion: row.motion, forecast: row.tier == null }} className="block" />
+        <Shape mark={{ tier: row.tier, motion: row.motion, forecast: row.tier == null && !row.renewal, renewal: Boolean(row.renewal) }} className="block" />
       </span>
     </div>
   );
@@ -286,7 +309,7 @@ function Bar({ row, today }: { row: AheadRow; today: number }) {
 // Groups and rows
 // ---------------------------------------------------------------------------
 
-function Group({ group: g, view, shortlisting, settling }: { group: AheadGroup; view: AheadView; shortlisting: Shortlisting; settling: Settling }) {
+function Group({ group: g, view, shortlisting, settling, renewing }: { group: AheadGroup; view: AheadView; shortlisting: Shortlisting; settling: Settling; renewing: Settling }) {
   const [open, setOpen] = useState(!g.folded);
   const [shown, setShown] = useState(AHEAD_ROWS_SHOWN);
   const id = useId();
@@ -306,7 +329,7 @@ function Group({ group: g, view, shortlisting, settling }: { group: AheadGroup; 
             <ul className="mt-2.5 border-t border-orbit-line">
               {g.rows.slice(0, shown).map((r) => (
                 <li key={r.id} className="border-b border-orbit-rule">
-                  <Row row={r} today={view.axis.today} shortlisting={shortlisting} settling={settling} />
+                  <Row row={r} today={view.axis.today} shortlisting={shortlisting} settling={settling} renewing={renewing} />
                 </li>
               ))}
             </ul>
@@ -322,7 +345,7 @@ function Group({ group: g, view, shortlisting, settling }: { group: AheadGroup; 
   );
 }
 
-function Row({ row: r, today, shortlisting, settling }: { row: AheadRow; today: number; shortlisting: Shortlisting; settling: Settling }) {
+function Row({ row: r, today, shortlisting, settling, renewing }: { row: AheadRow; today: number; shortlisting: Shortlisting; settling: Settling; renewing: Settling }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   return (
@@ -349,17 +372,17 @@ function Row({ row: r, today, shortlisting, settling }: { row: AheadRow; today: 
         </div>
         <div className="flex flex-col items-start gap-0.5 max-[720px]:pl-[22px] min-[721px]:pt-2">
           <p className="text-[14.5px] font-semibold text-orbit-ink">{r.dateLabel}</p>
-          {r.tier ? <TierMark tier={r.tier} edge className="relative after:absolute after:-inset-x-2 after:-inset-y-[13px] after:content-['']" /> : <span className="inline-flex items-center gap-[7px] text-[13px] font-[580] text-orbit-violet"><Shape mark={{ tier: null, motion: false, forecast: true }} />Forecast</span>}
+          {r.tier ? <TierMark tier={r.tier} edge className="relative after:absolute after:-inset-x-2 after:-inset-y-[13px] after:content-['']" /> : r.renewal ? <span className="inline-flex items-center gap-[7px] text-[13px] font-[580] text-orbit-gold"><Shape mark={{ tier: null, motion: false, forecast: false, renewal: true }} />Renewals</span> : <span className="inline-flex items-center gap-[7px] text-[13px] font-[580] text-orbit-violet"><Shape mark={{ tier: null, motion: false, forecast: true }} />Forecast</span>}
         </div>
       </div>
       <div id={`${id}-d`} hidden={!open}>
-        {open ? <Detail row={r} shortlisting={shortlisting} settling={settling} /> : null}
+        {open ? <Detail row={r} shortlisting={shortlisting} settling={settling} renewing={renewing} /> : null}
       </div>
     </article>
   );
 }
 
-function Detail({ row: r, shortlisting, settling }: { row: AheadRow; shortlisting: Shortlisting; settling: Settling }) {
+function Detail({ row: r, shortlisting, settling, renewing }: { row: AheadRow; shortlisting: Shortlisting; settling: Settling; renewing: Settling }) {
   const readings = useReadings(r);
   return (
     <div className="flex flex-col gap-5 pb-6 pl-[22px] pt-1 min-[721px]:ml-[184px]">
@@ -377,12 +400,22 @@ function Detail({ row: r, shortlisting, settling }: { row: AheadRow; shortlistin
           </ul>
         </section>
       ) : null}
+      {r.renewal ? (
+        <section>
+          <h4 className={subhead}>Who is involved</h4>
+          <ul className="mt-2 border-t border-orbit-rule">
+            {r.renewal.people.map((p) => (
+              <RenewPerson key={p.id} row={p} settling={renewing} />
+            ))}
+          </ul>
+        </section>
+      ) : null}
       <Settleable target={r.target} settling={settling} about={r.title} words="Not pursuing" question="Why is it not being pursued?">
         {({ control, panel }) => (
           <div>
             <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
               <Link href={r.href} className={button}>
-                Open the notice
+                {r.renewal ? "Open the finding" : "Open the notice"}
               </Link>
               {r.watched == null ? null : <Watch row={r} />}
               {control}

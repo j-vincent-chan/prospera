@@ -76,7 +76,7 @@ describe("the frame", () => {
   });
 
   it("has its own headline for a view with nothing to list", () => {
-    expect(buildInsights(briefing(null)).headline).toBe("Two things you may be missing.");
+    expect(buildInsights(briefing(null)).headline).toBe("Three things you may be missing.");
     expect(buildInsights(briefing("quiet")).headline).toBe("Nothing stands out in this view.");
   });
 });

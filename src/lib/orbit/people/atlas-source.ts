@@ -19,7 +19,8 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { readAtlasPeopleList, readAtlasPerson, readAtlasPersonGrants } from "@/lib/atlas-share/people";
-import { grantRowsFromAtlas, listFromAtlas, recordFromAtlas } from "@/lib/orbit/people/atlas-map";
+import { grantRowsFromAtlas, listFromAtlas, recordFromAtlas, runningFromAtlas } from "@/lib/orbit/people/atlas-map";
+import type { AwardFacts } from "@/lib/orbit/people/profile";
 import type { GrantRow, ListResearch, ResearchRecord } from "@/lib/orbit/people/research";
 import { fetchAllRows } from "@/lib/supabase/fetch-all-rows";
 
@@ -110,6 +111,22 @@ export async function readAtlasList(db: SupabaseClient, today: string): Promise<
     return out;
   } catch (e) {
     warn("atlas list", e);
+    return null;
+  }
+}
+
+/**
+ * Everyone's awards still running, by Prospera's id for them, from the read
+ * the list makes. A person with null has none loaded. Null when the copy, or
+ * the awards in it, could not be read.
+ */
+export async function readAtlasRunning(db: SupabaseClient): Promise<Map<string, AwardFacts[] | null> | null> {
+  try {
+    const list = await readAtlasPeopleList(db);
+    if (!list || list.people.every((p) => !p.activeAwards)) return null;
+    return new Map(list.people.flatMap((row) => (row.summary.investigator_id ? [[row.summary.investigator_id, runningFromAtlas(row)] as const] : [])));
+  } catch (e) {
+    warn("atlas running awards", e);
     return null;
   }
 }

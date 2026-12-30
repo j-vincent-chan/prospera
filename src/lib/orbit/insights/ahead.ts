@@ -11,16 +11,22 @@
  * assumption and is always said with "usual" or "usually".
  *
  * A forecast never carries a fit: nobody is read against one.
+ *
+ * Renewals come from the same rule as the Briefing's Continuity finding
+ * (`splitRenewals`), one row for each date. Nothing on record says whether a
+ * renewal is being prepared, so they are never "in motion".
  */
 import { addDays, calendarDaysBetween, countOf, shortDate, workingDaysBetween } from "@/lib/orbit/dates";
-import { buildBlindSpots, dateIn, hrefOf, monthsOn, movingNotices, noticeAside, noticeItems, noticeKey, NOT_READ_IN_FULL, peopleById, roleOf, slugOf, timeOf, splitFits, UNREAD, word, Word, type BlindSpot, type BriefingFacts, type BriefingPair, type NoticeMotion, type NoticeTime } from "@/lib/orbit/insights/briefing";
+import { awardsKnown, buildBlindSpots, dateIn, renewalHeadline, renewalStart, renewalWhy, renewRow, splitRenewals, hrefOf, monthsOn, movingNotices, noticeAside, noticeItems, noticeKey, NOT_READ_IN_FULL, peopleById, roleOf, slugOf, timeOf, splitFits, UNREAD, word, Word, type RenewalGroup, type RenewRow, type BlindSpot, type BriefingFacts, type BriefingPair, type NoticeMotion, type NoticeTime } from "@/lib/orbit/insights/briefing";
 import { AHEAD_MONTHS, AXIS_BEFORE, DEFAULT_AHEAD_MONTHS, START_AMBER_WORKING_DAYS, START_JUST_PASSED, START_NEXT_MONTH, START_THIS_WEEK, START_THREE_MONTHS, STRIP_GAP, STRIP_LANES, YEAR_SHOWN_MONTHS } from "@/lib/orbit/insights/rules";
+import { renewalDates } from "@/lib/orbit/insights/continuity";
 import { asideLine, settleReader, signatureOf, type AsideLine, type SetAside, type SettleReader, type SettleTarget } from "@/lib/orbit/insights/settle";
 import { noticeFacts } from "@/lib/orbit/opportunity/model";
 import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
 import { isParentAnnouncement } from "@/lib/orbit/opportunities/parent";
 import { ORBIT_ROOT, opportunityHref, withCommunity } from "@/lib/orbit/paths";
 import { matchHref } from "@/lib/orbit/pipeline/model";
+import { RUNUP_DAYS } from "@/lib/orbit/runup";
 import { OPEN_STATES, STATE_WORD } from "@/lib/orbit/state";
 import { orbitTier, type OrbitTier } from "@/lib/orbit/tiers";
 import { standingReader, type TodayFacts } from "@/lib/orbit/today";
@@ -81,7 +87,7 @@ export type AheadRow = {
   id: string;
   title: string;
   href: string;
-  /** "Application", "Letter of intent" or "Forecast". */
+  /** "Application", "Letter of intent", "Renewals" or "Forecast". */
   kind: string;
   line: string;
   /** The best fit among the people in range. Null on a forecast, which is read against nobody. */
@@ -98,6 +104,8 @@ export type AheadRow = {
   at: number;
   why: string;
   people: InvolvedRow[];
+  /** On renewals: who, and the tail of the bar from the renewal date to the last award's end. `ends` are the end dates inside the window. */
+  renewal?: { people: RenewRow[]; tail: number; ends: number[] };
   /** On a forecast: whether this team watches it. Null when that could not be read. */
   watched?: boolean | null;
   /** What "Not pursuing" would set aside. Null in motion, and where nothing can be kept. */
@@ -108,8 +116,8 @@ export type AheadRow = {
 
 export type AheadGroup = { key: string; title: string; note: string | null; /** "4", or "at least 4". */ count: string; folded: boolean; rows: AheadRow[] };
 
-export type StripShape = { x: number; lane: number; tier: OrbitTier | null; motion: boolean; forecast: boolean };
-export type AheadAxis = { today: number; ticks: Array<{ x: number; label: string | null }> };
+export type StripShape = { x: number; lane: number; tier: OrbitTier | null; motion: boolean; forecast: boolean; renewal?: boolean };
+export type AheadAxis = { today: number; /** NIH's renewal dates in view. */ renewals: number[]; ticks: Array<{ x: number; label: string | null }> };
 
 export type AheadView = {
   view: "ahead";
@@ -191,29 +199,45 @@ export function listedForecasts(facts: BriefingFacts, months: number): Array<{ n
 // The sentence (4.2). The Briefing says it too.
 // ---------------------------------------------------------------------------
 
+/** What of a person's own funding passes in the window. Empty where nothing does, or awards could not be read: the page says the second apart. */
+function renewalLapses(facts: BriefingFacts, until: string): { parts: string[]; aside: boolean } {
+  const { groups, past, held } = splitRenewals(facts);
+  const people = groups.filter((g) => g.by.due <= until).reduce((n, g) => n + g.people.length, 0);
+  const awards = past.filter((r) => r.at.last.end <= until).length;
+  return {
+    parts: [people ? `${word(people)} ${people === 1 ? "investigator passes" : "investigators pass"} the last renewal date without a gap` : null, awards ? `${word(awards)} ${awards === 1 ? "award ends" : "awards end"} before a renewal could start` : null].filter((p): p is string => p != null),
+    aside: held.size > 0,
+  };
+}
+
 /** Pure. "If nothing changes by Jun 21: twelve close fits pass unasked and nine dates pass with nobody asked or shortlisted." Null when what it counts could not be read. */
 export function lapseSentence(facts: BriefingFacts, months: AheadMonths): string | null {
-  if (!canSay(facts) || !facts.people!.length) return null;
-  const by = dateIn(monthsOn(facts.today, months), facts.today, months);
+  if (!facts.people?.length) return null;
+  const until = monthsOn(facts.today, months);
+  const by = dateIn(until, facts.today, months);
+  const renewals = renewalLapses(facts, until);
+  if (!canSay(facts)) return renewals.parts.length ? `If nothing changes by ${by}: ${renewals.parts.join(" and ")}.${renewals.aside ? " What was set aside is left out." : ""}` : null;
   const { kept, aside } = splitFits(facts, { funder: null, months });
   const fits = kept.length;
   const listed = listedAhead(facts, months);
   const dates = listed.filter((l) => !l.motion && !l.aside).length;
-  const left = aside.length || listed.some((l) => l.aside) ? " What was set aside is left out." : "";
+  const left = aside.length || renewals.aside || listed.some((l) => l.aside) ? " What was set aside is left out." : "";
   const n = (count: number) => `${facts.cutShort ? "at least " : ""}${word(count)}`;
   const parts = [
     fits ? `${n(fits)} close ${fits === 1 ? "fit passes" : "fits pass"} unasked` : null,
     dates ? `${n(dates)} ${dates === 1 ? "date passes" : "dates pass"} with nobody asked or shortlisted` : null,
+    ...renewals.parts,
   ].filter((p): p is string => p != null);
-  if (!parts.length) return facts.cutShort ? null : `Nothing in this view lapses by ${by}.${left}`;
-  return `If nothing changes by ${by}: ${parts.join(" and ")}.${left}`;
+  // With awards that could not be read, something may lapse that is not seen here.
+  if (!parts.length) return facts.cutShort || facts.awards === null ? null : `Nothing in this view lapses by ${by}.${left}`;
+  return `If nothing changes by ${by}: ${parts.length > 2 ? `${parts.slice(0, -1).join(", ")}, and ${parts[parts.length - 1]}` : parts.join(" and ")}.${left}`;
 }
 
 // ---------------------------------------------------------------------------
 // The axis and the strip (4.3)
 // ---------------------------------------------------------------------------
 
-type Scale = AheadAxis & { from: string; at: (iso: string) => number };
+type Scale = Omit<AheadAxis, "renewals"> & { from: string; at: (iso: string) => number };
 
 /** Pure. One axis for the strip and every bar: a little before today to the end of the window, with a line at each month. */
 export function axisOf(today: string, months: number): Scale {
@@ -259,7 +283,7 @@ export function lanesOf(marks: ReadonlyArray<Omit<StripShape, "lane">>): { marks
 
 const SIZE_WORD = { large: "An application this size", small: "An application this size", letter: "A letter of intent" } as const;
 
-function whenOf(l: Listed, facts: BriefingFacts, months: number): AheadRow["when"] {
+function whenOf(l: { motion: boolean; time: Pick<NoticeTime, "start"> }, facts: BriefingFacts, months: number): AheadRow["when"] {
   const { today, calendar } = facts;
   if (l.motion) return { main: "In motion", sub: null, amber: false };
   const { start } = l.time;
@@ -330,6 +354,37 @@ function noticeRow(l: Listed, facts: BriefingFacts, months: number, axis: Scale)
   };
 }
 
+/** Pure. The people who share a last renewal date without a gap, as one row. */
+function renewalRow(g: RenewalGroup, back: ReadonlyMap<string, string>, facts: BriefingFacts, months: number, axis: Scale): AheadRow {
+  const { today } = facts;
+  const { due } = g.by;
+  const start = renewalStart(g.by, facts);
+  const names = g.people.map((r) => r.person.name);
+  const day = dateIn(start, today, months);
+  const working = workingDaysBetween(today, due, facts.calendar);
+  const ends = g.people.map((r) => r.at.last.end).sort();
+  return {
+    id: `renewal:${due}`,
+    title: renewalHeadline(g, facts, months).replace(/\.$/, ""),
+    href: withCommunity(`${ORBIT_ROOT}/landscape?lens=continuity${due > monthsOn(today, DEFAULT_AHEAD_MONTHS) ? "&months=12" : ""}`, slugOf(facts)),
+    kind: "Renewals",
+    line: ["Renewals", "NIH awards on record", names.length > 3 ? `${names.slice(0, 2).join(", ")} and ${names.length - 2} more` : names.join(", ")].join(" · "),
+    tier: null,
+    motion: false,
+    start,
+    date: due,
+    dateLabel: dateIn(due, today, months),
+    when: whenOf({ motion: false, time: { start } }, facts, months),
+    bar: { from: axis.at(start), gone: start < today ? axis.at(today) : null },
+    at: axis.at(due),
+    why: `${renewalWhy(g, facts, months)} ${SIZE_WORD.large} usually takes ${RUNUP_DAYS.large} working days, which puts the start at ${day}.${start < today ? ` That day has passed, so what is left is ${working ? countOf(working, "working day") : "today"}.` : ""}`,
+    people: [],
+    renewal: { people: g.people.map((r) => renewRow(r, facts, back)), tail: axis.at(ends[ends.length - 1]!), ends: ends.filter((e) => e <= monthsOn(today, months)).map(axis.at) },
+    target: null,
+    back: null,
+  };
+}
+
 function forecastRow({ notice, opens }: { notice: CatalogNotice; opens: string }, back: string | null, facts: BriefingFacts, months: number, axis: Scale): AheadRow {
   const m = Number(opens.slice(5, 7)) - 1;
   const year = opens.slice(0, 4);
@@ -383,14 +438,14 @@ const byStart = (a: AheadRow, b: AheadRow) => (a.start ?? a.date).localeCompare(
 function groupsOf(rows: readonly AheadRow[], facts: BriefingFacts, group: AheadGrouping): Array<Omit<AheadGroup, "count">> {
   if (group === "start") return START_GROUPS.map((g) => ({ ...g, folded: g.key === "later", rows: rows.filter((r) => startGroupOf(r.start!, facts.today) === g.key) }));
   if (group === "funder") {
-    const of = (r: AheadRow) => facts.notices!.get(r.id)!.funder;
+    const of = (r: AheadRow) => (r.renewal ? "NIH" : facts.notices!.get(r.id)!.funder);
     return Array.from(new Set(rows.map(of))).sort((a, b) => a.localeCompare(b)).map((funder) => ({ key: `funder:${funder}`, title: funder, note: null, folded: false, rows: rows.filter((r) => of(r) === funder) }));
   }
-  const note = facts.communities.length > 1 ? "A notice is listed under each community with someone in range." : null;
+  const note = facts.communities.length > 1 ? "A row is listed under each community with someone in it." : null;
   const placed = new Set<string>();
   const out: Array<Omit<AheadGroup, "count">> = facts.communities.flatMap((c) => {
     if (!c.members) return [];
-    const mine = rows.filter((r) => r.people.some((p) => c.members!.has(p.personId)));
+    const mine = rows.filter((r) => r.people.some((p) => c.members!.has(p.personId)) || r.renewal?.people.some((p) => c.members!.has(p.id)));
     mine.forEach((r) => placed.add(r.id));
     return [{ key: `community:${c.slug}`, title: c.label, note, folded: false, rows: mine }];
   });
@@ -421,7 +476,10 @@ export function buildAhead(facts: BriefingFacts, request: AheadRequest): AheadVi
   const reader: SettleReader = settleReader(facts.settle);
   const expected = listedForecasts(facts, months).map((f) => ({ ...f, ...noticeAside(facts, reader, f.notice.id, f.opens) }));
   const rows = listed.filter((l) => !l.aside).map((l) => noticeRow(l, facts, months, axis)).sort(byStart);
-  const waiting = rows.filter((r) => !r.motion);
+  const until = monthsOn(today, months);
+  const renewing = splitRenewals(facts);
+  const renewals = renewing.groups.filter((g) => g.by.due <= until).map((g) => renewalRow(g, renewing.back, facts, months, axis));
+  const waiting = [...rows.filter((r) => !r.motion), ...renewals].sort(byStart);
   const moving = rows.filter((r) => r.motion).sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
   const forecasts = expected.filter((f) => !f.held).map((f) => forecastRow(f, f.back, facts, months, axis)).sort(byStart);
 
@@ -436,6 +494,7 @@ export function buildAhead(facts: BriefingFacts, request: AheadRequest): AheadVi
   if (!facts.standingRead || !facts.motion) unread.push(UNREAD.standing);
   if (facts.cutShort) unread.push(UNREAD.cutShort);
   if (!facts.internal) unread.push(UNREAD.internal);
+  if (facts.awards === null) unread.push(UNREAD.awards);
   if (facts.settle.state === "unread") unread.push(UNREAD.settle);
 
   const count = (n: number) => (facts.cutShort ? `at least ${n}` : String(n));
@@ -447,18 +506,18 @@ export function buildAhead(facts: BriefingFacts, request: AheadRequest): AheadVi
   const counts = { week: of("week"), month: of("month"), past: of("past"), rest: of("quarter") + of("later") };
   const known = canSay(facts) && !facts.cutShort;
   const shown = [...waiting, ...(request.motion ? moving : []), ...forecasts];
-  const strip = lanesOf(shown.map((r) => ({ x: r.at, tier: r.tier, motion: r.motion, forecast: r.kind === "Forecast" })));
+  const strip = lanesOf(shown.map((r) => ({ x: r.at, tier: r.tier, motion: r.motion, forecast: r.kind === "Forecast", ...(r.renewal ? { renewal: true } : {}) })));
   const last = shown.map((r) => r.date).sort();
 
   return {
     view: "ahead",
-    headline: !empty && !known && !waiting.length ? NOT_READ_IN_FULL : aheadHeadline(counts, facts.cutShort),
+    headline: !empty && !known && !(counts.week + counts.month + counts.past) && !(facts.cutShort && waiting.length) ? NOT_READ_IN_FULL : aheadHeadline(counts, !empty && !known),
     sentence: lapseSentence(facts, months),
     unread,
     windows: AHEAD_MONTHS.map((m) => ({ months: m, word: `${m} months`, href: aheadHref({ ...request, months: m }, slug), current: m === months })),
     groupings: AHEAD_GROUPINGS.map((group) => ({ group, word: GROUPING_WORD[group], href: aheadHref({ ...request, group }, slug), current: group === request.group })),
     motion: { on: request.motion, count: known || empty ? moving.length : null, href: aheadHref({ ...request, motion: !request.motion }, slug) },
-    axis: { today: axis.today, ticks: axis.ticks },
+    axis: { today: axis.today, ticks: axis.ticks, renewals: awardsKnown(facts) ? renewalDates(today, until).map(axis.at) : [] },
     strip: { ...strip, says: last.length ? `${countOf(last.length, "date")} from ${shortDate(last[0]!, today)} to ${shortDate(last[last.length - 1]!, today)}. Each is listed below.` : "No dates in view." },
     groups,
     asides,

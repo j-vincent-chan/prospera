@@ -12,6 +12,8 @@
  *   - where outreach on each notice stands: the Outreach board and the
  *     people in range, by Today's own rule (`standingReader`);
  *   - who has a message on record: `loadSentTo` and `writtenTo`, as Gaps;
+ *   - when each person's own NIH awards end: Prospera's copy of Atlas, by the
+ *     read the Investigators list makes (`loadRunningAwards`);
  *   - watched notices with nobody in range: `watchedGaps`, as Gaps.
  *
  * What the team set aside here is Insights' own (`settle-load.ts`).
@@ -42,6 +44,7 @@ import { getCatalogIndex } from "@/lib/orbit/opportunities/cached-catalog";
 import { loadIdSet, loadMatching, loadOpportunities, rangeFrom, readMembers, readRecipients } from "@/lib/orbit/opportunities/load";
 import { DEFAULT_REQUEST, MAX_SHOWN } from "@/lib/orbit/opportunities/model";
 import { peopleAtlasOn } from "@/lib/orbit/people/atlas-on";
+import { loadRunningAwards } from "@/lib/orbit/people/research-load";
 import { pairsByPerson } from "@/lib/orbit/people/load";
 import { isOpenPair } from "@/lib/orbit/people/model";
 import { isOwnCommunities, scopeCommunity } from "@/lib/orbit/served";
@@ -116,7 +119,7 @@ async function loadLive(context: OrbitContext, communitySlug: string | null): Pr
   const chosen = community && !isOwnCommunities(community) ? community : null;
   const listed = chosen ? [chosen] : context.communities;
 
-  const [directory, doNotContact, index, matching, standing, campus, board, dismissed, sentTo, sends, members, watching, coverage, withRecord, atlas, settle] = await Promise.all([
+  const [directory, doNotContact, index, matching, standing, campus, board, dismissed, sentTo, sends, members, watching, coverage, withRecord, awards, atlas, settle] = await Promise.all([
     readDirectory(db),
     orNull("do not contact", () => readDoNotContact(db)),
     orNull("catalog", () => getCatalogIndex("current", context.today)),
@@ -131,6 +134,7 @@ async function loadLive(context: OrbitContext, communitySlug: string | null): Pr
     orNull("watched opportunities", () => loadOpportunities(context, { ...DEFAULT_REQUEST, view: "watching", sort: "date", shown: MAX_SHOWN }, communitySlug)),
     orNull("coverage", () => cachedCoverage()),
     orNull("records", () => readWithRecord()),
+    peopleAtlasOn(context) ? orNull("running awards", () => loadRunningAwards(context)) : ("off" as const),
     peopleAtlasOn(context) ? orNull("Atlas", () => readAtlasAsOf(db)) : null,
     loadSettle(db, { teamId, userId: context.viewer.id, scope: scopeKeyOf(community, listed), today: context.today }),
   ]);
@@ -184,6 +188,7 @@ async function loadLive(context: OrbitContext, communitySlug: string | null): Pr
     withRecord: matching.engine === "fit-v3" ? withRecord : null,
     watched: watching ? watchedGaps(watching.result.rows, watching.result.rows.length) : null,
     watching: watching ? new Set(watching.result.forecasts.filter((f) => f.watched).map((f) => f.id)) : null,
+    awards,
     settle,
     atlasAsOf: atlas?.copiedAt?.slice(0, 10) ?? null,
     classic: context.classicAvailable,

@@ -51,9 +51,9 @@ afterEach(async () => {
 describe("the Briefing on screen", () => {
   it("opens the first finding and keeps the second closed", async () => {
     await draw();
-    expect(Array.from(host.querySelectorAll("button[aria-expanded][aria-controls]")).map((b) => [b.textContent, b.getAttribute("aria-expanded")])).toEqual([["Hide the evidence", "true"], ["How we know", "false"]]);
+    expect(Array.from(host.querySelectorAll("button[aria-expanded][aria-controls]")).map((b) => [b.textContent, b.getAttribute("aria-expanded")])).toEqual([["Hide the evidence", "true"], ["How we know", "false"], ["How we know", "false"]]);
     expect(host.textContent).not.toContain("No message on record");
-    await press(button("How we know"));
+    await press(Array.from(host.querySelectorAll("button")).filter((b) => b.textContent === "How we know")[1]);
     expect(host.textContent).toContain("15 of 37 investigators have no message from this office on record.");
   });
 
@@ -125,7 +125,7 @@ describe("the Briefing on screen", () => {
 
   it("asks why, and keeps the answer for the whole finding with its note", async () => {
     await draw();
-    const f = view().findings[1]!;
+    const f = view().findings.find((x) => x.lens === "attention")!;
     await press(button(`Not a gap: ${f.headline}`));
     expect(calls.aside).toEqual([]);
     expect(host.textContent).toContain("Why is it not a gap?");
@@ -166,6 +166,18 @@ describe("the Briefing on screen", () => {
     for (const words of ["Set aside: already in hand. Prospera will not raise it again unless the record changes.", "By Fixtures teammate, Dec 12", "Note: We are widening the list in January.", "Set aside, and left out of the counts above"]) expect(host.textContent).toContain(words);
     await press(button("Undo setting aside Where the asking goes"));
     expect(calls.undo).toHaveLength(1);
+  });
+
+  it("draws one bar for each person who would renew, says each date in words, and sets one person aside", async () => {
+    const v = buildBriefing(fixtureBriefingFacts({ community: null, show: null, watched: null }), { ...DEFAULT_BRIEFING, lens: "continuity" });
+    await draw(v);
+    const e = v.findings[0]!.evidence;
+    if (e.kind !== "continuity") throw new Error(e.kind);
+    for (const words of [...e.rows.map((r) => r.label), ...e.past.map((r) => r.gap!), e.mark.label, "Already past the last date without a gap", "Ending too, with no standard renewal date", "Ends within a year"]) expect(host.textContent).toContain(words);
+    expect(Array.from(host.querySelectorAll("a")).find((a) => a.textContent === "Maya Chen")!.getAttribute("href")).toMatch(/tab=funding$/);
+    await press(button("Not a gap: Maya Chen, funding continuity"));
+    await press(button("Already in hand"));
+    expect(calls.aside).toEqual([{ ...e.rows.find((r) => r.name === "Maya Chen")!.target, reason: "in_hand", note: "" }]);
   });
 
   it("offers nothing to set aside on a database without the tables", async () => {

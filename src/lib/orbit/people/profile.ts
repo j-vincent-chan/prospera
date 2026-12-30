@@ -135,6 +135,9 @@ const firstQuestion = (text: string): string | null => /^.*?\?/.exec(text.trim()
 
 export type OwnAward = { key: string; title: string; types: string[]; end: string };
 
+/** What is read of an award to say whose it is and when it ends. */
+export type AwardFacts = Pick<GrantRow, "key" | "title" | "number" | "status" | "end" | "counted">;
+
 export type OwnFunding = {
   /** False: the awards are not loaded, or there is no research record at all. Nothing is then said about funding. */
   loaded: boolean;
@@ -161,11 +164,11 @@ export type OwnFunding = {
  * not running whatever its last date says, and one whose end date has passed
  * is not running whatever its status says.
  */
-export function ownFunding(grants: readonly GrantRow[] | null, today: string): OwnFunding {
+export function ownFunding(grants: readonly AwardFacts[] | null, today: string): OwnFunding {
   const runway = fundingRunway(grants, today);
   if (grants == null) return { loaded: false, running: [], renewable: [], last: null, anyOwn: false, shared: [], runway, ending: false, none: false };
   const own = grants.filter((g) => !sharedAward(g));
-  const award = (g: GrantRow): OwnAward => ({ key: g.key, title: g.title, types: awardTypesOf(g.number), end: g.end!.slice(0, 10) });
+  const award = (g: AwardFacts): OwnAward => ({ key: g.key, title: g.title, types: awardTypesOf(g.number), end: g.end!.slice(0, 10) });
   const dated = own.filter((g) => isDay(g.end));
   const running = dated.filter((g) => g.status !== "ended" && g.end!.slice(0, 10) >= today).map(award).sort((a, b) => a.end.localeCompare(b.end) || a.title.localeCompare(b.title));
   const ended = dated.map(award).sort((a, b) => b.end.localeCompare(a.end))[0];

@@ -18,8 +18,10 @@ import { fixtureAssessed, fixtureCatalogIndex, FIXTURE_WATCHED } from "@/lib/orb
 import { FIXTURE_EXTRAS, fixtureCatalog } from "@/lib/orbit/fixtures/catalog";
 import { fixtureTodayFacts } from "@/lib/orbit/fixtures/today";
 import { motionsOf } from "@/lib/orbit/insights/ahead";
-import { buildAsking, buildUnasked, campusDates, noticeItems, noticeKey, scopeKey, timeOf, unaskedFits, type BriefingFacts, type BriefingPair, type SentAsk } from "@/lib/orbit/insights/briefing";
+import { buildAsking, buildContinuity, buildUnasked, splitRenewals, renewRow, campusDates, noticeItems, noticeKey, scopeKey, timeOf, unaskedFits, type BriefingFacts, type BriefingPair, type SentAsk } from "@/lib/orbit/insights/briefing";
 import { signatureOf, type SetAside } from "@/lib/orbit/insights/settle";
+import type { AwardFacts } from "@/lib/orbit/people/profile";
+import { fixtureResearch } from "@/lib/orbit/fixtures/research";
 import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
 import type { CampusCheck, PublishedOverlay } from "@/lib/orbit/opportunity/campus";
 import { OPEN_STATES, type OrbitState } from "@/lib/orbit/state";
@@ -52,6 +54,8 @@ export const INSIGHTS_CASES = {
   "all-set-aside": "Everything set aside",
   back: "A finding, a person and a notice that are back because the record changed, and one that is new",
   "no-tables": "A database without the two tables step 4 adds",
+  "no-awards": "NIH awards could not be read",
+  "awards-off": "A site that does not read Atlas",
   "settle-unread": "What was set aside could not be read",
 } as const;
 export type InsightsCase = keyof typeof INSIGHTS_CASES;
@@ -90,6 +94,28 @@ const ASKS: Readonly<Record<string, number>> = {
   "Ravi Bell": 2, "Clara Rasmus": 3, "Tomas Okoro": 3, "Arjun Tanaka": 1, "Luca Zamora": 2, "Freya Underhill": 1,
 };
 const ASK_DAYS_SENT = ["2026-02-11", "2026-04-23", "2026-07-08", "2026-09-17", "2026-11-19"];
+
+/**
+ * NIH awards of the invented network, by type and end date. The six have the
+ * ones their own pages show. No NIH institute has the letters XX. Anyone not
+ * named here has none on record, and null is someone whose awards were never
+ * loaded.
+ */
+const AWARDS: Readonly<Record<string, ReadonlyArray<readonly [type: string, end: string]> | null>> = {
+  "Lena Brandt": [["U01", "2027-11-30"]],
+  "Wei Zhao": [["R01", "2027-12-31"], ["P30", "2031-05-31"]],
+  "Kai Okafor": [["R01", "2028-01-31"]],
+  "Hana Petrov": [["R01", "2027-04-30"], ["R01", "2028-02-29"]],
+  "Tomas Okoro": [["U01", "2028-02-29"]],
+  "Freya Underhill": [["R01", "2028-05-31"]],
+  "Ravi Bell": [["R01", "2027-03-31"]],
+  "Ada Lindqvist": [["R01", "2027-05-31"]],
+  "Amara Sato": [["K23", "2027-09-30"]],
+  "Clara Rasmus": [["R01", "2027-03-31"], ["R21", "2027-09-30"]],
+  "Jonah Reyes": [["R01", "2027-06-30"], ["R01", "2031-06-30"]],
+  "Priya Anand": [["T32", "2029-06-30"]],
+  "Kwame Novak": null,
+};
 
 /** The office has been in touch once a place on a notice is past the shortlist. */
 const IN_TOUCH: ReadonlySet<string> = new Set(["contacted", "replied_interested", "replied_maybe", "replied_not_now", "declined", "bounced"]);
@@ -166,6 +192,10 @@ function world(): Omit<BriefingFacts, "community" | "watched" | "classic"> {
     stands,
     coverage: { assessments: FIXTURE_MATCHES.length + UNASKED.length + WORTH.length, waiting: new Set(ids.filter((id) => !assessed.has(id))) },
     withRecord: new Set(people.filter((p) => p.name !== "Nils Delacroix").map((p) => p.id)),
+    awards: new Map<string, AwardFacts[] | null>([
+      ...FIXTURE_PEOPLE.map((p) => [p.id, fixtureResearch(p.id)?.grants ?? null] as const),
+      ...others.map((p, i) => [p.id, AWARDS[p.name] === null ? null : (AWARDS[p.name] ?? []).map(([type, end], k): AwardFacts => ({ key: `fixture-award-${i}-${k}`, title: "An invented award", number: `${type}XX97${String(i).padStart(2, "0")}0${k}`, status: "active", end }))] as const),
+    ]),
     settle: { state: "ready", asides: [], seen: null },
     atlasAsOf: "2026-12-19",
   };
@@ -180,6 +210,11 @@ function settled(f: BriefingFacts, which: "some" | "all" | "stale"): BriefingFac
   const add = (a: Pick<SetAside, "key" | "subject" | "signature" | "reason"> & Partial<SetAside>) => asides.push({ id: `00000000-0000-4000-8000-0000000009${String(asides.length).padStart(2, "0")}`, note: null, by: "Fixtures teammate", mine: false, day: "2026-12-12", at: `2026-12-12T18:00:${String(asides.length).padStart(2, "0")}Z`, undone: false, ...a });
   if (asking) add({ key: asking.key, subject: null, signature: stale ? signatureOf(asking.items.slice(1)) : asking.signature, reason: "in_hand", note: "We are widening the list in January." });
   if (which === "all" && unasked) add({ key: unasked.key, subject: null, signature: unasked.signature, reason: "not_now", by: null, mine: true, day: f.today });
+  const renewing = buildContinuity(f, period);
+  if (which === "all" && renewing) add({ key: renewing.key, subject: null, signature: renewing.signature, reason: "in_hand" });
+  const renewer = splitRenewals(f).groups[0]?.people[1];
+  const own = which !== "all" && renewer ? renewRow(renewer, f, new Map()).target : null;
+  if (own) add({ ...own, signature: stale ? own.signature.replace(/:\d{8}/, ":20270630") : own.signature, reason: "in_hand", note: "A renewal is being written." });
   const fit = unaskedFits(f, period)[1];
   if (which !== "all" && fit && unasked) add({ key: unasked.key, subject: { kind: "pair", id: matchKey(fit.notice.id, fit.person.id) }, signature: signatureOf([{ id: matchKey(fit.notice.id, fit.person.id), day: stale ? "2026-12-30" : fit.date }]), reason: "record_wrong", note: "The project ended.", by: null, mine: true });
   const open = Array.from(f.notices?.values() ?? []).find((n) => n.title === "Biomarkers of preterm birth");
@@ -187,11 +222,11 @@ function settled(f: BriefingFacts, which: "some" | "all" | "stale"): BriefingFac
   if (which !== "all" && open && date) add({ key: noticeKey(open.id), subject: null, signature: signatureOf(noticeItems(open.id, stale ? "2026-12-30" : date)), reason: "not_now" });
   const forecast = Array.from(f.notices?.values() ?? []).find((n) => n.bucket === "forecasted" && n.opens);
   if (which === "some" && forecast) add({ key: noticeKey(forecast.id), subject: null, signature: signatureOf(noticeItems(forecast.id, forecast.opens!.slice(0, 10))), reason: "in_hand" });
-  return { ...f, settle: { state: "ready", asides, seen: { day: "2026-12-18", findings: stale ? { [`asking:${scopeKey(f)}`]: "5.a" } : { [`asking:${scopeKey(f)}`]: "5.a", [`unasked:${scopeKey(f)}`]: "4.a" } } } };
+  return { ...f, settle: { state: "ready", asides, seen: { day: "2026-12-18", findings: stale ? { [`asking:${scopeKey(f)}`]: "5.a" } : { [`asking:${scopeKey(f)}`]: "5.a", [`unasked:${scopeKey(f)}`]: "4.a", [`continuity:${scopeKey(f)}`]: "4.a" } } } };
 }
 
 const CASES: Record<InsightsCase, (f: BriefingFacts) => BriefingFacts> = {
-  quiet: (f) => ({ ...f, pairs: f.pairs.filter((p) => p.state !== "new"), messages: { written: new Set(f.people!.map((p) => p.id)), sends: [] } }),
+  quiet: (f) => ({ ...f, pairs: f.pairs.filter((p) => p.state !== "new"), messages: { written: new Set(f.people!.map((p) => p.id)), sends: [] }, awards: new Map(f.people!.map((p) => [p.id, []])) }),
   "no-lean": (f) => ({ ...f, messages: { ...f.messages!, sends: [] } }),
   spread: (f) => {
     const kept = new Set(["Naomi Yilmaz", "Arjun Tanaka", "Hana Petrov"].map((name) => f.people!.find((p) => p.name === name)?.id));
@@ -212,6 +247,8 @@ const CASES: Record<InsightsCase, (f: BriefingFacts) => BriefingFacts> = {
   "all-set-aside": (f) => settled(f, "all"),
   back: (f) => settled(f, "stale"),
   "no-tables": (f) => ({ ...f, settle: { state: "missing" } }),
+  "no-awards": (f) => ({ ...f, awards: null }),
+  "awards-off": (f) => ({ ...f, awards: "off", atlasAsOf: null }),
   "settle-unread": (f) => ({ ...f, settle: { state: "unread" } }),
 };
 

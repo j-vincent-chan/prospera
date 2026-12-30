@@ -78,6 +78,13 @@ export async function readTeamCorrections(admin: SupabaseClient, teamId: string,
   return ((data ?? []) as Row[]).map(fromRow);
 }
 
+/** Everyone who has corrected an award under this office's link, by id alone. Empty where it could not be read, as above. */
+export async function readPeopleWithAwardCorrections(admin: SupabaseClient, teamId: string): Promise<string[]> {
+  const { data, error } = await admin.from(TABLE).select("investigator_id").eq("team_id", teamId).eq("record_kind", "grant").is("undone_at", null).order("created_at", { ascending: false }).limit(MOST_LISTED);
+  if (error) return [];
+  return Array.from(new Set(((data ?? []) as Array<{ investigator_id: string }>).map((r) => r.investigator_id)));
+}
+
 export type KeepResult = { ok: true; id: string } | { ok: false; why: "not_set_up" | "failed" };
 
 /**

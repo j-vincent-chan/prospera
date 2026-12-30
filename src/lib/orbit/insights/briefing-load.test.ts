@@ -3,7 +3,7 @@
  * that can only read and writes down what it was asked. The review queue,
  * the directory and the catalog are stood in for. Everyone here is invented.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Row = Record<string, unknown>;
 const world = vi.hoisted(() => ({
@@ -19,6 +19,7 @@ const world = vi.hoisted(() => ({
   catalogFails: false,
   absent: false,
   board: { rows: [] } as unknown,
+  awards: null as unknown,
 }));
 
 function fakeDb(by: string) {
@@ -57,6 +58,7 @@ vi.mock("@/lib/orbit/opportunities/cached-catalog", async () => {
   const { fixtureCatalogIndex } = await import("@/lib/orbit/fixtures/opportunities");
   return { getCatalogIndex: async () => { if (world.catalogFails) throw new Error("catalog"); return fixtureCatalogIndex(); } };
 });
+vi.mock("@/lib/orbit/people/research-load", () => ({ loadRunningAwards: async () => { if (world.awards === "throws") throw new Error("atlas"); return world.awards; } }));
 vi.mock("@/lib/investigators/cached-directory", () => ({ DIRECTORY_TAG: "d", getDirectory: async () => { if (!world.directory) throw new Error("directory"); return world.directory; } }));
 vi.mock("@/lib/orbit/opportunities/load", async (orig) => ({
   ...(await orig<typeof import("@/lib/orbit/opportunities/load")>()),
@@ -234,6 +236,20 @@ describe("what Ahead needs", () => {
     world.tables.limited_submission_checks = [{ team_id: FIXTURE_TEAM.id, opportunity_id: notice("tolerance"), state: "known", reported_due: "2027-01-20", note: null, updated_at: "2026-12-10T00:00:00Z", updated_by: null }];
     expect((await loadBriefingFacts(live, null)).internal!.get(notice("tolerance"))).toBe("2027-01-20");
     expect((await without("limited_submission_checks")).internal).toBeNull();
+  });
+});
+
+describe("when awards end", () => {
+  afterEach(() => vi.unstubAllEnvs());
+  it("comes from the People pages' own reader, and only where they read Atlas", async () => {
+    world.awards = new Map([[person("maya"), []]]);
+    expect((await loadBriefingFacts(live, null)).awards).toBe("off");
+    vi.stubEnv("ORBIT_PEOPLE_ATLAS", "1");
+    expect((await loadBriefingFacts(live, null)).awards).toEqual(new Map([[person("maya"), []]]));
+    for (const failed of [null, "throws"]) {
+      world.awards = failed;
+      expect((await loadBriefingFacts(live, null)).awards).toBeNull();
+    }
   });
 });
 

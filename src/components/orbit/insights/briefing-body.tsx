@@ -10,8 +10,8 @@ import { chip } from "@/components/orbit/landscape/landscape-screen";
 import { button, overline } from "@/components/orbit/opportunity/styles";
 import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
 import { TierMark } from "@/components/orbit/tier-mark";
-import { GRADE_WORD, type BlindSpot, type BriefingView, type Dot, type Evidence, type Finding, type FitRow, type Grade, type GradeKind, type ReachLine, type SilentList } from "@/lib/orbit/insights/briefing";
-import { NO_MESSAGE_SHOWN } from "@/lib/orbit/insights/rules";
+import { GRADE_WORD, type BlindSpot, type BriefingView, type Dot, type Evidence, type Finding, type FitRow, type Grade, type GradeKind, type ReachLine, type RenewRow, type SilentList } from "@/lib/orbit/insights/briefing";
+import { NO_MESSAGE_SHOWN, PAST_RENEWAL_SHOWN } from "@/lib/orbit/insights/rules";
 import type { AsideLine } from "@/lib/orbit/insights/settle";
 import { cn } from "@/lib/utils/cn";
 
@@ -264,6 +264,8 @@ function EvidenceView({ evidence: e, grades, notes, asides, shortlisting, settli
             <FitRows rows={withHeld(e.rows, shortlisting.held)} shortlisting={shortlisting} settling={settling} />
           </section>
         </>
+      ) : e.kind === "continuity" ? (
+        <ContinuityEvidence evidence={e} settling={settling} />
       ) : (
         <AskingEvidence evidence={e} settling={settling} />
       )}
@@ -531,6 +533,115 @@ function Silent({ list, settling }: { list: SilentList; settling: Settling }) {
         </button>
       ) : null}
     </section>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Continuity
+// ---------------------------------------------------------------------------
+
+const pct = (x: number): string => `${(x * 100).toFixed(3)}%`;
+
+/** One bar for each person, on one axis. The bars and lines are hidden from a screen reader, which reads the end date and the sentence under the name. */
+function ContinuityEvidence({ evidence: e, settling }: { evidence: Extract<Evidence, { kind: "continuity" }>; settling: Settling }) {
+  const line = "absolute -inset-y-px w-px";
+  return (
+    <>
+      <section>
+        <h3 className={subhead}>{e.heading}</h3>
+        <p className={cn(small, "flex flex-wrap items-center gap-x-5 gap-y-1 pt-1.5")}>
+          <span className="inline-flex items-center gap-2">
+            <span aria-hidden="true" className="h-3.5 w-px bg-orbit-ink" />
+            {e.today}
+          </span>
+          <span className="inline-flex items-center gap-2">
+            <span aria-hidden="true" className="h-3.5 w-0 border-l border-dashed border-orbit-gold" />
+            {e.mark.label}
+          </span>
+          {e.rows.some((r) => r.gold) ? (
+            <span className="inline-flex items-center gap-2">
+              <span aria-hidden="true" className="h-[7px] w-[18px] bg-orbit-gold" />
+              Ends within a year
+            </span>
+          ) : null}
+        </p>
+        <div aria-hidden="true" className="relative mt-2 h-6 max-[720px]:hidden min-[721px]:ml-[calc(40%+24px)] min-[721px]:mr-[146px]">
+          {e.years.map((y) => (
+            <span key={y.year} className={cn("absolute bottom-1 font-orbit-mono text-[11.5px] text-orbit-muted", y.x > 0.9 ? "-translate-x-full" : "-translate-x-1/2")} style={{ left: pct(y.x) }}>
+              {y.year}
+            </span>
+          ))}
+        </div>
+        <ul className="border-t border-orbit-line">
+          {e.rows.map((r) => (
+            <RenewPerson key={r.id} row={r} settling={settling}>
+              <div className="flex min-w-0 flex-col justify-center gap-1.5 self-stretch max-[720px]:pb-3 min-[721px]:flex-row min-[721px]:items-center min-[721px]:gap-3">
+                <div aria-hidden="true" className="relative min-h-[26px] flex-1 min-[721px]:self-stretch">
+                  {e.years.map((y) => (
+                    <span key={y.year} className={cn(line, "bg-orbit-rule")} style={{ left: pct(y.x) }} />
+                  ))}
+                  <span className={cn("absolute left-0 top-1/2 h-[7px] -translate-y-1/2", r.gold ? "bg-orbit-gold" : "bg-orbit-blue/70")} style={{ width: pct(r.x) }} />
+                  <span className={cn(line, "left-0 bg-orbit-ink")} />
+                  <span className="absolute -inset-y-px w-0 border-l border-dashed border-orbit-gold" style={{ left: pct(e.mark.x) }} />
+                </div>
+                <p className={cn("flex-none text-[14px] min-[721px]:w-[134px]", r.gold ? "font-semibold text-orbit-gold" : "text-orbit-text")}>{r.label}</p>
+              </div>
+            </RenewPerson>
+          ))}
+        </ul>
+      </section>
+      <RenewList heading="Already past the last date without a gap" rows={e.past} settling={settling} />
+      <RenewList heading="Ending too, with no standard renewal date" rows={e.undated} settling={settling} />
+    </>
+  );
+}
+
+function RenewList({ heading, rows, settling }: { heading: string; rows: RenewRow[]; settling: Settling }) {
+  const [shown, setShown] = useState(PAST_RENEWAL_SHOWN);
+  if (!rows.length) return null;
+  return (
+    <section>
+      <h3 className={subhead}>{heading}</h3>
+      <ul className="mt-2 border-t border-orbit-line">
+        {rows.slice(0, shown).map((r) => (
+          <RenewPerson key={r.id} row={r} settling={settling} />
+        ))}
+      </ul>
+      {rows.length > shown ? (
+        <button type="button" onClick={() => setShown((n) => n + PAST_RENEWAL_SHOWN)} className={action}>
+          Show more
+        </button>
+      ) : null}
+    </section>
+  );
+}
+
+/** One person whose awards are ending, here and in Ahead. `children` is their bar, where there is one. */
+export function RenewPerson({ row: r, settling, children }: { row: RenewRow; settling: Settling; children?: ReactNode }) {
+  return (
+    <li className="border-b border-orbit-rule">
+      <Settleable target={r.target} settling={settling} about={`${r.name}, funding continuity`}>
+        {({ control, panel }) => (
+          <>
+            <div className={cn("grid gap-x-6", children ? "min-[721px]:grid-cols-[40%_minmax(0,1fr)]" : "min-[721px]:grid-cols-[minmax(0,1fr)_auto]")}>
+              <div className="min-w-0 py-2">
+                <PersonName href={r.href}>{r.name}</PersonName>
+                <p className={small}>{r.role}</p>
+                <p className="pt-0.5 text-[14px] leading-[1.5] text-orbit-text">
+                  {r.awards}
+                  {!children && r.gap ? ` ${r.gap}` : null}
+                </p>
+                {r.fact ? <p className="text-[14px] leading-[1.5] text-orbit-text">{r.fact}</p> : null}
+                <Back>{r.back}</Back>
+                {children ? control : null}
+              </div>
+              {children ?? <div className="min-[721px]:pt-2">{control}</div>}
+            </div>
+            {panel ? <div className="max-w-[680px] pb-2">{panel}</div> : null}
+          </>
+        )}
+      </Settleable>
+    </li>
   );
 }
 

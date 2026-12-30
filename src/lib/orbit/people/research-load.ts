@@ -15,13 +15,14 @@ import type { OrbitContext } from "@/lib/orbit/context";
 import { FIXTURE_COMMUNITIES, FIXTURE_PEOPLE } from "@/lib/orbit/fixtures/data";
 import { fixtureCorrections } from "@/lib/orbit/fixtures/record";
 import { fixtureResearch } from "@/lib/orbit/fixtures/research";
-import { readAtlasList, readAtlasRecord } from "@/lib/orbit/people/atlas-source";
+import { readAtlasList, readAtlasRecord, readAtlasRunning } from "@/lib/orbit/people/atlas-source";
 import type { FingerprintPerson } from "@/lib/orbit/atlas/geometry";
+import type { AwardFacts } from "@/lib/orbit/people/profile";
 import { withProfileColors } from "@/lib/orbit/people/profile-colors";
 import { buildResearch, listResearch, type ListResearch, type ResearchRecord, type ResearchView } from "@/lib/orbit/people/research";
 import { recordOn } from "@/lib/orbit/record/on";
 import { applyCorrections, type Applied } from "@/lib/orbit/record/rules";
-import { readTeamCorrections } from "@/lib/orbit/record/store";
+import { readPeopleWithAwardCorrections, readTeamCorrections } from "@/lib/orbit/record/store";
 import { createServiceRoleClient } from "@/lib/supabase/admin-service";
 import { createClient } from "@/lib/supabase/server";
 
@@ -94,4 +95,26 @@ export async function loadPeopleResearch(context: OrbitContext): Promise<{ resea
   }
   const research = await readAtlasList(createClient(), context.today);
   return { research: research ?? new Map(), read: research != null };
+}
+
+/**
+ * Everyone's awards still running, for Insights, by person id. Where a
+ * person corrected an award under this office's link, the correction is laid
+ * over it as on their own page (`loadResearch`), so an end date is the same
+ * in both places. Someone whose corrected awards cannot be read is null, not
+ * known, rather than shown with the date they corrected. Null when
+ * Prospera's copy of Atlas could not be read.
+ */
+export async function loadRunningAwards(context: OrbitContext): Promise<Map<string, readonly AwardFacts[] | null> | null> {
+  if (context.fixtures) return new Map(FIXTURE_PEOPLE.flatMap((p) => { const r = fixtureResearch(p.id); return r ? [[p.id, r.grants] as const] : []; }));
+  const db = createClient();
+  const running: Map<string, readonly AwardFacts[] | null> | null = await readAtlasRunning(db);
+  const admin = running && recordOn() ? createServiceRoleClient() : null;
+  if (!running || !admin) return running;
+  const corrected = (await readPeopleWithAwardCorrections(admin, context.team.id)).filter((id) => running.has(id));
+  await Promise.all(corrected.map(async (id) => {
+    const [answer, made] = await Promise.all([readAtlasRecord(db, id), readTeamCorrections(admin, context.team.id, id)]);
+    running.set(id, answer.state === "ready" ? applyCorrections(answer.record, made, { who: null, today: context.today }).record.grants : null);
+  }));
+  return running;
 }

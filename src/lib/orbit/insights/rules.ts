@@ -90,7 +90,7 @@ export const NO_MESSAGE_SHOWN = 40;
 // Continuity (3.5)
 // ---------------------------------------------------------------------------
 
-/** How many people already past the last date without a gap are listed. */
+/** How many people already past the last date without a gap are listed at first. */
 export const PAST_RENEWAL_SHOWN = 8;
 
 // ---------------------------------------------------------------------------

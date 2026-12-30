@@ -35,6 +35,7 @@ import {
   UNASKED_MIN,
   YEAR_SHOWN_MONTHS,
 } from "@/lib/orbit/insights/rules";
+import { continuityOf, type Awards, type Continuity } from "@/lib/orbit/insights/continuity";
 import { asideLine, noveltyOf, scopeKeyOf, seenMark, settleReader, signatureOf, standsAside, type AsideLine, type Item, type SetAside, type Settle, type SettleReader, type SettleTarget } from "@/lib/orbit/insights/settle";
 import { timingOf } from "@/lib/orbit/opportunity/model";
 import { oppAddress } from "@/lib/orbit/opportunities/address";
@@ -42,6 +43,10 @@ import { listedOpen, type CatalogNotice } from "@/lib/orbit/opportunities/catalo
 import { factsLine } from "@/lib/orbit/opportunities/model";
 import { isParentAnnouncement } from "@/lib/orbit/opportunities/parent";
 import { DEFAULT_REQUEST } from "@/lib/orbit/opportunities/request";
+import type { RenewalCycle } from "@/lib/orbit/people/nih-dates";
+import type { OwnAward } from "@/lib/orbit/people/profile";
+import { RENEWAL_WINDOW_MONTHS, SOON_DAYS } from "@/lib/orbit/people/profile-rules";
+import { RUNWAY_CAVEAT } from "@/lib/orbit/people/research";
 import { ORBIT_ROOT, opportunityHref, personHref, withCommunity } from "@/lib/orbit/paths";
 import { matchHref } from "@/lib/orbit/pipeline/model";
 import { campusBlock, type CampusCheck, type PublishedOverlay } from "@/lib/orbit/opportunity/campus";
@@ -55,10 +60,10 @@ import { matchKey } from "@/lib/review/decisions";
 // What the page can ask for. It lives in the address.
 // ---------------------------------------------------------------------------
 
-/** The lenses that are built, in the order findings that tie are listed. Teams, Continuity and Positioning come with their steps. */
-export const LENSES = ["unasked", "attention"] as const;
+/** The lenses that are built, in the order of their chips. Teams and Positioning come with their steps. */
+export const LENSES = ["continuity", "unasked", "attention"] as const;
 export type Lens = (typeof LENSES)[number];
-export const LENS_WORD: Record<Lens, string> = { unasked: "Unasked fits", attention: "Attention" };
+export const LENS_WORD: Record<Lens, string> = { continuity: "Continuity", unasked: "Unasked fits", attention: "Attention" };
 
 export type PeriodMonths = (typeof PERIOD_MONTHS)[number];
 export type BriefingRequest = { lens: Lens | null; funder: string | null; months: PeriodMonths };
@@ -143,6 +148,8 @@ export type BriefingFacts = {
   watched: { total: number; nobody: ReadonlyArray<{ id: string; title: string; date: string }>; unassessed: number; unknown: number } | null;
   /** The forecasts this team watches. Null when that could not be read. */
   watching: ReadonlySet<string> | null;
+  /** Everyone's NIH awards still running. */
+  awards: Awards;
   /** What the team set aside here, and what this viewer last saw. */
   settle: Settle;
   /** The day Atlas was last copied. */
@@ -187,7 +194,25 @@ export type AskedRow = { id: string; name: string; href: string | null; role: st
 export type AlsoRow = { id: string; name: string; href: string | null; role: string; line: string; last: string } & Part;
 export type SilentList = { heading: string; rows: Array<{ id: string; name: string; href: string | null; open: string } & Part> };
 
+/** One person whose own NIH awards all end inside the renewal window. */
+export type RenewRow = {
+  id: string;
+  name: string;
+  href: string | null;
+  role: string;
+  /** "R01 ends Mar 31, 2027.", once for each of their own awards still running. */
+  awards: string;
+  /** The gap after the last one, as their own page words it. */
+  gap: string | null;
+  /** An application the office is already working on with them, from Outreach. */
+  fact: string | null;
+  end: string;
+} & Part;
+/** One bar from today to the day the last award ends, as a share of the drawing. `gold` ends within a year. */
+export type RunwayRow = RenewRow & { x: number; label: string; gold: boolean };
+
 export type Evidence =
+  | { kind: "continuity"; heading: string; today: string; years: Array<{ year: string; x: number }>; mark: { x: number; label: string }; rows: RunwayRow[]; past: RenewRow[]; undated: RenewRow[] }
   | { kind: "unasked"; reach: ReachLine[]; heading: string; rows: FitRow[] }
   | { kind: "asking"; heading: string; people: AskedRow[]; also: { rows: AlsoRow[]; more: string | null } | null; silent: SilentList | null };
 
@@ -259,6 +284,7 @@ export const UNREAD = {
   standing: "Where people stand on each notice could not be read just now, so nothing here says who has not been asked.",
   cutShort: "There were more assessments than one read holds, so there may be more.",
   internal: "Internal deadlines could not be read just now, so the dates here are the sponsors’.",
+  awards: "NIH awards could not be read just now, so nothing here is about when they end.",
   settle: "What your team set aside could not be read just now, so it is listed here again.",
   nobody: "Nobody is listed in this community yet.",
 } as const;
@@ -667,6 +693,12 @@ export function buildAsking(given: BriefingFacts, request: Pick<BriefingRequest,
   }
   if (beside.size) why.push(`For the notices they were asked about, ${facts.cutShort ? "at least " : ""}${word(beside.size)} other ${beside.size === 1 ? "person was" : "people were"} in range and ${beside.size === 1 ? "was" : "were"} not asked.`);
 
+  // Someone set aside in Continuity is in hand, so it is not said of them here.
+  const ending = new Map([...splitRenewals(facts).all].map((r) => [r.person.id, r.at.last.end]));
+  const both = lean.people.filter((c) => ending.has(c.personId)).sort((a, b) => ending.get(a.personId)!.localeCompare(ending.get(b.personId)!));
+  if (both.length === 1) why.push(`${nameOf(both[0]!.personId)}, asked ${word(both[0]!.asks)} times, has an NIH award ending in ${monthOf(ending.get(both[0]!.personId)!)}.`);
+  else if (both.length) why.push(`${Word(both.length)} of them have NIH awards of their own that all end within ${RENEWAL_WINDOW_MONTHS} months, the first in ${monthOf(ending.get(both[0]!.personId)!)}.`);
+
   why.push(...asideWhy);
 
   const standsOf = (last: SentAsk): string => {
@@ -710,6 +742,170 @@ export function buildAsking(given: BriefingFacts, request: Pick<BriefingRequest,
       silent,
     },
     notes: ["Asking the same people often is not wrong in itself. It is here so the choice is a choice.", ...filtered],
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Continuity (3.5)
+// ---------------------------------------------------------------------------
+
+const SHORT = MONTHS.map((m) => m.slice(0, 3));
+/** Pure. "Nov 2027". */
+const monthOf = (iso: string): string => `${SHORT[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
+const yearDay = (iso: string): string => `${shortDate(iso)}, ${iso.slice(0, 4)}`;
+/** Pure. Everyone's awards, where they were read. */
+const awardsOf = (facts: BriefingFacts) => (typeof facts.awards === "object" ? facts.awards : null);
+export const awardsKnown = (facts: BriefingFacts): boolean => Boolean(facts.people && awardsOf(facts));
+
+export type Renewer = { person: BriefingPerson; at: Continuity };
+export type RenewalGroup = { by: RenewalCycle; people: Renewer[] };
+type SplitRenewals = {
+  /** Everyone below, less those set aside. */
+  all: Renewer[];
+  /** By the last renewal date without a gap, the nearest first. */
+  groups: RenewalGroup[];
+  /** Every date still ahead leaves a gap. */
+  past: Renewer[];
+  /** Their last award is of a type with no renewal date here. */
+  undated: Renewer[];
+  held: Map<string, SetAside>;
+  back: Map<string, string>;
+};
+
+const renewItem = (r: Renewer): Item => ({ id: `renew:${r.person.id}`, day: r.at.last.end });
+
+/** Pure. The people in scope whose own NIH awards all end inside the renewal window, by the last date a renewal could be sent without a gap, and the ones this team set aside. */
+export function splitRenewals(facts: BriefingFacts): SplitRenewals {
+  const out: SplitRenewals = { all: [], groups: [], past: [], undated: [], held: new Map(), back: new Map() };
+  const awards = awardsOf(facts);
+  if (!awards) return out;
+  const reader = settleReader(facts.settle);
+  for (const person of facts.people ?? []) {
+    const at = continuityOf(awards.get(person.id), facts.today);
+    if (!at) continue;
+    const { held, back } = standsAside(reader.part("continuity", { kind: "person", id: person.id }), [renewItem({ person, at })], facts.today);
+    if (held) out.held.set(person.id, held);
+    else out.all.push({ person, at });
+    if (back) out.back.set(person.id, back);
+  }
+  out.all.sort((a, b) => a.at.last.end.localeCompare(b.at.last.end) || a.person.name.localeCompare(b.person.name));
+  for (const r of out.all) {
+    const { by, gap } = r.at;
+    if (by) {
+      const group = out.groups.find((g) => g.by.due === by.due);
+      if (group) group.people.push(r);
+      else out.groups.push({ by, people: [r] });
+    } else (gap ? out.past : out.undated).push(r);
+  }
+  out.groups.sort((a, b) => a.by.due.localeCompare(b.by.due));
+  return out;
+}
+
+const renewAsides = (facts: BriefingFacts, held: ReadonlyMap<string, SetAside>): AsideLine[] => (facts.people ?? []).flatMap((p) => (held.has(p.id) ? [asideLine(held.get(p.id)!, p.name, facts.today)] : []));
+
+const investigators = (n: number): string => (n === 1 ? "investigator" : "investigators");
+const awardLine = (a: OwnAward): string => `${a.types.join(" / ") || "An NIH award"} ends ${yearDay(a.end)}.`;
+
+/** Pure. "Six investigators would need to renew by Mar 5 to avoid a gap in NIH funding." */
+export const renewalHeadline = (g: RenewalGroup, facts: BriefingFacts, months: number): string =>
+  `${Word(g.people.length)} ${investigators(g.people.length)}${facts.community ? ` in ${facts.community.label}` : ""} would need to renew by ${dateIn(g.by.due, facts.today, months)} to avoid a gap in NIH funding.`;
+
+/** Pure. When their awards end, and when a renewal sent on the date can start. */
+export function renewalWhy(g: RenewalGroup, facts: BriefingFacts, months: number): string {
+  const ends = g.people.map((r) => r.at.last.end).sort();
+  const [first, last] = [monthOf(ends[0]!), monthOf(ends[ends.length - 1]!)];
+  const starts = g.by.starts.map((s) => `${MONTHS[Number(s.slice(5, 7)) - 1]}`).join(" or ");
+  return `${g.people.length === 1 ? "The last NIH award of their own ends" : "The last NIH awards of their own end"} ${first === last ? `in ${first}` : `between ${first} and ${last}`}. A renewal sent on ${dateIn(g.by.due, facts.today, months)} can start in ${starts} ${g.by.starts[0]!.slice(0, 4)}.`;
+}
+
+/** Pure. The day work on a renewal would usually start. An R01 or U01 is a large application. */
+export const renewalStart = (by: RenewalCycle, facts: BriefingFacts): string => startByOf(by.due, "large", facts.calendar);
+
+/** Pure. One person as both views list them. The link opens their own Funding section, which holds the same dates. */
+export function renewRow(r: Renewer, facts: BriefingFacts, back: ReadonlyMap<string, string>): RenewRow {
+  const slug = slugOf(facts);
+  const { person: p, at } = r;
+  // Developing and Submitted are facts from Outreach. Neither is taken to be a renewal.
+  const working = Array.from(facts.stands).flatMap(([key, state]) => {
+    const [noticeId, personId] = key.split(":") as [string, string];
+    const title = facts.notices?.get(noticeId)?.title;
+    return personId === p.id && (state === "developing" || state === "submitted") ? [`${STATE_WORD[state]} in Outreach: ${title ?? "a notice that is no longer listed"}.`] : [];
+  });
+  return {
+    id: p.id,
+    name: p.name,
+    href: p.page === false ? null : withCommunity(`${ORBIT_ROOT}/people/${p.id}?tab=funding`, slug),
+    role: roleOf(p, facts),
+    awards: at.running.map(awardLine).join(" "),
+    gap: at.gap,
+    fact: working.sort().join(" ") || null,
+    end: at.last.end,
+    target: facts.settle.state === "ready" ? { key: `continuity:${scopeKey(facts)}`, subject: { kind: "person", id: p.id }, signature: signatureOf([renewItem(r)]) } : null,
+    back: back.get(p.id) ?? null,
+  };
+}
+
+/** Pure. The finding, or null when no renewal date without a gap falls in the period, or awards could not be read. */
+export function buildContinuity(facts: BriefingFacts, request: Pick<BriefingRequest, "funder" | "months">): Draft | null {
+  const { groups, past, undated, held, back } = splitRenewals(facts);
+  const [near, ...later] = groups;
+  if (!near || near.by.due > monthsOn(facts.today, request.months)) return null;
+  const slug = slugOf(facts);
+  const { months } = request;
+  const { today } = facts;
+  const due = dateIn(near.by.due, today, months);
+  const start = renewalStart(near.by, facts);
+  const n = near.people.length;
+  const row = (r: Renewer) => renewRow(r, facts, back);
+
+  const why = [renewalWhy(near, facts, months)];
+  if (past.length) why.push(`${Word(past.length)} more ${past.length === 1 ? "is" : "are"} already past that point: their awards end before a renewal sent on the next date could start.`);
+  if (held.size) why.push(asideCount(held.size));
+
+  // The drawing runs from today to the last end date in it.
+  const ends = near.people.map((r) => r.at.last.end).sort();
+  const span = calendarDaysBetween(today, ends[ends.length - 1]!);
+  const x = (iso: string) => calendarDaysBetween(today, iso) / span;
+  const years: Array<{ year: string; x: number }> = [];
+  for (let y = Number(today.slice(0, 4)) + 1; `${y}-01-01` <= ends[ends.length - 1]!; y++) years.push({ year: String(y), x: x(`${y}-01-01`) });
+
+  // Whoever is past the date is part of what was set aside. Later dates are not: each is a finding when its turn comes.
+  const items = [...near.people, ...past].map(renewItem);
+  return {
+    key: `continuity:${scopeKey(facts)}`,
+    items,
+    signature: signatureOf(items, { until: [...ends, ...past.map((r) => r.at.last.end)].sort().pop() }),
+    asides: renewAsides(facts, held),
+    lens: "continuity",
+    figure: { value: String(n), label: `Renew by ${due}`, amber: calendarDaysBetween(today, start) <= SOON_START_DAYS },
+    overline: "Funding continuity · NIH awards on record",
+    headline: renewalHeadline(near, facts, months),
+    why,
+    grades: [
+      { kind: "record", short: "Award end dates from NIH RePORTER", text: "Award end dates, as NIH RePORTER lists them." },
+      { kind: "inferred", short: "The last date without a gap", text: "The last date without a gap, worked out from NIH’s standard renewal dates and earliest start dates." },
+      { kind: "absent", short: "Renewals under review, other funders", text: "Whether a renewal is being prepared or is under review. A no-cost extension. Money from foundations or industry." },
+    ],
+    because: { lead: null, reason: start < today ? `because the date is fixed, and the usual start for an application this size was ${dateIn(start, today, months)}.` : `because the date is fixed, and an application this size usually starts by ${dateIn(start, today, months)}.` },
+    start,
+    careful: false,
+    evidence: {
+      kind: "continuity",
+      heading: "When their last award ends",
+      today: `Today, ${shortDate(today)}`,
+      years,
+      mark: { x: x(near.by.due), label: `${due}, the last renewal date without a gap` },
+      rows: near.people.map((r) => ({ ...row(r), x: x(r.at.last.end), label: `Ends ${yearDay(r.at.last.end)}`, gold: calendarDaysBetween(today, r.at.last.end) < SOON_DAYS })),
+      past: past.map(row),
+      undated: undated.map(row),
+    },
+    notes: [
+      "These are people whose own NIH awards on record all end inside the window.",
+      "A no-cost extension keeps an award open and adds no money.",
+      ...later.map((g) => `${Word(g.people.length)} more ${g.people.length === 1 ? "has" : "have"} until ${dateIn(g.by.due, today, months)}.`),
+      ...(request.funder ? ["This finding counts NIH awards, whichever funder is chosen."] : []),
+    ],
+    move: { label: "See these on the calendar", href: withCommunity(`${ORBIT_ROOT}/landscape?view=ahead${months > DEFAULT_PERIOD_MONTHS ? `&months=${months}` : ""}`, slug) },
   };
 }
 
@@ -793,6 +989,13 @@ export function buildBlindSpots(facts: BriefingFacts): BlindSpot[] {
     const n = open.filter((o) => o.foundation).length;
     add("foundations", n, `foundation or industry ${n === 1 ? "notice is" : "notices are"} in the catalog. ${n ? "The rest are federal." : "Every count of open funding here is a count of federal notices."}`);
   }
+  // An award that could not be read, or was never loaded, is not known. It is never none.
+  const awards = awardsOf(facts);
+  if (awards && facts.people) {
+    out.push({ key: "awards", count: null, text: RUNWAY_CAVEAT, link: null, list: [] });
+    const n = facts.people.filter((p) => !awards.get(p.id)).length;
+    if (n) add("no-awards", n, `${n === 1 ? "investigator’s NIH awards are" : "investigators’ NIH awards are"} not loaded, so nothing here says when they end.`);
+  } else if (!awards) out.push({ key: "awards", count: null, text: "Awards and papers together could not be read.", link: null, list: [] });
   out.push({ key: "mail", count: null, text: "Only mail sent from Prospera, or logged in it, is counted.", link: null, list: [] });
   return out;
 }
@@ -810,12 +1013,12 @@ export function buildBriefing(facts: BriefingFacts, asked: BriefingRequest, ahea
   const request: BriefingRequest = { ...asked, funder: asked.funder && funders.includes(asked.funder) ? asked.funder : null };
 
   const empty = facts.people != null && facts.people.length === 0;
-  const drafts = empty ? [] : [buildUnasked(facts, request), buildAsking(facts, request)].filter((d): d is Draft => d != null);
+  const drafts = empty ? [] : [buildUnasked(facts, request), buildAsking(facts, request), buildContinuity(facts, request)].filter((d): d is Draft => d != null);
   const reader = settleReader(facts.settle);
   const seen = facts.settle.state === "ready" ? facts.settle.seen : null;
   // What was seen is noted for the view as it opens, so only that view is compared with it.
   const asOpened = !request.funder && request.months === DEFAULT_PERIOD_MONTHS;
-  const judged = drafts.map((d) => ({ ...d, ...standsAside(reader.whole(d.key), d.items, facts.today, d.lens === "attention" || datesKnown(facts)) }));
+  const judged = drafts.map((d) => ({ ...d, ...standsAside(reader.whole(d.key), d.items, facts.today, d.lens !== "unasked" || datesKnown(facts)) }));
   const listed = judged.filter((d) => !d.held);
   const findings: Finding[] = [];
   const settled: BriefingView["settled"] = [];
@@ -831,11 +1034,11 @@ export function buildBriefing(facts: BriefingFacts, asked: BriefingRequest, ahea
       target: reader.ready ? { key: d.key, subject: null, signature } : null,
       back,
       // A count that is only "at least" cannot be said to have changed.
-      novelty: back || !asOpened || facts.cutShort ? null : noveltyOf(d.key, items, seen),
+      novelty: back || !asOpened || (facts.cutShort && d.lens !== "continuity") ? null : noveltyOf(d.key, items, seen),
     });
   }
   const without = (lens: Lens) => !empty && (!request.lens || request.lens === lens) && !drafts.some((d) => d.lens === lens);
-  const loose = [...(without("unasked") ? fitAsides(splitFits(facts, request), facts.today) : []), ...(without("attention") && facts.messages ? peopleAsides(facts) : [])];
+  const loose = [...(without("unasked") ? fitAsides(splitFits(facts, request), facts.today) : []), ...(without("attention") && facts.messages ? peopleAsides(facts) : []), ...(without("continuity") ? renewAsides(facts, splitRenewals(facts).held) : [])];
 
   const unread: string[] = [];
   if (empty) unread.push(facts.community?.slug ? UNREAD.nobody : "Nobody is on file yet.");
@@ -847,15 +1050,17 @@ export function buildBriefing(facts: BriefingFacts, asked: BriefingRequest, ahea
   if (!facts.messages && facts.standingRead && !findings.some((f) => f.lens === "unasked")) unread.push(UNREAD.messages);
   if (facts.cutShort && !findings.some((f) => f.lens === "unasked")) unread.push(UNREAD.cutShort);
   if (!facts.internal) unread.push(UNREAD.internal);
+  if (facts.awards === null) unread.push(UNREAD.awards);
   if (facts.settle.state === "unread") unread.push(UNREAD.settle);
 
-  const blind = !facts.people || !facts.notices || !facts.standingRead || !facts.messages || facts.matching === "unavailable" || facts.cutShort;
+  const blind = !facts.people || !facts.notices || !facts.standingRead || !facts.messages || facts.matching === "unavailable" || facts.awards === null || facts.cutShort;
   // A lens with nothing under it counts zero only when everything it needs was read.
   const known: Record<Lens, boolean> = {
+    continuity: awardsKnown(facts),
     unasked: Boolean(facts.people && facts.notices && facts.standingRead && facts.matching === "ready" && !facts.cutShort),
     attention: Boolean(facts.people && facts.messages),
   };
-  const countUnder = (lens: Lens | null) => listed.filter((d) => !lens || d.lens === lens).length || (empty || (lens ? known[lens] : LENSES.every((l) => known[l])) ? 0 : null);
+  const countUnder = (lens: Lens | null) => listed.filter((d) => !lens || d.lens === lens).length || (empty || (lens ? known[lens] : LENSES.every((l) => known[l] || (l === "continuity" && facts.awards === "off"))) ? 0 : null);
   return {
     view: "briefing",
     headline: !findings.length && blind ? NOT_READ_IN_FULL : briefingHeadline(findings.length, settled.length + loose.length),
@@ -874,7 +1079,7 @@ export function buildBriefing(facts: BriefingFacts, asked: BriefingRequest, ahea
     findings,
     settled,
     loose,
-    seen: facts.settle.state === "ready" && asOpened && !request.lens && !facts.cutShort && known.attention && (known.unasked || facts.matching === "not_set_up") ? { scope: scopeKey(facts), findings: Object.fromEntries(drafts.map((d) => [d.key, seenMark(d.items)])) } : null,
+    seen: facts.settle.state === "ready" && asOpened && !request.lens && !facts.cutShort && known.attention && facts.awards !== null && (known.unasked || facts.matching === "not_set_up") ? { scope: scopeKey(facts), findings: Object.fromEntries(drafts.map((d) => [d.key, seenMark(d.items)])) } : null,
     order: findings.length ? ORDER_NOTE : null,
     blind: buildBlindSpots(facts),
   };

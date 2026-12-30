@@ -75,6 +75,10 @@ describe("setting aside", () => {
     await setAsideAction({ ...whole, subject: { kind: "pair", id }, note: " " });
     expect(db.tables[ASIDE]!.at(-1)).toMatchObject({ subject_kind: "pair", subject_id: id, note: null });
   });
+  it("keeps one person's funding, by their id", async () => {
+    await setAsideAction({ ...whole, key: "continuity:all", subject: { kind: "person", id: uid(101) }, signature: signatureOf([{ id: `renew:${uid(101)}`, day: "2027-08-31" }]) });
+    expect(db.tables[ASIDE]!.at(-1)).toMatchObject({ finding_key: "continuity:all", subject_kind: "person", subject_id: uid(101) });
+  });
   it("refuses a name where an id belongs, an unknown reason, and a long note", async () => {
     for (const bad of [{ subject: { kind: "person", id: "Maya Chen" } }, { reason: "because" }, { note: "x".repeat(301) }, { key: "Maya Chen" }, { signature: "Maya Chen" }]) expect(await setAsideAction({ ...whole, ...bad } as never)).toEqual({ ok: false, error: "Invalid request." });
     expect(db.writes).toEqual([]);
