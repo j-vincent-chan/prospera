@@ -37,6 +37,22 @@ vi.mock("@/app/actions/orbit-today-actions", () => ({
   undoTodayStageAction: stand("undoStage"),
 }));
 vi.mock("@/app/actions/orbit-write-actions", () => ({ openComposerAction: stand("open"), sendMessageAction: stand("send"), sendFollowUpAction: stand("sendReply"), recordAnswerAction: stand("answer") }));
+vi.mock("@/app/actions/orbit-match-actions", () => ({ shortlistMatchAction: stand("matchShortlist"), snoozeMatchAction: stand("matchSnooze"), setAsideMatchAction: stand("matchAside"), bringBackMatchAction: stand("matchBack") }));
+/** The panel's own read, from the invented notice's page. */
+vi.mock("@/app/actions/orbit-raise-actions", async () => {
+  const { fixturePageFacts } = await import("@/lib/orbit/fixtures/opportunity");
+  const { buildOpportunityPage } = await import("@/lib/orbit/opportunity/model");
+  const { matchEvidenceOf } = await import("@/lib/orbit/people/raise-facts");
+  return {
+    loadMatchEvidenceAction: async (input: { investigatorId: string; opportunityId: string }) => {
+      world.calls.push(["evidence", input]);
+      const facts = fixturePageFacts(input.opportunityId, { community: null, includeLeads: false })!;
+      const [first] = facts.people;
+      const people = [{ ...first!, id: input.investigatorId, name: "Theo Shah", tier: "strong" as const, decision: null, recipient: null, thread: [], doNotContact: false, flag: null }];
+      return { ok: true, match: matchEvidenceOf(buildOpportunityPage({ ...facts, matching: "ready", canDecide: true, people }), input.investigatorId) };
+    },
+  };
+});
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => void (world.refreshed += 1) }) }));
 
 import { MorningScreen } from "@/components/orbit/morning/morning-screen";
@@ -102,13 +118,14 @@ const type = (el: HTMLInputElement | HTMLTextAreaElement, value: string) =>
     el.dispatchEvent(new Event("input", { bubbles: true }));
   });
 const escape = () => act(async () => void document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+const dialog = () => document.body.querySelector<HTMLElement>('[role="dialog"]');
 const row = (host: ParentNode, key: string) => host.querySelector<HTMLElement>(`[data-n="${id(key)}"]`)!;
 const editor = (host: ParentNode, key: string) => host.querySelector<HTMLElement>(`[data-ed="${id(key)}"]`);
 const note = (host: ParentNode, key: string) => editor(host, key)!.querySelector("textarea")!;
 const choose = (host: ParentNode, key: string, word: string) => press(Array.from(editor(host, key)!.querySelectorAll("label")).find((l) => text(l) === word)!.querySelector("input")!);
 const open = (host: ParentNode, key: string) => press(named(row(host, key), /note and actions$/i));
 const called = (name: string) => world.calls.filter(([n]) => n === name).map(([, input]) => input);
-const writes = () => world.calls.filter(([n]) => n !== "compare").map(([n]) => n);
+const writes = () => world.calls.filter(([n]) => n !== "compare" && n !== "evidence").map(([n]) => n);
 const toasts = () => Array.from(document.body.querySelectorAll('[role="status"], [role="alert"]')).map(text).join(" | ");
 const primaries = (host: ParentNode) => Array.from(host.querySelectorAll("button, a")).filter((b) => b.className.split(" ").includes("bg-orbit-act")).map(text);
 const order = (host: ParentNode) => Array.from(host.querySelectorAll("[data-n]")).map((n) => n.getAttribute("data-n"));
@@ -251,7 +268,11 @@ describe("check 3: outreach waits for the program", () => {
     expect(text(panel)).toMatch(/Outreach on hold\./);
     expect(text(panel)).toMatch(why);
     expect(has(panel, /question|message/i)).toBe(false);
-    expect(has(panel, /See evidence/)).toBe(true);
+    // The evidence can be read, and nothing decided or sent from it.
+    await press(named(panel, /^Read evidence for Theo/));
+    expect(has(dialog()!, /Shortlist|Snooze|Not a fit|Write/)).toBe(false);
+    expect(text(dialog())).toMatch(/Outreach on hold\./);
+    expect(text(dialog())).toMatch(why);
   });
   it("offers no matches at all once a team is selected, and a way to correct that", async () => {
     const { host } = await mount(replied("spatial", "selected"));
@@ -265,9 +286,6 @@ describe("check 3: outreach waits for the program", () => {
   });
   it("answers in plain words, and saves a question as an action that goes to no one", async () => {
     const { host, panel } = await matches(replied("spatial", "open"));
-    await press(named(panel, /^See evidence for Theo/));
-    expect(text(panel)).toContain("Is Theo Shah a fit for Spatial maps of inflamed tissue? Close fit.".replace("? ", "?"));
-    expect(text(panel)).toContain("Fit alone does not establish interest");
     await press(named(panel, /^Draft a private question for Theo/));
     expect(primaries(host)).toEqual(["Save private question"]);
     expect(has(panel, /Write a message/)).toBe(false);
@@ -276,6 +294,39 @@ describe("check 3: outreach waits for the program", () => {
     expect(called("question")).toEqual([{ opportunityId: id("spatial"), investigatorId: person("theo").id, question: "Are you free in January?" }]);
     expect(writes()).toEqual(["question"]);
     expect(panel.querySelector("textarea")).toBeNull();
+  });
+});
+
+describe("the evidence behind a match", () => {
+  const evidence = async () => {
+    const { host } = await mount(replied("spatial", "open"));
+    await press(named(row(host, "spatial"), /^See the|^Review potential/));
+    await press(named(host.querySelector<HTMLElement>("[data-review]")!, /^Read evidence for Theo/));
+    return host;
+  };
+  it("opens the notice page's own panel over the brief, and closes back to where it was", async () => {
+    const host = await evidence();
+    expect(called("evidence")).toEqual([{ investigatorId: person("theo").id, opportunityId: id("spatial") }]);
+    expect(dialog()!.getAttribute("aria-label")).toBe("Evidence for Theo Shah");
+    expect(text(dialog())).toContain("The conversation so far");
+    await escape();
+    expect(dialog()).toBeNull();
+    expect(host.querySelector("[data-review]")).not.toBeNull();
+    expect(writes()).toEqual([]);
+  });
+  it("reads the panel and the list again after a decision", async () => {
+    await evidence();
+    await press(named(dialog()!, "Shortlist"));
+    expect(called("matchShortlist")).toMatchObject([{ opportunityId: id("spatial"), investigatorId: person("theo").id }]);
+    expect([called("evidence").length, called("compare").length]).toEqual([2, 2]);
+    expect(toasts()).toContain("Shortlisted Theo Shah. Nothing has been sent.");
+  });
+  it("opens the brief's own composer in the panel's place, and sends nothing", async () => {
+    await evidence();
+    await press(named(dialog()!, /^Write to Theo/));
+    expect(called("open")).toEqual([{ opportunityId: id("spatial"), people: [person("theo").id] }]);
+    expect(document.body.querySelectorAll('[role="dialog"]').length).toBe(1);
+    expect(called("send")).toEqual([]);
   });
 });
 

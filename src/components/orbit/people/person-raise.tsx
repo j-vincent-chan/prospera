@@ -84,8 +84,8 @@ function Records({ records }: { records: readonly RaiseRecord[] }) {
 /**
  * The evidence behind one notice of the list: what is missing, who else is
  * in range, what the notice insists on and the records the stored answer
- * cites. A general NIH notice carries its own, which its row unfolds; any
- * other notice's is read when it is asked for. The career line on Overview
+ * cites. A general NIH notice carries its own; any other notice's is read
+ * when it is asked for. The career line on Overview
  * shows it when a notice is chosen, beside what the drawing lights.
  */
 export function RaiseEvidence({ row, loaded }: { row: RaiseRow; loaded: Loaded | undefined }) {
@@ -172,24 +172,7 @@ export function RaiseEvidence({ row, loaded }: { row: RaiseRow; loaded: Loaded |
   );
 }
 
-/** What an opened general NIH notice shows: the evidence it carries, and the way to the notice. Its own page lists nobody, so there is no panel to open for it. */
-function Opened({ row }: { row: RaiseRow }) {
-  return (
-    <div className="flex flex-col gap-5 border-l-2 border-orbit-line py-1 pl-5">
-      <RaiseEvidence row={row} loaded={undefined} />
-
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-        <Link href={row.href} className={cn(quiet, "-ml-1")}>
-          Open the notice
-          <span className="sr-only"> for {row.title}</span>
-        </Link>
-      </div>
-    </div>
-  );
-}
-
-function Row({ row, firstName, open, pending, tagGeneral, onEvidence, onShortlist, onWrite }: { row: RaiseRow; firstName: string; /** A general NIH notice whose evidence is unfolded under it. */ open: boolean; pending: boolean; /** Say on the row that it is a general NIH notice: the one list has no group heading to say it. */ tagGeneral: boolean; onEvidence: (row: RaiseRow) => void; onShortlist: (row: RaiseRow) => void; onWrite: (row: RaiseRow) => void }) {
-  const panelId = useId();
+function Row({ row, firstName, pending, tagGeneral, onEvidence, onShortlist, onWrite }: { row: RaiseRow; firstName: string; pending: boolean; /** Say on the row that it is a general NIH notice: the one list has no group heading to say it. */ tagGeneral: boolean; onEvidence: (row: RaiseRow) => void; onShortlist: (row: RaiseRow) => void; onWrite: (row: RaiseRow) => void }) {
   return (
     <li data-notice={row.opportunityId} className="flex flex-col gap-3 border-t border-orbit-rule py-4">
       <div className="flex flex-wrap items-start gap-x-6 gap-y-2">
@@ -219,17 +202,12 @@ function Row({ row, firstName, open, pending, tagGeneral, onEvidence, onShortlis
               <span className="sr-only"> about {row.title}</span>
             </button>
           ) : null}
-          <button type="button" className={button} {...(row.general ? { "aria-expanded": open, "aria-controls": panelId } : {})} onClick={() => onEvidence(row)}>
-            {open ? "Hide evidence" : "Read evidence"}
+          <button type="button" className={button} onClick={() => onEvidence(row)}>
+            Read evidence
             <span className="sr-only"> for {row.title}</span>
           </button>
         </div>
       </div>
-      {row.general ? (
-        <div id={panelId} hidden={!open}>
-          {open ? <Opened row={row} /> : null}
-        </div>
-      ) : null}
     </li>
   );
 }
@@ -365,21 +343,19 @@ export function PersonRaise({ page, raise, made, leftOut, leftOutMore }: { page:
   const router = useRouter();
   const { pending, write } = useOrbitWrite();
   const [order, setOrder] = useState<"need" | "soonest">("need");
-  const [openId, setOpenId] = useState<string | null>(null);
   const [reading, setReading] = useState<EvidenceOf | null>(null);
   const [composing, setComposing] = useState<WriteRequest | null>(null);
   const headingId = useId();
   const first = page.firstName;
 
-  // A general notice carries its evidence, which unfolds under it. Any other row's opens in the panel.
-  const evidence = (row: RaiseRow) => (row.general ? setOpenId((id) => (id === row.opportunityId ? null : row.opportunityId)) : setReading({ opportunityId: row.opportunityId, title: row.title, href: row.href }));
+  const evidence = (row: RaiseRow) => setReading({ opportunityId: row.opportunityId, title: row.title, href: row.href });
 
   const pair = (row: RaiseRow) => ({ opportunityId: row.opportunityId, investigatorId: page.id });
   const back = (row: RaiseRow) => write(() => bringBackMatchAction(pair(row)), () => ({ message: `${row.title} is back under New for ${first}.` }));
   const shortlist = (row: RaiseRow) => write(() => shortlistMatchAction({ ...pair(row), label: row.label }), () => ({ message: `Shortlisted ${first} for ${row.title}. Nothing has been sent.`, undo: () => back(row) }));
   const rowsOf = (rows: RaiseRow[], tagGeneral: boolean) =>
     rows.map((row) => (
-      <Row key={row.opportunityId} row={row} firstName={first} open={row.general && openId === row.opportunityId} pending={pending} tagGeneral={tagGeneral && row.general} onEvidence={evidence} onShortlist={shortlist} onWrite={(r) => setComposing({ opportunityId: r.opportunityId, people: [page.id] })} />
+      <Row key={row.opportunityId} row={row} firstName={first} pending={pending} tagGeneral={tagGeneral && row.general} onEvidence={evidence} onShortlist={shortlist} onWrite={(r) => setComposing({ opportunityId: r.opportunityId, people: [page.id] })} />
     ));
 
   return (

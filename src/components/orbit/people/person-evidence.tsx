@@ -6,29 +6,46 @@ import { loadMatchEvidenceAction } from "@/app/actions/orbit-raise-actions";
 import { EvidencePanel } from "@/components/orbit/opportunity/evidence-panel";
 import { useMatchDecisions } from "@/components/orbit/opportunity/use-match-decisions";
 import { WriteComposer, type WriteRequest } from "@/components/orbit/write/composer";
+import { heldReadOnly, readOnlyRow } from "@/lib/orbit/opportunity/read-only";
 import type { MatchEvidence } from "@/lib/orbit/people/raise-facts";
 
-/** The notice whose evidence is open over a person's page. */
+/** The notice whose evidence is open. */
 export type EvidenceOf = { opportunityId: string; title: string; href: string };
 
 /** `again`: it is on show and being read once more, after a decision changed the record. */
 type Read = { of: string; state: "loading" } | { of: string; state: "failed"; error: string } | { of: string; state: "ready"; match: MatchEvidence; again: boolean };
 
+type Props = {
+  of: EvidenceOf | null;
+  personId: string;
+  personName: string;
+  onClose: () => void;
+  /** Why the page holds outreach on this notice. The evidence can then be read, and nothing decided or sent. */
+  hold?: string | null;
+  /** For a page with a composer of its own. Without it, one opens here in the panel's place. */
+  onWrite?: (opportunityId: string, personId: string) => void;
+  /** After a decision or its Undo went through, for a page that keeps its own list of people. */
+  onChanged?: (opportunityId: string) => void;
+};
+
 /**
- * The evidence for one person and one notice, over the person's own page. It
- * is the panel the notice's page opens, with the same decisions: this part
- * only reads what the panel shows when it is opened, and reads it again after
- * a decision, so its buttons follow the record.
+ * The evidence for one person and one notice, over a page that is not the
+ * notice's own: a person's page, and the matches on Today. It is the panel
+ * the notice's page opens, with the same decisions: this part only reads
+ * what the panel shows when it is opened, and reads it again after a
+ * decision, so its buttons follow the record.
  *
  * Writing opens the composer in the panel's place, as it does there.
  */
-export function PersonEvidence({ of, personId, personName, onClose }: { of: EvidenceOf | null; personId: string; personName: string; onClose: () => void }) {
+export function PersonEvidence({ of, personId, personName, onClose, hold = null, onWrite, onChanged }: Props) {
   const router = useRouter();
   const [read, setRead] = useState<Read | null>(null);
   const [composing, setComposing] = useState<WriteRequest | null>(null);
   const openId = of?.opportunityId ?? null;
-  const open = useRef(openId);
-  open.current = openId;
+  // The pair, not only the notice: Today can open one person after another on the same notice.
+  const pair = openId ? `${openId}:${personId}` : null;
+  const open = useRef(pair);
+  open.current = pair;
   // Only the latest read is shown: an answer that arrives after another notice was opened is dropped.
   const turn = useRef(0);
 
@@ -53,7 +70,10 @@ export function PersonEvidence({ of, personId, personName, onClose }: { of: Evid
   }, [openId, ask]);
 
   // An Undo can be pressed after the panel was closed, or with another notice open. Then there is nothing to read again.
-  const { pending, shortlist, snooze, setAside, back, recordAnswer } = useMatchDecisions(openId ?? "", (id) => (open.current === id ? ask(id) : undefined));
+  const { pending, shortlist, snooze, setAside, back, recordAnswer } = useMatchDecisions(openId ?? "", (id) => {
+    if (open.current === `${id}:${personId}`) ask(id);
+    onChanged?.(id);
+  });
 
   const now = read && read.of === openId ? read : null;
   const match = now?.state === "ready" ? now.match : null;
@@ -61,7 +81,7 @@ export function PersonEvidence({ of, personId, personName, onClose }: { of: Evid
   return (
     <>
       <EvidencePanel
-        row={match?.row ?? null}
+        row={match ? (hold ? readOnlyRow(match.row, heldReadOnly(hold)) : match.row) : null}
         waiting={of && !match ? { heading: `${personName} and ${of.title}`, name: personName, error: now?.state === "failed" ? now.error : null, href: of.href } : null}
         title={match?.title ?? ""}
         noticeUrl={match?.noticeUrl ?? null}
@@ -73,7 +93,8 @@ export function PersonEvidence({ of, personId, personName, onClose }: { of: Evid
         onSetAside={setAside}
         onBack={back}
         onWrite={(row) => {
-          if (openId) setComposing({ opportunityId: openId, people: [row.id] });
+          if (openId && onWrite) onWrite(openId, row.id);
+          else if (openId) setComposing({ opportunityId: openId, people: [row.id] });
           onClose();
         }}
         onRecordAnswer={recordAnswer}
