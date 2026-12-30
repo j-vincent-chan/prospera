@@ -235,7 +235,7 @@ describe("the career line", () => {
     }
   });
 
-  it("says how many marks are lit, and shows the same evidence a general notice's row unfolds under Opportunities", async () => {
+  it("says how many marks are lit, and shows what the stored answer says for a general notice", async () => {
     const made = invented("maya");
     const compared: number[] = [];
     const host = await mount(<Career made={made} notice={PARENT_R01} onCompare={() => compared.push(1)} />);
@@ -248,8 +248,8 @@ describe("the career line", () => {
     expect(text(panel)).toContain(row.gap!);
     for (const record of row.records!) expect(text(panel)).toContain(record.title);
     expect(asks.detail).toEqual([]);
-    // Nothing is decided from here.
-    expect(all(panel, "button").map(text)).toEqual(["Compare with other notices"]);
+    // Nothing is decided from here. The evidence opens in the same panel as for any other notice.
+    expect(all(panel, "button").map(text)).toEqual(["Compare with other notices", `Read evidence for ${row.title}`]);
     await act(async () => void panel.querySelector("button")!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
     expect(compared).toEqual([1]);
   });

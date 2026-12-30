@@ -1,14 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import type { ComparePerson } from "@/app/actions/orbit-today-actions";
 import { button, lines, overline, primary } from "@/components/orbit/opportunity/styles";
 import { AskDiscard, hint, link, plainBox, warnBox } from "@/components/orbit/morning/parts";
 import { PersonAvatar } from "@/components/orbit/person-avatar";
 import { TierMark } from "@/components/orbit/tier-mark";
 import type { MorningNotice } from "@/lib/orbit/morning/model";
-import { EVIDENCE_PARAM } from "@/lib/orbit/paths";
-import { TIER_LOOK, TIER_MEANS, type OrbitTier } from "@/lib/orbit/tiers";
+import { TIER_LOOK, type OrbitTier } from "@/lib/orbit/tiers";
 import { cn } from "@/lib/utils/cn";
 
 /** The people in range for one notice, once read. */
@@ -25,13 +23,13 @@ const COLUMNS: readonly OrbitTier[] = ["close_fit", "worth_checking", "possible_
 type Props = {
   notice: MorningNotice;
   review: Review;
-  evidence: ReadonlySet<string>;
   questions: Readonly<Record<string, QuestionDraft>>;
   /** The question whose Save is the page's one primary button. */
   main: string | null;
   pending: boolean;
   keyOf: (personId: string) => string;
-  onEvidence: (key: string) => void;
+  /** Opens the evidence panel for this person, over the page. */
+  onEvidence: (person: ComparePerson) => void;
   onQuestion: (key: string, next: QuestionDraft | null) => void;
   onSaveQuestion: (person: ComparePerson) => void;
   onWrite: (person: ComparePerson) => void;
@@ -43,7 +41,7 @@ type Props = {
  * step that a saved question opens, and it is held while the campus program
  * has not said yes.
  */
-export function MorningReview({ notice: n, review, evidence, questions, main, pending, keyOf, onEvidence, onQuestion, onSaveQuestion, onWrite }: Props) {
+export function MorningReview({ notice: n, review, questions, main, pending, keyOf, onEvidence, onQuestion, onSaveQuestion, onWrite }: Props) {
   const { hold, flags, allowed } = n.review;
   const people = review.people ?? [];
   const shown = COLUMNS.filter((t) => people.some((p) => p.tier === t));
@@ -52,7 +50,6 @@ export function MorningReview({ notice: n, review, evidence, questions, main, pe
     const key = keyOf(p.id);
     const saved = n.actions.find((a) => a.question?.investigatorId === p.id) ?? null;
     const draft = questions[key];
-    const open = evidence.has(key);
     const settled = p.eligibility?.settled ? p.eligibility.text : p.eligibility ? "not settled" : "nothing on file";
     return (
       <li key={p.id} data-person={p.id} className="flex flex-col gap-1.5 border-t border-orbit-rule py-4">
@@ -74,7 +71,7 @@ export function MorningReview({ notice: n, review, evidence, questions, main, pe
             ))}
           </ul>
         ) : null}
-        <p className="text-[13px] text-orbit-muted">Eligibility: {settled}</p>
+        <p className="text-[13px] text-orbit-muted">Eligibility: {settled} · Last funded: {p.lastFunded}</p>
 
         {saved && !draft ? (
           <div className="mt-2 border-l-2 border-orbit-line pl-3">
@@ -85,8 +82,8 @@ export function MorningReview({ notice: n, review, evidence, questions, main, pe
         ) : null}
 
         <div className="flex flex-wrap gap-x-5">
-          <button type="button" className={link} aria-expanded={open} onClick={() => onEvidence(key)}>
-            {open ? "Hide evidence" : "See evidence"}
+          <button type="button" className={link} onClick={() => onEvidence(p)}>
+            Read evidence
             <span className="sr-only"> for {p.name}</span>
           </button>
           {allowed && !draft ? (
@@ -101,33 +98,6 @@ export function MorningReview({ notice: n, review, evidence, questions, main, pe
             </button>
           ) : null}
         </div>
-
-        {open ? (
-          <div className="animate-orbit-in rounded-[8px] bg-orbit-raised p-4 text-[15px] text-orbit-text">
-            <p className="font-orbit-serif text-[19px] leading-[1.3] text-orbit-ink">
-              Is {p.name} a fit for {n.title}?
-            </p>
-            <p className="mt-2">
-              <strong className="font-semibold text-orbit-ink">{TIER_LOOK[p.tier].word}.</strong> {TIER_MEANS[p.tier]}
-            </p>
-            <p className="mt-2">
-              <strong className="font-semibold text-orbit-ink">What supports it.</strong> {p.why}
-            </p>
-            <p className="mt-2">
-              <strong className="font-semibold text-orbit-ink">What is still uncertain.</strong> {p.check.length ? p.check.join(" ") : "The assessment names nothing."}
-            </p>
-            <p className="mt-2">
-              <strong className="font-semibold text-orbit-ink">Eligibility.</strong> {p.eligibility ? p.eligibility.text.replace(/\.$/, "") : "Nothing on file"}
-              {p.eligibility && !p.eligibility.settled ? ", so it is not settled" : ""}. Fit alone does not establish interest, availability or an active proposal.
-            </p>
-            <p className="mt-2 text-[13px] text-orbit-muted">
-              Last funded: {p.lastFunded}.{" "}
-              <Link href={`${n.href}${n.href.includes("?") ? "&" : "?"}${EVIDENCE_PARAM}=${p.id}`} className="font-[580] text-orbit-blue underline underline-offset-4 hover:text-orbit-blue">
-                Read the records behind this
-              </Link>
-            </p>
-          </div>
-        ) : null}
 
         {draft ? (
           <div

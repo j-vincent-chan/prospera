@@ -12,8 +12,10 @@ import { fixturePageFacts } from "@/lib/orbit/fixtures/opportunity";
 import { fixtureResearch } from "@/lib/orbit/fixtures/research";
 import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
 import type { ReadResult } from "@/lib/orbit/people/raise";
-import { raiseRecord, type StoredDetail } from "@/lib/orbit/people/raise-facts";
+import { raiseRecord, type GeneralAnswer, type StoredDetail } from "@/lib/orbit/people/raise-facts";
 import type { StoredTier } from "@/lib/orbit/state";
+import type { PersonFacts } from "@/lib/orbit/opportunity/model";
+import type { Reading } from "@/lib/fit/v3/reader";
 
 const [PARENT_R01, , PARENT_P01, PARENT_R21] = FIXTURE_EXTRAS.parents;
 const noticeId = (key: FixtureNoticeKey): string => FIXTURE_NOTICES.find((n) => n.key === key)!.id;
@@ -102,4 +104,28 @@ export function fixtureStoredDetails(personId: string): Map<string, StoredDetail
   const assessed = FIXTURE_MATCHES.filter((m) => m.personId === personId).map((m): [string, StoredDetail] => [m.noticeId, { why: null, gap: null, screeningGaps: [], records: [], ...assessedCites(key, personId, m.noticeId) }]);
   const extras = EXTRAS.filter((e) => e.person === key).map((e): [string, StoredDetail] => [e.notice, { why: e.why, gap: e.gap, screeningGaps: e.screeningGaps, records: e.records.map(raiseRecord), pmids: e.pmids ?? [], awards: e.award ? numbers.award : [], trials: e.trial ? numbers.trial : [] }]);
   return new Map([...assessed, ...extras]);
+}
+
+/** The invented plain-English reading of Maya's answer on the general R01 notice. The other general answers have none, so both forms of the panel can be looked at. */
+const GENERAL_READING: Reading = {
+  answer: "{first} could apply to this notice, and it is worth a conversation. {first} has led a run of work on immune tolerance, which is what an investigator-led project grant is for.",
+  summary: "The notice takes a research project on any subject the applicant chooses. {first}’s record holds the kind of continuing, independent work it is meant to pay for. What is missing is recent work on a new question.",
+  reasons: [{ head: "Leads a continuing line of research", text: "{first}’s papers and a current award follow one question over several years.", record_ids: ["pub-fixture-1", "grant-fixture-1"], notice_quote: "" }],
+  caveats: [{ head: "No recent work on a new question", text: "The record shows no paper from the last two years on a new question, so a new aim would need its own first results.", record_ids: [], notice_quote: "" }],
+  stronger_if: "",
+  stronger_grade: null,
+  weaker_if: "",
+  weaker_grade: null,
+  ask_first: "What question would {first} want the next five years to answer?",
+  next_steps: "",
+};
+
+/** One person's invented answer on a general NIH notice, as the live read gives it. */
+export function fixtureGeneralAnswer(personId: string, opportunityId: string, listed: PersonFacts | null): GeneralAnswer | null {
+  const who = FIXTURE_PEOPLE.find((p) => p.id === personId);
+  const e = EXTRAS.find((x) => x.person === who?.key && x.notice === opportunityId && x.route === "Parent only");
+  if (!who || !e) return null;
+  const records = e.records.map((r) => ({ id: r.id, title: r.title, source: r.source as "PubMed" | "NIH RePORTER", href: null }));
+  const account = { full: false, reason: e.why ?? "", capability: e.why ?? "", requirement: "", noticeQuote: "", bridge: "", gap: e.gap ?? "", records, findings: [], uncertainty: null, boundary: null, eligibilityReason: null, wouldChange: null, nextStep: null, counterargument: null, conclusion: null };
+  return { id: who.id, name: who.name, doNotContact: false, tier: e.tier, account, reading: who.key === "maya" && e.notice === PARENT_R01.id ? GENERAL_READING : null, eligibility: { text: e.eligibility ?? "Verification needed", settled: e.eligibility === "Likely eligible" }, listed };
 }
