@@ -22,6 +22,8 @@ type Props = {
   pending: boolean;
   error: string | null;
   asking: boolean;
+  /** Drawn in a column of its own, so the note and the actions go one under the other. */
+  narrow?: boolean;
   onChange: (next: Partial<MorningDraft>) => void;
   onSave: () => void;
   onCancel: () => void;
@@ -34,7 +36,7 @@ type Props = {
  * its row. Nothing is required: whatever was touched is what is saved. On a
  * phone the notice's name stays above the fields and Save stays below them.
  */
-export function MorningEditor({ notice: n, draft: d, today, calendar, dirty, main, pending, error, asking, onChange, onSave, onCancel, onKeep, onDiscard }: Props) {
+export function MorningEditor({ notice: n, draft: d, today, calendar, dirty, main, pending, error, asking, narrow = false, onChange, onSave, onCancel, onKeep, onDiscard }: Props) {
   const id = useId();
   const f = fieldsOf(n, d);
   const leaves = leavesToday(f.reply);
@@ -141,7 +143,7 @@ export function MorningEditor({ notice: n, draft: d, today, calendar, dirty, mai
         {/* On a limited call the reminder is what brings a waiting call back, so it comes before the note. */}
         {n.limited ? reminder : null}
 
-        <div className="grid gap-x-7 gap-y-6 min-[901px]:grid-cols-2">
+        <div className={cn("grid gap-x-7 gap-y-6", !narrow && "min-[901px]:grid-cols-2")}>
           <label className="block">
             <span className={fieldLabel}>
               Note <span className={optional}>optional</span>

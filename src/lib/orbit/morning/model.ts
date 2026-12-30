@@ -41,6 +41,8 @@ import { ASK_FLOOR_DAYS, buildToday, type TodayAction, type TodayFacts, type Tod
 export type MorningRecord = {
   opportunityId: string;
   note: string | null;
+  /** When the note was last changed. */
+  noteAt?: string | null;
   remindOn: string | null;
   /** The day the reminder was set. The notice stays in the brief that day (T6). */
   remindSetOn: string | null;
@@ -247,8 +249,12 @@ const tallyOf = (people: readonly MorningPerson[]): string =>
 /** Rows that ask for a new message. They wait while a campus reply does. A reply to someone who wrote to the office does not. */
 const WRITES: ReadonlySet<TodayRow["kind"]> = new Set<TodayRow["kind"]>(["write", "quiet"]);
 
-/** Pure. The morning brief from the records on file. */
-export function buildMorning(facts: MorningFacts): MorningPage {
+/**
+ * Pure. One person's records, read by notice: what the brief and the Activity
+ * page both ask. Neither decides anything about a notice on its own, so the
+ * two say the same about it.
+ */
+export function morningReader(facts: MorningFacts) {
   const { today: base, routing } = facts;
   const { today } = base;
   const slug = base.community?.slug ?? null;
@@ -269,20 +275,6 @@ export function buildMorning(facts: MorningFacts): MorningPage {
 
   const isGone = (id: string): boolean => Boolean(base.notices.get(id) && limitsOf(base.notices.get(id)!).gone);
 
-  // The order as it stood before today's campus replies: a call answered this morning still has its row, and so its place.
-  const asOpened = new Map(base.notices);
-  for (const [id, entry] of Array.from(base.notices)) if (repliedToday(entry) && entry.check?.state !== "not_limited") asOpened.set(id, { ...entry, check: null });
-  const list = buildToday({ ...base, notices: asOpened });
-
-  // Today's rows name their notice in different ways.
-  const matchOf = new Map(base.matches.map((m) => [m.recipientId, m]));
-  const noticeIdOf = (row: TodayRow): string | null => {
-    if (row.kind === "new") return null;
-    if (row.kind === "campus" || row.kind === "whom" || row.kind === "fact") return row.id.split(":")[1] ?? null;
-    return matchOf.get(row.id.slice(row.id.indexOf(":") + 1))?.opportunityId ?? null;
-  };
-
-  const inScope = new Set<string>([...base.pairs.map((p) => p.opportunityId), ...base.matches.map((m) => m.opportunityId)]);
   const reminderState = (id: string): "none" | "ahead" | "due" => {
     const on = recordOf.get(id)?.remindOn;
     return !on ? "none" : on <= today ? "due" : "ahead";
@@ -293,16 +285,6 @@ export function buildMorning(facts: MorningFacts): MorningPage {
     const entry = base.notices.get(id);
     const cutoff = entry ? limitsOf(entry).cutoff : null;
     return Boolean(cutoff && reminderState(id) === "ahead" && recordOf.get(id)!.remindOn! > cutoff.date);
-  };
-
-  /** Whether a notice, through this row, belongs in the brief today. */
-  const belongs = (id: string, row: TodayRow | null): boolean => {
-    if (isGone(id)) return repliedToday(base.notices.get(id));
-    const record = recordOf.get(id);
-    if (reminderState(id) !== "ahead" || record!.remindSetOn == null || record!.remindSetOn >= today || isLate(id)) return true;
-    // Scheduled on an earlier day, for a later one. Only an answer that came after it was set brings it back early.
-    const repliedAt = row?.kind === "reply" ? matchOf.get(row.id.slice("reply:".length))?.repliedAt : null;
-    return Boolean(repliedAt && dayOf(repliedAt) > record!.remindSetOn);
   };
 
   const noticeOf = (id: string, rows: TodayRow[], sub: TodaySub | null): MorningNotice => {
@@ -409,6 +391,39 @@ export function buildMorning(facts: MorningFacts): MorningPage {
         stale: a.question && a.question.internalDue !== internalDue ? `The internal deadline changed after this question was saved (it was ${a.question.internalDue ? short(a.question.internalDue) : "not reported"}). Check the wording before you use it.` : null,
       })),
     };
+  };
+
+  return { slug, dayOf, isToday, recordOf, actionsOf, limitsOf, campusOf, repliedToday, isGone, reminderState, isLate, noticeOf };
+}
+
+/** Pure. The morning brief from the records on file. */
+export function buildMorning(facts: MorningFacts): MorningPage {
+  const base = facts.today;
+  const { today } = base;
+  const { slug, dayOf, isToday, recordOf, actionsOf, limitsOf, campusOf, repliedToday, isGone, reminderState, isLate, noticeOf } = morningReader(facts);
+
+  // The order as it stood before today's campus replies: a call answered this morning still has its row, and so its place.
+  const asOpened = new Map(base.notices);
+  for (const [id, entry] of Array.from(base.notices)) if (repliedToday(entry) && entry.check?.state !== "not_limited") asOpened.set(id, { ...entry, check: null });
+  const list = buildToday({ ...base, notices: asOpened });
+
+  // Today's rows name their notice in different ways.
+  const matchOf = new Map(base.matches.map((m) => [m.recipientId, m]));
+  const noticeIdOf = (row: TodayRow): string | null => {
+    if (row.kind === "new") return null;
+    if (row.kind === "campus" || row.kind === "whom" || row.kind === "fact") return row.id.split(":")[1] ?? null;
+    return matchOf.get(row.id.slice(row.id.indexOf(":") + 1))?.opportunityId ?? null;
+  };
+
+  const inScope = new Set<string>([...base.pairs.map((p) => p.opportunityId), ...base.matches.map((m) => m.opportunityId)]);
+  /** Whether a notice, through this row, belongs in the brief today. */
+  const belongs = (id: string, row: TodayRow | null): boolean => {
+    if (isGone(id)) return repliedToday(base.notices.get(id));
+    const record = recordOf.get(id);
+    if (reminderState(id) !== "ahead" || record!.remindSetOn == null || record!.remindSetOn >= today || isLate(id)) return true;
+    // Scheduled on an earlier day, for a later one. Only an answer that came after it was set brings it back early.
+    const repliedAt = row?.kind === "reply" ? matchOf.get(row.id.slice("reply:".length))?.repliedAt : null;
+    return Boolean(repliedAt && dayOf(repliedAt) > record!.remindSetOn);
   };
 
   // Reminders that are due. One on a notice outside the chosen community waits for "All communities".

@@ -62,6 +62,7 @@ const label = z.string().trim().min(1).max(300);
 function revalidate() {
   revalidatePath("/orbit");
   revalidatePath("/orbit/morning");
+  revalidatePath("/orbit/activity");
 }
 
 // ---------------------------------------------------------------------------
