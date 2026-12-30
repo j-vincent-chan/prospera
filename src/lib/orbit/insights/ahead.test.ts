@@ -3,7 +3,7 @@ import { addDays, workingDaysBetween } from "@/lib/orbit/dates";
 import { fixtureBriefingFacts, INSIGHTS_CASES, type InsightsCase } from "@/lib/orbit/fixtures/insights";
 import { fixtureTodayFacts } from "@/lib/orbit/fixtures/today";
 import { AHEAD_FOOT, aheadHeadline, aheadHref, AHEAD_GROUPINGS, axisOf, buildAhead, DEFAULT_AHEAD, lanesOf, lapseSentence, listedAhead, motionsOf, NOTHING_TO_START, readAheadRequest, startGroupOf, type AheadRequest, type AheadView } from "@/lib/orbit/insights/ahead";
-import { monthsOn, NOT_READ_IN_FULL, UNREAD, type BriefingFacts, type BriefingPair } from "@/lib/orbit/insights/briefing";
+import { buildTeams, monthsOn, NOT_READ_IN_FULL, UNREAD, type BriefingFacts, type BriefingPair } from "@/lib/orbit/insights/briefing";
 import { AHEAD_MONTHS, START_AMBER_WORKING_DAYS, START_JUST_PASSED, START_NEXT_MONTH, START_THIS_WEEK, START_THREE_MONTHS, STRIP_GAP, STRIP_LANES } from "@/lib/orbit/insights/rules";
 import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
 import { startByOf } from "@/lib/orbit/runup";
@@ -16,7 +16,7 @@ function world(notices: CatalogNotice[], pairs: BriefingPair[], over: Partial<Br
   const people = [1, 2, 3].map((n) => ({ id: `p${n}`, name: `Person ${n}`, role: null, open: 0 }));
   return {
     today: TODAY, calendar: "ucsf", community: null, people, communities: [], matching: "ready", pairs, cutShort: false, standingRead: true, motion: new Map(), watching: new Set(),
-    notices: new Map(notices.map((n) => [n.id, n])), internal: new Map(), messages: null, stands: new Map(), coverage: null, withRecord: null, watched: null, atlasAsOf: null, awards: new Map(), settle: { state: "ready", asides: [], seen: null }, classic: true, ...over,
+    notices: new Map(notices.map((n) => [n.id, n])), internal: new Map(), messages: null, stands: new Map(), coverage: null, withRecord: null, watched: null, atlasAsOf: null, awards: new Map(), together: "off", settle: { state: "ready", asides: [], seen: null }, classic: true, ...over,
   };
 }
 const fixture = (show: InsightsCase | null = null, slug: string | null = null) => fixtureBriefingFacts({ community: slug, show, watched: null });
@@ -178,6 +178,17 @@ describe("the headline and the sentence", () => {
     expect(f([fit("p1", "a", { tier: "moderate" })])).toBe("If nothing changes by Jun 21: one date passes with nobody asked or shortlisted.");
     expect(f([])).toBe("Nothing in this view lapses by Jun 21.");
   });
+  it("calls a notice a team award by its type and three people in range, in the row and the sentence alike", () => {
+    const f = (code: string, n: number, over: Partial<BriefingPair> = {}) => world([notice("a", { code }), notice("b")], [...[1, 2, 3].slice(0, n).map((i) => fit(`p${i}`, "a", { tier: "moderate", ...over })), fit("p1", "b", { tier: "moderate" })]);
+    const kind = (w: BriefingFacts) => rows(ahead(w, { motion: true })).find((r) => r.id === "a")!;
+    expect(kind(f("P01", 3))).toMatchObject({ kind: "Team award", line: expect.stringMatching(/^Team award · /) });
+    expect([kind(f("P01", 2)).kind, kind(f("R01", 3)).kind]).toEqual(["Application", "Application"]);
+    expect(lapseSentence(f("P01", 3), 6)).toBe("If nothing changes by Jun 21: two dates pass with nobody asked or shortlisted (one of them a team award).");
+    expect(lapseSentence(f("P01", 2), 6)).not.toContain("team");
+    expect(lapseSentence(f("P01", 3, { state: "asked" }), 6)).not.toContain("team");
+    // The Briefing finds the same ones.
+    expect(buildTeams(f("P01", 3), { funder: null, months: 6 }).drafts.map((d) => d.key)).toEqual(["team:a"]);
+  });
 });
 
 describe("the strip", () => {
@@ -221,7 +232,7 @@ describe("when something cannot be read", () => {
   });
   it("says at least once a read was cut short, and never that nothing lapses", () => {
     const v = ahead(fixture("cut-short"));
-    expect(v.headline).toMatch(/^At least three things should start this week, and at least three more/);
+    expect(v.headline).toMatch(/^At least three things should start this week, and at least four more/);
     expect(v.sentence).toMatch(/at least .*, at least /);
     expect(v.groups.filter((g) => g.key !== "expected").every((g) => g.count.startsWith("at least "))).toBe(true);
     expect(lapseSentence(world([], [], { cutShort: true }), 6)).toBeNull();

@@ -8,7 +8,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const calls = vi.hoisted(() => ({ shortlist: [] as unknown[], back: [] as unknown[], aside: [] as unknown[], undo: [] as unknown[], seen: [] as unknown[], push: [] as string[], refuse: false }));
+const calls = vi.hoisted(() => ({ readings: [] as unknown[], shortlist: [] as unknown[], back: [] as unknown[], aside: [] as unknown[], undo: [] as unknown[], seen: [] as unknown[], push: [] as string[], refuse: false }));
 vi.mock("@/app/actions/orbit-match-actions", () => ({
   shortlistMatchAction: async (input: unknown) => (calls.shortlist.push(input), calls.refuse ? { ok: false, error: "No." } : { ok: true, resurfaceOn: null }),
   bringBackMatchAction: async (input: unknown) => (calls.back.push(input), { ok: true }),
@@ -16,6 +16,7 @@ vi.mock("@/app/actions/orbit-match-actions", () => ({
 vi.mock("@/app/actions/orbit-insights-actions", () => ({
   setAsideAction: async (input: unknown) => (calls.aside.push(input), calls.refuse ? { ok: false, error: "No." } : { ok: true, id: "a1" }),
   undoSetAsideAction: async (input: unknown) => (calls.undo.push(input), { ok: true }),
+  loadAheadReadingsAction: async (input: { people: string[] }) => (calls.readings.push(input), { ok: true, readings: { [input.people[0]!]: "A stored first sentence." } }),
   recordInsightsSeenAction: async (input: unknown) => (calls.seen.push(input), { ok: true }),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: (href: string) => calls.push.push(href) }) }));
@@ -39,7 +40,7 @@ const FIRST = "Shortlist Dmitri Eriksen for Digital tools for stroke recovery";
 const DONE = "Shortlisted. Queued in Outreach. Nothing has been sent.";
 
 beforeEach(() => {
-  Object.assign(calls, { shortlist: [], back: [], aside: [], undo: [], seen: [], push: [], refuse: false });
+  Object.assign(calls, { readings: [], shortlist: [], back: [], aside: [], undo: [], seen: [], push: [], refuse: false });
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
 });
@@ -51,9 +52,9 @@ afterEach(async () => {
 describe("the Briefing on screen", () => {
   it("opens the first finding and keeps the second closed", async () => {
     await draw();
-    expect(Array.from(host.querySelectorAll("button[aria-expanded][aria-controls]")).map((b) => [b.textContent, b.getAttribute("aria-expanded")])).toEqual([["Hide the evidence", "true"], ["How we know", "false"], ["How we know", "false"]]);
+    expect(Array.from(host.querySelectorAll("button[aria-expanded][aria-controls]")).map((b) => [b.textContent, b.getAttribute("aria-expanded")])).toEqual([["Hide the evidence", "true"], ...Array.from({ length: 6 }, () => ["How we know", "false"])]);
     expect(host.textContent).not.toContain("No message on record");
-    await press(Array.from(host.querySelectorAll("button")).filter((b) => b.textContent === "How we know")[1]);
+    await press(Array.from(host.querySelectorAll("button")).filter((b) => b.textContent === "How we know").pop());
     expect(host.textContent).toContain("15 of 37 investigators have no message from this office on record.");
   });
 
@@ -178,6 +179,24 @@ describe("the Briefing on screen", () => {
     await press(button("Not a gap: Maya Chen, funding continuity"));
     await press(button("Already in hand"));
     expect(calls.aside).toEqual([{ ...e.rows.find((r) => r.name === "Maya Chen")!.target, reason: "in_hand", note: "" }]);
+  });
+
+  it("draws the people of a team award, says every line in words, and links each to Connections", async () => {
+    const at = view();
+    const team = at.findings.find((f) => f.key.startsWith("team:") && f.evidence.kind === "team" && f.evidence.line?.links.length)!;
+    await draw({ ...at, findings: [team] });
+    expect(Array.from(host.querySelectorAll("path[data-link]")).map((p) => [p.getAttribute("data-link"), p.getAttribute("stroke-dasharray")])).toEqual([["papers", null], ["subjects", "5 5"]]);
+    expect(host.querySelector("path[data-link]")!.closest("[aria-hidden]")).not.toBeNull();
+    const said = Array.from(host.querySelectorAll("li")).map((l) => l.textContent);
+    expect(said).toContain("Inés Duarte and Wei Zhao have five papers together.");
+    expect(said).toContain("Nothing on record joins Arjun Tanaka to the others.");
+    expect(Array.from(host.querySelectorAll("a")).find((a) => a.textContent === "Inés Duarte")!.getAttribute("href")).toMatch(/tab=connections$/);
+    // The reading is the stored one, asked for when the evidence is open.
+    expect(calls.readings).toEqual([{ opportunityId: expect.any(String), people: expect.any(Array) }]);
+    expect(host.textContent).toContain("A stored first sentence.");
+    expect(button("Shortlist")).toBeUndefined();
+    await press(button(`Not a gap: ${team.headline}`) ?? Array.from(host.querySelectorAll("button")).find((b) => b.textContent === "Not a gap"));
+    expect(host.textContent).toContain("Already in hand");
   });
 
   it("offers nothing to set aside on a database without the tables", async () => {

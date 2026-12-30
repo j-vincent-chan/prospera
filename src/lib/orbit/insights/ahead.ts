@@ -20,6 +20,7 @@ import { addDays, calendarDaysBetween, countOf, shortDate, workingDaysBetween } 
 import { awardsKnown, buildBlindSpots, dateIn, renewalHeadline, renewalStart, renewalWhy, renewRow, splitRenewals, hrefOf, monthsOn, movingNotices, noticeAside, noticeItems, noticeKey, NOT_READ_IN_FULL, peopleById, roleOf, slugOf, timeOf, splitFits, UNREAD, word, Word, type RenewalGroup, type RenewRow, type BlindSpot, type BriefingFacts, type BriefingPair, type NoticeMotion, type NoticeTime } from "@/lib/orbit/insights/briefing";
 import { AHEAD_MONTHS, AXIS_BEFORE, DEFAULT_AHEAD_MONTHS, START_AMBER_WORKING_DAYS, START_JUST_PASSED, START_NEXT_MONTH, START_THIS_WEEK, START_THREE_MONTHS, STRIP_GAP, STRIP_LANES, YEAR_SHOWN_MONTHS } from "@/lib/orbit/insights/rules";
 import { renewalDates } from "@/lib/orbit/insights/continuity";
+import { isTeamAward } from "@/lib/orbit/insights/teams";
 import { asideLine, settleReader, signatureOf, type AsideLine, type SetAside, type SettleReader, type SettleTarget } from "@/lib/orbit/insights/settle";
 import { noticeFacts } from "@/lib/orbit/opportunity/model";
 import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
@@ -87,7 +88,7 @@ export type AheadRow = {
   id: string;
   title: string;
   href: string;
-  /** "Application", "Letter of intent", "Renewals" or "Forecast". */
+  /** "Application", "Letter of intent", "Team award", "Renewals" or "Forecast". */
   kind: string;
   line: string;
   /** The best fit among the people in range. Null on a forecast, which is read against nobody. */
@@ -220,12 +221,14 @@ export function lapseSentence(facts: BriefingFacts, months: AheadMonths): string
   const { kept, aside } = splitFits(facts, { funder: null, months });
   const fits = kept.length;
   const listed = listedAhead(facts, months);
-  const dates = listed.filter((l) => !l.motion && !l.aside).length;
+  const passing = listed.filter((l) => !l.motion && !l.aside);
+  const dates = passing.length;
+  const teams = passing.filter((l) => isTeamAward(l.notice.code, l.pairs.length)).length;
   const left = aside.length || renewals.aside || listed.some((l) => l.aside) ? " What was set aside is left out." : "";
   const n = (count: number) => `${facts.cutShort ? "at least " : ""}${word(count)}`;
   const parts = [
     fits ? `${n(fits)} close ${fits === 1 ? "fit passes" : "fits pass"} unasked` : null,
-    dates ? `${n(dates)} ${dates === 1 ? "date passes" : "dates pass"} with nobody asked or shortlisted` : null,
+    dates ? `${n(dates)} ${dates === 1 ? "date passes" : "dates pass"} with nobody asked or shortlisted${teams ? (teams === dates ? ` (${dates === 1 ? "a team award" : "all team awards"})` : ` (${n(teams)} of them ${teams === 1 ? "a team award" : "team awards"})`) : ""}` : null,
     ...renewals.parts,
   ].filter((p): p is string => p != null);
   // With awards that could not be read, something may lapse that is not seen here.
@@ -315,7 +318,7 @@ function noticeRow(l: Listed, facts: BriefingFacts, months: number, axis: Scale)
   const people = peopleById(facts);
   const { notice, time, pairs } = l;
   const strong = pairs.some((p) => p.tier === "strong");
-  const kind = time.size === "letter" ? "Letter of intent" : "Application";
+  const kind = isTeamAward(notice.code, pairs.length) ? "Team award" : time.size === "letter" ? "Letter of intent" : "Application";
   const [sponsor] = noticeFacts(notice, { control: time.date, internal: time.internal, size: time.size, working: time.working, slack: time.slack }, today);
   const standing = l.motion ? (facts.motion?.get(notice.id)?.standing ?? null) : `${facts.cutShort ? "at least " : ""}${word(pairs.length)} ${pairs.length === 1 ? "person" : "people"} in range, nobody asked`;
   return {

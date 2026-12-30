@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useId, useState, type ReactNode } from "react";
-import { recordInsightsSeenAction } from "@/app/actions/orbit-insights-actions";
+import { loadAheadReadingsAction, recordInsightsSeenAction } from "@/app/actions/orbit-insights-actions";
 import { bringBackMatchAction, shortlistMatchAction } from "@/app/actions/orbit-match-actions";
 import { AsideList, AsideRow, Back, Settleable, SettledWord, useSettling, type Settling } from "@/components/orbit/insights/settle-controls";
 import { chip } from "@/components/orbit/landscape/landscape-screen";
@@ -213,6 +213,14 @@ function FindingRow({ finding: f, first, shortlisting, settling }: { finding: Fi
             <Back>{f.back}</Back>
           </div>
         ) : null}
+        {f.notice ? (
+          <p className="pt-2 text-[14.5px] leading-[1.5] text-orbit-text">
+            <Link href={f.notice.href} className="-mb-2.5 inline-flex min-h-[44px] items-center text-orbit-text underline decoration-orbit-line underline-offset-4 hover:text-orbit-ink">
+              {f.notice.title}
+            </Link>
+            <span className="block text-[13.5px] text-orbit-muted">{f.notice.facts}</span>
+          </p>
+        ) : null}
         {f.why.length ? <p className="max-w-[780px] pt-3 text-[16px] leading-[1.5] text-orbit-text">{f.why.join(" ")}</p> : null}
         <ul className="flex flex-wrap gap-x-5 gap-y-1.5 pt-3.5">
           {f.grades.map((g) => (
@@ -242,6 +250,11 @@ function FindingRow({ finding: f, first, shortlisting, settling }: { finding: Fi
                     {f.move.label}
                   </Link>
                 ) : null}
+                {f.also ? (
+                  <Link href={f.also.href} className={cn(action, "underline underline-offset-4")}>
+                    {f.also.label}
+                  </Link>
+                ) : null}
                 {control}
               </div>
               {panel}
@@ -266,6 +279,8 @@ function EvidenceView({ evidence: e, grades, notes, asides, shortlisting, settli
         </>
       ) : e.kind === "continuity" ? (
         <ContinuityEvidence evidence={e} settling={settling} />
+      ) : e.kind === "team" ? (
+        <TeamEvidence evidence={e} />
       ) : (
         <AskingEvidence evidence={e} settling={settling} />
       )}
@@ -533,6 +548,129 @@ function Silent({ list, settling }: { list: SilentList; settling: Settling }) {
         </button>
       ) : null}
     </section>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Teams
+// ---------------------------------------------------------------------------
+
+/** The first sentence of each reading on file for a notice, asked for once when it is opened. Nothing on file, or a read that failed, shows nothing. */
+export function useReadings(noticeId: string, personIds: readonly string[]): Record<string, string> {
+  const [readings, setReadings] = useState<Record<string, string>>({});
+  const people = personIds.join(",");
+  useEffect(() => {
+    if (!people) return;
+    let live = true;
+    loadAheadReadingsAction({ opportunityId: noticeId, people: people.split(",") }).then(
+      (r) => live && r.ok && setReadings(r.readings),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [noticeId, people]);
+  return readings;
+}
+
+type TeamLineView = NonNullable<Extract<Evidence, { kind: "team" }>["line"]>;
+const LINK_LOOK = { papers: "stroke-orbit-blue", other: "stroke-orbit-gold", subjects: "stroke-orbit-muted" } as const;
+/** How far each further neighbour lifts a line, and the room its words need above it. */
+const [LIFT, WORDS] = [42, 24];
+
+/** People on one line. A line between neighbours is straight, and one that passes someone is lifted over them. The sentences under it say all of it, so the drawing is hidden from a screen reader and on a narrow screen. */
+function PeopleLine({ line }: { line: TeamLineView }) {
+  const n = line.people.length;
+  const x = (i: number) => ((i + 0.5) / n) * 100;
+  const base = WORDS + LIFT * Math.max(0, ...line.links.map((l) => l.to - l.from - 1)) + 6;
+  const top = (l: { from: number; to: number }) => base - LIFT * (l.to - l.from - 1);
+  // Steep at both ends, so it clears the words on the lines it passes over.
+  const steep = (l: { from: number; to: number }) => base - ((base - top(l)) * 4) / 3;
+  const keys = (["papers", "other", "subjects"] as const).filter((k) => line.links.some((l) => l.kind === k));
+  const dash = (k: keyof typeof LINK_LOOK) => (k === "subjects" ? "5 5" : undefined);
+  return (
+    <div aria-hidden="true" className="pt-3 max-[720px]:hidden" style={{ maxWidth: n * 210 }}>
+      <div className="relative" style={{ height: base + 8 }}>
+        <svg viewBox={`0 0 100 ${base + 8}`} preserveAspectRatio="none" className="absolute inset-0 size-full" fill="none">
+          {line.links.map((l) => (
+            <path key={`${l.from}-${l.to}`} data-link={l.kind} d={`M ${x(l.from)} ${base} C ${x(l.from)} ${steep(l)} ${x(l.to)} ${steep(l)} ${x(l.to)} ${base}`} vectorEffect="non-scaling-stroke" strokeWidth="2" strokeDasharray={dash(l.kind)} className={LINK_LOOK[l.kind]} />
+          ))}
+        </svg>
+        {line.links.map((l) => (
+          <span key={`${l.from}-${l.to}`} className="absolute -translate-x-1/2 -translate-y-full whitespace-nowrap pb-1 font-orbit-mono text-[12px] text-orbit-text" style={{ left: `${(x(l.from) + x(l.to)) / 2}%`, top: top(l) }}>
+            {l.label}
+          </span>
+        ))}
+        {line.people.map((p, i) => (
+          <span key={p.id} className="absolute size-[15px] -translate-x-1/2 -translate-y-1/2 bg-orbit-ground p-[2px]" style={{ left: `${x(i)}%`, top: base }}>
+            <span className={cn("block size-[11px]", p.tier === "close_fit" ? "rounded-full bg-orbit-mint" : "rotate-45 bg-orbit-amber")} />
+          </span>
+        ))}
+      </div>
+      <div className="grid pt-1.5 text-center" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
+        {line.people.map((p) => (
+          <div key={p.id} className="px-1.5">
+            <p className="text-[14.5px] font-semibold leading-[1.3] text-orbit-ink">{p.name}</p>
+            {p.place ? <p className="pt-0.5 text-[12.5px] leading-[1.35] text-orbit-muted">{p.place}</p> : null}
+          </div>
+        ))}
+      </div>
+      {keys.length ? (
+        <p className={cn(small, "flex flex-wrap items-center gap-x-5 gap-y-1 pt-3")}>
+          {keys.map((k) => (
+            <span key={k} className="inline-flex items-center gap-2">
+              <svg width="26" height="4" className={cn("flex-none", LINK_LOOK[k])}>
+                <path d="M0 2H26" strokeWidth="2" strokeDasharray={dash(k)} />
+              </svg>
+              {k === "papers" ? "Papers together" : k === "other" ? "A shared project or trial, and no paper" : "Shared subjects, and no paper"}
+            </span>
+          ))}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function TeamEvidence({ evidence: e }: { evidence: Extract<Evidence, { kind: "team" }> }) {
+  const readings = useReadings(e.noticeId, e.rows.map((r) => r.id));
+  return (
+    <>
+      <section>
+        <h3 className={subhead}>What is on record between them</h3>
+        {e.line ? (
+          <>
+            <PeopleLine line={e.line} />
+            <ul className="flex max-w-[780px] flex-col gap-1 pt-3 text-[14.5px] leading-[1.5] text-orbit-text">
+              {e.line.says.map((s) => (
+                <li key={s}>{s}</li>
+              ))}
+            </ul>
+            {e.line.note ? <p className={cn(small, "pt-1.5")}>{e.line.note}</p> : null}
+          </>
+        ) : (
+          <p className="pt-1 text-[14.5px] text-orbit-text">{e.unread}</p>
+        )}
+      </section>
+      <section>
+        <h3 className={subhead}>The assessments</h3>
+        <ul className="mt-2 border-t border-orbit-line">
+          {e.rows.map((p) => (
+            <li key={p.id} className="grid gap-x-6 gap-y-1 border-b border-orbit-rule py-2 min-[721px]:grid-cols-[minmax(0,1fr)_auto]">
+              <div className="min-w-0">
+                <PersonName href={p.href}>{p.name}</PersonName>
+                <p className={small}>{p.role}</p>
+                {readings[p.id] ? <p className="max-w-[680px] pt-1 text-[14px] leading-[1.5] text-orbit-text">{readings[p.id]}</p> : null}
+              </div>
+              <div className="flex flex-col pb-1 min-[721px]:items-end min-[721px]:pt-2.5">
+                <TierMark tier={p.tier} edge className="relative after:absolute after:-inset-x-2 after:-inset-y-[13px] after:content-['']" />
+                <p className={cn(label, "pt-1.5 text-orbit-muted")}>Not asked</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+        {e.more ? <p className={cn(small, "pt-2.5")}>{e.more}</p> : null}
+      </section>
+    </>
   );
 }
 

@@ -107,6 +107,9 @@ export const TEAM_MIN = 3;
 export const TEAM_FINDINGS = 2;
 export const PAIR_FINDINGS = 2;
 
+/** The line of people draws at most this many. Everyone is listed under it. */
+export const LINE_PEOPLE = 6;
+
 /** How many shared subjects are named for two people. */
 export const SHARED_SUBJECTS_NAMED = 3;
 

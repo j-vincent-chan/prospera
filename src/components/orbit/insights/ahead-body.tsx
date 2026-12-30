@@ -2,11 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useState } from "react";
-import { loadAheadReadingsAction } from "@/app/actions/orbit-insights-actions";
+import { useId, useState } from "react";
 import { bringBackMatchAction, shortlistMatchAction } from "@/app/actions/orbit-match-actions";
 import { watchOpportunityAction } from "@/app/actions/orbit-opportunity-actions";
-import { action, BlindSpotList, field, label, PersonName, RenewPerson, small, subhead } from "@/components/orbit/insights/briefing-body";
+import { action, BlindSpotList, field, label, PersonName, RenewPerson, small, subhead, useReadings } from "@/components/orbit/insights/briefing-body";
 import { AsideList, Back, Settleable, SettledWord, useSettling, type Settling } from "@/components/orbit/insights/settle-controls";
 import { chip } from "@/components/orbit/landscape/landscape-screen";
 import { button } from "@/components/orbit/opportunity/styles";
@@ -383,7 +382,7 @@ function Row({ row: r, today, shortlisting, settling, renewing }: { row: AheadRo
 }
 
 function Detail({ row: r, shortlisting, settling, renewing }: { row: AheadRow; shortlisting: Shortlisting; settling: Settling; renewing: Settling }) {
-  const readings = useReadings(r);
+  const readings = useReadings(r.id, r.people.map((p) => p.personId));
   return (
     <div className="flex flex-col gap-5 pb-6 pl-[22px] pt-1 min-[721px]:ml-[184px]">
       <section>
@@ -458,22 +457,4 @@ function Watch({ row: r }: { row: AheadRow }) {
       {watching ? "Watching" : "Watch"}
     </button>
   );
-}
-
-/** The first sentence of each reading on file, asked for once when the row is opened. Nothing on file, or a read that failed, shows nothing. */
-function useReadings(row: AheadRow): Record<string, string> {
-  const [readings, setReadings] = useState<Record<string, string>>({});
-  const people = row.people.map((p) => p.personId).join(",");
-  useEffect(() => {
-    if (!people) return;
-    let live = true;
-    loadAheadReadingsAction({ opportunityId: row.id, people: people.split(",") }).then(
-      (r) => live && r.ok && setReadings(r.readings),
-      () => undefined,
-    );
-    return () => {
-      live = false;
-    };
-  }, [row.id, people]);
-  return readings;
 }

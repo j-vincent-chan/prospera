@@ -15,7 +15,7 @@
  * Every sentence is fixed words around a counted number, a stored name or
  * title, or a date.
  */
-import { addDays, calendarDaysBetween, countOf, shortDate, type HolidayCalendar } from "@/lib/orbit/dates";
+import { addDays, calendarDaysBetween, countOf, shortDate, workingDaysBetween, type HolidayCalendar } from "@/lib/orbit/dates";
 import {
   ALSO_IN_RANGE_SHOWN,
   CLUSTER_MIN,
@@ -27,16 +27,20 @@ import {
   LEAN_MIN_TOTAL,
   LEAN_TOP,
   NO_MESSAGE_MIN,
+  PAIR_FINDINGS,
   PERIOD_MONTHS,
   ROWS_SHOWN,
   SHARE_WORDS,
   SHORT_RECORD_WEEKS,
   SOON_START_DAYS,
+  TEAM_FINDINGS,
   UNASKED_MIN,
   YEAR_SHOWN_MONTHS,
 } from "@/lib/orbit/insights/rules";
 import { continuityOf, type Awards, type Continuity } from "@/lib/orbit/insights/continuity";
 import { asideLine, noveltyOf, scopeKeyOf, seenMark, settleReader, signatureOf, standsAside, type AsideLine, type Item, type SetAside, type Settle, type SettleReader, type SettleTarget } from "@/lib/orbit/insights/settle";
+import { isTeamAward, lineOf, papersWhy, subjectsWhy, type TeamLine } from "@/lib/orbit/insights/teams";
+import { joinKey, joinOf, type Join, type Together } from "@/lib/orbit/connections/together";
 import { timingOf } from "@/lib/orbit/opportunity/model";
 import { oppAddress } from "@/lib/orbit/opportunities/address";
 import { listedOpen, type CatalogNotice } from "@/lib/orbit/opportunities/catalog";
@@ -47,12 +51,13 @@ import type { RenewalCycle } from "@/lib/orbit/people/nih-dates";
 import type { OwnAward } from "@/lib/orbit/people/profile";
 import { RENEWAL_WINDOW_MONTHS, SOON_DAYS } from "@/lib/orbit/people/profile-rules";
 import { RUNWAY_CAVEAT } from "@/lib/orbit/people/research";
-import { ORBIT_ROOT, opportunityHref, personHref, withCommunity } from "@/lib/orbit/paths";
+import { connectionsHref, ORBIT_ROOT, opportunityHref, personHref, withCommunity } from "@/lib/orbit/paths";
 import { matchHref } from "@/lib/orbit/pipeline/model";
 import { campusBlock, type CampusCheck, type PublishedOverlay } from "@/lib/orbit/opportunity/campus";
 import { RUNUP_DAYS, startByOf, type RunupSize } from "@/lib/orbit/runup";
 import { OPEN_STATES, STATE_WORD, type OrbitState } from "@/lib/orbit/state";
 import type { StripStage } from "@/lib/orbit/today";
+import { orbitTier, type OrbitTier } from "@/lib/orbit/tiers";
 import { numberWord } from "@/lib/orbit/today-words";
 import { matchKey } from "@/lib/review/decisions";
 
@@ -60,10 +65,10 @@ import { matchKey } from "@/lib/review/decisions";
 // What the page can ask for. It lives in the address.
 // ---------------------------------------------------------------------------
 
-/** The lenses that are built, in the order of their chips. Teams and Positioning come with their steps. */
-export const LENSES = ["continuity", "unasked", "attention"] as const;
+/** The lenses that are built, in the order of their chips. Positioning comes with its step. */
+export const LENSES = ["teams", "continuity", "unasked", "attention"] as const;
 export type Lens = (typeof LENSES)[number];
-export const LENS_WORD: Record<Lens, string> = { continuity: "Continuity", unasked: "Unasked fits", attention: "Attention" };
+export const LENS_WORD: Record<Lens, string> = { teams: "Teams", continuity: "Continuity", unasked: "Unasked fits", attention: "Attention" };
 
 export type PeriodMonths = (typeof PERIOD_MONTHS)[number];
 export type BriefingRequest = { lens: Lens | null; funder: string | null; months: PeriodMonths };
@@ -150,6 +155,8 @@ export type BriefingFacts = {
   watching: ReadonlySet<string> | null;
   /** Everyone's NIH awards still running. */
   awards: Awards;
+  /** What joins each pair, as the Connections maps draw it. "off" where this site does not read Atlas, null when the copy could not be read. */
+  together: Together | "off" | null;
   /** What the team set aside here, and what this viewer last saw. */
   settle: Settle;
   /** The day Atlas was last copied. */
@@ -211,7 +218,12 @@ export type RenewRow = {
 /** One bar from today to the day the last award ends, as a share of the drawing. `gold` ends within a year. */
 export type RunwayRow = RenewRow & { x: number; label: string; gold: boolean };
 
+/** One person on the line, with the shape of their fit. */
+export type LinePerson = { id: string; name: string; tier: OrbitTier; /** Their communities in scope. */ place: string | null };
+export type AssessedRow = { id: string; name: string; /** Their Connections tab, or their page where Connections has nothing on them. */ href: string | null; role: string; tier: OrbitTier };
+
 export type Evidence =
+  | { kind: "team"; noticeId: string; line: (Omit<TeamLine, "order"> & { people: LinePerson[] }) | null; /** Why there is no line. */ unread: string | null; rows: AssessedRow[]; more: string | null }
   | { kind: "continuity"; heading: string; today: string; years: Array<{ year: string; x: number }>; mark: { x: number; label: string }; rows: RunwayRow[]; past: RenewRow[]; undated: RenewRow[] }
   | { kind: "unasked"; reach: ReachLine[]; heading: string; rows: FitRow[] }
   | { kind: "asking"; heading: string; people: AskedRow[]; also: { rows: AlsoRow[]; more: string | null } | null; silent: SilentList | null };
@@ -223,6 +235,8 @@ export type Finding = {
   figure: { value: string; label: string; /** A date presses. */ amber: boolean };
   overline: string;
   headline: string;
+  /** The notice a finding is about, where it is about one. */
+  notice?: { title: string; href: string; facts: string };
   why: string[];
   grades: Grade[];
   because: string;
@@ -233,6 +247,7 @@ export type Finding = {
   evidence: Evidence;
   notes: string[];
   move: { label: string; href: string } | null;
+  also?: { label: string; href: string } | null;
   /** What "Not a gap" would set aside. Null where nothing can be kept. */
   target: SettleTarget | null;
   /** Why a finding that was set aside is here again. */
@@ -244,7 +259,7 @@ export type Finding = {
 };
 
 /** What a builder returns: `because` follows "Here" or "First", and `items` are the ids and dates it rests on. */
-export type Draft = Omit<Finding, "because" | "target" | "back" | "novelty"> & { because: { lead: string | null; reason: string }; items: Item[]; signature: string };
+export type Draft = Omit<Finding, "because" | "target" | "back" | "novelty"> & { because: { lead: string | null; reason: string }; items: Item[]; signature: string; /** What it is called once set aside. Its overline, unless there can be several. */ about?: string };
 
 export type BlindSpot = { key: string; count: string | null; text: string; link: { label: string; href: string } | null; list: Array<{ id: string; title: string; href: string; date: string }> };
 
@@ -285,6 +300,7 @@ export const UNREAD = {
   cutShort: "There were more assessments than one read holds, so there may be more.",
   internal: "Internal deadlines could not be read just now, so the dates here are the sponsors’.",
   awards: "NIH awards could not be read just now, so nothing here is about when they end.",
+  together: "Papers together could not be read just now, so nothing here says who has published together.",
   settle: "What your team set aside could not be read just now, so it is listed here again.",
   nobody: "Nobody is listed in this community yet.",
 } as const;
@@ -910,6 +926,203 @@ export function buildContinuity(facts: BriefingFacts, request: Pick<BriefingRequ
 }
 
 // ---------------------------------------------------------------------------
+// Teams (3.6, 3.7)
+// ---------------------------------------------------------------------------
+
+type NoticeRange = { notice: CatalogNotice; time: NoticeTime; pairs: BriefingPair[]; moving: boolean };
+
+/** Pure. The notices open with a date in the period, each with the people in scope in range for it whom nobody has asked. The nearest start still ahead comes first, then the ones whose usual start has passed. */
+function unaskedRange(facts: BriefingFacts, request: { funder: string | null; months: number }): NoticeRange[] {
+  if (!facts.notices || !facts.standingRead || facts.matching !== "ready") return [];
+  const people = peopleById(facts);
+  const until = monthsOn(facts.today, request.months);
+  const moving = movingNotices(facts);
+  const byNotice = new Map<string, BriefingPair[]>();
+  for (const p of facts.pairs) if (p.state === "new" && people.has(p.personId)) byNotice.set(p.opportunityId, [...(byNotice.get(p.opportunityId) ?? []), p]);
+  const out: NoticeRange[] = [];
+  for (const [id, pairs] of Array.from(byNotice)) {
+    const notice = facts.notices.get(id);
+    if (!notice || (request.funder && notice.funder !== request.funder)) continue;
+    const time = timeOf(notice, facts, until);
+    if (time) out.push({ notice, time, pairs: pairs.sort((a, b) => people.get(a.personId)!.name.localeCompare(people.get(b.personId)!.name) || a.personId.localeCompare(b.personId)), moving: moving.has(id) });
+  }
+  const past = (n: NoticeRange) => n.time.start < facts.today;
+  return out.sort((a, b) => Number(past(a)) - Number(past(b)) || (past(a) ? -1 : 1) * a.time.start.localeCompare(b.time.start) || a.notice.title.localeCompare(b.notice.title) || a.notice.id.localeCompare(b.notice.id));
+}
+
+const togetherIn = (facts: BriefingFacts): Together | null => (facts.together && facts.together !== "off" ? facts.together : null);
+
+/** Pure. "They sit in two communities." Null where that cannot be said of all of them. */
+function placesOf(people: readonly BriefingPerson[], facts: BriefingFacts): string | null {
+  if (facts.communities.length < 2 || facts.communities.some((c) => !c.members)) return null;
+  const every = facts.communities.filter((c) => people.every((p) => c.members!.has(p.id)));
+  if (every.length) return `All are in ${listOf(every.map((c) => c.label))}.`;
+  if (people.some((p) => !facts.communities.some((c) => c.members!.has(p.id)))) return null;
+  return `They sit in ${word(facts.communities.filter((c) => people.some((p) => c.members!.has(p.id))).length)} communities.`;
+}
+
+/** Pure. The people on a line, and their assessments under it. */
+function teamEvidence(range: NoticeRange, people: readonly BriefingPerson[], facts: BriefingFacts): Evidence {
+  const slug = slugOf(facts);
+  const t = togetherIn(facts);
+  const tier = new Map(range.pairs.map((p) => [p.personId, orbitTier(p.tier)]));
+  const by = new Map(people.map((p) => [p.id, p]));
+  const { order, ...line } = t ? lineOf(people, t) : { order: [], links: [], says: [], note: null };
+  const rest = people.length - ROWS_SHOWN;
+  return {
+    kind: "team",
+    noticeId: range.notice.id,
+    line: t ? { ...line, people: order.map(({ id, name }) => ({ id, name, tier: tier.get(id)!, place: facts.communities.filter((c) => c.members?.has(id)).map((c) => c.label).join(" · ") || by.get(id)!.role })) } : null,
+    unread: t ? null : facts.together === "off" ? "This site does not read Atlas, so papers together are not shown." : "Papers together could not be read just now, so no line is drawn between them.",
+    rows: people.slice(0, ROWS_SHOWN).map((p) => ({ id: p.id, name: p.name, href: p.page !== false && t?.held.has(p.id) ? connectionsHref(slug)(p.id) : hrefOf(p, slug), role: roleOf(p, facts), tier: tier.get(p.id)! })),
+    more: rest > 0 ? `${facts.cutShort ? `At least ${word(rest)}` : Word(rest)} more ${rest === 1 ? "is" : "are"} on the notice’s page.` : null,
+  };
+}
+
+const noticeOf = ({ notice, time }: NoticeRange, facts: BriefingFacts, months: number): NonNullable<Finding["notice"]> => ({
+  title: notice.title,
+  href: opportunityHref(notice.id, slugOf(facts)),
+  facts: `${factsLine(notice, { limited: facts.internal?.has(notice.id) ?? false, today: facts.today })} · ${dateIn(time.date, facts.today, months)}`,
+});
+
+const NO_PAPER_NOTE = "No paper together is a fact about the record. It does not say whether two people have met.";
+const soon = (start: string, facts: BriefingFacts): boolean => calendarDaysBetween(facts.today, start) <= SOON_START_DAYS;
+
+/** Pure. One team award with several people in range, none of them asked. */
+function teamDraft(range: NoticeRange, facts: BriefingFacts, months: number): Draft {
+  const { notice, time, pairs } = range;
+  const byId = peopleById(facts);
+  const people = pairs.map((p) => byId.get(p.personId)!);
+  const n = people.length;
+  const t = togetherIn(facts);
+  const past = time.start < facts.today;
+  const day = dateIn(time.start, facts.today, months);
+  const usual = time.size === "letter" ? `a letter of intent usually takes ${countOf(time.usual, "working day")}` : `a team award usually takes ${countOf(time.usual, "working day")} to bring together`;
+  const items = pairs.map((p): Item => ({ id: matchKey(notice.id, p.personId), day: time.date, funder: notice.funder }));
+  const count = facts.cutShort ? `At least ${word(n)}` : Word(n);
+  const about = noticeOf(range, facts, months);
+  return {
+    key: `team:${notice.id}`,
+    about: `A team, ${notice.title}`,
+    items,
+    signature: signatureOf(items),
+    asides: [],
+    lens: "teams",
+    figure: past ? { value: String(time.working), label: "Working days left", amber: true } : { value: String(workingDaysBetween(facts.today, time.start, facts.calendar)), label: "Working days to start", amber: true },
+    overline: "A team nobody has convened",
+    headline: `${count} people ${facts.community ? `in ${facts.community.label}` : "here"} are in range for one team award. None has been asked.`,
+    notice: about,
+    why: [placesOf(people, facts), ...(t ? papersWhy(people, t) : [])].filter((s): s is string => s != null),
+    grades: [
+      { kind: "record", short: t ? "Assessments, and papers together" : "Assessments", text: `${Word(n)} assessments, each with its cited records.${t ? " Papers together, counted from Atlas." : ""}` },
+      { kind: "absent", short: "Who could lead what, or is planning this", text: "Which part of the award each person could lead. Whether any of them is planning this already, or has met the others." },
+    ],
+    because: { lead: null, reason: `because ${usual}. ${past ? `That put the start at ${day}, so what is left is short of that.` : `That puts the start at ${day}.`}` },
+    start: time.start,
+    careful: false,
+    evidence: teamEvidence(range, people, facts),
+    notes: t ? [NO_PAPER_NOTE] : [],
+    move: { label: "Open the notice", href: about.href },
+  };
+}
+
+type Duo = { a: BriefingPerson; b: BriefingPerson; join: Join; notices: NoticeRange[] };
+
+/** Pure. Two people in range for one notice who share subjects and no paper. */
+function pairDraft(duo: Duo, facts: BriefingFacts, months: number): Draft {
+  const { a, b, join, notices } = duo;
+  const range = notices[0]!;
+  const more = notices.length - 1;
+  const items = notices.map(({ notice, time }): Item => ({ id: `pair:${notice.id}`, day: time.date, funder: notice.funder }));
+  const about = noticeOf(range, facts, months);
+  const { start } = range.time;
+  const linked = [a, b].find((p) => p.page !== false);
+  return {
+    key: `pair:${[a.id, b.id].sort().join(".")}`,
+    about: `${a.name} and ${b.name}`,
+    items,
+    signature: "",
+    asides: [],
+    lens: "teams",
+    figure: { value: "2", label: "People, no joint paper", amber: soon(start, facts) },
+    overline: "Two people, one notice",
+    headline: `${a.name} and ${b.name} are both in range for one notice. No paper on record names both.`,
+    notice: about,
+    why: [subjectsWhy(join), ...(more ? [`They are both in range for ${word(more)} more ${more === 1 ? "notice" : "notices"} in this period.`] : [])],
+    grades: [
+      { kind: "record", short: "Two assessments, and the subjects they share", text: "Two assessments. No paper in Atlas names both. The subjects they share." },
+      { kind: "absent", short: "Whether their work would fit together", text: "Whether their work would fit together on this notice. Whether they know each other, or want to work together." },
+    ],
+    because: { lead: null, reason: `because work on this notice would usually ${start < facts.today ? "have started" : "start"} by ${dateIn(start, facts.today, months)}.` },
+    start,
+    careful: false,
+    evidence: teamEvidence({ ...range, pairs: range.pairs.filter((p) => p.personId === a.id || p.personId === b.id) }, [a, b], facts),
+    notes: [NO_PAPER_NOTE],
+    move: { label: "Open the notice", href: about.href },
+    also: linked ? { label: "See how they connect", href: connectionsHref(slugOf(facts))(linked.id) } : null,
+  };
+}
+
+/**
+ * Pure. The findings about several people: at most `TEAM_FINDINGS` team
+ * awards and `PAIR_FINDINGS` pairs, beside any the team has set aside.
+ * `passed` is each notice left out because the team is not pursuing it.
+ */
+export function buildTeams(facts: BriefingFacts, request: Pick<BriefingRequest, "funder" | "months">): { drafts: Draft[]; passed: AsideLine[] } {
+  const reader = settleReader(facts.settle);
+  const passed: AsideLine[] = [];
+  const open: NoticeRange[] = [];
+  const isTeam = (r: NoticeRange) => !r.moving && isTeamAward(r.notice.code, r.pairs.length);
+  for (const r of unaskedRange(facts, request)) {
+    const by = r.moving ? null : noticeAside(facts, reader, r.notice.id, r.time.date).held;
+    if (!by) open.push(r);
+    else if (isTeam(r)) passed.push(asideLine(by, r.notice.title, facts.today, "Not pursuing"));
+  }
+  const drafts: Draft[] = [];
+  /** Takes each in turn until enough are listed. One set aside takes no place. */
+  const take = <T,>(from: readonly T[], most: number, draft: (x: T) => Draft): T[] => {
+    let left = most;
+    const taken: T[] = [];
+    for (const x of from) {
+      if (!left) break;
+      const d = draft(x);
+      if (!standsAside(reader.whole(d.key), d.items, facts.today, datesKnown(facts)).held) left -= 1;
+      drafts.push(d);
+      taken.push(x);
+    }
+    return taken;
+  };
+  const teams = new Set(take(open.filter(isTeam), TEAM_FINDINGS, (r) => teamDraft(r, facts, request.months)));
+
+  const t = togetherIn(facts);
+  if (t) {
+    const byId = peopleById(facts);
+    const duos = new Map<string, Duo>();
+    for (const r of open)
+      r.pairs.forEach((x, i) => r.pairs.slice(i + 1).forEach((y) => {
+        const join = joinOf(t, x.personId, y.personId);
+        if (!join?.subjects.length || join.papers) return;
+        const key = joinKey(x.personId, y.personId);
+        const duo = duos.get(key) ?? { a: byId.get(x.personId)!, b: byId.get(y.personId)!, join, notices: [] };
+        duo.notices.push(r);
+        duos.set(key, duo);
+      }));
+    const reach = { until: monthsOn(facts.today, request.months), funder: request.funder };
+    // A pair whose only notices are drawn as teams above is on the line there already.
+    const own = Array.from(duos.values()).flatMap((d) => {
+      const elsewhere = d.notices.filter((r) => !teams.has(r));
+      return elsewhere.length ? [{ ...d, notices: elsewhere }] : [];
+    });
+    own.sort((a, b) => b.join.subjects.length - a.join.subjects.length || open.indexOf(a.notices[0]!) - open.indexOf(b.notices[0]!) || a.a.name.localeCompare(b.a.name) || a.b.name.localeCompare(b.b.name));
+    take(own, PAIR_FINDINGS, (d) => {
+      const draft = pairDraft(d, facts, request.months);
+      return { ...draft, signature: signatureOf(draft.items, reach) };
+    });
+  }
+  return { drafts, passed };
+}
+
+// ---------------------------------------------------------------------------
 // Order and head (2.2, 3.1)
 // ---------------------------------------------------------------------------
 
@@ -996,6 +1209,7 @@ export function buildBlindSpots(facts: BriefingFacts): BlindSpot[] {
     const n = facts.people.filter((p) => !awards.get(p.id)).length;
     if (n) add("no-awards", n, `${n === 1 ? "investigator’s NIH awards are" : "investigators’ NIH awards are"} not loaded, so nothing here says when they end.`);
   } else if (!awards) out.push({ key: "awards", count: null, text: "Awards and papers together could not be read.", link: null, list: [] });
+  if (awards && facts.together === null) out.push({ key: "together", count: null, text: "Papers together could not be read.", link: null, list: [] });
   out.push({ key: "mail", count: null, text: "Only mail sent from Prospera, or logged in it, is counted.", link: null, list: [] });
   return out;
 }
@@ -1013,18 +1227,19 @@ export function buildBriefing(facts: BriefingFacts, asked: BriefingRequest, ahea
   const request: BriefingRequest = { ...asked, funder: asked.funder && funders.includes(asked.funder) ? asked.funder : null };
 
   const empty = facts.people != null && facts.people.length === 0;
-  const drafts = empty ? [] : [buildUnasked(facts, request), buildAsking(facts, request), buildContinuity(facts, request)].filter((d): d is Draft => d != null);
+  const teams = empty ? { drafts: [], passed: [] } : buildTeams(facts, request);
+  const drafts = empty ? [] : [buildUnasked(facts, request), buildAsking(facts, request), buildContinuity(facts, request), ...teams.drafts].filter((d): d is Draft => d != null);
   const reader = settleReader(facts.settle);
   const seen = facts.settle.state === "ready" ? facts.settle.seen : null;
   // What was seen is noted for the view as it opens, so only that view is compared with it.
   const asOpened = !request.funder && request.months === DEFAULT_PERIOD_MONTHS;
-  const judged = drafts.map((d) => ({ ...d, ...standsAside(reader.whole(d.key), d.items, facts.today, d.lens !== "unasked" || datesKnown(facts)) }));
+  const judged = drafts.map((d) => ({ ...d, ...standsAside(reader.whole(d.key), d.items, facts.today, (d.lens !== "unasked" && d.lens !== "teams") || datesKnown(facts)) }));
   const listed = judged.filter((d) => !d.held);
   const findings: Finding[] = [];
   const settled: BriefingView["settled"] = [];
-  for (const { held, back, items, signature, because, ...d } of inOrder(judged.filter((x) => !request.lens || x.lens === request.lens))) {
+  for (const { held, back, items, signature, because, about, ...d } of inOrder(judged.filter((x) => !request.lens || x.lens === request.lens))) {
     if (held) {
-      settled.push({ ...asideLine(held, d.overline, facts.today), key: d.key, at: findings.length });
+      settled.push({ ...asideLine(held, about ?? d.overline, facts.today), key: d.key, at: findings.length });
       continue;
     }
     findings.push({
@@ -1039,6 +1254,8 @@ export function buildBriefing(facts: BriefingFacts, asked: BriefingRequest, ahea
   }
   const without = (lens: Lens) => !empty && (!request.lens || request.lens === lens) && !drafts.some((d) => d.lens === lens);
   const loose = [...(without("unasked") ? fitAsides(splitFits(facts, request), facts.today) : []), ...(without("attention") && facts.messages ? peopleAsides(facts) : []), ...(without("continuity") ? renewAsides(facts, splitRenewals(facts).held) : [])];
+  // A team award the team is not pursuing is named here unless a finding above already says so.
+  if (!request.lens || request.lens === "teams") for (const line of teams.passed) if (![...loose, ...findings.flatMap((f) => f.asides)].some((l) => l.id === line.id)) loose.push(line);
 
   const unread: string[] = [];
   if (empty) unread.push(facts.community?.slug ? UNREAD.nobody : "Nobody is on file yet.");
@@ -1051,16 +1268,19 @@ export function buildBriefing(facts: BriefingFacts, asked: BriefingRequest, ahea
   if (facts.cutShort && !findings.some((f) => f.lens === "unasked")) unread.push(UNREAD.cutShort);
   if (!facts.internal) unread.push(UNREAD.internal);
   if (facts.awards === null) unread.push(UNREAD.awards);
+  if (facts.together === null) unread.push(UNREAD.together);
   if (facts.settle.state === "unread") unread.push(UNREAD.settle);
 
-  const blind = !facts.people || !facts.notices || !facts.standingRead || !facts.messages || facts.matching === "unavailable" || facts.awards === null || facts.cutShort;
+  const blind = !facts.people || !facts.notices || !facts.standingRead || !facts.messages || facts.matching === "unavailable" || facts.awards === null || facts.together === null || facts.cutShort;
   // A lens with nothing under it counts zero only when everything it needs was read.
+  const fitsKnown = Boolean(facts.people && facts.notices && facts.standingRead && facts.matching === "ready" && !facts.cutShort);
   const known: Record<Lens, boolean> = {
+    teams: fitsKnown && togetherIn(facts) != null,
     continuity: awardsKnown(facts),
-    unasked: Boolean(facts.people && facts.notices && facts.standingRead && facts.matching === "ready" && !facts.cutShort),
+    unasked: fitsKnown,
     attention: Boolean(facts.people && facts.messages),
   };
-  const countUnder = (lens: Lens | null) => listed.filter((d) => !lens || d.lens === lens).length || (empty || (lens ? known[lens] : LENSES.every((l) => known[l] || (l === "continuity" && facts.awards === "off"))) ? 0 : null);
+  const countUnder = (lens: Lens | null) => listed.filter((d) => !lens || d.lens === lens).length || (empty || (lens ? known[lens] : LENSES.every((l) => known[l] || (l === "continuity" && facts.awards === "off") || (l === "teams" && fitsKnown && facts.together === "off"))) ? 0 : null);
   return {
     view: "briefing",
     headline: !findings.length && blind ? NOT_READ_IN_FULL : briefingHeadline(findings.length, settled.length + loose.length),
@@ -1079,7 +1299,7 @@ export function buildBriefing(facts: BriefingFacts, asked: BriefingRequest, ahea
     findings,
     settled,
     loose,
-    seen: facts.settle.state === "ready" && asOpened && !request.lens && !facts.cutShort && known.attention && facts.awards !== null && (known.unasked || facts.matching === "not_set_up") ? { scope: scopeKey(facts), findings: Object.fromEntries(drafts.map((d) => [d.key, seenMark(d.items)])) } : null,
+    seen: facts.settle.state === "ready" && asOpened && !request.lens && !facts.cutShort && known.attention && facts.awards !== null && facts.together !== null && (known.unasked || facts.matching === "not_set_up") ? { scope: scopeKey(facts), findings: Object.fromEntries(drafts.map((d) => [d.key, seenMark(d.items)])) } : null,
     order: findings.length ? ORDER_NOTE : null,
     blind: buildBlindSpots(facts),
   };

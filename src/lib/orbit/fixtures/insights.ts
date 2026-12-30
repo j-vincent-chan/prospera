@@ -12,13 +12,15 @@
  * `?show=` opens the Briefing as it reads when a source is missing or there
  * is little to say (`INSIGHTS_CASES`). It is read in fixtures mode only.
  */
-import { fixtureOthers } from "@/lib/orbit/fixtures/connections";
+import { buildPack } from "@/lib/orbit/connections/pack";
+import { togetherOf } from "@/lib/orbit/connections/together";
+import { fixtureNetInput, fixtureOthers } from "@/lib/orbit/fixtures/connections";
 import { FIXTURE_COMMUNITIES, FIXTURE_MATCHES, FIXTURE_PEOPLE, FIXTURE_TODAY } from "@/lib/orbit/fixtures/data";
 import { fixtureAssessed, fixtureCatalogIndex, FIXTURE_WATCHED } from "@/lib/orbit/fixtures/opportunities";
 import { FIXTURE_EXTRAS, fixtureCatalog } from "@/lib/orbit/fixtures/catalog";
 import { fixtureTodayFacts } from "@/lib/orbit/fixtures/today";
 import { motionsOf } from "@/lib/orbit/insights/ahead";
-import { buildAsking, buildContinuity, buildUnasked, splitRenewals, renewRow, campusDates, noticeItems, noticeKey, scopeKey, timeOf, unaskedFits, type BriefingFacts, type BriefingPair, type SentAsk } from "@/lib/orbit/insights/briefing";
+import { buildAsking, buildContinuity, buildTeams, buildUnasked, splitRenewals, renewRow, campusDates, noticeItems, noticeKey, scopeKey, timeOf, unaskedFits, type BriefingFacts, type BriefingPair, type SentAsk } from "@/lib/orbit/insights/briefing";
 import { signatureOf, type SetAside } from "@/lib/orbit/insights/settle";
 import type { AwardFacts } from "@/lib/orbit/people/profile";
 import { fixtureResearch } from "@/lib/orbit/fixtures/research";
@@ -55,6 +57,7 @@ export const INSIGHTS_CASES = {
   back: "A finding, a person and a notice that are back because the record changed, and one that is new",
   "no-tables": "A database without the two tables step 4 adds",
   "no-awards": "NIH awards could not be read",
+  "no-together": "Papers together could not be read",
   "awards-off": "A site that does not read Atlas",
   "settle-unread": "What was set aside could not be read",
 } as const;
@@ -82,6 +85,16 @@ const WORTH: ReadonlyArray<readonly [person: string, title: string]> = [
   ["Mira Chen", "Biomarkers of HIV prevention"],
   ["Clara Rasmus", "Biomarkers of heart failure"],
   ["Priya Anand", "Biomarkers of heart failure"],
+  // Two team awards. Between them the people in range have papers, shared subjects, or nothing on record.
+  ["Noor Vance", "Cell therapy for refractory autoimmunity"],
+  ["Wei Zhao", "Cell therapy for refractory autoimmunity"],
+  ["Arjun Tanaka", "Cell therapy for refractory autoimmunity"],
+  ["Mateo Halloran", "Data science for emerging viruses"],
+  ["Sofia Abara", "Data science for emerging viruses"],
+  ["Naomi Yilmaz", "Data science for emerging viruses"],
+  // Two people in range for one notice who share subjects and no paper.
+  ["Arjun Tanaka", "Immune tolerance in type 1 diabetes"],
+  ["Priya Anand", "Biomarkers of sleep apnea"],
 ];
 
 /** Open notices the most-asked people were written to about. Their other asks were about notices that have since closed. */
@@ -196,6 +209,8 @@ function world(): Omit<BriefingFacts, "community" | "watched" | "classic"> {
       ...FIXTURE_PEOPLE.map((p) => [p.id, fixtureResearch(p.id)?.grants ?? null] as const),
       ...others.map((p, i) => [p.id, AWARDS[p.name] === null ? null : (AWARDS[p.name] ?? []).map(([type, end], k): AwardFacts => ({ key: `fixture-award-${i}-${k}`, title: "An invented award", number: `${type}XX97${String(i).padStart(2, "0")}0${k}`, status: "active", end }))] as const),
     ]),
+    // The map's own people, by name: only the directory's six carry Prospera's id on it.
+    together: togetherOf(buildPack(fixtureNetInput(), { generation: null, resultsDate: null }), ([, name, investigatorId]) => investigatorId ?? idOf.get(name) ?? null),
     settle: { state: "ready", asides: [], seen: null },
     atlasAsOf: "2026-12-19",
   };
@@ -212,6 +227,7 @@ function settled(f: BriefingFacts, which: "some" | "all" | "stale"): BriefingFac
   if (which === "all" && unasked) add({ key: unasked.key, subject: null, signature: unasked.signature, reason: "not_now", by: null, mine: true, day: f.today });
   const renewing = buildContinuity(f, period);
   if (which === "all" && renewing) add({ key: renewing.key, subject: null, signature: renewing.signature, reason: "in_hand" });
+  if (which === "all") for (const d of buildTeams(f, period).drafts) add({ key: d.key, subject: null, signature: d.signature, reason: "in_hand" });
   const renewer = splitRenewals(f).groups[0]?.people[1];
   const own = which !== "all" && renewer ? renewRow(renewer, f, new Map()).target : null;
   if (own) add({ ...own, signature: stale ? own.signature.replace(/:\d{8}/, ":20270630") : own.signature, reason: "in_hand", note: "A renewal is being written." });
@@ -248,7 +264,8 @@ const CASES: Record<InsightsCase, (f: BriefingFacts) => BriefingFacts> = {
   back: (f) => settled(f, "stale"),
   "no-tables": (f) => ({ ...f, settle: { state: "missing" } }),
   "no-awards": (f) => ({ ...f, awards: null }),
-  "awards-off": (f) => ({ ...f, awards: "off", atlasAsOf: null }),
+  "no-together": (f) => ({ ...f, together: null }),
+  "awards-off": (f) => ({ ...f, awards: "off", together: "off", atlasAsOf: null }),
   "settle-unread": (f) => ({ ...f, settle: { state: "unread" } }),
 };
 

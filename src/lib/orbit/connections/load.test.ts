@@ -46,9 +46,10 @@ vi.mock("@/lib/orbit/opportunities/load", () => ({
 }));
 
 import type { AtlasAsOf, AtlasNetworkRows, AtlasPersonSummary } from "@/lib/atlas-share/people";
-import { connectionsHref, forBrowser, loadConnections, loadPairEvidence, loadPersonConnections, PACK_REVISION, peopleOf, readPack, scopeOf } from "@/lib/orbit/connections/load";
+import { connectionsHref, forBrowser, loadConnections, loadPairEvidence, loadPapersTogether, loadPersonConnections, loadTogether, PACK_REVISION, peopleOf, readPack, scopeOf } from "@/lib/orbit/connections/load";
 import { buildPack } from "@/lib/orbit/connections/pack";
 import { EMPTY_PAIR } from "@/lib/orbit/connections/pair";
+import { joinOf, type Together } from "@/lib/orbit/connections/together";
 import type { OrbitContext } from "@/lib/orbit/context";
 import { fixtureAtlasId, fixtureNetInput } from "@/lib/orbit/fixtures/connections";
 import { FIXTURE_COMMUNITIES, FIXTURE_PEOPLE, FIXTURE_TEAM, FIXTURE_TODAY, FIXTURE_VIEWER } from "@/lib/orbit/fixtures/data";
@@ -389,6 +390,31 @@ describe("the papers behind a pair", () => {
     expect(evidence!.together.length).toBe(first.papers.filter((x) => x.with.includes(second)).length);
     expect(evidence!.together.length).toBeGreaterThan(0);
     expect(await loadPairEvidence(fixtures, "someone:else", second)).toEqual(EMPTY_PAIR);
+    expect(world.asked).toEqual([]);
+  });
+});
+
+describe("what joins several people at once", () => {
+  it("counts the same papers together for each pair as the person page does, and holds the same people", async () => {
+    for (const context of [live, fixtures]) {
+      const t = await loadTogether(context);
+      if (!t || t === "off") throw new Error("no answer");
+      const ids = context === live ? ["inv-ana", "inv-bo", "inv-cy", "inv-nobody"] : FIXTURE_PEOPLE.map((p) => p.id);
+      for (const a of ids) {
+        const papers = await loadPapersTogether(context, a, ids);
+        expect(papers != null).toBe(t.held.has(a));
+        if (papers) expect(new Map(ids.filter((b) => b !== a && t.held.has(b)).map((b) => [b, joinOf(t, a, b)?.papers ?? 0]))).toEqual(papers);
+      }
+    }
+    expect(joinOf((await loadTogether(live)) as Together, "inv-ana", "inv-cy")).toEqual({ papers: 0, other: null, subjects: ["Islets"] });
+  });
+
+  it("tells a site that does not read Atlas from a copy that could not be read", async () => {
+    world.rows = new Error("timeout");
+    expect(await loadTogether(live)).toBeNull();
+    vi.stubEnv("ORBIT_PEOPLE_ATLAS", "");
+    world.asked = [];
+    expect(await loadTogether(live)).toBe("off");
     expect(world.asked).toEqual([]);
   });
 });

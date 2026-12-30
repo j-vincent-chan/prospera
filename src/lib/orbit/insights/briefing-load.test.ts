@@ -20,6 +20,7 @@ const world = vi.hoisted(() => ({
   absent: false,
   board: { rows: [] } as unknown,
   awards: null as unknown,
+  together: null as unknown,
 }));
 
 function fakeDb(by: string) {
@@ -59,6 +60,7 @@ vi.mock("@/lib/orbit/opportunities/cached-catalog", async () => {
   return { getCatalogIndex: async () => { if (world.catalogFails) throw new Error("catalog"); return fixtureCatalogIndex(); } };
 });
 vi.mock("@/lib/orbit/people/research-load", () => ({ loadRunningAwards: async () => { if (world.awards === "throws") throw new Error("atlas"); return world.awards; } }));
+vi.mock("@/lib/orbit/connections/load", () => ({ loadTogether: async () => { if (world.together === "throws") throw new Error("atlas"); return world.together; } }));
 vi.mock("@/lib/investigators/cached-directory", () => ({ DIRECTORY_TAG: "d", getDirectory: async () => { if (!world.directory) throw new Error("directory"); return world.directory; } }));
 vi.mock("@/lib/orbit/opportunities/load", async (orig) => ({
   ...(await orig<typeof import("@/lib/orbit/opportunities/load")>()),
@@ -249,6 +251,16 @@ describe("when awards end", () => {
     for (const failed of [null, "throws"]) {
       world.awards = failed;
       expect((await loadBriefingFacts(live, null)).awards).toBeNull();
+    }
+  });
+});
+
+describe("papers together", () => {
+  it("comes from the Connections maps' own reader, and is not known when that fails", async () => {
+    const known = { held: new Set([person("maya")]), joins: new Map() };
+    for (const [answer, read] of [["off", "off"], [known, known], [null, null], ["throws", null]] as const) {
+      world.together = answer;
+      expect((await loadBriefingFacts(live, null)).together).toEqual(read);
     }
   });
 });
