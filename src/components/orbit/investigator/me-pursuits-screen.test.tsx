@@ -4,7 +4,7 @@
  * Pursuits as it is used: a closed notice still there with its stage, one
  * pursuit at a time, and what was put off. Everyone here is invented.
  */
-import { act, type ReactElement } from "react";
+import { cloneElement, act, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -32,7 +32,9 @@ import { OrbitSurfaceProvider } from "@/components/orbit/orbit-surface";
 import { OrbitToastProvider } from "@/components/orbit/orbit-toast";
 import { MePursuitsScreen } from "@/components/orbit/investigator/me-pursuits-screen";
 
-const open = (searchParams: Record<string, string> = {}) => OwnPages({ params: { page: ["pursuits"] }, searchParams }) as Promise<ReactElement>;
+/** Pursuing is the third of New Opportunities' three lists. */
+// The chart above the lists is streamed in by the server, which a browser test cannot do. It has tests of its own.
+const open = async (searchParams: Record<string, string> = {}) => cloneElement((await OwnPages({ params: { page: [] }, searchParams: { view: "pursuing", ...searchParams } })) as ReactElement, { chart: null });
 beforeEach(() => {
   vi.stubEnv("ORBIT_FIXTURES", "1");
   vi.stubEnv("ORBIT_FIXTURES_INTERFACE", "orbit");
@@ -58,7 +60,7 @@ describe("Pursuits", () => {
   it("shows a submitted application on a closed notice, with where it is now", async () => {
     const host = await mount(await open());
     await press(host.querySelector('[data-pursuit="fixture-pursuit-sent"]')!);
-    expect(host.querySelector("h2")!.textContent).toBe("Beta cell survival under immune attack");
+    expect(host.querySelector('h2[tabindex="-1"]')!.textContent).toBe("Beta cell survival under immune attack");
     expect(host.querySelector('[aria-current="step"]')!.textContent).toBe("Submitted, where it is now");
     expect(host.textContent).toContain("Closed Dec 1");
   });
@@ -79,6 +81,12 @@ describe("Pursuits", () => {
   it("says so when there is nothing yet", async () => {
     const host = await mount(<MePursuitsScreen page={{ office: "Research Development", pursuits: [], later: [], backs: false }} />);
     expect(host.textContent).toContain("Nothing yet.");
-    expect(host.querySelector("a")!.getAttribute("href")).toBe("/orbit/me/opportunities");
+    expect(host.querySelector("a")!.getAttribute("href")).toBe("/orbit/me?view=all");
+  });
+
+  it("its old address leads to the list, open on the one a link asked for", async () => {
+    const old = (searchParams: Record<string, string>) => OwnPages({ params: { page: ["pursuits"] }, searchParams });
+    await expect(old({})).rejects.toThrow("REDIRECT /orbit/me?view=pursuing");
+    await expect(old({ p: "fixture-pursuit-outcome" })).rejects.toThrow("REDIRECT /orbit/me?view=pursuing&p=fixture-pursuit-outcome");
   });
 });

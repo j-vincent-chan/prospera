@@ -167,12 +167,14 @@ const outside = { target: "_blank", rel: "noopener noreferrer" } as const;
  * award or a trial says "Supports" only where the stored answer for a notice
  * in the person's list cites it by number.
  */
-export function PersonFunding({ funding, firstName, you = false }: { funding: FundingView; firstName: string; /** The page is the person's own: the words speak to them, and `firstName` is not used. */ you?: boolean }) {
+export function PersonFunding({ funding, firstName, you = false, show = "all" }: { funding: FundingView; firstName: string; /** The Investigator view sets grants and trials on pages of their own. */ show?: "all" | "grants" | "trials"; /** The page is the person's own: the words speak to them, and `firstName` is not used. */ you?: boolean }) {
   const { chart, notes, awards, trials } = funding;
   const part = you ? "Your part" : "Their part";
   const lead = you ? "Helped find" : "Supports";
   return (
     <div className="flex flex-col gap-[clamp(32px,4.4vw,56px)]" data-funding>
+      {show === "trials" ? null : (
+      <>
       <section aria-labelledby="profile-funding" className="flex flex-col gap-4">
         <h2 id="profile-funding" className={h2}>
           When the grants end
@@ -246,7 +248,10 @@ export function PersonFunding({ funding, firstName, you = false }: { funding: Fu
           </table>
         ) : null}
       </section>
+      </>
+      )}
 
+      {show === "grants" ? null : (
       <section id="profile-trials" aria-labelledby="profile-trials-heading" className="flex scroll-mt-6 flex-col gap-4">
         <h2 id="profile-trials-heading" className={h2}>
           Clinical trials
@@ -302,6 +307,7 @@ export function PersonFunding({ funding, firstName, you = false }: { funding: Fu
           </table>
         ) : null}
       </section>
+      )}
     </div>
   );
 }

@@ -5,7 +5,7 @@
  * leave behind, filters that come off, comparing, and answering in a row.
  * Everyone here is invented.
  */
-import { act, type ReactElement } from "react";
+import { cloneElement, act, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -47,7 +47,7 @@ vi.mock("next/navigation", () => ({
 import OwnPages from "@/app/(orbit-me)/orbit/me/[[...page]]/page";
 import { MeShell } from "@/components/orbit/investigator/me-shell";
 
-const open = (page: string[]) => OwnPages({ params: { page }, searchParams: {} });
+const open = (page: string[], searchParams: Record<string, string> = {}) => OwnPages({ params: { page }, searchParams });
 beforeEach(() => {
   vi.stubEnv("ORBIT_FIXTURES", "1");
   vi.stubEnv("ORBIT_FIXTURES_INTERFACE", "orbit");
@@ -55,7 +55,9 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 async function mount() {
-  const child = (await open(["opportunities"])) as ReactElement;
+  // The list is the second of New Opportunities' three.
+  // The chart above the lists is streamed in by the server, which a browser test cannot do. It has tests of its own.
+  const child = cloneElement((await open([], { view: "all" })) as ReactElement, { chart: null });
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const host = document.createElement("div");
   document.body.appendChild(host);
@@ -94,7 +96,9 @@ async function search(host: Element, words: string) {
 
 describe("the addresses", () => {
   it("the old Search address leads here", async () => {
-    await expect(open(["search"])).rejects.toThrow("REDIRECT /orbit/me/opportunities");
+    await expect(open(["search"])).rejects.toThrow("REDIRECT /orbit/me?view=all");
+    // So does the list's own address, from when it was a page.
+    await expect(open(["opportunities"])).rejects.toThrow("REDIRECT /orbit/me?view=all");
   });
 });
 
@@ -166,11 +170,11 @@ describe("the list", () => {
     expect(server.sent).toEqual([expect.objectContaining({ opportunityId: row.getAttribute("data-row"), answer: "interested" })]);
   });
 
-  it("leads to the opportunity's own page, and marks Opportunities", async () => {
+  it("leads to the opportunity's own page, and marks New Opportunities", async () => {
     const host = await mount();
     const row = host.querySelector("[data-row]")!;
     expect(row.querySelector("h3 a")!.getAttribute("href")).toBe(`/orbit/me/opportunities/${row.getAttribute("data-row")}?from=list`);
-    expect(host.querySelector('nav[aria-label="Primary"] a[aria-current="page"]')!.textContent).toBe("Opportunities");
+    expect(host.querySelector('nav[aria-label="Primary"] a[aria-current="page"]')!.textContent).toBe("New Opportunities");
   });
 
   it("compares two or three, and no more", async () => {

@@ -29,7 +29,7 @@ export const linkPath = (token: string): string => (token === OWN_ACCOUNT ? OWN_
 /** "My record" is a page only where its setting is on (`record/on.ts`). */
 export const RECORD_PAGE = "record" as const;
 /** The investigator's pages. "for-you" is Today, at the link's own address. */
-export type InvestigatorNavKey = "for-you" | "pursuits" | "research" | typeof RECORD_PAGE;
+export type InvestigatorNavKey = "for-you" | "overview" | "research" | "grants" | "trials" | "collaborators" | typeof RECORD_PAGE;
 /** Pure. */
 export const investigatorPath = (token: string, page: InvestigatorNavKey = "for-you"): string => (page === "for-you" ? linkPath(token) : `${linkPath(token)}/${page}`);
 
@@ -39,16 +39,28 @@ export const investigatorPath = (token: string, page: InvestigatorNavKey = "for-
  * stays on `/orbit/me`.
  */
 export const OPPORTUNITY_PAGES = "opportunities" as const;
-/** Opportunities: matches and search on one page. */
-export const opportunitiesPath = (token: string): string => `${linkPath(token)}/${OPPORTUNITY_PAGES}`;
+/**
+ * New Opportunities is one page with three lists (owner's request,
+ * 2026-12-30): what needs the person, every match with search, and what
+ * they are pursuing. The address names the list, so each can be linked to.
+ */
+export const VIEW_PARAM = "view";
+export const ME_VIEWS = ["today", "all", "pursuing"] as const;
+export type MeView = (typeof ME_VIEWS)[number];
+/** Pure. The list an address names, or the first. */
+export const meViewOf = (value: string | string[] | undefined): MeView => ME_VIEWS.find((v) => v === value) ?? "today";
+/** Every match, with search. */
+export const opportunitiesPath = (token: string): string => `${linkPath(token)}?${VIEW_PARAM}=all`;
+/** What they are pursuing. */
+export const pursuitsPath = (token: string): string => `${linkPath(token)}?${VIEW_PARAM}=pursuing`;
 /** One opportunity's own page, with an answer chosen on it where a link carries one. It is chosen, never sent. */
-export const opportunityPath = (token: string, id: string, answer?: string | null): string => `${opportunitiesPath(token)}/${encodeURIComponent(id)}${answer ? `?a=${answer}` : ""}`;
+export const opportunityPath = (token: string, id: string, answer?: string | null): string => `${linkPath(token)}/${OPPORTUNITY_PAGES}/${encodeURIComponent(id)}${answer ? `?a=${answer}` : ""}`;
 /** An opportunity opened from that list, so its way back leads there. */
 export const FROM_LIST = "list" as const;
 export const opportunityFromList = (token: string, id: string): string => `${opportunityPath(token, id)}?from=${FROM_LIST}`;
 /** Pursuits, open on one of them. */
 export const PURSUIT_PARAM = "p";
-export const pursuitPath = (token: string, id: string): string => `${investigatorPath(token, "pursuits")}?${PURSUIT_PARAM}=${encodeURIComponent(id)}`;
+export const pursuitPath = (token: string, id: string): string => `${pursuitsPath(token)}&${PURSUIT_PARAM}=${encodeURIComponent(id)}`;
 /** The opportunity page, opened from Pursuits. */
 export const FROM_PURSUITS = "pursuits" as const;
 export const opportunityFromPursuits = (token: string, id: string): string => `${opportunityPath(token, id)}?from=${FROM_PURSUITS}`;

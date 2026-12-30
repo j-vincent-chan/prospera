@@ -136,9 +136,9 @@ export function buildMeResearch(input: { facts: ResearchFacts; answer: RecordAns
   const meFacts: MeFact[] = [
     { id: "papers", label: "Papers", value: counted.length.toLocaleString("en-US"), sub: dated(counted), big: true, gold: false, tab: "research" },
     { id: "led", label: "Papers you led", value: led.toLocaleString("en-US"), sub: counted.length ? "As first, senior or only author" : null, big: true, gold: false, tab: "research" },
-    { id: "awards", label: "NIH awards", value: awards == null ? "Not loaded yet" : awards.length ? String(awards.length) : "None on record", sub: awards?.length ? `${running ? running : "None"} still running` : null, big: !!awards?.length, gold: false, tab: "funding" },
-    { id: "runs", label: "Your own grants run to", value: !money.loaded ? "Not loaded yet" : last ? monthYear(last.end) : "None running", sub: last && money.running.length > 1 ? `The first ends ${monthYear(money.running[0]!.end)}` : null, big: !!last, gold: !!last && calendarDaysBetween(facts.today, last.end) < SOON_DAYS, tab: "funding" },
-    { id: "studies", label: "Clinical studies", value: studies == null ? "Not loaded yet" : studies.length ? String(studies.length) : "None on record", sub: null, big: !!studies?.length, gold: false, tab: "funding" },
+    { id: "awards", label: "NIH awards", value: awards == null ? "Not loaded yet" : awards.length ? String(awards.length) : "None on record", sub: awards?.length ? `${running ? running : "None"} still running` : null, big: !!awards?.length, gold: false, tab: "grants" },
+    { id: "runs", label: "Your own grants run to", value: !money.loaded ? "Not loaded yet" : last ? monthYear(last.end) : "None running", sub: last && money.running.length > 1 ? `The first ends ${monthYear(money.running[0]!.end)}` : null, big: !!last, gold: !!last && calendarDaysBetween(facts.today, last.end) < SOON_DAYS, tab: "grants" },
+    { id: "studies", label: "Clinical studies", value: studies == null ? "Not loaded yet" : studies.length ? String(studies.length) : "None on record", sub: null, big: !!studies?.length, gold: false, tab: "trials" },
   ];
 
   const grants = view.grants.rows?.length ?? 0;

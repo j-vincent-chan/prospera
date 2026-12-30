@@ -13,7 +13,7 @@ import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
 import type { TeamCalendar } from "@/lib/orbit/dates";
 import type { MeOpportunities, OppRow, OppSearch } from "@/lib/orbit/investigator/opportunities";
 import { narrowAndOrder, ORDER_WORD, ORDERS, QUICK, QUICK_WORD, type Order, type Quick } from "@/lib/orbit/investigator/opp-order";
-import { investigatorPath, opportunityFromList } from "@/lib/orbit/links/paths";
+import { opportunityFromList, pursuitsPath } from "@/lib/orbit/links/paths";
 import { QUERY_MAX, withoutFilter } from "@/lib/orbit/search/query";
 import { cn } from "@/lib/utils/cn";
 
@@ -105,8 +105,8 @@ function Opened({ row, office, token, said, saved, onSaved, onAnswered, onSaid }
         <p className="max-w-[760px] text-[15.5px] text-orbit-text">{said ? `You said you are interested. ${office} was told.` : (row.notNow ?? "Prospera has not connected this with your record. That is not a judgment that it does not fit: read the notice, and say so if you are interested.")}</p>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
           {said ? (
-            <Link href={investigatorPath(token, "pursuits")} prefetch={false} className={quiet}>
-              See it under Pursuits
+            <Link href={pursuitsPath(token)} prefetch={false} className={quiet}>
+              See it under Pursuing
             </Link>
           ) : row.canAsk ? (
             <button type="button" disabled={pending} className={primary} onClick={() => write(() => interestedAction({ token, opportunityId: row.id }), () => (onSaid(), { message: `${office} was told you are interested. Nothing is committed.` }))}>
@@ -245,7 +245,7 @@ function Compare({ rows, open, onClose }: { rows: readonly OppRow[]; open: boole
   );
 }
 
-export function MeOpportunitiesScreen({ token, page, calendar }: { token: string; page: MeOpportunities; calendar: TeamCalendar }) {
+export function MeOpportunitiesScreen({ token, page, calendar, embedded = false }: { /** Set under New Opportunities, which has the page's heading. */ embedded?: boolean; token: string; page: MeOpportunities; calendar: TeamCalendar }) {
   const { pending, write } = useOrbitWrite();
   const looking = useLooking();
   const [query, setQuery] = useState("");
@@ -329,10 +329,14 @@ export function MeOpportunitiesScreen({ token, page, calendar }: { token: string
 
   return (
     <div className="flex flex-col">
-      <header className="flex flex-col gap-2.5 pb-6 pt-[clamp(18px,2.4vw,34px)]">
-        <p className={cn(overline, "text-orbit-blue")}>Opportunities</p>
-        <h1 className="max-w-[1100px] text-balance font-orbit-serif text-orbit-h1 font-[450] text-orbit-ink">What fits your work, and your time.</h1>
-      </header>
+      {embedded ? (
+        <h2 className="pb-5 pt-7 font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">What fits your work, and your time.</h2>
+      ) : (
+        <header className="flex flex-col gap-2.5 pb-6 pt-[clamp(18px,2.4vw,34px)]">
+          <p className={cn(overline, "text-orbit-blue")}>Opportunities</p>
+          <h1 className="max-w-[1100px] text-balance font-orbit-serif text-orbit-h1 font-[450] text-orbit-ink">What fits your work, and your time.</h1>
+        </header>
+      )}
 
       {/* A search is the person's own, and nobody else runs one for them. */}
       {looking ? null : <>

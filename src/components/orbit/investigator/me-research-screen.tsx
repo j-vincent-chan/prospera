@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { OwnConnections } from "@/components/orbit/investigator/me-connections";
 import { BriefCadence } from "@/components/orbit/investigator/brief-cadence";
 import { DirectionsPart, LearnedPart } from "@/components/orbit/investigator/research-parts";
@@ -17,7 +17,7 @@ import { glyph } from "@/lib/orbit/atlas/geometry";
 import type { CoAuthorsView } from "@/lib/orbit/coauthors/model";
 import type { PersonConnections } from "@/lib/orbit/connections/load";
 import type { MeFact, MeResearch } from "@/lib/orbit/investigator/me-research";
-import { ME_TAB_PARAM, ME_TABS, type MeTab } from "@/lib/orbit/investigator/me-tabs";
+import { ME_TABS, type MeTab } from "@/lib/orbit/investigator/me-tabs";
 import { investigatorPath, isViewAs } from "@/lib/orbit/links/paths";
 import { cn } from "@/lib/utils/cn";
 
@@ -45,20 +45,20 @@ const gap = "flex flex-col gap-[clamp(28px,3.6vw,44px)]";
 
 type Rec = NonNullable<MeResearch["record"]>;
 
-/** The key facts. Each opens the section it was counted from. */
-function Facts({ facts, go }: { facts: MeFact[]; go: (tab: MeTab) => void }) {
+/** The key facts. Each opens the page it was counted from. */
+function Facts({ facts, token }: { facts: MeFact[]; token: string }) {
   return (
     <ul aria-label="Key facts" className="grid grid-cols-2 gap-x-6 gap-y-2 min-[701px]:grid-cols-3 min-[1000px]:grid-cols-5">
       {facts.map((f) => (
         <li key={f.id} className="flex">
-          <button type="button" data-fact={f.id} onClick={() => go(f.tab)} className="flex min-h-[44px] w-full flex-col items-start gap-1 border-t border-orbit-rule pb-2 pt-3 text-left hover:bg-orbit-raised">
+          <Link href={investigatorPath(token, f.tab)} prefetch={false} data-fact={f.id} className="flex min-h-[44px] w-full flex-col items-start gap-1 border-t border-orbit-rule pb-2 pt-3 text-left hover:bg-orbit-raised">
             <span className={cn(overline, "text-orbit-muted")}>{f.label}</span>
             <span data-gold={f.gold || undefined} className={cn("font-orbit-serif leading-tight", f.big ? "text-[27px]" : "text-[18px]", f.gold ? "text-orbit-gold" : f.big ? "text-orbit-ink" : "text-orbit-text")}>
               {f.value}
             </span>
             {f.sub ? <span className={note}>{f.sub}</span> : null}
             <span className="sr-only">{`Opens ${TAB_WORD.get(f.tab)}.`}</span>
-          </button>
+          </Link>
         </li>
       ))}
     </ul>
@@ -154,38 +154,11 @@ function Career({ page, record, recordHref }: { page: MeResearch; record: Rec; r
  * `record` is true where "My record" is a page here (`record/on.ts`); the line about a wrong record then links to it.
  * `connections` is what the map is drawn from: undefined until the page is asked for with that section open, and null where it could not be read.
  */
-export function MeResearchScreen({ token, page, record = false, tab: first = "overview", connections, coAuthors }: { token: string; page: MeResearch; record?: boolean; tab?: MeTab; coAuthors?: CoAuthorsView; connections?: PersonConnections | null }) {
+export function MeResearchScreen({ token, page, record = false, tab = "overview", connections, coAuthors }: { token: string; page: MeResearch; record?: boolean; tab?: MeTab; coAuthors?: CoAuthorsView; connections?: PersonConnections | null }) {
   const router = useRouter();
   const after = () => router.refresh();
-  const [tab, setTab] = useState<MeTab>(first);
-  const tabs = useRef(new Map<MeTab, HTMLButtonElement>());
   const r = page.record;
-
-  // The map is read by the server, and only once its section is opened: the page is asked for again with the section named.
-  const wantsMap = tab === "connections" && r != null && connections === undefined;
-  useEffect(() => {
-    if (!wantsMap) return;
-    const url = new URL(window.location.href);
-    url.searchParams.set(ME_TAB_PARAM, "connections");
-    router.replace(`${url.pathname}${url.search}`, { scroll: false });
-  }, [wantsMap, router]);
-
-  const go = (next: MeTab) => {
-    setTab(next);
-    const url = new URL(window.location.href);
-    if (next === "overview") url.searchParams.delete(ME_TAB_PARAM);
-    else url.searchParams.set(ME_TAB_PARAM, next);
-    window.history.replaceState(null, "", url);
-  };
-  const onKey = (e: KeyboardEvent<HTMLButtonElement>) => {
-    const at = ME_TABS.findIndex(([id]) => id === tab);
-    const to = e.key === "ArrowRight" ? at + 1 : e.key === "ArrowLeft" ? at - 1 : e.key === "Home" ? 0 : e.key === "End" ? ME_TABS.length - 1 : null;
-    if (to == null) return;
-    e.preventDefault();
-    const next = ME_TABS[(to + ME_TABS.length) % ME_TABS.length]![0];
-    go(next);
-    tabs.current.get(next)?.focus();
-  };
+  const word = TAB_WORD.get(tab) ?? "Overview";
 
   const ring = useMemo(() => (r ? glyph(r.fingerprint) : null), [r]);
   const own = (
@@ -204,7 +177,7 @@ export function MeResearchScreen({ token, page, record = false, tab: first = "ov
     return (
       <div className="flex flex-col" data-record="none">
         <header className="flex flex-col gap-2.5 pb-7 pt-[clamp(18px,2.4vw,34px)]">
-          <p className={cn(overline, "text-orbit-blue")}>My research</p>
+          <p className={cn(overline, "text-orbit-blue")}>{word}</p>
           <h1 className="text-balance font-orbit-serif text-orbit-h1 font-[450] text-orbit-ink">What Prospera knows about you.</h1>
           <p className="max-w-[900px] text-orbit-lead text-orbit-text">{page.lead}</p>
         </header>
@@ -225,7 +198,7 @@ export function MeResearchScreen({ token, page, record = false, tab: first = "ov
   );
   return (
     <div className="flex flex-col" data-record="ready">
-      <p className={cn(overline, "pt-[clamp(18px,2.4vw,34px)] text-orbit-blue")}>My research</p>
+      <p className={cn(overline, "pt-[clamp(18px,2.4vw,34px)] text-orbit-blue")}>{word}</p>
       {overview ? (
         <header data-header="full" className="flex flex-col gap-x-8 gap-y-4 pb-1 pt-3 min-[701px]:flex-row min-[701px]:items-start">
           <span aria-hidden="true" data-glyph className="mt-1 h-[88px] w-[88px] flex-none rounded-full" style={{ background: ring ?? undefined }} />
@@ -261,35 +234,11 @@ export function MeResearchScreen({ token, page, record = false, tab: first = "ov
         </header>
       )}
 
-      {/* The tabs wrap onto a second line on a narrow screen: none is hidden, and none is scrolled out of sight. */}
-      <div role="tablist" aria-label="My research sections" className="mt-4 flex flex-wrap gap-x-7 border-b border-orbit-rule">
-        {ME_TABS.map(([id, word]) => (
-          <button
-            key={id}
-            ref={(el) => {
-              if (el) tabs.current.set(id, el);
-              else tabs.current.delete(id);
-            }}
-            type="button"
-            role="tab"
-            id={`me-tab-${id}`}
-            aria-selected={tab === id}
-            aria-controls="me-panel"
-            tabIndex={tab === id ? 0 : -1}
-            onClick={() => go(id)}
-            onKeyDown={onKey}
-            className={cn("-mb-px inline-flex min-h-[44px] flex-none items-center border-b-2 text-[16px]", tab === id ? "border-orbit-blue font-semibold text-white" : "border-transparent text-orbit-muted hover:text-orbit-ink")}
-          >
-            {word}
-          </button>
-        ))}
-      </div>
-
-      <div role="tabpanel" id="me-panel" aria-labelledby={`me-tab-${tab}`} data-tab={tab} className="pt-[clamp(20px,3vw,36px)]">
+      <div id="me-panel" data-tab={tab} className="mt-4 border-t border-orbit-rule pt-[clamp(20px,3vw,36px)]">
         {tab === "overview" ? (
           <div className={gap}>
             {waiting}
-            <Facts facts={r.facts} go={go} />
+            <Facts facts={r.facts} token={token} />
             <Career page={page} record={r} recordHref={record ? investigatorPath(token, "record") : null} />
             {r.direction ? <PersonDirection direction={r.direction} /> : null}
             <PersonBackground research={{ summary: r.background }} />
@@ -307,8 +256,8 @@ export function MeResearchScreen({ token, page, record = false, tab: first = "ov
             <Research research={{ research: r.themes, fingerprint: r.fingerprint }} papers={r.papers} firstName="You" own={PAPER_WORDS} />
           </Suspense>
         ) : null}
-        {tab === "funding" ? <PersonFunding funding={r.funding} firstName="You" you /> : null}
-        {tab === "connections" ? <OwnConnections token={token} fingerprint={r.fingerprint} map={connections} coAuthors={coAuthors} papers={r.papers.rows} /> : null}
+        {tab === "grants" || tab === "trials" ? <PersonFunding funding={r.funding} firstName="You" you show={tab} /> : null}
+        {tab === "collaborators" ? <OwnConnections token={token} fingerprint={r.fingerprint} map={connections} coAuthors={coAuthors} papers={r.papers.rows} /> : null}
       </div>
     </div>
   );
