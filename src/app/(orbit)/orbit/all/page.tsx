@@ -12,7 +12,7 @@ import { STRIP_VIEW_COOKIE, stripViewOf } from "@/lib/orbit/today-strip";
 import { totalOf } from "@/lib/orbit/today-words";
 import type { OrbitPageProps } from "../section-page";
 
-export const metadata: Metadata = { title: `All · ${ORBIT_LABELS.today}` };
+export const metadata: Metadata = { title: `Entire list · ${ORBIT_LABELS.today}` };
 
 /** Fixtures mode only: `?dates=25` draws the strip with that many invented dates, to look at it with none, one or many (`?dates=160` for a day that holds dozens). */
 function stripDatesOf(value: string | string[] | undefined): number | null {
@@ -21,7 +21,7 @@ function stripDatesOf(value: string | string[] | undefined): number | null {
 }
 
 /**
- * All: the full list of what needs this person, in order (spec section 2). It
+ * Entire list: everything that needs this person, in order (spec section 2). It
  * was the Today page until the morning brief took that address. The gate comes
  * first, as on every Orbit page: `getOrbitContext` answers 404 for a team
  * without the switch before any record is read.
@@ -38,10 +38,5 @@ export default async function OrbitAllPage({ searchParams }: OrbitPageProps) {
   const [page, desk, open] = await Promise.all([loadToday(context, slug, { stripDates: context.fixtures ? stripDatesOf(searchParams?.dates) : null, searched: context.fixtures && searchParams?.searched === "1" }), loadOfficeDesk(context, searchParams?.talk), countOpenActions(context, { day })]);
   // The approach opens on the picture this browser last chose: the line, until someone chooses the rings.
   const strip = { today: context.today, view: stripViewOf(cookies().get(STRIP_VIEW_COOKIE)?.value) };
-  return (
-    <>
-      <TodayTabs current="all" community={slug} day={day} all={totalOf(page.counts)} open={open} />
-      <TodayScreen page={page} strip={strip} community={slug} messages={<OfficeMessagesStrip talks={desk.talks} unread={desk.state === "unread"} />} showSettled={context.fixtures && searchParams?.settled === "1"} />
-    </>
-  );
+  return <TodayScreen page={page} strip={strip} community={slug} views={<TodayTabs current="all" community={slug} day={day} all={totalOf(page.counts)} open={open} />} messages={<OfficeMessagesStrip talks={desk.talks} unread={desk.state === "unread"} />} showSettled={context.fixtures && searchParams?.settled === "1"} />;
 }

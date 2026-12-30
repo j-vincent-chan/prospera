@@ -15,6 +15,7 @@ import { toggled, useLeaveGuard, useMorningEdits, without, type Change, type Ope
 import { CampusQuote } from "@/components/orbit/opportunity/campus-block";
 import { overline } from "@/components/orbit/opportunity/styles";
 import type { WriteResult } from "@/components/orbit/opportunity/use-orbit-write";
+import { todayHead, todayHeadText } from "@/components/orbit/today/today-head";
 import { undoSettled } from "@/components/orbit/today/undo-settled";
 import { WriteComposer, type WriteRequest } from "@/components/orbit/write/composer";
 import { countOf, shortDate, type HolidayCalendar } from "@/lib/orbit/dates";
@@ -26,21 +27,19 @@ import type { SettledUndo } from "@/lib/orbit/today-settled";
 import { cn } from "@/lib/utils/cn";
 
 /**
- * The morning brief: a few decisions to open the day with, in two views of
- * the same notices in the same order.
+ * The morning brief: a few decisions to open the day with.
  *
  * The server decides what is here, in what order and in what words
  * (`buildMorning`). This screen holds what is being typed. All of it lives
- * here, above the two views, so changing view or reading the page again
- * closes nothing and loses nothing.
+ * here, above the rows, so reading the page again closes nothing and loses
+ * nothing.
  *
  * There is one primary button on the page at a time: the next step on the
  * notice the person is on, or the Save of what is open there.
  */
 
-type Props = { page: MorningPage; today: string; calendar: HolidayCalendar; community: string | null; /** Today's full list. */ allHref: string; /** What investigators wrote and nobody here has answered. */ messages?: ReactNode };
+type Props = { page: MorningPage; today: string; calendar: HolidayCalendar; community: string | null; /** Today's entire list. */ allHref: string; /** The switch between Today's three views. */ views?: ReactNode; /** What investigators wrote and nobody here has answered. */ messages?: ReactNode };
 
-type View = "brief" | "list";
 /** A row settled on this visit: shown at once, where it was, until the server's own line stands there. */
 type Line = { key: string; decisionId: string; place: number; whole: boolean; at: number; text: string; undo: SettledUndo | null; saved: string | null };
 
@@ -65,8 +64,7 @@ export function withLines(decisions: readonly MorningDecision[], lines: readonly
   return out.slice(0, MORNING_DECISIONS);
 }
 
-export function MorningScreen({ page, today, calendar, community, allHref, messages = null }: Props) {
-  const [view, setView] = useState<View>("brief");
+export function MorningScreen({ page, today, calendar, community, allHref, views = null, messages = null }: Props) {
   const [focus, setFocus] = useState<string | null>(null);
   const [reviews, setReviews] = useState<Readonly<Record<string, Review>>>({});
   const [evidence, setEvidence] = useState<ReadonlySet<string>>(new Set());
@@ -387,14 +385,15 @@ export function MorningScreen({ page, today, calendar, community, allHref, messa
 
   return (
     <div ref={root} className="flex flex-col">
-      <header className="flex flex-wrap items-end justify-between gap-x-10 gap-y-5 pb-5 pt-[clamp(18px,2.4vw,34px)]">
-        <div className="flex min-w-0 flex-[1_1_420px] flex-col gap-2.5">
+      <header className={cn(todayHead, "pb-5")}>
+        {views}
+        <div className={todayHeadText}>
           <p className={cn(overline, "text-orbit-blue")}>{page.dateLine}</p>
           <h1 className="text-balance font-orbit-serif text-orbit-h1 font-[450] text-orbit-ink" aria-live="polite">
             {page.headline}
           </h1>
           <div className="flex flex-wrap items-center gap-x-4 text-orbit-text">
-            {total ? <span>{countOf(notices.length, "notice")} to look at</span> : <span>Nothing in the brief needs you. Everything else is in the full list.</span>}
+            {total ? <span>{countOf(notices.length, "notice")} to look at</span> : <span>Nothing in the brief needs you. Everything else is in the entire list.</span>}
             {total ? (
               <button type="button" className={link} aria-expanded={why} onClick={() => setWhy((v) => !v)}>
                 Why these?
@@ -403,7 +402,7 @@ export function MorningScreen({ page, today, calendar, community, allHref, messa
           </div>
           {why ? (
             <p className="max-w-[68ch] animate-orbit-in text-[15px] text-orbit-muted">
-              These are the first of today’s full list, in its own order: your reminders that are due, then people waiting on you, then dates that are close. Limited submissions are kept together. What you deal with stays here until tomorrow, so the brief can be finished. Fit never decides the order.
+              These are the first of today’s entire list, in its own order: your reminders that are due, then people waiting on you, then dates that are close. Limited submissions are kept together. What you deal with stays here until tomorrow, so the brief can be finished. Fit never decides the order.
             </p>
           ) : null}
           {page.notes.map((note) => (
@@ -412,25 +411,6 @@ export function MorningScreen({ page, today, calendar, community, allHref, messa
             </p>
           ))}
         </div>
-        {notices.length ? (
-          <div role="group" aria-label="View of this morning’s work" className="flex gap-1 rounded-[11px] border border-orbit-line p-1 max-[480px]:w-full">
-            {(["brief", "list"] as const).map((v) => (
-              <button
-                key={v}
-                type="button"
-                aria-pressed={view === v}
-                className={cn("min-h-[44px] rounded-[8px] px-4 text-[15px] font-semibold max-[480px]:flex-1", view === v ? "bg-orbit-raised text-orbit-ink" : "text-orbit-muted hover:text-orbit-ink")}
-                onClick={() => {
-                  if (view === v) return;
-                  setView(v);
-                  if (current && focus) go([`[data-n="${current}"]`], { block: "start" });
-                }}
-              >
-                {v === "brief" ? "Morning brief" : "Priority list"}
-              </button>
-            ))}
-          </div>
-        ) : null}
       </header>
 
       {total || changes.length ? (
@@ -498,8 +478,8 @@ export function MorningScreen({ page, today, calendar, community, allHref, messa
         </section>
       ) : null}
 
-      <div className={cn("grid gap-x-12", view === "brief" && decisions.length ? "min-[901px]:grid-cols-[minmax(0,1fr)_minmax(232px,280px)]" : "")}>
-        {view === "brief" && decisions.length ? (
+      <div className={cn("grid gap-x-12", decisions.length ? "min-[901px]:grid-cols-[minmax(0,1fr)_minmax(232px,280px)]" : "")}>
+        {decisions.length ? (
           <aside aria-label="This morning" className="min-w-0 pt-6 min-[901px]:col-start-2 min-[901px]:row-start-1 min-[901px]:pt-9">
             <div className="min-[901px]:sticky min-[901px]:top-4">
               <p className={cn(overline, "pb-2 text-orbit-muted")}>This morning</p>
@@ -539,7 +519,7 @@ export function MorningScreen({ page, today, calendar, community, allHref, messa
               </ol>
               <p className="border-t border-orbit-rule pt-1">
                 <Link href={allHref} className={link}>
-                  {page.next ? `${page.next} more in the full list` : "Open the full list"}
+                  {page.next ? `${page.next} more in the entire list` : "Open the entire list"}
                 </Link>
               </p>
             </div>
@@ -547,45 +527,34 @@ export function MorningScreen({ page, today, calendar, community, allHref, messa
         ) : null}
 
         <div className="min-w-0 min-[901px]:row-start-1">
-          {view === "brief" ? (
-            decisions.map((d, i) =>
-              d.settled ? (
-                <section key={d.id} aria-label="Settled" className="pt-9">
-                  {settledLine(d.id, d.settled.text, backOf(d))}
-                </section>
-              ) : (
-                <section key={d.id} data-decision={d.kind} aria-labelledby={`morning-${i}`} className="pt-9">
-                  <p className={cn(overline, "text-orbit-amber")}>
-                    {String(i + 1).padStart(2, "0")} / {String(decisions.length).padStart(2, "0")} · {d.over}
-                  </p>
-                  <h2 id={`morning-${i}`} className="mt-2 max-w-[24ch] text-balance font-orbit-serif text-[clamp(28px,2.7vw,36px)] font-[450] leading-[1.12] tracking-[-0.025em] text-orbit-ink min-[681px]:max-w-[34ch]">
-                    {d.title}
-                  </h2>
-                  <p className="mt-2 max-w-[64ch] text-orbit-muted">{d.why}</p>
-                  {d.id === toolsAt ? tools : null}
-                  <div className="mt-5">{itemsOf(d, d.notices.length > 1)}</div>
-                  {d.more ? (
-                    <Link href={allHref} className={link}>
-                      {countOf(d.more, "more notice")} in the full list
-                    </Link>
-                  ) : null}
-                </section>
-              ),
-            )
-          ) : (
-            <section aria-label="Priority list" className="pt-7">
-              <p className={cn(overline, "text-orbit-amber")}>{countOf(notices.length, "notice")}, in the same order as the brief</p>
-              {tools}
-              <div className="mt-4">{decisions.flatMap((d) => (d.settled ? [settledLine(d.id, d.settled.text, backOf(d))] : itemsOf(d, true)))}</div>
-              <Link href={allHref} className={link}>
-                {page.next ? `${page.next} more in the full list` : "Open the full list"}
-              </Link>
-            </section>
+          {decisions.map((d, i) =>
+            d.settled ? (
+              <section key={d.id} aria-label="Settled" className="pt-9">
+                {settledLine(d.id, d.settled.text, backOf(d))}
+              </section>
+            ) : (
+              <section key={d.id} data-decision={d.kind} aria-labelledby={`morning-${i}`} className="pt-9">
+                <p className={cn(overline, "text-orbit-amber")}>
+                  {String(i + 1).padStart(2, "0")} / {String(decisions.length).padStart(2, "0")} · {d.over}
+                </p>
+                <h2 id={`morning-${i}`} className="mt-2 max-w-[24ch] text-balance font-orbit-serif text-[clamp(28px,2.7vw,36px)] font-[450] leading-[1.12] tracking-[-0.025em] text-orbit-ink min-[681px]:max-w-[34ch]">
+                  {d.title}
+                </h2>
+                <p className="mt-2 max-w-[64ch] text-orbit-muted">{d.why}</p>
+                {d.id === toolsAt ? tools : null}
+                <div className="mt-5">{itemsOf(d, d.notices.length > 1)}</div>
+                {d.more ? (
+                  <Link href={allHref} className={link}>
+                    {countOf(d.more, "more notice")} in the entire list
+                  </Link>
+                ) : null}
+              </section>
+            ),
           )}
           {!decisions.length ? (
             <p className="py-6">
               <Link href={allHref} className={link}>
-                Open the full list
+                Open the entire list
               </Link>
             </p>
           ) : null}

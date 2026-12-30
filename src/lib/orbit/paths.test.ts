@@ -61,9 +61,9 @@ describe("the five sections", () => {
   });
 });
 
-describe("Today's tabs", () => {
-  it("are the brief, the full list and the person's own record, and revalidated together", () => {
-    expect(todayTabs().map((t) => [t.label, t.href])).toEqual([["Today", "/orbit"], ["All", "/orbit/all"], ["Activity", "/orbit/activity"]]);
+describe("Today's views", () => {
+  it("are the brief, the entire list and the person's own record, and revalidated together", () => {
+    expect(todayTabs().map((t) => [t.label, t.href])).toEqual([["Morning brief", "/orbit"], ["Entire list", "/orbit/all"], ["Activity", "/orbit/activity"]]);
     expect(todayTabs().map((t) => t.href)).toEqual(TODAY_PATHS);
   });
   it("carry the chosen community, and fixtures mode's morning", () => {

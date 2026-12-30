@@ -14,13 +14,13 @@ import type { OrbitPageProps } from "./section-page";
 export const metadata: Metadata = { title: ORBIT_LABELS.today };
 
 /**
- * Today: the morning brief, a few decisions from the full list
+ * Today: the morning brief, a few decisions from the entire list
  * (`/orbit/all`). The gate comes first, as on every Orbit page:
  * `getOrbitContext` answers 404 for a team without the switch before any
  * record is read.
  *
- * It does not stamp the visit that moves "New" forward: only the full list
- * shows everything that is new, so only the full list may say it was seen.
+ * It does not stamp the visit that moves "New" forward: only the entire
+ * list shows everything that is new, so only that list may say it was seen.
  *
  * In fixtures mode `?day=worked`, `returned` or `clear` shows another
  * invented morning.
@@ -31,10 +31,5 @@ export default async function OrbitTodayPage({ searchParams }: OrbitPageProps) {
   const day = context.fixtures && typeof searchParams?.day === "string" ? searchParams.day : null;
   const [facts, desk] = await Promise.all([loadMorningFacts(context, slug, { day: day ?? undefined }), loadOfficeDesk(context, searchParams?.talk)]);
   const page = buildMorning(facts);
-  return (
-    <>
-      <TodayTabs current="today" community={slug} day={day} all={totalOf(buildToday(facts.full).counts)} open={page.openActions} />
-      <MorningScreen page={page} today={context.today} calendar={context.calendar} community={slug} allHref={withCommunity(ORBIT_ALL, slug)} messages={<OfficeMessagesStrip talks={desk.talks} unread={desk.state === "unread"} />} />
-    </>
-  );
+  return <MorningScreen page={page} today={context.today} calendar={context.calendar} community={slug} allHref={withCommunity(ORBIT_ALL, slug)} views={<TodayTabs current="today" community={slug} day={day} all={totalOf(buildToday(facts.full).counts)} open={page.openActions} />} messages={<OfficeMessagesStrip talks={desk.talks} unread={desk.state === "unread"} />} />;
 }

@@ -12,9 +12,9 @@ type Props = {
   current: TodayTab;
   /** The chosen community, carried on each link. */
   community: string | null;
-  /** Fixtures mode only: the invented morning being looked at, carried so the three tabs agree. */
+  /** Fixtures mode only: the invented morning being looked at, carried so the three views agree. */
   day?: string | null;
-  /** How many things need someone in the full list, or what will say so once it is known. */
+  /** How many things need someone in the entire list, or what will say so once it is known. */
   all: number | ReactNode;
   /** The person's own unfinished actions. Null where they could not be counted. */
   open: number | null;
@@ -23,7 +23,7 @@ type Props = {
 /** The last total this browser was shown for a community, so the number does not blink away while it is counted again. Written in the browser only: on the server this module is shared between people. */
 const lastTotal = new Map<string, number>();
 
-/** The number beside "All". Without `total` it is the last one shown, or nothing. */
+/** The number beside "Entire list". Without `total` it is the last one shown, or nothing. */
 export function AllTotal({ community, total }: { community: string | null; total?: number }) {
   const key = community ?? "";
   useEffect(() => {
@@ -43,10 +43,11 @@ export function AllTotal({ community, total }: { community: string | null; total
 }
 
 /**
- * Today's three pages: the morning brief, the full list, and the person's own
- * record. Links, not a tab widget: each is a page with its own address.
+ * Today's three pages: the morning brief, the entire list, and the person's own
+ * record. One switch at the top of each. Links, not a tab widget: each is a page with
+ * its own address.
  *
- * A tab leaves the page, so while something typed there is not saved it asks
+ * A link here leaves the page, so while something typed there is not saved it asks
  * first, in place.
  */
 export function TodayTabs({ current, community, day = null, all, open }: Props) {
@@ -80,8 +81,8 @@ export function TodayTabs({ current, community, day = null, all, open }: Props) 
   };
 
   return (
-    <div className="border-b border-orbit-rule">
-      <nav ref={nav} aria-label="Today views" className="flex gap-x-6">
+    <div className="min-[1001px]:order-last min-[1001px]:flex-none">
+      <nav ref={nav} aria-label="Today views" className="flex gap-1 rounded-[11px] border border-orbit-line p-1 min-[561px]:w-fit">
         {todayTabs(community, day).map((t) => (
           <Link
             key={t.id}
@@ -89,8 +90,8 @@ export function TodayTabs({ current, community, day = null, all, open }: Props) 
             aria-current={t.id === current ? "page" : undefined}
             onClick={t.id === current ? undefined : (e) => ask(e, t.href)}
             className={cn(
-              "-mb-px inline-flex min-h-[48px] min-w-[44px] items-center gap-1.5 whitespace-nowrap border-b-2 text-[15px] hover:text-orbit-ink",
-              t.id === current ? "border-orbit-blue font-semibold text-orbit-ink" : "border-transparent font-[520] text-orbit-muted",
+              "inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] px-4 text-[15px] font-semibold hover:text-orbit-ink max-[560px]:flex-auto max-[560px]:gap-1 max-[560px]:px-1.5 max-[560px]:text-[14px]",
+              t.id === current ? "bg-orbit-raised text-orbit-ink" : "text-orbit-muted",
             )}
           >
             {t.label} {count[t.id]}
@@ -98,7 +99,7 @@ export function TodayTabs({ current, community, day = null, all, open }: Props) 
         ))}
       </nav>
       {leaving ? (
-        <div role="group" aria-labelledby="today-tabs-unsaved" className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-orbit-rule py-3" onKeyDown={(e) => (e.key === "Escape" ? stay() : undefined)}>
+        <div role="group" aria-labelledby="today-tabs-unsaved" className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 min-[1001px]:w-0 min-[1001px]:min-w-full" onKeyDown={(e) => (e.key === "Escape" ? stay() : undefined)}>
           <p id="today-tabs-unsaved" className="text-[15px] text-orbit-amber">
             Something you typed here is not saved.
           </p>
