@@ -359,9 +359,14 @@ export function restsOn(cited: readonly CitedRecord[]): string {
 export type Timing = { control: string | null; internal: boolean; size: RunupSize; working: number | null; slack: number | null };
 
 /** Pure. The date the office works to: the internal deadline where the campus program gave one that is still ahead, else the sponsor's. */
-export function timingOf(notice: CatalogNotice, internalDue: string | null, today: string, calendar: HolidayCalendar): Timing {
+export function controlOf(notice: Pick<CatalogNotice, "due">, internalDue: string | null, today: string): { control: string | null; internal: boolean } {
   const internal = Boolean(internalDue && internalDue >= today);
-  const control = internal ? internalDue : notice.due;
+  return { control: internal ? internalDue : notice.due, internal };
+}
+
+/** Pure. That date, with the working days left to it and to spare. */
+export function timingOf(notice: CatalogNotice, internalDue: string | null, today: string, calendar: HolidayCalendar): Timing {
+  const { control, internal } = controlOf(notice, internalDue, today);
   const size: RunupSize = notice.loi != null && notice.loi === notice.due ? "letter" : runupSizeOf(notice);
   const working = control && notice.bucket !== "closed" ? workingDaysBetween(today, control, calendar) : null;
   return { control, internal, size, working, slack: working == null ? null : working - RUNUP_DAYS[size] };

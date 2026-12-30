@@ -97,6 +97,9 @@ export function personHref(id: string, slug?: string | null): string {
   return withCommunity(`${ORBIT_ROOT}/people/${id}`, slug);
 }
 
+/** Pure. The address of a person's Connections tab, keeping the chosen community. */
+export const connectionsHref = (communitySlug: string | null) => (investigatorId: string): string => `${personHref(investigatorId, communitySlug)}${communitySlug ? "&" : "?"}tab=connections`;
+
 /** Pure. The community an address names, from the list on offer; null for "all communities" and for a slug that is not on the list. */
 export function chosenCommunity<C extends { slug: string }>(communities: readonly C[], param: string | string[] | null | undefined): C | null {
   const slug = Array.isArray(param) ? param[0] : param;

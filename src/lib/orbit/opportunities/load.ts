@@ -105,10 +105,24 @@ async function loadLimited(db: SupabaseClient): Promise<Map<string, string | nul
   return new Map(((data ?? []) as Array<{ opportunity_id: string; internal_due: string | null }>).map((r) => [r.opportunity_id, r.internal_due ? r.internal_due.slice(0, 10) : null]));
 }
 
-async function loadIdSet(db: SupabaseClient, table: "opportunity_watches" | "dismissed_funding_opportunities", teamId: string): Promise<Set<string>> {
+export async function loadIdSet(db: SupabaseClient, table: "opportunity_watches" | "dismissed_funding_opportunities", teamId: string): Promise<Set<string>> {
   const { data, error } = await fetchAllRows<{ opportunity_id: string }>(async (from, to) => await db.from(table).select("opportunity_id").eq("team_id", teamId).order("opportunity_id", { ascending: true }).range(from, to));
   if (error && !MISSING.test(error)) console.warn(`[orbit] ${table}: ${error}`);
   return new Set(data.map((r) => r.opportunity_id));
+}
+
+/**
+ * A community's members, and the day the first of them was added. Null when
+ * they could not be read, which is not the same as nobody.
+ */
+export async function readMembers(db: SupabaseClient, communityId: string): Promise<{ ids: Set<string>; since: string | null } | null> {
+  const { data, error } = await fetchAllRows<{ investigator_id: string; added_at: string | null }>(async (from, to) => await db.from("community_members").select("investigator_id, added_at").eq("community_id", communityId).order("investigator_id", { ascending: true }).range(from, to));
+  if (error) {
+    console.warn(`[orbit] community_members: ${error}`);
+    return null;
+  }
+  const days = data.map((r) => r.added_at?.slice(0, 10)).filter((d): d is string => Boolean(d)).sort();
+  return { ids: new Set(data.map((r) => r.investigator_id)), since: days[0] ?? null };
 }
 
 export async function loadMembers(db: SupabaseClient, communityId: string): Promise<Set<string>> {
@@ -140,11 +154,21 @@ type RecipientRow = { item_id: string; investigator_id: string | null; status: R
  * read whole.
  */
 export async function loadRecipients(db: SupabaseClient, teamId: string): Promise<Map<string, RecipientRecord>> {
+  return (await readRecipients(db, teamId)).recipients;
+}
+
+/**
+ * The same rows, with what a caller needs before it may say that someone was
+ * not asked: `complete` is false when any part could not be read, and
+ * `noticeOf` says which notice each outreach item is about.
+ */
+export async function readRecipients(db: SupabaseClient, teamId: string): Promise<{ recipients: Map<string, RecipientRecord>; noticeOf: Map<string, string>; complete: boolean }> {
   const out = new Map<string, RecipientRecord>();
+  let complete = true;
   const items = await fetchAllRows<{ id: string; opportunity_id: string }>(async (from, to) => await db.from("outreach_items").select("id, opportunity_id").eq("team_id", teamId).order("id", { ascending: true }).range(from, to));
   if (items.error) {
     console.warn(`[orbit] outreach_items: ${items.error}`);
-    return out;
+    return { recipients: out, noticeOf: new Map(), complete: false };
   }
   const noticeOf = new Map(items.data.map((i) => [i.id, i.opportunity_id]));
   const itemIds = Array.from(noticeOf.keys());
@@ -157,6 +181,7 @@ export async function loadRecipients(db: SupabaseClient, teamId: string): Promis
     if (res.error && MISSING.test(res.error)) res = await read("item_id, investigator_id, status");
     if (res.error) {
       console.warn(`[orbit] outreach_recipients: ${res.error}`);
+      complete = false;
       continue;
     }
     for (const r of res.data) {
@@ -165,7 +190,7 @@ export async function loadRecipients(db: SupabaseClient, teamId: string): Promis
       out.set(matchKey(notice, r.investigator_id), { status: r.status, removedAt: null, pursuitStage: r.pursuit_stage ?? null, pursuitOutcome: r.pursuit_outcome ?? null, pursuitNote: null });
     }
   }
-  return out;
+  return { recipients: out, noticeOf, complete };
 }
 
 /**

@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils/cn";
  */
 const WORD_COLOR: Record<TierColor, string> = { mint: "text-orbit-mint", amber: "text-orbit-amber", violet: "text-orbit-violet", muted: "text-orbit-muted" };
 
-export function TierMark({ tier, count, className, explain = true }: { tier: OrbitTier; /** How many people, when the mark stands for several. */ count?: number; className?: string; explain?: boolean }) {
+export function TierMark({ tier, count, className, explain = true, edge = false }: { tier: OrbitTier; /** How many people, when the mark stands for several. */ count?: number; className?: string; explain?: boolean; /** The mark stands at the right edge from 721px up, so its meaning opens to the left there. */ edge?: boolean }) {
   const look = TIER_LOOK[tier];
   const [open, setOpen] = useState(false);
   const id = useId();
@@ -61,7 +61,8 @@ export function TierMark({ tier, count, className, explain = true }: { tier: Orb
         id={id}
         role="tooltip"
         className={cn(
-          "pointer-events-none absolute left-0 top-full z-30 mt-1.5 w-[min(260px,70vw)] whitespace-normal rounded-[7px] border border-orbit-line bg-orbit-raised px-3 py-2 text-left text-[13px] font-normal leading-[1.45] text-orbit-text shadow-lg",
+          "pointer-events-none absolute top-full z-30 mt-1.5 w-[min(260px,70vw)] whitespace-normal rounded-[7px] border border-orbit-line bg-orbit-raised px-3 py-2 text-left text-[13px] font-normal leading-[1.45] text-orbit-text shadow-lg",
+          edge ? "left-0 min-[721px]:left-auto min-[721px]:right-0" : "left-0",
           open ? "block" : "hidden group-hover/tier:block group-focus-within/tier:block",
         )}
       >

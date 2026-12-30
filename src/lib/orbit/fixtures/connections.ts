@@ -61,6 +61,14 @@ const SEEDS: readonly Seed[] = [
   ["Nils Delacroix", 4, "d"],
 ];
 
+/**
+ * The invented people outside the directory's own six: name, department and
+ * communities. Insights draws on them (`fixtures/insights.ts`), since six
+ * people reach none of its thresholds.
+ */
+export const fixtureOthers = (): Array<{ id: string; name: string; role: string; communities: string[] }> =>
+  SEEDS.flatMap(([name, cluster, communities, key], i) => (key ? [] : [{ id: `00000000-0000-4000-8000-0000000006${String(i + 1).padStart(2, "0")}`, name, role: ROLE[cluster]!, communities: [...(communities.includes("i") ? ["immunox"] : []), ...(communities.includes("d") ? ["diabetes-center"] : [])] }]));
+
 const SUBJECTS: readonly (readonly string[])[] = [
   ["Regulatory T cells", "Immune tolerance", "Immune checkpoints", "Autoimmunity", "T cell memory", "Antigen presentation"],
   ["Islet biology", "Beta cell stress", "Islet repair", "Hormone secretion", "Type 1 diabetes", "Cell survival"],

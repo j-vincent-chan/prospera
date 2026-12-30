@@ -94,7 +94,12 @@ export type QueuePairsRead = {
   notices: Map<string, NoticeRow>;
   /** Every surfaced row's tier per queued notice, before the cap — the pursuit line and the footer count what the cap hid. */
   byTier: Map<string, Record<Tier, number>>;
+  /** Set when the read of Strong and Moderate rows came back full, so there may be more than are listed. A count taken from the pairs is then "at least". */
+  cutShort?: true;
 };
+
+/** How many Strong and Moderate rows one read asks for. */
+const QUEUE_ROWS = 1000;
 
 const EMPTY_TIERS = (): Record<Tier, number> => ({ strong: 0, moderate: 0, exploratory: 0, poor: 0 });
 
@@ -107,7 +112,7 @@ export async function loadQueuePairs(db: SupabaseClient, today: string, cap: num
     .select(`investigator_id, opportunity_id, tier, score${priority}, funding_opportunities!inner(${NOTICE_COLUMNS})`)
     .in("tier", QUEUE_TIERS);
   if (engine === "fit-v3") smQuery.order("score", { ascending: false }).order("eligibility_priority").order("opportunity_id").order("investigator_id");
-  const sm = await smQuery.limit(1000);
+  const sm = await smQuery.limit(QUEUE_ROWS);
   if (sm.error) {
     if (MISSING_TABLE.test(sm.error.message)) return { ...empty, available: false };
     throw new Error(`fit_results: ${sm.error.message}`);
@@ -121,7 +126,8 @@ export async function loadQueuePairs(db: SupabaseClient, today: string, cap: num
     notices.set(fo.id, fo);
     pairs.push({ investigatorId: r.investigator_id, opportunityId: r.opportunity_id, tier: r.tier, score: Number(r.score), eligibility_priority: r.eligibility_priority });
   }
-  if (!notices.size) return empty;
+  const cut = (sm.data ?? []).length >= QUEUE_ROWS ? { cutShort: true as const } : {};
+  if (!notices.size) return { ...empty, ...cut };
 
   // The Exploratory rows of the queued notices, best first. `capExploratory`
   // keeps the head of each notice's list, so a truncated read loses only the
@@ -156,7 +162,7 @@ export async function loadQueuePairs(db: SupabaseClient, today: string, cap: num
   for (const p of loose) if (liveIds.has(p.investigatorId)) byNotice.set(p.opportunityId, [...(byNotice.get(p.opportunityId) ?? []), p]);
   const listed: QueuePair[] = [];
   for (const rows of byNotice.values()) listed.push(...capExploratory(rows, cap));
-  return { available: true, pairs: listed, notices, byTier };
+  return { available: true, pairs: listed, notices, byTier, ...cut };
 }
 
 // ---------------------------------------------------------------------------

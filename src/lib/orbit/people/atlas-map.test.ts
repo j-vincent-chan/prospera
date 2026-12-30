@@ -14,7 +14,7 @@ import { ANA, BO, CY, rawShare } from "@/lib/atlas-share/__fixtures__/share";
 import { parseViewRows, type AtlasViewName } from "@/lib/atlas-share/contract";
 import { sortGrants, sortPapers, sortTrials, type AtlasAsOf, type AtlasListPerson, type AtlasPersonCopy, type AtlasPersonSummary } from "@/lib/atlas-share/people";
 import { atlasSeed, listFromAtlas, recordFromAtlas } from "@/lib/orbit/people/atlas-map";
-import { readAtlasList, readAtlasRecord } from "@/lib/orbit/people/atlas-source";
+import { readAtlasList, readAtlasRecord, readAtlasRunning } from "@/lib/orbit/people/atlas-source";
 import { buildResearch } from "@/lib/orbit/people/research";
 
 const TODAY = "2026-12-24";
@@ -229,5 +229,18 @@ describe("the one place that reads Atlas", () => {
     expect(await readAtlasList(db, TODAY)).toBeNull();
     reads.list.mockRejectedValue(new Error("timeout"));
     expect(await readAtlasList(db, TODAY)).toBeNull();
+  });
+
+  it("gives everyone's running awards from the same read, and tells none from not loaded", async () => {
+    const row = (id: string, activeAwards: unknown, over = {}) => ({ summary: { ...summaryOf(ANA), investigator_id: id, ...over }, communities: [], themes: [], activeAwards });
+    const award = { person_id: ANA, core_projects: ["R01DK900001"], project_end: "2027-06-30" };
+    reads.list.mockResolvedValue({ asOf: AS_OF, people: [row("inv-a", [award]), row("inv-b", []), row("inv-c", [], { grants_checked_on: null }), row(null as never, [award])] });
+    const running = await readAtlasRunning(db);
+    expect(Array.from(running!)).toEqual([["inv-a", [{ key: "R01DK900001", title: "R01DK900001", number: "R01DK900001", status: "active", end: "2027-06-30" }]], ["inv-b", []], ["inv-c", null]]);
+    // The copy answered, but not with its awards.
+    reads.list.mockResolvedValue({ asOf: AS_OF, people: [row("inv-a", null)] });
+    expect(await readAtlasRunning(db)).toBeNull();
+    reads.list.mockRejectedValue(new Error("timeout"));
+    expect(await readAtlasRunning(db)).toBeNull();
   });
 });

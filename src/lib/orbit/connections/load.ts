@@ -27,12 +27,13 @@ import { netInputFromAtlas } from "@/lib/orbit/connections/from-atlas";
 import type { MapCommunity, MapScope } from "@/lib/orbit/connections/model";
 import { buildPack, type Pack, type PackPerson } from "@/lib/orbit/connections/pack";
 import { EMPTY_PAIR, pairEvidence, type PairEvidence } from "@/lib/orbit/connections/pair";
+import { togetherOf, type Together } from "@/lib/orbit/connections/together";
 import type { OrbitContext } from "@/lib/orbit/context";
 import { fixtureAtlasId, fixtureNetCommunities, fixtureNetInput, fixturePairRows } from "@/lib/orbit/fixtures/connections";
 import { FIXTURE_COMMUNITIES } from "@/lib/orbit/fixtures/data";
 import { FIXTURE_ATLAS_AS_OF } from "@/lib/orbit/fixtures/research";
 import { loadMembers } from "@/lib/orbit/opportunities/load";
-import { personHref } from "@/lib/orbit/paths";
+import { connectionsHref } from "@/lib/orbit/paths";
 import { peopleAtlasOn } from "@/lib/orbit/people/atlas-on";
 import { scopeCommunity } from "@/lib/orbit/served";
 import { createServiceRoleClient } from "@/lib/supabase/admin-service";
@@ -119,8 +120,7 @@ export const peopleOf = (pack: Pack): Array<{ id: string; investigatorId: string
  */
 export const forBrowser = (pack: Pack): Pack => ({ ...pack, people: pack.people.map(([id, name, , role]): PackPerson => [id, name, null, role]) });
 
-/** The address of another person's Connections tab, keeping the chosen community. */
-export const connectionsHref = (communitySlug: string | null) => (investigatorId: string): string => `${personHref(investigatorId, communitySlug)}${communitySlug ? "&" : "?"}tab=connections`;
+export { connectionsHref };
 
 /** Pure. What one viewer is offered, from who belongs to each of their communities. `members[k]` holds the investigator ids of `communities[k]`. */
 export function scopeOf(
@@ -252,6 +252,18 @@ export async function loadPapersTogether(context: OrbitContext, investigatorId: 
     if (id) out.set(id, co);
   }
   return out;
+}
+
+/**
+ * What joins every pair the maps join, by Prospera's ids, for a page that
+ * reads several people at once (Insights). "off" where the Atlas pages are
+ * not switched on, null where the copy could not be read. It names everyone
+ * Atlas holds, so the caller keeps to the people its viewer may see.
+ */
+export async function loadTogether(context: OrbitContext): Promise<Together | "off" | null> {
+  if (!peopleAtlasOn(context)) return "off";
+  const pack = context.fixtures ? (await fixtureData(null)).pack : await readPack(createClient());
+  return pack ? togetherOf(pack) : null;
 }
 
 /**

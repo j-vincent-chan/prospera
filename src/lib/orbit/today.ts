@@ -284,7 +284,8 @@ const REPLY_WORD: Record<"replied_interested" | "replied_maybe" | "replied_not_n
   replied_not_now: { over: "Not now", verb: "said not now about" },
 };
 
-function dateLineOf(today: string, community: string | null): string {
+/** Pure. Today in words, and the scope: "Monday, December 21 · All communities". */
+export function dateLineOf(today: string, community: string | null): string {
   const day = new Date(`${today}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
   return `${day} · ${community ?? "All communities"}`;
 }
@@ -315,6 +316,74 @@ function without<T extends object, K extends keyof T>(row: T, keys: readonly K[]
   return out;
 }
 
+export type NoticeStanding = Pick<StripDate, "stage" | "standing" | "waiting" | "tier">;
+
+/** Pure. The same rows, by notice. */
+export function byNotice<T extends { opportunityId: string }>(rows: readonly T[]): Map<string, T[]> {
+  const out = new Map<string, T[]>();
+  for (const r of rows) {
+    const held = out.get(r.opportunityId);
+    if (held) held.push(r);
+    else out.set(r.opportunityId, [r]);
+  }
+  return out;
+}
+
+/**
+ * Pure. Where outreach on a notice stands, read from the Outreach board and
+ * the people in range. Today's strip and Insights' Ahead both ask this, so
+ * the two never give one notice two stages.
+ */
+export function standingReader(facts: Pick<TodayFacts, "today" | "matches" | "pairs">, matchesOf: ReadonlyMap<string, TodayMatch[]> = byNotice(facts.matches), pairsOf: ReadonlyMap<string, TodayPair[]> = byNotice(facts.pairs)): { asked: (id: string) => boolean; standingOf: (id: string) => NoticeStanding } {
+  const daysSince = (iso: string | null): number | null => (iso ? Math.max(0, calendarDaysBetween(iso.slice(0, 10), facts.today)) : null);
+  /** Somebody on the notice has been written to. A board row that is not "ready" has had a message. */
+  const asked = (id: string): boolean => (matchesOf.get(id) ?? []).some((m) => m.state !== "ready") || (pairsOf.get(id) ?? []).some((p) => OPEN_STATES.has(p.state) && !UNASKED.has(p.state));
+  const firstOf = (ids: readonly string[], names: ReadonlyMap<string, string>, one: string, many: string): string => (ids.length === 1 ? `${names.get(ids[0]!) ?? "One person"} ${one}` : `${numberWord(ids.length)} people ${many}`);
+  const standingOf = (id: string): NoticeStanding => {
+    const board = matchesOf.get(id) ?? [];
+    const range = (pairsOf.get(id) ?? []).filter((p) => OPEN_STATES.has(p.state));
+    const names = new Map<string, string>([...range.map((p) => [p.investigatorId, p.name] as const), ...board.map((m) => [m.investigatorId, m.name] as const)]);
+    const who = (onBoard: readonly BoardState[], inRange: readonly OrbitState[]): string[] => Array.from(new Set([...board.filter((m) => onBoard.includes(m.state)).map((m) => m.investigatorId), ...range.filter((p) => inRange.includes(p.state)).map((p) => p.investigatorId)]));
+    const tiers = [...range.map((p) => p.tier as StoredTier), ...board.flatMap((m) => (m.tier ? [m.tier] : []))];
+    const best = (["strong", "moderate", "exploratory", "poor"] as const).find((t) => tiers.includes(t));
+    const tier = best ? orbitTier(best) : null;
+
+    const developing = who(["pursuing", "submitted"], ["developing", "submitted"]);
+    if (developing.length) return { stage: "developing", standing: firstOf(developing, names, "is developing it", "are developing it"), tier };
+
+    // An answer of any kind: the keenest is the one said.
+    const interested = who(["replied_interested"], ["interested"]);
+    const question = who(["replied_maybe"], ["question"]);
+    const notNow = who(["replied_not_now"], ["not_now"]);
+    if (interested.length || question.length || notNow.length) {
+      const standing = interested.length ? firstOf(interested, names, "is interested", "are interested") : question.length ? firstOf(question, names, "has a question", "have questions") : firstOf(notNow, names, "said not now", "said not now");
+      // The board files an answer under "Needs you today" until it is replied to or settled.
+      const waiting = board.some((m) => m.group === "now" && (m.state === "replied_interested" || m.state === "replied_maybe" || m.state === "replied_not_now"));
+      return { stage: "answered", standing, tier, ...(waiting ? { waiting: true } : {}) };
+    }
+
+    if (asked(id)) {
+      const quiet = board.filter((m) => m.state === "sent_no_reply");
+      const sent = board.filter((m) => m.state === "sent_waiting");
+      const bounced = board.filter((m) => m.state === "bounced");
+      const since = (m: TodayMatch): string => {
+        const days = daysSince(m.contactedAt);
+        return days == null ? "" : days === 0 ? " · asked today" : ` · asked ${countOf(days, "day")} ago`;
+      };
+      if (quiet.length) return { stage: "asked", standing: quiet.length === 1 ? `No answer yet from ${quiet[0]!.name}${since(quiet[0]!)}` : `No answer yet from ${numberWord(quiet.length).toLowerCase()} people`, waiting: true, tier };
+      if (sent.length) return { stage: "asked", standing: sent.length === 1 ? `Waiting on ${sent[0]!.name}${since(sent[0]!)}` : `Waiting on ${numberWord(sent.length).toLowerCase()} people`, tier };
+      if (bounced.length) return { stage: "asked", standing: bounced.length === 1 ? `The message to ${bounced[0]!.name} did not arrive` : `${numberWord(bounced.length)} messages did not arrive`, waiting: true, tier };
+      // Asked, by a record the board does not list: the people in range say who.
+      const written = who([], ["asked", "address_failed"]);
+      return { stage: "asked", standing: written.length ? firstOf(written, names, "has been asked", "have been asked") : "Someone has been asked", tier };
+    }
+
+    return { stage: "none", standing: `${names.size} in range · nobody asked`, tier };
+  };
+
+  return { asked, standingOf };
+}
+
 /** Pure. Today's page from the records on file. */
 export function buildToday(facts: TodayFacts): TodayPage {
   const { today } = facts;
@@ -322,13 +391,10 @@ export function buildToday(facts: TodayFacts): TodayPage {
   const daysSince = (iso: string | null): number | null => (iso ? Math.max(0, calendarDaysBetween(iso.slice(0, 10), today)) : null);
 
   // Who is on each notice.
-  const matchesOf = new Map<string, TodayMatch[]>();
-  for (const m of facts.matches) matchesOf.set(m.opportunityId, [...(matchesOf.get(m.opportunityId) ?? []), m]);
-  const pairsOf = new Map<string, TodayPair[]>();
-  for (const p of facts.pairs) pairsOf.set(p.opportunityId, [...(pairsOf.get(p.opportunityId) ?? []), p]);
+  const matchesOf = byNotice(facts.matches);
+  const pairsOf = byNotice(facts.pairs);
 
-  /** Somebody on the notice has been written to. A board row that is not "ready" has had a message. */
-  const asked = (id: string): boolean => (matchesOf.get(id) ?? []).some((m) => m.state !== "ready") || (pairsOf.get(id) ?? []).some((p) => OPEN_STATES.has(p.state) && !UNASKED.has(p.state));
+  const { asked, standingOf } = standingReader(facts, matchesOf, pairsOf);
 
   const views = new Map<string, NoticeView>();
   const viewOf = (id: string, fallbackTitle = "this notice"): NoticeView => {
@@ -658,49 +724,6 @@ export function buildToday(facts: TodayFacts): TodayPage {
   motion.sort((a, b) => b.waited - a.waited || a.who.localeCompare(b.who) || a.id.localeCompare(b.id));
 
   // The approach: every date for a notice with someone on it or in range, with where outreach on that notice stands.
-  const firstOf = (ids: readonly string[], names: ReadonlyMap<string, string>, one: string, many: string): string => (ids.length === 1 ? `${names.get(ids[0]!) ?? "One person"} ${one}` : `${numberWord(ids.length)} people ${many}`);
-  const standingOf = (id: string): Pick<StripDate, "stage" | "standing" | "waiting" | "tier"> => {
-    const board = matchesOf.get(id) ?? [];
-    const range = (pairsOf.get(id) ?? []).filter((p) => OPEN_STATES.has(p.state));
-    const names = new Map<string, string>([...range.map((p) => [p.investigatorId, p.name] as const), ...board.map((m) => [m.investigatorId, m.name] as const)]);
-    const who = (onBoard: readonly BoardState[], inRange: readonly OrbitState[]): string[] => Array.from(new Set([...board.filter((m) => onBoard.includes(m.state)).map((m) => m.investigatorId), ...range.filter((p) => inRange.includes(p.state)).map((p) => p.investigatorId)]));
-    const tiers = [...range.map((p) => p.tier as StoredTier), ...board.flatMap((m) => (m.tier ? [m.tier] : []))];
-    const best = (["strong", "moderate", "exploratory", "poor"] as const).find((t) => tiers.includes(t));
-    const tier = best ? orbitTier(best) : null;
-
-    const developing = who(["pursuing", "submitted"], ["developing", "submitted"]);
-    if (developing.length) return { stage: "developing", standing: firstOf(developing, names, "is developing it", "are developing it"), tier };
-
-    // An answer of any kind: the keenest is the one said.
-    const interested = who(["replied_interested"], ["interested"]);
-    const question = who(["replied_maybe"], ["question"]);
-    const notNow = who(["replied_not_now"], ["not_now"]);
-    if (interested.length || question.length || notNow.length) {
-      const standing = interested.length ? firstOf(interested, names, "is interested", "are interested") : question.length ? firstOf(question, names, "has a question", "have questions") : firstOf(notNow, names, "said not now", "said not now");
-      // The board files an answer under "Needs you today" until it is replied to or settled.
-      const waiting = board.some((m) => m.group === "now" && (m.state === "replied_interested" || m.state === "replied_maybe" || m.state === "replied_not_now"));
-      return { stage: "answered", standing, tier, ...(waiting ? { waiting: true } : {}) };
-    }
-
-    if (asked(id)) {
-      const quiet = board.filter((m) => m.state === "sent_no_reply");
-      const sent = board.filter((m) => m.state === "sent_waiting");
-      const bounced = board.filter((m) => m.state === "bounced");
-      const since = (m: TodayMatch): string => {
-        const days = daysSince(m.contactedAt);
-        return days == null ? "" : days === 0 ? " · asked today" : ` · asked ${countOf(days, "day")} ago`;
-      };
-      if (quiet.length) return { stage: "asked", standing: quiet.length === 1 ? `No answer yet from ${quiet[0]!.name}${since(quiet[0]!)}` : `No answer yet from ${numberWord(quiet.length).toLowerCase()} people`, waiting: true, tier };
-      if (sent.length) return { stage: "asked", standing: sent.length === 1 ? `Waiting on ${sent[0]!.name}${since(sent[0]!)}` : `Waiting on ${numberWord(sent.length).toLowerCase()} people`, tier };
-      if (bounced.length) return { stage: "asked", standing: bounced.length === 1 ? `The message to ${bounced[0]!.name} did not arrive` : `${numberWord(bounced.length)} messages did not arrive`, waiting: true, tier };
-      // Asked, by a record the board does not list: the people in range say who.
-      const written = who([], ["asked", "address_failed"]);
-      return { stage: "asked", standing: written.length ? firstOf(written, names, "has been asked", "have been asked") : "Someone has been asked", tier };
-    }
-
-    return { stage: "none", standing: `${names.size} in range · nobody asked`, tier };
-  };
-
   const dates: StripDate[] = [];
   const workingTo = workingDayCounter(today, facts.calendar);
   const noticed = new Set<string>([...Array.from(pairsOf).filter(([, ps]) => ps.some((p) => OPEN_STATES.has(p.state))).map(([id]) => id), ...facts.matches.map((m) => m.opportunityId)]);

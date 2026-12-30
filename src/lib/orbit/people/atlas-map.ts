@@ -12,6 +12,7 @@
  */
 import { isLed, shownPapers, type AtlasAsOf, type AtlasListPerson, type AtlasPersonCopy } from "@/lib/atlas-share/people";
 import { glyph, hexOf, rgbFromHex, themeRgb, type FingerprintPerson } from "@/lib/orbit/atlas/geometry";
+import type { AwardFacts } from "@/lib/orbit/people/profile";
 import { fundingRunway, lastFundedOf, roleWord, type GrantRow, type ListResearch, type ResearchPaper, type ResearchRecord, type ResearchTheme, type RunwayAward, type TrialRow } from "@/lib/orbit/people/research";
 
 /** What Atlas seeds a person's drawing with: the digits of its own id for them ("IX-902" is 902). */
@@ -87,6 +88,20 @@ export function recordFromAtlas(person: AtlasPersonCopy, asOf: AtlasAsOf): Resea
     grants,
     trials,
   };
+}
+
+/**
+ * The awards Atlas called active on the day it fetched them, for one person
+ * of the list. Atlas calls an award active when its end date is still ahead,
+ * so these are the ones a person's own page counts as running. Null: not
+ * loaded yet, or the rows could not be found, neither of which is none.
+ */
+export function runningFromAtlas(row: Pick<AtlasListPerson, "summary" | "activeAwards">): AwardFacts[] | null {
+  if (!row.summary.grants_checked_on || !row.activeAwards) return null;
+  return row.activeAwards.map((a, i) => {
+    const number = text(a.core_projects.join(" / "));
+    return { key: number ?? `award-${i}`, title: number ?? "NIH award", number, status: "active", end: a.project_end };
+  });
 }
 
 /**
