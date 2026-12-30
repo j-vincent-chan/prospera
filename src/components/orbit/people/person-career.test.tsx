@@ -28,7 +28,8 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined
 
 import { OrbitSurfaceProvider } from "@/components/orbit/orbit-surface";
 import { OrbitToastProvider } from "@/components/orbit/orbit-toast";
-import { PersonBackground, PersonCareer, PersonDirection } from "@/components/orbit/people/person-career";
+import { PersonCareer } from "@/components/orbit/people/person-career";
+import { PersonBackground, PersonDirection } from "@/components/orbit/people/profile-sections";
 import { FIXTURE_PEOPLE, FIXTURE_TODAY } from "@/lib/orbit/fixtures/data";
 import { fixturePersonFacts } from "@/lib/orbit/fixtures/people";
 import { fixtureRaiseNotice, fixtureReadResults, fixtureStoredDetails } from "@/lib/orbit/fixtures/raise";

@@ -277,13 +277,18 @@ function ownCount(running: readonly OwnAward[]): string {
   return type === "?" ? `${n} ${plural(running.length, "grant")}` : `${n} ${type}${running.length === 1 ? "" : "s"}`;
 }
 
+/** Who a sentence about funding is about: the person by first name, or "you" on their own page. */
+type Who = { /** "Maya" · "you". */ name: string; /** "Maya’s" · "your". */ whose: string; /** "helps" · "help". */ helps: string; /** "their" · "your". */ their: string };
+const whoOf = (first: string, you = false): Who => (you ? { name: "you", whose: "your", helps: "help", their: "your" } : { name: first, whose: `${first}’s`, helps: "helps", their: "their" });
+const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
 /** "Programs Maya helps run last to 2031 and 2033." Null when no shared program is running. */
-function sharedLine(first: string, shared: OwnFunding["shared"]): string | null {
+function sharedLine(w: Who, shared: OwnFunding["shared"]): string | null {
   if (!shared.length) return null;
   const years = Array.from(new Set(shared.map((s) => s.end).filter(isDay).map((e) => String(yearOf(e)))));
   const one = shared.length === 1;
-  if (!years.length) return `${one ? "A program" : "Programs"} ${first} helps run ${one ? "is" : "are"} still running.`;
-  return `${one ? "A program" : "Programs"} ${first} helps run ${one ? "lasts" : "last"} to ${years.length > FACT_MONTHS ? `${years.slice(0, FACT_MONTHS).join(", ")} and later` : listOf(years)}.`;
+  if (!years.length) return `${one ? "A program" : "Programs"} ${w.name} ${w.helps} run ${one ? "is" : "are"} still running.`;
+  return `${one ? "A program" : "Programs"} ${w.name} ${w.helps} run ${one ? "lasts" : "last"} to ${years.length > FACT_MONTHS ? `${years.slice(0, FACT_MONTHS).join(", ")} and later` : listOf(years)}.`;
 }
 
 /** "within 9 months" for an end eight whole months and some days away. */
@@ -293,34 +298,35 @@ const withinMonths = (today: string, end: string): string => {
 };
 
 /** Rules 2 and 3: when the person's own grants end, with the dates named. "Both" is said only of two. */
-function endingSentence(first: string, running: readonly OwnAward[], today: string): string {
+function endingSentence(w: Who, running: readonly OwnAward[], today: string): string {
   const ends = running.map((g) => g.end);
   const last = ends[ends.length - 1]!;
   const span = withinMonths(today, last);
-  if (running.length === 1) return `The grant that pays for ${first}’s own research ends ${span}, on ${fullDay(last)}.`;
-  if (running.length === 2) return `Both grants that pay for ${first}’s own research end ${span}, on ${daysWords(ends)}.`;
-  return `All ${numberWord(running.length).toLowerCase()} grants that pay for ${first}’s own research end ${span}. The first ends on ${fullDay(ends[0]!)} and the last on ${fullDay(last)}.`;
+  if (running.length === 1) return `The grant that pays for ${w.whose} own research ends ${span}, on ${fullDay(last)}.`;
+  if (running.length === 2) return `Both grants that pay for ${w.whose} own research end ${span}, on ${daysWords(ends)}.`;
+  return `All ${numberWord(running.length).toLowerCase()} grants that pay for ${w.whose} own research end ${span}. The first ends on ${fullDay(ends[0]!)} and the last on ${fullDay(last)}.`;
 }
 
 /** Rule 4: the last own grant and when it ended, and any shared program still running. */
-function noneSentence(first: string, funding: OwnFunding): string {
+function noneSentence(w: Who, funding: OwnFunding): string {
   const last = funding.last;
   const type = last?.types.length === 1 ? `the ${last.types[0]} ` : "";
-  const own = last ? `The last grant of ${first}’s own, ${type}“${last.title}”, ended in ${monthYear(last.end)}.` : funding.anyOwn ? `Every NIH grant of ${first}’s own on record has ended.` : `No NIH grant of ${first}’s own is on record.`;
+  const own = last ? `The last grant of ${w.whose} own, ${type}“${last.title}”, ended in ${monthYear(last.end)}.` : funding.anyOwn ? `Every NIH grant of ${w.whose} own on record has ended.` : `No NIH grant of ${w.whose} own is on record.`;
   if (!funding.shared.length) return own;
   const n = funding.shared.length;
   const to = funding.shared.map((s) => s.end).filter(isDay).sort().pop();
-  return `${own} ${numberWord(n)} shared ${plural(n, "program")} ${first} helps run ${n === 1 ? "is" : "are"} still running${to ? `, ${n === 1 ? "" : "the last "}to ${monthYear(to)}` : ""}.`;
+  return `${own} ${numberWord(n)} shared ${plural(n, "program")} ${w.name} ${w.helps} run ${n === 1 ? "is" : "are"} still running${to ? `, ${n === 1 ? "" : "the last "}to ${monthYear(to)}` : ""}.`;
 }
 
 /** Rule 6: when their own grants end, or that the record does not say. */
-function quietSentence(first: string, funding: OwnFunding, missing: ProfileFacts["missing"] | "none"): string {
+function quietSentence(w: Who, funding: OwnFunding, missing: ProfileFacts["missing"] | "none"): string {
+  const first = w.name;
   if (missing === "not_in_atlas") return `${first} is not in Atlas yet, so there is no record of when their own grants end.`;
   if (missing === "unavailable") return "Prospera’s copy of Atlas could not be read just now, so it cannot say when their own grants end.";
-  if (!funding.loaded) return `NIH awards are not loaded yet for ${first}, so the record does not say when their own grants end.`;
+  if (!funding.loaded) return `NIH awards are not loaded yet for ${first}, so the record does not say when ${w.their} own grants end.`;
   const last = funding.running[funding.running.length - 1];
-  if (last) return `${first}’s own grants run to ${monthYear(last.end)}.`;
-  return `An NIH grant of ${first}’s own is active, and the record does not say when it ends.`;
+  if (last) return `${capital(w.whose)} own grants run to ${monthYear(last.end)}.`;
+  return `An NIH grant of ${w.whose} own is active, and the record does not say when it ends.`;
 }
 
 /**
@@ -330,10 +336,11 @@ function quietSentence(first: string, funding: OwnFunding, missing: ProfileFacts
  * `shared` is null where the first sentence already names the programs, or
  * none is running.
  */
-export function ownFundingWords(first: string, funding: OwnFunding, today: string): { own: string; shared: string | null } {
-  if (funding.ending) return { own: endingSentence(first, funding.running, today), shared: sharedLine(first, funding.shared) };
-  if (funding.loaded && funding.none) return { own: noneSentence(first, funding), shared: null };
-  return { own: quietSentence(first, funding, "none"), shared: sharedLine(first, funding.shared) };
+export function ownFundingWords(first: string, funding: OwnFunding, today: string, /** The page is the person's own: the words speak to them. */ you = false): { own: string; shared: string | null } {
+  const w = whoOf(first, you);
+  if (funding.ending) return { own: endingSentence(w, funding.running, today), shared: sharedLine(w, funding.shared) };
+  if (funding.loaded && funding.none) return { own: noneSentence(w, funding), shared: null };
+  return { own: quietSentence(w, funding, "none"), shared: sharedLine(w, funding.shared) };
 }
 
 /** "What they bring" with no reading to draw on: how much of the record the person led, and its largest theme. Null with no counted paper. */
@@ -375,12 +382,12 @@ export function buildProfile(facts: ProfileFacts): ProfileView {
   } else if (funding.ending) {
     rule = renewals ? 2 : 3;
     headline = renewals ? "A good time to talk about renewals" : "A good time to ask what comes next";
-    why = endingSentence(first, funding.running, today);
+    why = endingSentence(whoOf(first), funding.running, today);
     compact = `${first}’s own grants end in ${endMonths(funding.running.map((g) => g.end), today, LONG)}.`;
   } else if (funding.loaded && funding.none) {
     rule = 4;
     headline = "No grant of their own is running";
-    why = noneSentence(first, funding);
+    why = noneSentence(whoOf(first), funding);
     compact = `No grant of ${first}’s own is running.`;
   } else if (closeFit) {
     rule = 5;
@@ -390,7 +397,7 @@ export function buildProfile(facts: ProfileFacts): ProfileView {
   } else {
     rule = 6;
     headline = "Nothing is urgent right now";
-    why = quietSentence(first, funding, missing);
+    why = quietSentence(whoOf(first), funding, missing);
     compact = funding.running.length ? why : null;
   }
 
@@ -440,7 +447,7 @@ function keyFacts(facts: ProfileFacts, funding: OwnFunding, missing: "none" | "n
   const word = (value: string, sub: string | null = null) => ({ value, big: false, gold: false, sub });
 
   // 1. When their own grants end.
-  const shared = sharedLine(first, funding.shared);
+  const shared = sharedLine(whoOf(first), funding.shared);
   const ends = ((): Pick<KeyFact, "value" | "big" | "gold" | "sub"> => {
     if (missing !== "none") return word(UNREAD[missing]);
     if (!funding.loaded) return word("Not loaded yet", "NIH awards are not loaded yet. That is not the same as having none.");

@@ -65,8 +65,9 @@ const n = (v: number): string => v.toLocaleString("en-US");
  * compare: fewer than `HEADING_MIN_PAPERS` dated papers, or fewer than
  * `HEADING_PERIOD_PAPERS` in either period.
  */
-export function buildDirection(input: { research: Pick<ResearchView, "papers" | "research">; firstName: string; today: string }): DirectionView | null {
-  const first = input.firstName;
+export function buildDirection(input: { research: Pick<ResearchView, "papers" | "research">; firstName: string; today: string; /** The page is the person's own: the words speak to them, and `firstName` is not used. */ you?: boolean }): DirectionView | null {
+  const first = input.you ? "you" : input.firstName;
+  const whose = input.you ? "your" : `${input.firstName}’s`;
   const since = Number(input.today.slice(0, 4)) - HEADING_RECENT_YEARS;
   const papers = input.research.papers.rows.filter((p): p is typeof p & { year: number } => !p.note && p.year != null && p.year > 1900);
   if (papers.length < HEADING_MIN_PAPERS) return null;
@@ -109,8 +110,8 @@ export function buildDirection(input: { research: Pick<ResearchView, "papers" | 
   const led = papers.filter((p) => p.led);
   const ledRecent = led.filter((p) => p.year >= since).length;
   return {
-    heading: `Where ${first}’s work is heading`,
-    line: `Counted from the themes Atlas groups ${first}’s papers into. Papers since ${since} are set against the papers before that. The counts say what moved, and nothing about why.`,
+    heading: `Where ${whose} work is heading`,
+    line: `Counted from the themes Atlas groups ${whose} papers into. Papers since ${since} are set against the papers before that. The counts say what moved, and nothing about why.`,
     from,
     to,
     since,
@@ -119,7 +120,7 @@ export function buildDirection(input: { research: Pick<ResearchView, "papers" | 
       key: "led",
       word: null,
       head: `Papers ${first} led`,
-      text: `${first} led ${n(ledRecent)} of ${n(total.recent)} papers since ${since}, and ${n(led.length - ledRecent)} of ${n(total.earlier)} before that. The bars are papers led each year.`,
+      text: `${input.you ? "You" : first} led ${n(ledRecent)} of ${n(total.recent)} papers since ${since}, and ${n(led.length - ledRecent)} of ${n(total.earlier)} before that. The bars are papers led each year.`,
       rgb: null,
       bars: perYear(led),
     },

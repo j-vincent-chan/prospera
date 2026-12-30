@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { AtlasCanvas } from "@/components/orbit/people/atlas-canvas";
 import type { EngineInput } from "@/components/orbit/people/atlas-engine";
-import { Papers, profilePaperWords } from "@/components/orbit/people/paper-list";
+import { Papers, profilePaperWords, type PaperWords } from "@/components/orbit/people/paper-list";
 import { body, h2, small } from "@/components/orbit/people/profile-parts";
 import { fingerprintLabels, fingerprintReadout, geo, hexOf } from "@/lib/orbit/atlas/geometry";
 import type { PapersView } from "@/lib/orbit/people/papers";
@@ -23,13 +23,13 @@ import { cn } from "@/lib/utils/cn";
  * the stored answer for a notice in the person's list cites it by PubMed
  * number (`lib/orbit/people/papers.ts`).
  */
-export function PersonResearch({ research, papers, firstName }: { research: ResearchView; papers: PapersView; firstName: string }) {
+export function PersonResearch({ research, papers, firstName, own }: { research: Pick<ResearchView, "research" | "fingerprint">; papers: PapersView; firstName: string; /** The page is the person's own: the words that speak to them. `firstName` is then not used. */ own?: PaperWords }) {
   const [theme, setTheme] = useState<number | null>(null);
   const toggle = (k: number) => setTheme((t) => (t === k ? null : k));
-  const words = useMemo(() => profilePaperWords(firstName), [firstName]);
+  const words = useMemo(() => own ?? profilePaperWords(firstName), [own, firstName]);
   return (
     <div className="flex flex-col gap-[clamp(32px,4.4vw,56px)]">
-      <Themes research={research} theme={theme} toggle={toggle} />
+      <Themes research={research} theme={theme} toggle={toggle} you={own != null} />
       <div id="profile-papers" className="scroll-mt-6">
         <Papers themes={research.research.rows} papers={papers} words={words} theme={theme} setTheme={setTheme} />
       </div>
@@ -37,7 +37,7 @@ export function PersonResearch({ research, papers, firstName }: { research: Rese
   );
 }
 
-function Themes({ research, theme, toggle }: { research: ResearchView; theme: number | null; toggle: (k: number) => void }) {
+function Themes({ research, theme, toggle, you }: { research: Pick<ResearchView, "research" | "fingerprint">; theme: number | null; toggle: (k: number) => void; you: boolean }) {
   const r = research.research;
   const [who, setWho] = useState<0 | 1 | 2>(0);
   const [hover, setHover] = useState<string | null>(null);
@@ -92,7 +92,7 @@ function Themes({ research, theme, toggle }: { research: ResearchView; theme: nu
           <p aria-live="polite" data-readout className="min-h-[1.5em] text-center text-[14px] text-orbit-ink">
             {readout}
           </p>
-          <p className={cn(small, "max-w-[52ch] text-center")}>Angle is theme. Rings are years, with the oldest at the centre. The brightest dashes are papers they led, as first, senior or only author.</p>
+          <p className={cn(small, "max-w-[52ch] text-center")}>Angle is theme. Rings are years, with the oldest at the centre. The brightest dashes are papers {you ? "you" : "they"} led, as first, senior or only author.</p>
           <div role="group" aria-label="Show papers in the fingerprint by authorship" className="flex flex-wrap justify-center gap-x-5">
             {(
               [

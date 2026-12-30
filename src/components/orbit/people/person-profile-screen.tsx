@@ -6,7 +6,8 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 import { loadPersonConnectionsAction } from "@/app/actions/orbit-connections-actions";
 import { button, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
 import { Connections } from "@/components/orbit/people/person-atlas-screen";
-import { PersonBackground, PersonCareer, PersonDirection } from "@/components/orbit/people/person-career";
+import { PersonCareer } from "@/components/orbit/people/person-career";
+import { PersonBackground, PersonDirection } from "@/components/orbit/people/profile-sections";
 import { CorrectionsNote, FUNDING_KINDS, PAPER_KIND, PersonCorrections } from "@/components/orbit/people/person-corrections";
 import { PersonFunding } from "@/components/orbit/people/person-funding";
 import { PersonPhotoControl } from "@/components/orbit/people/person-photo";

@@ -231,12 +231,13 @@ const inWindow = (today: string, end: string): boolean => wholeMonths(today, end
  * of the awards, passed in by a caller that has it already; it is worked out
  * here when it is not.
  */
-export function buildFunding(input: { research: Pick<ResearchView, "grants" | "trials">; listed: readonly ListedNotice[]; firstName: string; today: string; funding?: OwnFunding }): FundingView {
+export function buildFunding(input: { research: Pick<ResearchView, "grants" | "trials">; listed: readonly ListedNotice[]; firstName: string; today: string; funding?: OwnFunding; /** The page is the person's own: the words speak to them, and `firstName` is not used. */ you?: boolean }): FundingView {
   const { today } = input;
-  const first = input.firstName;
+  const you = input.you === true;
+  const first = you ? "you" : input.firstName;
   const grants = input.research.grants.rows;
   const funding = input.funding ?? ownFunding(grants, today);
-  const words = ownFundingWords(first, funding, today);
+  const words = ownFundingWords(first, funding, today, you);
   const byKey = new Map((grants ?? []).map((g) => [g.key, g] as const));
   const metaOf = (key: string): string | null => {
     const g = byKey.get(key);
@@ -271,7 +272,7 @@ export function buildFunding(input: { research: Pick<ResearchView, "grants" | "t
     funding.loaded && (own.length || shared.length)
       ? {
           own,
-          ownNone: own.length ? null : `No grant of ${first}’s own is running with an end date on record.`,
+          ownNone: own.length ? null : `No grant of ${you ? "your" : `${first}’s`} own is running with an end date on record.`,
           shared,
           years,
           today: { x: at(today), label: `Today, ${shortDay(today)}` },
@@ -297,7 +298,8 @@ export function buildFunding(input: { research: Pick<ResearchView, "grants" | "t
   } else if (ending.length) {
     notes.push({ id: "gap", head: "No renewal date is given", text: "Only R01 and U01 renewals follow the dates used here. Other awards follow other NIH cycles, so no renewal date or gap is worked out for them." });
   }
-  if (ending.length) notes.push({ id: "bridge", head: "Ask about bridge money", text: "Carryover, an extension, or a renewal already in review." });
+  // Advice to the office on what to ask. The person knows their own bridge money.
+  if (ending.length && !you) notes.push({ id: "bridge", head: "Ask about bridge money", text: "Carryover, an extension, or a renewal already in review." });
   if (funding.loaded) notes.push({ id: "unseen", head: "What this chart cannot see", text: `${RUNWAY_CAVEAT} No dollar amounts are held or shown.` });
 
   // ---- The awards.

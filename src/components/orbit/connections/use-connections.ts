@@ -5,9 +5,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { loadPairEvidenceAction } from "@/app/actions/orbit-connections-actions";
 import type { Hit, MapScope, Pointed, Scene } from "@/lib/orbit/connections/model";
 import { hydrate, type Pack } from "@/lib/orbit/connections/pack";
+import type { PairEvidence } from "@/lib/orbit/connections/pair";
 import { withPairEvidence, type PairState, type ScreenSection } from "@/lib/orbit/connections/pair-blocks";
 import { panelOf, type Panel } from "@/lib/orbit/connections/panel";
 import { initialState, pickOf, sayOf, sceneOf, typed, type MapState, type Mode, type Patch } from "@/lib/orbit/connections/view";
+
+/** Asks the server for the papers behind one pair. */
+export type PairReader = (first: string, second: string) => Promise<{ ok: true; evidence: PairEvidence } | { ok: false; error: string }>;
+const officeReader: PairReader = (first, second) => loadPairEvidenceAction({ first, second });
 
 /** A map's width over its height before it has been measured: the map of everyone is wide, a person's own is square. */
 const FIRST_SHAPE: Record<Mode, number> = { web: 1.6, ego: 1 };
@@ -46,8 +51,11 @@ export type Connections = {
  * the words beside it (`panelOf`), so the two cannot disagree.
  *
  * Opening a pair asks the server for the pair's papers, once for each pair.
+ * `read` is how: the office's own way unless the page gives another (an
+ * investigator's own pages do, since they are opened without the office's
+ * sign-in).
  */
-export function useConnections(mode: Mode, pack: Pack, scope: MapScope, ego?: string | null): Connections {
+export function useConnections(mode: Mode, pack: Pack, scope: MapScope, ego?: string | null, read: PairReader = officeReader): Connections {
   const router = useRouter();
   const net = useMemo(() => hydrate(pack), [pack]);
   const [st, setSt] = useState<MapState>(() => initialState(mode, net, scope, ego ?? undefined));
@@ -76,11 +84,11 @@ export function useConnections(mode: Mode, pack: Pack, scope: MapScope, ego?: st
       setPapers((all) => ({ ...all, [key]: state }));
     };
     keep({ state: "loading" });
-    loadPairEvidenceAction({ first, second }).then(
+    read(first, second).then(
       (r) => keep(r.ok ? { state: "ready", evidence: r.evidence } : { state: "failed" }),
       () => keep({ state: "failed" }),
     );
-  }, [first, second]);
+  }, [first, second, read]);
 
   const sections = useMemo(() => withPairEvidence(panel, pairKey ? (papers[pairKey] ?? { state: "loading" }) : null), [panel, pairKey, papers]);
   const readout = useMemo(() => (hit ? sayOf(mode, net, scope, st, hit) : (panel.map?.readout ?? "")), [hit, mode, net, scope, st, panel]);

@@ -46,7 +46,7 @@ vi.mock("@/lib/orbit/opportunities/load", () => ({
 }));
 
 import type { AtlasAsOf, AtlasNetworkRows, AtlasPersonSummary } from "@/lib/atlas-share/people";
-import { connectionsHref, forBrowser, loadConnections, loadPairEvidence, loadPapersTogether, loadPersonConnections, loadTogether, PACK_REVISION, peopleOf, readPack, scopeOf } from "@/lib/orbit/connections/load";
+import { connectionsHref, forBrowser, loadConnections, loadOwnConnections, loadOwnPairEvidence, loadPairEvidence, loadPapersTogether, loadPersonConnections, loadTogether, PACK_REVISION, peopleOf, readPack, scopeOf } from "@/lib/orbit/connections/load";
 import { buildPack } from "@/lib/orbit/connections/pack";
 import { EMPTY_PAIR } from "@/lib/orbit/connections/pair";
 import { joinOf, type Together } from "@/lib/orbit/connections/together";
@@ -416,5 +416,56 @@ describe("what joins several people at once", () => {
     world.asked = [];
     expect(await loadTogether(live)).toBe("off");
     expect(world.asked).toEqual([]);
+  });
+});
+
+describe("a person's own map, on their own pages", () => {
+  const admin = { by: "link" } as never;
+
+  it("puts them at the centre, offers no community, and opens nobody's page", async () => {
+    const mine = await loadOwnConnections(admin, "inv-bo");
+    expect(mine!.ego).toBe(BO);
+    expect(mine!.scope).toEqual({ communities: [], chosen: null, ownOnly: false, hrefs: mine!.pack.people.map(() => null) });
+    // Prospera's ids for people stay on the server, as on the office's map.
+    expect(mine!.pack.people.every((p) => p[2] === null)).toBe(true);
+    expect(world.members.size).toBe(0);
+  });
+
+  it("has nobody at the centre for someone Atlas does not hold, and is nothing where the copy could not be read", async () => {
+    expect((await loadOwnConnections(admin, "inv-nobody"))!.ego).toBeNull();
+    world.asOf = null;
+    expect(await loadOwnConnections(admin, "inv-bo")).toBeNull();
+  });
+
+  it("in fixtures mode is the invented network, with nobody's page to open", async () => {
+    const maya = directoryPerson("maya");
+    const mine = await loadOwnConnections(null, maya.id);
+    expect(mine!.ego).toBe(fixtureAtlasId(maya.id));
+    expect(mine!.scope.hrefs.every((h) => h === null)).toBe(true);
+    expect(mine!.scope.communities).toEqual([]);
+    expect(world.asked).toEqual([]);
+  });
+
+  it("reads the papers behind a pair only where the person is its first", async () => {
+    world.pair = { connection: null, shared: [{ pmid: "9001", through_group: false }], papers: [paper(ANA, "9001", 2025), paper(BO, "9001", 2025)] };
+    const mine = await loadOwnPairEvidence(admin, "inv-bo", BO, ANA);
+    expect(mine!.together.map((p) => p.pmid)).toEqual(["9001"]);
+    world.asked.length = 0;
+    // Two other people, the pair turned round, and someone Atlas does not hold: nothing is read.
+    for (const [who, first, second] of [["inv-bo", ANA, CY], ["inv-bo", ANA, BO], ["inv-nobody", BO, ANA]] as const) expect(await loadOwnPairEvidence(admin, who, first, second), `${who} ${first} ${second}`).toBeNull();
+    expect(world.asked.filter(([what]) => what === "pair")).toEqual([]);
+  });
+
+  it("answers that a pair could not be read rather than fail", async () => {
+    world.pair = new Error("no answer");
+    expect(await loadOwnPairEvidence(admin, "inv-bo", BO, ANA)).toBeNull();
+  });
+
+  it("in fixtures mode answers for the invented person's own pairs and no others", async () => {
+    const maya = directoryPerson("maya");
+    const me = fixtureAtlasId(maya.id)!;
+    const other = (await loadOwnConnections(null, maya.id))!.pack.people.map((p) => p[0]).find((id) => id !== me)!;
+    expect(await loadOwnPairEvidence(null, maya.id, me, other)).not.toBeNull();
+    expect(await loadOwnPairEvidence(null, maya.id, other, me)).toBeNull();
   });
 });

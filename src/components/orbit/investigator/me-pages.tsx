@@ -8,6 +8,7 @@ import { MeRecordScreen } from "@/components/orbit/investigator/me-record-screen
 import { MeResearchScreen } from "@/components/orbit/investigator/me-research-screen";
 import { MeTimeChart } from "@/components/orbit/investigator/me-time-chart";
 import { MeTodayScreen } from "@/components/orbit/investigator/me-today-screen";
+import { loadOwnConnections } from "@/lib/orbit/connections/load";
 import type { RoutingRule } from "@/lib/funding-opportunities/receipt-cycles";
 import { fixtureGrants, fixtureInvestigatorFacts, fixtureMeRecord, fixtureNoticeDetail, fixturePlan, fixturePlanned, fixturePursuitFacts, fixtureResearchFacts, fixtureSaved } from "@/lib/orbit/fixtures/investigator";
 import { fixtureRecordFacts } from "@/lib/orbit/fixtures/record";
@@ -16,6 +17,7 @@ import { loadInvestigatorFacts, loadSavedNotices } from "@/lib/orbit/investigato
 import { buildMePursuits } from "@/lib/orbit/investigator/me-pursuits";
 import { buildMeRecord } from "@/lib/orbit/investigator/me-record";
 import { buildMeResearch } from "@/lib/orbit/investigator/me-research";
+import { ME_TAB_PARAM, meTabOf } from "@/lib/orbit/investigator/me-tabs";
 import { loadMeRecord } from "@/lib/orbit/investigator/me-research-load";
 import { isAnswer } from "@/lib/orbit/investigator/model";
 import { buildMeOpportunities } from "@/lib/orbit/investigator/opportunities";
@@ -93,7 +95,11 @@ export async function mePage(visit: MeVisit, parts: readonly string[], searchPar
 
   if (name === "research") {
     const [facts, answer] = opened ? await Promise.all([looking ? loadResearchAs(opened.admin, opened.link, context.today) : loadMyResearch(opened.admin, opened.link, context.today), loadMeRecord(opened.admin, opened.link, context.today)]) : [fixtureResearchFacts({ learned: searchParams?.learned === "1" }), fixtureMeRecord(searchParams?.record, searchParams?.papers, changes)];
-    return facts ? <MeResearchScreen token={token} page={buildMeResearch({ facts: looking ? researchWithoutPrivate(facts) : facts, answer, token })} record={recordOn()} /> : null;
+    if (!facts) return null;
+    const tab = meTabOf(searchParams?.[ME_TAB_PARAM]);
+    // The map is read only where the page is asked for with its section open, and only for someone who has a record to stand at its centre.
+    const connections = tab === "connections" && answer.state === "ready" ? await loadOwnConnections(opened?.admin ?? null, opened?.link.investigatorId ?? FIXTURE_ME).catch(() => null) : undefined;
+    return <MeResearchScreen token={token} page={buildMeResearch({ facts: looking ? researchWithoutPrivate(facts) : facts, answer, token })} record={recordOn()} tab={tab} connections={connections} />;
   }
 
   // Search is part of Opportunities.

@@ -284,3 +284,47 @@ export async function loadPairEvidence(context: OrbitContext, first: string, sec
     return warn("a pair", e);
   }
 }
+
+// ---------------------------------------------------------------------------
+// A person's own map, on their own pages (My research)
+// ---------------------------------------------------------------------------
+
+/** Nobody's page can be opened from an investigator's own map, and no community is offered: the scope is empty. */
+const ownScope = (people: readonly unknown[]): MapScope => ({ communities: [], chosen: null, ownOnly: false, hrefs: people.map(() => null) });
+
+/**
+ * A person's own Connections map, for their own pages (`/orbit/me`, a
+ * personal link, and someone allowed to look at them). The same map the
+ * office's profile of them draws, from the same copy of Atlas, with no way
+ * to anyone else's page in Prospera. The caller has already settled who the
+ * person is; `admin` is null in fixtures mode, where the network is
+ * invented. Null where the map cannot be drawn at all.
+ */
+export async function loadOwnConnections(admin: SupabaseClient | null, investigatorId: string): Promise<PersonConnections | null> {
+  const pack = admin ? await readPack(admin) : (await fixtureData(null)).pack;
+  if (!pack) return null;
+  const people = peopleOf(pack);
+  const ego = admin ? (people.find((p) => p.investigatorId === investigatorId)?.id ?? null) : fixtureAtlasId(investigatorId);
+  return { pack: forBrowser(pack), scope: ownScope(people), ego: ego && people.some((p) => p.id === ego) ? ego : null };
+}
+
+/**
+ * The papers behind a pair on a person's own map. `first` must be the person
+ * themself: their pages show the evidence between them and someone else, and
+ * never between two other people. Null where that is not so, or where it
+ * could not be read.
+ */
+export async function loadOwnPairEvidence(admin: SupabaseClient | null, investigatorId: string, first: string, second: string): Promise<PairEvidence | null> {
+  if (!admin) {
+    if (fixtureAtlasId(investigatorId) !== first) return null;
+    const rows = fixturePairRows(first, second);
+    return rows ? pairEvidence(rows, first, second) : EMPTY_PAIR;
+  }
+  try {
+    const pack = await readPack(admin);
+    if (!pack || peopleOf(pack).find((p) => p.investigatorId === investigatorId)?.id !== first) return null;
+    return pairEvidence(await readAtlasPair(admin, first, second), first, second);
+  } catch (e) {
+    return warn("a person's own pair", e);
+  }
+}

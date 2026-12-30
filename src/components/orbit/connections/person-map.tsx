@@ -3,7 +3,7 @@
 import { useMemo, useRef } from "react";
 import { MapCanvas } from "@/components/orbit/connections/map-canvas";
 import { MapKey, PanelSections, type PanelDo } from "@/components/orbit/connections/panel-view";
-import { useConnections } from "@/components/orbit/connections/use-connections";
+import { useConnections, type PairReader } from "@/components/orbit/connections/use-connections";
 import { useSubject } from "@/components/orbit/connections/use-subject";
 import type { FingerprintPerson } from "@/lib/orbit/atlas/geometry";
 import type { MapScope } from "@/lib/orbit/connections/model";
@@ -22,8 +22,8 @@ const leads = (section: ScreenSection): string | undefined => (section.key === "
  * `ego` is the person's Atlas id, and `fingerprint` their own research
  * themes, drawn at the centre. Nothing here writes.
  */
-export function PersonMap({ pack, scope, ego, fingerprint }: { pack: Pack; scope: MapScope; ego: string; fingerprint: FingerprintPerson | null }) {
-  const c = useConnections("ego", pack, scope, ego);
+export function PersonMap({ pack, scope, ego, fingerprint, read }: { pack: Pack; scope: MapScope; ego: string; fingerprint: FingerprintPerson | null; /** How a pair's papers are asked for, where it is not the office's own way. */ read?: PairReader }) {
+  const c = useConnections("ego", pack, scope, ego, read);
   const act = useMemo<PanelDo>(() => ({ apply: c.apply, point: c.point, type: c.type }), [c.apply, c.point, c.type]);
   const lists = useRef<HTMLDivElement>(null);
   useSubject(lists, c.subject);
