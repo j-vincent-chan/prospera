@@ -3,6 +3,7 @@
  *
  *   npm run insights:notices -- status                          # how many are read, how many still need a reading, and the shelves they fall on
  *   npm run insights:notices -- prepare "<folder>" [--limit 50] # write the notices to read as prompt files
+ *       --skip "<folder>"   # leave out those another round already holds, when its answers are not stored yet
  *   npm run insights:notices -- validate "<folder>"             # check the answers in <folder>/answers
  *   npm run insights:notices -- review "<folder>"               # write <folder>/review.html, for a person to check
  *   npm run insights:notices -- import "<folder>" [--apply]     # store the answers; without --apply, only says what it would do
@@ -37,7 +38,7 @@ import { fetchAllRows } from "../src/lib/supabase/fetch-all-rows";
 
 const argv = process.argv.slice(2);
 const valueOf = (name: string): string | null => (argv.includes(name) ? argv[argv.indexOf(name) + 1] ?? "" : null);
-const words = argv.filter((a, i) => !a.startsWith("--") && !["--env", "--limit"].includes(argv[i - 1] ?? ""));
+const words = argv.filter((a, i) => !a.startsWith("--") && !["--env", "--limit", "--skip"].includes(argv[i - 1] ?? ""));
 const APPLY = argv.includes("--apply");
 config({ path: valueOf("--env") ?? ".env.local", quiet: true });
 
@@ -131,9 +132,11 @@ async function prepare(folder: string) {
   const names = vocabularyOf(mesh).byName;
   const topics = new Map(profiles.map((p) => [p.opportunity_id, fieldsOfTopics([...(p.terms ?? []), ...(p.rcdc ?? [])], names)]));
   const scatter = (id: string) => createHash("sha256").update(id).digest("hex");
+  const skip = valueOf("--skip");
+  const held = new Map(skip ? (JSON.parse(readFileSync(join(skip, "documents.json"), "utf8")) as Frozen[]).map((f) => [f.id, f.textHash]) : []);
   const chosen = notices
     .map((n) => ({ n, doc: scopeDocument(n) }))
-    .filter(({ n, doc }) => needsSubjectReading(n, doc.textHash))
+    .filter(({ n, doc }) => needsSubjectReading(n, doc.textHash) && held.get(n.id) !== doc.textHash)
     .sort((a, b) => scatter(a.n.id).localeCompare(scatter(b.n.id)))
     .slice(0, limit);
 
@@ -331,7 +334,7 @@ async function main() {
   if (command === "status") return status();
   if (command === "decide") return decide();
   const run = { prepare, validate, review, import: importAnswers }[command ?? ""];
-  if (!run || !folder) throw new Error("Usage: npm run insights:notices -- status | prepare <folder> [--limit n] | validate <folder> | review <folder> | import <folder> [--apply] | decide <number> <answer> <reason> [--apply]");
+  if (!run || !folder) throw new Error("Usage: npm run insights:notices -- status | prepare <folder> [--limit n] [--skip folder] | validate <folder> | review <folder> | import <folder> [--apply] | decide <number> <answer> <reason> [--apply]");
   return run(folder);
 }
 
