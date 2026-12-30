@@ -2,14 +2,17 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useState, type ReactNode } from "react";
+import { recordInsightsSeenAction } from "@/app/actions/orbit-insights-actions";
 import { bringBackMatchAction, shortlistMatchAction } from "@/app/actions/orbit-match-actions";
+import { AsideList, AsideRow, Back, Settleable, SettledWord, useSettling, type Settling } from "@/components/orbit/insights/settle-controls";
 import { chip } from "@/components/orbit/landscape/landscape-screen";
 import { button, overline } from "@/components/orbit/opportunity/styles";
 import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
 import { TierMark } from "@/components/orbit/tier-mark";
 import { GRADE_WORD, type BlindSpot, type BriefingView, type Dot, type Evidence, type Finding, type FitRow, type Grade, type GradeKind, type ReachLine, type SilentList } from "@/lib/orbit/insights/briefing";
 import { NO_MESSAGE_SHOWN } from "@/lib/orbit/insights/rules";
+import type { AsideLine } from "@/lib/orbit/insights/settle";
 import { cn } from "@/lib/utils/cn";
 
 /**
@@ -17,9 +20,11 @@ import { cn } from "@/lib/utils/cn";
  * rests on, and what the page cannot see. Every sentence and count comes from
  * `lib/orbit/insights/briefing.ts`; nothing is worked out here.
  *
- * One thing writes: "Shortlist" on a row, through the action a notice's page
- * uses. The person then leaves the list of people not asked, so the row that
- * was pressed is held here until the page is left, with its Undo.
+ * Three things write. "Shortlist" on a row goes through the action a notice's
+ * page uses. The person then leaves the list of people not asked, so the row
+ * that was pressed is held here until the page is left, with its Undo. "Not a
+ * gap" keeps the team's answer (`settle-controls.tsx`). And once the page is
+ * on screen, what it showed is noted for this viewer's next visit.
  */
 const name = "-mb-2 inline-flex min-h-[44px] items-center text-[16px] font-semibold text-orbit-ink hover:text-orbit-ink hover:underline hover:underline-offset-4";
 /** A quiet action flush with the text around it. `quiet` carries its own padding, and `cn` settles nothing between two. */
@@ -32,6 +37,12 @@ export const field = "min-h-[44px] min-w-0 max-w-full cursor-pointer rounded-[7p
 type Shortlisting = { held: ReadonlyMap<string, FitRow>; pending: boolean; add: (row: FitRow) => void; undo: (row: FitRow) => void };
 
 export function BriefingBody({ view }: { view: BriefingView }) {
+  const settling = useSettling();
+  const seen = view.seen ? JSON.stringify(view.seen) : null;
+  useEffect(() => {
+    // Nobody is told whether this went through: without it the next visit has nothing to call new.
+    if (seen) void recordInsightsSeenAction(JSON.parse(seen)).catch(() => undefined);
+  }, [seen]);
   const [held, setHeld] = useState<ReadonlyMap<string, FitRow>>(new Map());
   const { pending, write } = useOrbitWrite();
   const pair = (row: FitRow) => ({ opportunityId: row.opportunityId, investigatorId: row.personId });
@@ -79,14 +90,33 @@ export function BriefingBody({ view }: { view: BriefingView }) {
 
       <Filters view={view} />
 
-      {view.findings.length ? (
+      {view.findings.length || view.settled.length ? (
         <ol className="mt-7 flex flex-col">
-          {view.findings.map((f, i) => (
-            <li key={f.key} className="border-t border-orbit-line py-7">
-              <FindingRow finding={f} first={i === 0} shortlisting={shortlisting} />
-            </li>
+          {[...view.findings, null].map((f, i) => (
+            <Fragment key={f?.key ?? "end"}>
+              {view.settled
+                .filter((l) => l.at === i)
+                .map((l) => (
+                  <li key={l.id} className="grid items-baseline gap-x-7 border-t border-orbit-line py-3 min-[901px]:grid-cols-[132px_minmax(0,1fr)] min-[1280px]:grid-cols-[150px_minmax(0,1fr)]">
+                    <SettledWord className="pt-2" />
+                    <AsideRow line={l} settling={settling} />
+                  </li>
+                ))}
+              {f ? (
+                <li className="border-t border-orbit-line py-7">
+                  <FindingRow finding={f} first={i === 0} shortlisting={shortlisting} settling={settling} />
+                </li>
+              ) : null}
+            </Fragment>
           ))}
         </ol>
+      ) : null}
+
+      {view.loose.length ? (
+        <section aria-label="Set aside" className={cn("border-t border-orbit-line py-5", !view.findings.length && !view.settled.length && "mt-7")}>
+          <SettledWord />
+          <AsideList lines={view.loose} settling={settling} />
+        </section>
       ) : null}
 
       {orphaned ? (
@@ -94,11 +124,11 @@ export function BriefingBody({ view }: { view: BriefingView }) {
           <h2 id="just-shortlisted" className={subhead}>
             Shortlisted just now
           </h2>
-          <FitRows rows={Array.from(held.values())} shortlisting={shortlisting} />
+          <FitRows rows={Array.from(held.values())} shortlisting={shortlisting} settling={settling} />
         </section>
       ) : null}
 
-      <div className={view.findings.length || orphaned ? undefined : "mt-7"}>
+      <div className={view.findings.length || view.settled.length || view.loose.length || orphaned ? undefined : "mt-7"}>
         <BlindSpots spots={view.blind} />
       </div>
       {view.order ? <p className={cn(small, "max-w-[860px] border-t border-orbit-line pb-4 pt-5")}>{view.order}</p> : null}
@@ -160,7 +190,7 @@ function GradeMark({ kind }: { kind: GradeKind }) {
   );
 }
 
-function FindingRow({ finding: f, first, shortlisting }: { finding: Finding; first: boolean; shortlisting: Shortlisting }) {
+function FindingRow({ finding: f, first, shortlisting, settling }: { finding: Finding; first: boolean; shortlisting: Shortlisting; settling: Settling }) {
   const [open, setOpen] = useState(first);
   const id = useId();
   return (
@@ -171,10 +201,18 @@ function FindingRow({ finding: f, first, shortlisting }: { finding: Finding; fir
       </div>
 
       <div className="flex min-w-0 flex-col">
-        <p className={cn(overline, "text-orbit-blue")}>{f.overline}</p>
+        <p className={cn(overline, "text-orbit-blue")}>
+          {f.overline}
+          {f.novelty ? <span className="ml-3 text-orbit-mint">{f.novelty}</span> : null}
+        </p>
         <h2 id={`${id}-h`} className={cn("max-w-[860px] text-balance pt-1.5 font-orbit-serif font-[450] text-orbit-ink", first ? "text-[clamp(27px,2.6vw,37px)] leading-[1.14] tracking-[-0.028em]" : "text-orbit-h2")}>
           {f.headline}
         </h2>
+        {f.back ? (
+          <div className="pt-2.5">
+            <Back>{f.back}</Back>
+          </div>
+        ) : null}
         {f.why.length ? <p className="max-w-[780px] pt-3 text-[16px] leading-[1.5] text-orbit-text">{f.why.join(" ")}</p> : null}
         <ul className="flex flex-wrap gap-x-5 gap-y-1.5 pt-3.5">
           {f.grades.map((g) => (
@@ -190,22 +228,32 @@ function FindingRow({ finding: f, first, shortlisting }: { finding: Finding; fir
           <p className={small}>{f.because}</p>
         </div>
         <div id={`${id}-e`} hidden={!open}>
-          {open ? <EvidenceView evidence={f.evidence} grades={f.grades} notes={f.notes} shortlisting={shortlisting} /> : null}
+          {open ? <EvidenceView evidence={f.evidence} grades={f.grades} notes={f.notes} asides={f.asides} shortlisting={shortlisting} settling={settling} /> : null}
         </div>
       </div>
 
-      {f.move ? (
-        <div className="min-[901px]:col-start-2 min-[1280px]:col-start-3">
-          <Link href={f.move.href} className={cn(button, "w-full min-[901px]:w-auto min-[1280px]:w-full")}>
-            {f.move.label}
-          </Link>
-        </div>
+      {f.move || f.target ? (
+        <Settleable target={f.target} settling={settling} about={f.headline}>
+          {({ control, panel }) => (
+            <div className="min-[901px]:col-start-2 min-[1280px]:col-start-3">
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+                {f.move ? (
+                  <Link href={f.move.href} className={cn(button, "w-full min-[901px]:w-auto min-[1280px]:w-full")}>
+                    {f.move.label}
+                  </Link>
+                ) : null}
+                {control}
+              </div>
+              {panel}
+            </div>
+          )}
+        </Settleable>
       ) : null}
     </article>
   );
 }
 
-function EvidenceView({ evidence: e, grades, notes, shortlisting }: { evidence: Evidence; grades: Grade[]; notes: string[]; shortlisting: Shortlisting }) {
+function EvidenceView({ evidence: e, grades, notes, asides, shortlisting, settling }: { evidence: Evidence; grades: Grade[]; notes: string[]; asides: AsideLine[]; shortlisting: Shortlisting; settling: Settling }) {
   return (
     <div className="flex flex-col gap-7 pt-5">
       {e.kind === "unasked" ? (
@@ -213,12 +261,19 @@ function EvidenceView({ evidence: e, grades, notes, shortlisting }: { evidence: 
           <Reach lines={e.reach} />
           <section>
             <h3 className={subhead}>{e.heading}</h3>
-            <FitRows rows={withHeld(e.rows, shortlisting.held)} shortlisting={shortlisting} />
+            <FitRows rows={withHeld(e.rows, shortlisting.held)} shortlisting={shortlisting} settling={settling} />
           </section>
         </>
       ) : (
-        <AskingEvidence evidence={e} />
+        <AskingEvidence evidence={e} settling={settling} />
       )}
+
+      {asides.length ? (
+        <section>
+          <h3 className={subhead}>Set aside, and left out of the counts above</h3>
+          <AsideList lines={asides} settling={settling} />
+        </section>
+      ) : null}
 
       <section className="border-t border-orbit-rule pt-4">
         <h3 className={cn(label, "text-orbit-muted")}>How we know, in full</h3>
@@ -286,7 +341,13 @@ function Reach({ lines }: { lines: ReachLine[] }) {
       {drawn ? (
         <p className={cn(small, "flex flex-wrap items-center gap-x-5 gap-y-1")}>
           <span>Each dot is an investigator.</span>
-          {([[{ message: true, fit: false }, "A message on record"], [{ message: false, fit: false }, "None on record"], [{ message: false, fit: true }, "Ringed: holds a close fit nobody has asked about"]] as Array<[Dot, string]>).map(([d, words]) => (
+          {(
+            [
+              [{ message: true, fit: false }, "A message on record"],
+              [{ message: false, fit: false }, "None on record"],
+              [{ message: false, fit: true }, "Ringed: holds a close fit nobody has asked about"],
+            ] as Array<[Dot, string]>
+          ).map(([d, words]) => (
             <span key={words} className="inline-flex items-center gap-2">
               <span aria-hidden="true" className={dotLook(d)} />
               {words}
@@ -308,39 +369,50 @@ export function PersonName({ href, children }: { href: string | null; children: 
   );
 }
 
-function FitRows({ rows, shortlisting: s }: { rows: FitRow[]; shortlisting: Shortlisting }) {
+function FitRows({ rows, shortlisting: s, settling }: { rows: FitRow[]; shortlisting: Shortlisting; settling: Settling }) {
   return (
     <ul className="mt-2 border-t border-orbit-line">
       {rows.map((r) => {
         const done = s.held.has(r.key);
         return (
-          <li key={r.key} className="grid gap-x-6 gap-y-1 border-b border-orbit-rule py-2 min-[721px]:grid-cols-[minmax(0,1fr)_auto]">
-            <div className="min-w-0">
-              <PersonName href={r.href}>{r.name}</PersonName>
-              <p className={small}>{r.role}</p>
-              <p className="text-[14.5px] leading-[1.5] text-orbit-text">
-                <Link href={r.noticeHref} className="-mb-2.5 -mt-1 inline-flex min-h-[44px] items-center text-orbit-text underline decoration-orbit-line underline-offset-4 hover:text-orbit-ink">
-                  {r.title}
-                </Link>
-                <span className="block text-[13.5px] text-orbit-muted">{r.facts}</span>
-              </p>
-            </div>
-            <div className="flex flex-col gap-x-5 pb-1 min-[721px]:items-end min-[721px]:pt-2.5">
-              <TierMark tier="close_fit" edge className="relative after:absolute after:-inset-x-2 after:-inset-y-[13px] after:content-['']" />
-              <p className={cn(label, "pt-1.5", r.short ? "text-orbit-amber" : "text-orbit-muted")}>{r.left}</p>
-              {done ? (
-                <p className="flex flex-wrap items-center gap-x-3 text-[13.5px] text-orbit-mint min-[721px]:max-w-[260px] min-[721px]:justify-end min-[721px]:text-right">
-                  <span role="status">Shortlisted. Queued in Outreach. Nothing has been sent.</span>
-                  <button type="button" disabled={s.pending} onClick={() => s.undo(r)} aria-label={`Undo shortlisting ${r.name}`} className={action}>
-                    Undo
-                  </button>
-                </p>
-              ) : (
-                <button type="button" disabled={s.pending} onClick={() => s.add(r)} aria-label={`Shortlist ${r.name} for ${r.title}`} className={action}>
-                  Shortlist
-                </button>
+          <li key={r.key} className="border-b border-orbit-rule py-2">
+            <Settleable target={done ? null : r.target} settling={settling} about={`${r.name} for ${r.title}`}>
+              {({ control, panel }) => (
+                <div className="grid gap-x-6 gap-y-1 min-[721px]:grid-cols-[minmax(0,1fr)_auto]">
+                  <div className="min-w-0">
+                    <PersonName href={r.href}>{r.name}</PersonName>
+                    <p className={small}>{r.role}</p>
+                    <p className="text-[14.5px] leading-[1.5] text-orbit-text">
+                      <Link href={r.noticeHref} className="-mb-2.5 -mt-1 inline-flex min-h-[44px] items-center text-orbit-text underline decoration-orbit-line underline-offset-4 hover:text-orbit-ink">
+                        {r.title}
+                      </Link>
+                      <span className="block text-[13.5px] text-orbit-muted">{r.facts}</span>
+                    </p>
+                    <Back>{r.back}</Back>
+                  </div>
+                  <div className="flex flex-col gap-x-5 pb-1 min-[721px]:items-end min-[721px]:pt-2.5">
+                    <TierMark tier="close_fit" edge className="relative after:absolute after:-inset-x-2 after:-inset-y-[13px] after:content-['']" />
+                    <p className={cn(label, "pt-1.5", r.short ? "text-orbit-amber" : "text-orbit-muted")}>{r.left}</p>
+                    {done ? (
+                      <p className="flex flex-wrap items-center gap-x-3 text-[13.5px] text-orbit-mint min-[721px]:max-w-[260px] min-[721px]:justify-end min-[721px]:text-right">
+                        <span role="status">Shortlisted. Queued in Outreach. Nothing has been sent.</span>
+                        <button type="button" disabled={s.pending} onClick={() => s.undo(r)} aria-label={`Undo shortlisting ${r.name}`} className={action}>
+                          Undo
+                        </button>
+                      </p>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-x-5">
+                        <button type="button" disabled={s.pending} onClick={() => s.add(r)} aria-label={`Shortlist ${r.name} for ${r.title}`} className={action}>
+                          Shortlist
+                        </button>
+                        {control}
+                      </div>
+                    )}
+                  </div>
+                  {panel ? <div className="min-[721px]:col-span-2">{panel}</div> : null}
+                </div>
               )}
-            </div>
+            </Settleable>
           </li>
         );
       })}
@@ -352,7 +424,7 @@ function FitRows({ rows, shortlisting: s }: { rows: FitRow[]; shortlisting: Shor
 // Where the asking goes
 // ---------------------------------------------------------------------------
 
-function AskingEvidence({ evidence: e }: { evidence: Extract<Evidence, { kind: "asking" }> }) {
+function AskingEvidence({ evidence: e, settling }: { evidence: Extract<Evidence, { kind: "asking" }>; settling: Settling }) {
   return (
     <>
       {e.people.length ? (
@@ -360,20 +432,31 @@ function AskingEvidence({ evidence: e }: { evidence: Extract<Evidence, { kind: "
           <h3 className={subhead}>{e.heading}</h3>
           <ul className="mt-2 border-t border-orbit-line">
             {e.people.map((p) => (
-              <li key={p.id} className="grid items-center gap-x-6 gap-y-1 border-b border-orbit-rule py-2 min-[721px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_130px]">
-                <div className="min-w-0">
-                  <PersonName href={p.href}>{p.name}</PersonName>
-                  <p className={small}>{p.role}</p>
-                </div>
-                <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[14px] text-orbit-text">
-                  <span aria-hidden="true" className="flex flex-wrap gap-[3px]">
-                    {Array.from({ length: p.asks }, (_, i) => (
-                      <span key={i} className="h-3.5 w-[7px] bg-orbit-blue" />
-                    ))}
-                  </span>
-                  {p.count}
-                </p>
-                <p className={cn(label, "text-orbit-muted min-[721px]:text-right")}>{p.stands}</p>
+              <li key={p.id} className="border-b border-orbit-rule py-2">
+                <Settleable target={p.target} settling={settling} about={p.name}>
+                  {({ control, panel }) => (
+                    <div className="grid items-center gap-x-6 gap-y-1 min-[721px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_130px]">
+                      <div className="min-w-0">
+                        <PersonName href={p.href}>{p.name}</PersonName>
+                        <p className={small}>{p.role}</p>
+                        <Back>{p.back}</Back>
+                      </div>
+                      <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[14px] text-orbit-text">
+                        <span aria-hidden="true" className="flex flex-wrap gap-[3px]">
+                          {Array.from({ length: p.asks }, (_, i) => (
+                            <span key={i} className="h-3.5 w-[7px] bg-orbit-blue" />
+                          ))}
+                        </span>
+                        {p.count}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-x-4 min-[721px]:flex-col min-[721px]:items-end">
+                        <p className={cn(label, "text-orbit-muted min-[721px]:text-right")}>{p.stands}</p>
+                        {control}
+                      </div>
+                      {panel ? <div className="min-[721px]:col-span-3">{panel}</div> : null}
+                    </div>
+                  )}
+                </Settleable>
               </li>
             ))}
           </ul>
@@ -384,25 +467,36 @@ function AskingEvidence({ evidence: e }: { evidence: Extract<Evidence, { kind: "
           <h3 className={subhead}>In range for the same notices, not asked</h3>
           <ul className="mt-2 border-t border-orbit-line">
             {e.also.rows.map((p) => (
-              <li key={p.id} className="grid gap-x-6 gap-y-1 border-b border-orbit-rule py-2 min-[721px]:grid-cols-[minmax(0,1fr)_auto]">
-                <div className="min-w-0">
-                  <PersonName href={p.href}>{p.name}</PersonName>
-                  <p className={small}>{p.role}</p>
-                  <p className="pt-0.5 text-[14px] text-orbit-text">{p.line}</p>
-                </div>
-                <p className={cn(label, "text-orbit-muted min-[721px]:pt-3.5 min-[721px]:text-right")}>{p.last}</p>
+              <li key={p.id} className="border-b border-orbit-rule py-2">
+                <Settleable target={p.target} settling={settling} about={p.name}>
+                  {({ control, panel }) => (
+                    <div className="grid gap-x-6 gap-y-1 min-[721px]:grid-cols-[minmax(0,1fr)_auto]">
+                      <div className="min-w-0">
+                        <PersonName href={p.href}>{p.name}</PersonName>
+                        <p className={small}>{p.role}</p>
+                        <p className="pt-0.5 text-[14px] text-orbit-text">{p.line}</p>
+                        <Back>{p.back}</Back>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-4 min-[721px]:flex-col min-[721px]:items-end min-[721px]:pt-3.5">
+                        <p className={cn(label, "text-orbit-muted min-[721px]:text-right")}>{p.last}</p>
+                        {control}
+                      </div>
+                      {panel ? <div className="min-[721px]:col-span-2">{panel}</div> : null}
+                    </div>
+                  )}
+                </Settleable>
               </li>
             ))}
           </ul>
           {e.also.more ? <p className={cn(small, "pt-2.5")}>{e.also.more}</p> : null}
         </section>
       ) : null}
-      {e.silent ? <Silent list={e.silent} /> : null}
+      {e.silent ? <Silent list={e.silent} settling={settling} /> : null}
     </>
   );
 }
 
-function Silent({ list }: { list: SilentList }) {
+function Silent({ list, settling }: { list: SilentList; settling: Settling }) {
   const [shown, setShown] = useState(NO_MESSAGE_SHOWN);
   const rows = list.rows.slice(0, shown);
   const more = list.rows.length - rows.length;
@@ -412,9 +506,22 @@ function Silent({ list }: { list: SilentList }) {
       <p className="pt-1 text-[14px] text-orbit-text">{list.heading}</p>
       <ul className="mt-2 grid gap-x-8 border-t border-orbit-line min-[1024px]:grid-cols-2">
         {rows.map((p) => (
-          <li key={p.id} className="flex flex-wrap items-center justify-between gap-x-4 border-b border-orbit-rule py-1">
-            <PersonName href={p.href}>{p.name}</PersonName>
-            <span className={small}>{p.open}</span>
+          <li key={p.id} className="border-b border-orbit-rule py-1">
+            <Settleable target={p.target} settling={settling} about={p.name}>
+              {({ control, panel }) => (
+                <>
+                  <div className="flex flex-wrap items-center gap-x-4">
+                    <span className="mr-auto">
+                      <PersonName href={p.href}>{p.name}</PersonName>
+                    </span>
+                    <span className={small}>{p.open}</span>
+                    {control}
+                  </div>
+                  <Back>{p.back}</Back>
+                  {panel}
+                </>
+              )}
+            </Settleable>
           </li>
         ))}
       </ul>

@@ -18,7 +18,8 @@ import { fixtureAssessed, fixtureCatalogIndex, FIXTURE_WATCHED } from "@/lib/orb
 import { FIXTURE_EXTRAS, fixtureCatalog } from "@/lib/orbit/fixtures/catalog";
 import { fixtureTodayFacts } from "@/lib/orbit/fixtures/today";
 import { motionsOf } from "@/lib/orbit/insights/ahead";
-import { campusDates, type BriefingFacts, type BriefingPair, type SentAsk } from "@/lib/orbit/insights/briefing";
+import { buildAsking, buildUnasked, campusDates, noticeItems, noticeKey, scopeKey, timeOf, unaskedFits, type BriefingFacts, type BriefingPair, type SentAsk } from "@/lib/orbit/insights/briefing";
+import { signatureOf, type SetAside } from "@/lib/orbit/insights/settle";
 import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
 import type { CampusCheck, PublishedOverlay } from "@/lib/orbit/opportunity/campus";
 import { OPEN_STATES, type OrbitState } from "@/lib/orbit/state";
@@ -47,6 +48,11 @@ export const INSIGHTS_CASES = {
   "no-people": "The directory could not be read",
   "no-internal": "Internal deadlines could not be read",
   empty: "A community with nobody in it",
+  "set-aside": "One finding, one person and two notices set aside, and a finding whose count changed",
+  "all-set-aside": "Everything set aside",
+  back: "A finding, a person and a notice that are back because the record changed, and one that is new",
+  "no-tables": "A database without the two tables step 4 adds",
+  "settle-unread": "What was set aside could not be read",
 } as const;
 export type InsightsCase = keyof typeof INSIGHTS_CASES;
 
@@ -160,8 +166,28 @@ function world(): Omit<BriefingFacts, "community" | "watched" | "classic"> {
     stands,
     coverage: { assessments: FIXTURE_MATCHES.length + UNASKED.length + WORTH.length, waiting: new Set(ids.filter((id) => !assessed.has(id))) },
     withRecord: new Set(people.filter((p) => p.name !== "Nils Delacroix").map((p) => p.id)),
+    settle: { state: "ready", asides: [], seen: null },
     atlasAsOf: "2026-12-19",
   };
+}
+
+/** Answers the invented team gave. `stale` is one given before the record changed. */
+function settled(f: BriefingFacts, which: "some" | "all" | "stale"): BriefingFacts {
+  const period = { funder: null, months: 6 as const };
+  const stale = which === "stale";
+  const [unasked, asking] = [buildUnasked(f, period), buildAsking(f, period)];
+  const asides: SetAside[] = [];
+  const add = (a: Pick<SetAside, "key" | "subject" | "signature" | "reason"> & Partial<SetAside>) => asides.push({ id: `00000000-0000-4000-8000-0000000009${String(asides.length).padStart(2, "0")}`, note: null, by: "Fixtures teammate", mine: false, day: "2026-12-12", at: `2026-12-12T18:00:${String(asides.length).padStart(2, "0")}Z`, undone: false, ...a });
+  if (asking) add({ key: asking.key, subject: null, signature: stale ? signatureOf(asking.items.slice(1)) : asking.signature, reason: "in_hand", note: "We are widening the list in January." });
+  if (which === "all" && unasked) add({ key: unasked.key, subject: null, signature: unasked.signature, reason: "not_now", by: null, mine: true, day: f.today });
+  const fit = unaskedFits(f, period)[1];
+  if (which !== "all" && fit && unasked) add({ key: unasked.key, subject: { kind: "pair", id: matchKey(fit.notice.id, fit.person.id) }, signature: signatureOf([{ id: matchKey(fit.notice.id, fit.person.id), day: stale ? "2026-12-30" : fit.date }]), reason: "record_wrong", note: "The project ended.", by: null, mine: true });
+  const open = Array.from(f.notices?.values() ?? []).find((n) => n.title === "Biomarkers of preterm birth");
+  const date = open && timeOf(open, f, "2099-01-01")?.date;
+  if (which !== "all" && open && date) add({ key: noticeKey(open.id), subject: null, signature: signatureOf(noticeItems(open.id, stale ? "2026-12-30" : date)), reason: "not_now" });
+  const forecast = Array.from(f.notices?.values() ?? []).find((n) => n.bucket === "forecasted" && n.opens);
+  if (which === "some" && forecast) add({ key: noticeKey(forecast.id), subject: null, signature: signatureOf(noticeItems(forecast.id, forecast.opens!.slice(0, 10))), reason: "in_hand" });
+  return { ...f, settle: { state: "ready", asides, seen: { day: "2026-12-18", findings: stale ? { [`asking:${scopeKey(f)}`]: "5.a" } : { [`asking:${scopeKey(f)}`]: "5.a", [`unasked:${scopeKey(f)}`]: "4.a" } } } };
 }
 
 const CASES: Record<InsightsCase, (f: BriefingFacts) => BriefingFacts> = {
@@ -182,6 +208,11 @@ const CASES: Record<InsightsCase, (f: BriefingFacts) => BriefingFacts> = {
   "no-people": (f) => ({ ...f, people: null }),
   "no-internal": (f) => ({ ...f, internal: null }),
   empty: (f) => ({ ...f, people: [], communities: f.communities.map((c) => ({ ...c, members: new Set<string>(), since: null })) }),
+  "set-aside": (f) => settled(f, "some"),
+  "all-set-aside": (f) => settled(f, "all"),
+  back: (f) => settled(f, "stale"),
+  "no-tables": (f) => ({ ...f, settle: { state: "missing" } }),
+  "settle-unread": (f) => ({ ...f, settle: { state: "unread" } }),
 };
 
 /** The Briefing's facts in the invented world, for everyone or one community. */

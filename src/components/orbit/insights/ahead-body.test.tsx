@@ -8,13 +8,13 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const calls = vi.hoisted(() => ({ shortlist: [] as unknown[], back: [] as unknown[], watch: [] as unknown[], read: [] as Array<{ people: string[] }>, push: [] as string[], refuse: false }));
+const calls = vi.hoisted(() => ({ shortlist: [] as unknown[], back: [] as unknown[], watch: [] as unknown[], aside: [] as unknown[], undo: [] as unknown[], read: [] as Array<{ people: string[] }>, push: [] as string[], refuse: false }));
 vi.mock("@/app/actions/orbit-match-actions", () => ({
   shortlistMatchAction: async (input: unknown) => (calls.shortlist.push(input), calls.refuse ? { ok: false, error: "No." } : { ok: true, resurfaceOn: null }),
   bringBackMatchAction: async (input: unknown) => (calls.back.push(input), { ok: true }),
 }));
 vi.mock("@/app/actions/orbit-opportunity-actions", () => ({ watchOpportunityAction: async (input: unknown) => (calls.watch.push(input), { ok: true }) }));
-vi.mock("@/app/actions/orbit-insights-actions", () => ({ loadAheadReadingsAction: async (input: { people: string[] }) => (calls.read.push(input), { ok: true, readings: { [input.people[0]!]: "An invented first sentence." } }) }));
+vi.mock("@/app/actions/orbit-insights-actions", () => ({ loadAheadReadingsAction: async (input: { people: string[] }) => (calls.read.push(input), { ok: true, readings: { [input.people[0]!]: "An invented first sentence." } }), setAsideAction: async (input: unknown) => (calls.aside.push(input), { ok: true, id: "a1" }), undoSetAsideAction: async (input: unknown) => (calls.undo.push(input), { ok: true }) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: (href: string) => calls.push.push(href) }) }));
 vi.mock("@/components/orbit/landscape/landscape-screen", () => ({ chip: "" }));
 
@@ -25,7 +25,7 @@ import { fixtureBriefingFacts } from "@/lib/orbit/fixtures/insights";
 import { buildAhead, DEFAULT_AHEAD, type AheadRequest } from "@/lib/orbit/insights/ahead";
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
-const view = (over: Partial<AheadRequest> = {}) => buildAhead(fixtureBriefingFacts({ community: null, watched: null }), { ...DEFAULT_AHEAD, ...over });
+const view = (over: Partial<AheadRequest> = {}, show: string | null = null) => buildAhead(fixtureBriefingFacts({ community: null, show, watched: null }), { ...DEFAULT_AHEAD, ...over });
 let root: Root;
 let host: HTMLElement;
 const draw = (v = view()) => act(async () => root.render(<OrbitSurfaceProvider fontVariables=""><OrbitToastProvider><AheadBody view={v} /></OrbitToastProvider></OrbitSurfaceProvider>));
@@ -35,7 +35,7 @@ const TITLE = "Digital tools for stroke recovery";
 const PRESS = `Shortlist Dmitri Eriksen for ${TITLE}`;
 
 beforeEach(() => {
-  Object.assign(calls, { shortlist: [], back: [], watch: [], read: [], push: [], refuse: false });
+  Object.assign(calls, { shortlist: [], back: [], watch: [], aside: [], undo: [], read: [], push: [], refuse: false });
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
 });
@@ -97,5 +97,19 @@ describe("Ahead on screen", () => {
     expect([toggle.getAttribute("aria-checked"), toggle.textContent]).toEqual(["false", "In motion too (9)"]);
     await press(toggle);
     expect(calls.push).toEqual(["/orbit/landscape?view=ahead&motion=1"]);
+  });
+
+  it("keeps a Not pursuing for a notice, and lists the ones there are with Undo", async () => {
+    await draw();
+    await press(button(TITLE));
+    await press(button(`Not pursuing: ${TITLE}`));
+    expect(host.textContent).toContain("Why is it not being pursued?");
+    await press(button("Not a priority now"));
+    const target = view().groups.flatMap((g) => g.rows).find((r) => r.title === TITLE)!.target;
+    expect(calls.aside).toEqual([{ ...target, reason: "not_now", note: "" }]);
+    await draw(view({}, "set-aside"));
+    expect(button("Biomarkers of preterm birth")).toBeUndefined();
+    await press(button("Undo setting aside Biomarkers of preterm birth"));
+    expect(calls.undo).toHaveLength(1);
   });
 });

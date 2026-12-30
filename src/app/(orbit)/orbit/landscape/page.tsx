@@ -20,8 +20,9 @@ export const metadata: Metadata = { title: ORBIT_LABELS.landscape };
  * `getOrbitContext` answers 404 for a team without the switch before any
  * record is read.
  *
- * Only the view the address names is read. The one thing that writes is a
- * "Shortlist" in the Briefing or Ahead, through the action a notice's page uses.
+ * Only the view the address names is read, and drawing the page writes
+ * nothing. What writes is a press in the Briefing or Ahead, and the note of
+ * what the Briefing showed, which the browser sends once it is on screen.
  *
  * With `ORBIT_INSIGHTS_V2` on, the section is the rebuilt Insights, and an
  * address of one of the earlier views leads to the view that took its place.

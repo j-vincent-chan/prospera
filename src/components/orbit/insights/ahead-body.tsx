@@ -7,6 +7,7 @@ import { loadAheadReadingsAction } from "@/app/actions/orbit-insights-actions";
 import { bringBackMatchAction, shortlistMatchAction } from "@/app/actions/orbit-match-actions";
 import { watchOpportunityAction } from "@/app/actions/orbit-opportunity-actions";
 import { action, BlindSpotList, field, label, PersonName, small, subhead } from "@/components/orbit/insights/briefing-body";
+import { AsideList, Back, Settleable, SettledWord, useSettling, type Settling } from "@/components/orbit/insights/settle-controls";
 import { chip } from "@/components/orbit/landscape/landscape-screen";
 import { button } from "@/components/orbit/opportunity/styles";
 import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
@@ -21,8 +22,9 @@ import { cn } from "@/lib/utils/cn";
  * and place on the axis comes from `lib/orbit/insights/ahead.ts`; nothing is
  * worked out here.
  *
- * Two things write, each through the action another screen uses: "Shortlist",
- * and watching a forecast. A shortlisted notice is in motion and leaves the
+ * Three things write. "Shortlist", and watching a forecast, go through the
+ * actions other screens use. "Not pursuing" keeps the team's answer about a
+ * notice (`settle-controls.tsx`), and it then stands under "Settled". A shortlisted notice is in motion and leaves the
  * list, so who was shortlisted is held at the top with its Undo until the
  * page is left.
  */
@@ -50,6 +52,7 @@ export function AheadBody({ view }: { view: AheadView }) {
       },
     );
   const shortlisting: Shortlisting = { held, pending, add, undo };
+  const settling = useSettling("Your team is not pursuing this notice.");
 
   return (
     <div className="flex flex-col">
@@ -86,9 +89,20 @@ export function AheadBody({ view }: { view: AheadView }) {
 
       <div className="mt-7">
         {view.groups.map((g) => (
-          <Group key={g.key} group={g} view={view} shortlisting={shortlisting} />
+          <Group key={g.key} group={g} view={view} shortlisting={shortlisting} settling={settling} />
         ))}
       </div>
+
+      {view.asides.length ? (
+        <section aria-labelledby="not-pursuing" className="border-t border-orbit-line py-5">
+          <SettledWord />
+          <h2 id="not-pursuing" className="pt-1.5 font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">
+            Not pursuing
+          </h2>
+          <p className={cn(small, "max-w-[760px] pb-1")}>These are left out of every count above.</p>
+          <AsideList lines={view.asides} settling={settling} />
+        </section>
+      ) : null}
 
       {view.blind.length ? (
         <details className="group border-t border-orbit-line py-3">
@@ -272,7 +286,7 @@ function Bar({ row, today }: { row: AheadRow; today: number }) {
 // Groups and rows
 // ---------------------------------------------------------------------------
 
-function Group({ group: g, view, shortlisting }: { group: AheadGroup; view: AheadView; shortlisting: Shortlisting }) {
+function Group({ group: g, view, shortlisting, settling }: { group: AheadGroup; view: AheadView; shortlisting: Shortlisting; settling: Settling }) {
   const [open, setOpen] = useState(!g.folded);
   const [shown, setShown] = useState(AHEAD_ROWS_SHOWN);
   const id = useId();
@@ -292,7 +306,7 @@ function Group({ group: g, view, shortlisting }: { group: AheadGroup; view: Ahea
             <ul className="mt-2.5 border-t border-orbit-line">
               {g.rows.slice(0, shown).map((r) => (
                 <li key={r.id} className="border-b border-orbit-rule">
-                  <Row row={r} today={view.axis.today} shortlisting={shortlisting} />
+                  <Row row={r} today={view.axis.today} shortlisting={shortlisting} settling={settling} />
                 </li>
               ))}
             </ul>
@@ -308,7 +322,7 @@ function Group({ group: g, view, shortlisting }: { group: AheadGroup; view: Ahea
   );
 }
 
-function Row({ row: r, today, shortlisting }: { row: AheadRow; today: number; shortlisting: Shortlisting }) {
+function Row({ row: r, today, shortlisting, settling }: { row: AheadRow; today: number; shortlisting: Shortlisting; settling: Settling }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   return (
@@ -326,6 +340,9 @@ function Row({ row: r, today, shortlisting }: { row: AheadRow; today: number; sh
             </button>
           </h3>
           <p className="pl-[22px] text-[13.5px] leading-[1.5] text-orbit-muted">{r.line}</p>
+          <div className="pl-[22px]">
+            <Back>{r.back}</Back>
+          </div>
         </div>
         <div className="flex items-center max-[1099px]:hidden">
           <Bar row={r} today={today} />
@@ -336,13 +353,13 @@ function Row({ row: r, today, shortlisting }: { row: AheadRow; today: number; sh
         </div>
       </div>
       <div id={`${id}-d`} hidden={!open}>
-        {open ? <Detail row={r} shortlisting={shortlisting} /> : null}
+        {open ? <Detail row={r} shortlisting={shortlisting} settling={settling} /> : null}
       </div>
     </article>
   );
 }
 
-function Detail({ row: r, shortlisting }: { row: AheadRow; shortlisting: Shortlisting }) {
+function Detail({ row: r, shortlisting, settling }: { row: AheadRow; shortlisting: Shortlisting; settling: Settling }) {
   const readings = useReadings(r);
   return (
     <div className="flex flex-col gap-5 pb-6 pl-[22px] pt-1 min-[721px]:ml-[184px]">
@@ -360,12 +377,20 @@ function Detail({ row: r, shortlisting }: { row: AheadRow; shortlisting: Shortli
           </ul>
         </section>
       ) : null}
-      <div className="flex flex-wrap items-center gap-3">
-        <Link href={r.href} className={button}>
-          Open the notice
-        </Link>
-        {r.watched == null ? null : <Watch row={r} />}
-      </div>
+      <Settleable target={r.target} settling={settling} about={r.title} words="Not pursuing" question="Why is it not being pursued?">
+        {({ control, panel }) => (
+          <div>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+              <Link href={r.href} className={button}>
+                Open the notice
+              </Link>
+              {r.watched == null ? null : <Watch row={r} />}
+              {control}
+            </div>
+            {panel ? <div className="max-w-[680px] pt-2">{panel}</div> : null}
+          </div>
+        )}
+      </Settleable>
     </div>
   );
 }

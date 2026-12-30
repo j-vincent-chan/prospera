@@ -17,6 +17,7 @@ const world = vi.hoisted(() => ({
   matching: "ready",
   source: "atlas",
   catalogFails: false,
+  absent: false,
   board: { rows: [] } as unknown,
 }));
 
@@ -29,6 +30,7 @@ function fakeDb(by: string) {
         eq: (c: string, v: unknown) => ((rows = rows.filter((r) => !(c in r) || r[c] === v)), q),
         in: (c: string, v: unknown[]) => ((rows = rows.filter((r) => v.includes(r[c]))), q),
         gte: (c: string, v: string) => ((rows = rows.filter((r) => String(r[c]) >= v)), q),
+        lt: (c: string, v: string) => ((rows = rows.filter((r) => String(r[c]) < v)), q),
         neq: (c: string, v: unknown) => ((rows = rows.filter((r) => JSON.stringify(r[c]) !== v)), q),
         is: () => q,
         not: (c: string) => ((rows = rows.filter((r) => r[c] != null)), q),
@@ -36,7 +38,7 @@ function fakeDb(by: string) {
         limit: () => q,
         range: (a: number, b: number) => ((rows = rows.slice(a, b + 1)), q),
         maybeSingle: async () => ({ data: rows[0] ?? null, error: null }),
-        then: (ok: (v: unknown) => unknown, no: (e: unknown) => unknown) => Promise.resolve(world.failing.has(table) ? { data: null, error: { message: "statement timeout" } } : { data: rows, error: null }).then(ok, no),
+        then: (ok: (v: unknown) => unknown, no: (e: unknown) => unknown) => Promise.resolve(world.absent && table.startsWith("orbit_insights") ? { data: null, error: { message: `Could not find the table 'public.${table}' in the schema cache` } } : world.failing.has(table) ? { data: null, error: { message: "statement timeout" } } : { data: rows, error: null }).then(ok, no),
       };
       for (const w of ["insert", "update", "upsert", "delete"]) q[w] = () => { throw new Error(`a loader tried to ${w} ${table}`); };
       return q;
@@ -82,7 +84,7 @@ const pair = (n: string, p: string, tier = "strong") => ({ opportunityId: notice
 const queueOf = (pairs: unknown[], over: Row = {}, decisions = new Map<string, unknown>()) => ({ available: true, pairs: { pairs, ...over }, decisions, doNotContact: new Set() });
 
 beforeEach(() => {
-  Object.assign(world, { failing: new Set(), reads: [], service: true, engine: "fit-v3", matching: "ready", source: "atlas", catalogFails: false });
+  Object.assign(world, { failing: new Set(), reads: [], service: true, engine: "fit-v3", matching: "ready", source: "atlas", catalogFails: false, absent: false });
   world.directory = { people: FIXTURE_PEOPLE.map((p) => ({ id: p.id, fullName: p.name, departmentLine: p.role })) };
   world.queue = queueOf([pair("tolerance", "maya"), pair("tolerance", "theo"), pair("early", "sana"), pair("early", "omar"), pair("spatial", "eli", "exploratory")]);
   world.tables = {
@@ -152,6 +154,25 @@ describe("one record of a decision", () => {
     expect(await at(new Map())).toEqual(["4", "new", "Nobody asked"]);
     expect(await at(new Map([[matchKey(notice("tolerance"), person("maya")), { status: "confirmed", reason: null, resurfaceOn: null }]]))).toEqual(["3", "shortlisted", "1 shortlisted"]);
     expect(await at(new Map())).toEqual(["4", "new", "Nobody asked"]);
+  });
+});
+
+describe("what the team set aside", () => {
+  const row = (id: string, over: Row = {}) => ({ id, team_id: FIXTURE_TEAM.id, user_id: "user-2", finding_key: "unasked:all", subject_kind: null, subject_id: null, reason: "in_hand", note: null, signature: ";;x", created_at: "2026-12-13T05:00:00Z", undone_at: null, ...over });
+  it("reads the team's answers with who and the Pacific day, and this person's last visit before today", async () => {
+    world.tables.orbit_insights_set_aside = [row("a"), row("b", { user_id: "user-1", undone_at: "2026-12-14T00:00:00Z" }), row("c", { team_id: "another" })];
+    world.tables.profiles = [{ id: "user-2", full_name: "Fixtures teammate" }];
+    world.tables.orbit_insights_seen = [{ team_id: FIXTURE_TEAM.id, user_id: "user-1", scope: "all", seen_on: live.today, findings: { today: "1.a" } }, { team_id: FIXTURE_TEAM.id, user_id: "user-1", scope: "all", seen_on: "2026-12-18", findings: { "unasked:all": "3.a" } }];
+    const { settle } = await loadBriefingFacts(live, null);
+    expect(settle).toMatchObject({ state: "ready", seen: { day: "2026-12-18", findings: { "unasked:all": "3.a" } } });
+    expect(settle.state === "ready" && settle.asides.map((a) => [a.id, a.by, a.mine, a.day, a.undone])).toEqual([["a", "Fixtures teammate", false, "2026-12-12", false], ["b", null, true, "2026-12-12", true]]);
+  });
+  it("tells a database without the tables from a read that failed", async () => {
+    expect((await without("orbit_insights_set_aside")).settle).toEqual({ state: "unread" });
+    world.failing.clear();
+    world.absent = true;
+    const f = await loadBriefingFacts(live, null);
+    expect([f.settle, f.people !== null]).toEqual([{ state: "missing" }, true]);
   });
 });
 

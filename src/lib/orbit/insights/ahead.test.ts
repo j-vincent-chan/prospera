@@ -16,7 +16,7 @@ function world(notices: CatalogNotice[], pairs: BriefingPair[], over: Partial<Br
   const people = [1, 2, 3].map((n) => ({ id: `p${n}`, name: `Person ${n}`, role: null, open: 0 }));
   return {
     today: TODAY, calendar: "ucsf", community: null, people, communities: [], matching: "ready", pairs, cutShort: false, standingRead: true, motion: new Map(), watching: new Set(),
-    notices: new Map(notices.map((n) => [n.id, n])), internal: new Map(), messages: null, stands: new Map(), coverage: null, withRecord: null, watched: null, atlasAsOf: null, classic: true, ...over,
+    notices: new Map(notices.map((n) => [n.id, n])), internal: new Map(), messages: null, stands: new Map(), coverage: null, withRecord: null, watched: null, atlasAsOf: null, settle: { state: "ready", asides: [], seen: null }, classic: true, ...over,
   };
 }
 const fixture = (show: InsightsCase | null = null, slug: string | null = null) => fixtureBriefingFacts({ community: slug, show, watched: null });
@@ -230,6 +230,29 @@ describe("when something cannot be read", () => {
   });
 });
 
+describe("not pursuing", () => {
+  const f = world([notice("a"), notice("b")], [fit("p1", "a"), fit("p2", "b")]);
+  const target = rows(ahead(f)).find((r) => r.id === "a")!.target!;
+  const settle = (over: object = {}) => ({ state: "ready" as const, seen: null, asides: [{ id: "1", ...target, reason: "not_now" as const, note: null, by: null, mine: true, day: "2026-12-12", at: "2026-12-12T10:00:00Z", undone: false, ...over }] });
+  it("takes the notice out of the groups, the strip and the sentence, and lists it apart", () => {
+    const v = ahead({ ...f, settle: settle() });
+    expect([rows(v).map((r) => r.id), v.strip.marks.length, v.asides.map((a) => a.what)]).toEqual([["b"], 1, ["Notice a"]]);
+    expect(v.sentence).toBe("If nothing changes by Jun 21: one close fit passes unasked and one date passes with nobody asked or shortlisted. What was set aside is left out.");
+  });
+  it("brings it back when its date moves, and says so", () => {
+    const moved = ahead({ ...f, notices: new Map([["a", notice("a", { due: "2027-04-20" })], ["b", notice("b")]]), settle: settle() });
+    expect(rows(moved).find((r) => r.id === "a")!.back).toBe("Back because the record changed since Dec 12.");
+  });
+  it("gives way to the record once someone is asked, and offers nothing in motion", () => {
+    const v = ahead({ ...f, pairs: [fit("p1", "a", { state: "asked" }), fit("p2", "b")], settle: settle() }, { motion: true });
+    expect([inGroup(v, "motion").map((r) => [r.id, r.target]), v.asides]).toEqual([[["a", null]], []]);
+  });
+  it("is undone by Undo, and offered nowhere without the tables", () => {
+    expect(rows(ahead({ ...f, settle: settle({ undone: true }) }))).toHaveLength(2);
+    expect(rows(ahead({ ...f, settle: { state: "missing" } })).every((r) => r.target === null)).toBe(true);
+  });
+});
+
 describe("words", () => {
   /** The left column of spec section 8. */
   const NEVER = [/overlook/i, /neglect/i, /ignor/i, /\bnot pursued\b/i, /\bmissed\b/i, /not interested/i, /unresponsive/i, /poor fit/i, /\bno fit\b/i, /nobody could apply/i, /unfunded/i, /no funding/i, /funding gap/i, /underfunded/i, /funding has/i, /nothing in motion/i, /(?<!usually )\btakes? \d+ working/i, /\bscores?\b/i, /\brank/i, /\btop\b/i, /\bbest\b/i, /percent|%/i, /\b(he|she|him|her|his|hers)\b/i];
@@ -240,9 +263,9 @@ describe("words", () => {
         for (const months of AHEAD_MONTHS)
           for (const group of AHEAD_GROUPINGS) {
             const v = ahead(fixture(show, slug), { months, group, motion: true });
-            for (const s of [v.headline, v.sentence, v.foot, v.strip.says, ...v.unread, ...v.windows.map((w) => w.word), ...v.groupings.map((g) => g.word), ...v.groups.flatMap((g) => [g.title, g.note]), ...v.blind.flatMap((b) => [b.text, b.link?.label ?? null])]) if (s) said.add(s);
+            for (const s of [v.headline, v.sentence, v.foot, v.strip.says, ...v.unread, ...v.asides.flatMap((a) => [a.text, a.who]), ...v.windows.map((w) => w.word), ...v.groupings.map((g) => g.word), ...v.groups.flatMap((g) => [g.title, g.note]), ...v.blind.flatMap((b) => [b.text, b.link?.label ?? null])]) if (s) said.add(s);
             // A row's own words: the notice's title is stored, and is not ours to change.
-            for (const r of rows(v)) [r.line, r.when.main, r.when.sub, r.dateLabel, r.why, ...r.people.map((p) => p.stands)].forEach((s) => s && said.add(s));
+            for (const r of rows(v)) [r.line, r.when.main, r.when.sub, r.dateLabel, r.why, r.back, ...r.people.map((p) => p.stands)].forEach((s) => s && said.add(s));
           }
     expect(said.size).toBeGreaterThan(80);
     // The one sentence that names a score says that nothing here is one.

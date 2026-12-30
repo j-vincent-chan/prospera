@@ -14,6 +14,8 @@
  *   - who has a message on record: `loadSentTo` and `writtenTo`, as Gaps;
  *   - watched notices with nobody in range: `watchedGaps`, as Gaps.
  *
+ * What the team set aside here is Insights' own (`settle-load.ts`).
+ *
  * New here are three narrow reads: messages by person and day
  * (`loadSentSince`), the people marked do not contact, and the coverage view.
  *
@@ -33,6 +35,8 @@ import { motionsOf } from "@/lib/orbit/insights/ahead";
 import { campusDates } from "@/lib/orbit/insights/briefing";
 import type { BriefingFacts, BriefingPair } from "@/lib/orbit/insights/briefing";
 import { ASK_DAYS } from "@/lib/orbit/insights/rules";
+import { scopeKeyOf } from "@/lib/orbit/insights/settle";
+import { loadSettle } from "@/lib/orbit/insights/settle-load";
 import { loadSentSince, loadSentTo, readDirectory, watchedGaps, writtenTo } from "@/lib/orbit/landscape/load";
 import { getCatalogIndex } from "@/lib/orbit/opportunities/cached-catalog";
 import { loadIdSet, loadMatching, loadOpportunities, rangeFrom, readMembers, readRecipients } from "@/lib/orbit/opportunities/load";
@@ -112,7 +116,7 @@ async function loadLive(context: OrbitContext, communitySlug: string | null): Pr
   const chosen = community && !isOwnCommunities(community) ? community : null;
   const listed = chosen ? [chosen] : context.communities;
 
-  const [directory, doNotContact, index, matching, standing, campus, board, dismissed, sentTo, sends, members, watching, coverage, withRecord, atlas] = await Promise.all([
+  const [directory, doNotContact, index, matching, standing, campus, board, dismissed, sentTo, sends, members, watching, coverage, withRecord, atlas, settle] = await Promise.all([
     readDirectory(db),
     orNull("do not contact", () => readDoNotContact(db)),
     orNull("catalog", () => getCatalogIndex("current", context.today)),
@@ -128,6 +132,7 @@ async function loadLive(context: OrbitContext, communitySlug: string | null): Pr
     orNull("coverage", () => cachedCoverage()),
     orNull("records", () => readWithRecord()),
     peopleAtlasOn(context) ? orNull("Atlas", () => readAtlasAsOf(db)) : null,
+    loadSettle(db, { teamId, userId: context.viewer.id, scope: scopeKeyOf(community, listed), today: context.today }),
   ]);
 
   // The scope: the chosen community, this viewer's own communities together, or everyone. Unknown members are an unknown scope.
@@ -179,6 +184,7 @@ async function loadLive(context: OrbitContext, communitySlug: string | null): Pr
     withRecord: matching.engine === "fit-v3" ? withRecord : null,
     watched: watching ? watchedGaps(watching.result.rows, watching.result.rows.length) : null,
     watching: watching ? new Set(watching.result.forecasts.filter((f) => f.watched).map((f) => f.id)) : null,
+    settle,
     atlasAsOf: atlas?.copiedAt?.slice(0, 10) ?? null,
     classic: context.classicAvailable,
   };

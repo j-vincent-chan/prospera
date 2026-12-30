@@ -5,6 +5,7 @@ import {
   type BriefingFacts, type BriefingPair, type BriefingView, type SentAsk,
 } from "@/lib/orbit/insights/briefing";
 import { ASK_DAYS, CLUSTER_MIN, DOTS_MAX, LEAN_MIN_ASKS, LEAN_MIN_PEOPLE, LEAN_MIN_TOTAL, LEAN_TOP, NO_MESSAGE_MIN, ROWS_SHOWN, SHORT_RECORD_WEEKS, SOON_START_DAYS, UNASKED_MIN } from "@/lib/orbit/insights/rules";
+import { signatureOf, type SetAside, type Settle, type Subject } from "@/lib/orbit/insights/settle";
 import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
 import { addDays } from "@/lib/orbit/dates";
 import { startByOf } from "@/lib/orbit/runup";
@@ -21,7 +22,7 @@ const range = (from: number, to: number) => Array.from({ length: to - from + 1 }
 function world(over: Partial<BriefingFacts> = {}): BriefingFacts {
   return {
     today: TODAY, calendar: "ucsf", community: null, people: people(20), communities: [], matching: "ready", pairs: [], cutShort: false, standingRead: true,
-    notices: new Map(range(1, 40).map((i) => [`n${i}`, notice(`n${i}`)])), internal: new Map(), motion: new Map(), watching: null, messages: { written: new Set(people(20).map((p) => p.id)), sends: [] }, stands: new Map(), coverage: null, withRecord: null, watched: null, atlasAsOf: null, classic: true, ...over,
+    notices: new Map(range(1, 40).map((i) => [`n${i}`, notice(`n${i}`)])), internal: new Map(), motion: new Map(), watching: null, messages: { written: new Set(people(20).map((p) => p.id)), sends: [] }, stands: new Map(), coverage: null, withRecord: null, watched: null, atlasAsOf: null, settle: { state: "ready", asides: [], seen: null }, classic: true, ...over,
   };
 }
 const community = (slug: string, label: string, members: ReadonlySet<string> | null, since: string | null = "2020-01-01") => ({ slug, label, members, since });
@@ -350,6 +351,9 @@ function sentences(v: BriefingView): string[] {
     if (f.evidence.kind === "unasked") out.push(f.evidence.heading, ...f.evidence.reach.flatMap((r) => [r.line, r.holds]), ...f.evidence.rows.map((r) => r.left));
     else out.push(f.evidence.heading, ...f.evidence.people.flatMap((p) => [p.count, p.stands]), f.evidence.also?.more ?? null, ...(f.evidence.also?.rows ?? []).flatMap((r) => [r.line, r.last]), f.evidence.silent?.heading ?? null, ...(f.evidence.silent?.rows ?? []).map((r) => r.open));
   }
+  const lines = [...v.settled, ...v.loose, ...v.findings.flatMap((f) => f.asides)];
+  out.push(...lines.flatMap((l) => [l.text, l.who]), ...v.findings.flatMap((f) => [f.back, f.novelty]));
+  for (const f of v.findings) out.push(...(f.evidence.kind === "unasked" ? f.evidence.rows : [...f.evidence.people, ...(f.evidence.also?.rows ?? []), ...(f.evidence.silent?.rows ?? [])]).map((r) => r.back));
   for (const b of v.blind) out.push(b.text, b.link?.label ?? null);
   return out.filter((s): s is string => Boolean(s));
 }
@@ -417,6 +421,91 @@ describe("when something cannot be read", () => {
   });
   it("says a community has nobody in it", () => {
     expect(view("empty", "immunox")).toMatchObject({ unread: [UNREAD.nobody], findings: [], headline: NOTHING_STANDS_OUT });
+  });
+});
+
+describe("setting aside", () => {
+  const answer = (key: string, signature: string, subject: Subject | null = null, over: Partial<SetAside> = {}): SetAside => ({ id: `${key}-${subject?.id ?? ""}`, key, subject, signature, reason: "in_hand", note: null, by: null, mine: true, day: "2026-12-12", at: "2026-12-12T10:00:00Z", undone: false, ...over });
+  const ready = (asides: SetAside[], seen: Extract<Settle, { state: "ready" }>["seen"] = null): Settle => ({ state: "ready", asides, seen });
+  const base = (over: Partial<BriefingFacts> = {}) => world({ pairs: fits(5), ...over });
+  const build = (f: BriefingFacts, over: Partial<typeof DEFAULT_BRIEFING> = {}) => buildBriefing(f, { ...DEFAULT_BRIEFING, ...over });
+  const whole = (f: BriefingFacts) => answer("unasked:all", buildUnasked(f, PERIOD)!.signature);
+
+  it("turns a finding into a line in its place, and counts it nowhere", () => {
+    const f = asking([5, 5, 5, 5, 4], { pairs: fits(5) });
+    const v = build({ ...f, settle: ready([whole(f)]) });
+    expect(v.settled).toEqual([expect.objectContaining({ key: "unasked:all", at: 0, what: "Unasked fits · where they cluster", text: "Set aside: already in hand. Prospera will not raise it again unless the record changes." })]);
+    expect([v.headline, v.lenses.map((l) => l.count), v.findings.map((x) => x.because)]).toEqual(["One thing you may be missing.", [1, 0, 1], [expect.stringMatching(/First because/)]]);
+  });
+  it("says so when everything is settled, and lists it again once undone", () => {
+    const f = base();
+    expect(build({ ...f, settle: ready([whole(f)]) }).headline).toBe("Everything here is settled.");
+    expect(build({ ...f, settle: ready([{ ...whole(f), undone: true }]) })).toMatchObject({ settled: [], findings: [{ back: null }] });
+  });
+  it("brings a finding back, with its sentence, once the record behind it changes", () => {
+    const f = base();
+    const settle = ready([whole(f)]);
+    const added = build({ ...f, pairs: fits(6), settle });
+    expect(added.findings[0]).toMatchObject({ back: "Back because the record changed since Dec 12.", novelty: null });
+    const moved = build({ ...f, notices: new Map([...f.notices!, ["n1", notice("n1", { due: "2027-04-01" })]]), settle });
+    expect(moved.findings[0]!.back).toBe("Back because the record changed since Dec 12.");
+  });
+  it("stays settled when a fit is asked about, when a date passes, and in a narrower view", () => {
+    const f = base();
+    const settle = ready([whole(f)]);
+    expect(build({ ...f, pairs: fits(5).map((p, i) => (i ? p : { ...p, state: "asked" as const })), settle }).findings).toEqual([]);
+    expect(build({ ...f, today: "2027-01-04", settle }).findings).toEqual([]);
+    expect(build({ ...f, settle }, { months: 3 }).findings).toEqual([]);
+  });
+  it("shows a wider view again, and does not call that a changed record", () => {
+    const far = { ...base(), pairs: fits(6), notices: new Map([...world().notices!, ["n6", notice("n6", { due: "2027-10-01" })]]) };
+    const settle = ready([whole(far)]);
+    expect(build({ ...far, settle }).findings).toEqual([]);
+    expect(build({ ...far, settle }, { months: 12 }).findings[0]!.back).toBe("Back because it covers more than when it was set aside on Dec 12.");
+  });
+
+  it("leaves one pair out of every count, says so, and keeps the way back", () => {
+    const pair = answer("unasked:alpha", signatureOf([{ id: "n1:p1", day: "2027-03-01" }]), { kind: "pair", id: "n1:p1" });
+    const v = build(base({ settle: ready([pair]) }));
+    expect(v.findings[0]).toMatchObject({ figure: { value: "4" }, headline: "Four close fits have not been asked.", asides: [{ what: "Person 001, Notice n1" }] });
+    expect(v.findings[0]!.why).toContain("One set aside.");
+    // Under the threshold the finding goes. Undo does not.
+    const gone = build(world({ pairs: fits(3), settle: ready([pair]) }));
+    expect([gone.findings, gone.loose.length, gone.headline]).toEqual([[], 1, "Everything here is settled."]);
+  });
+  it("leaves out the fits of a notice nobody is pursuing, until someone is chosen for it", () => {
+    const not = answer("notice:n1", signatureOf([{ id: "n1", day: "2027-03-01" }]));
+    const pairs = [...fits(5), fit("p9", "n1")];
+    const v = build(world({ pairs, settle: ready([not]) }));
+    expect(v.findings[0]).toMatchObject({ figure: { value: "4" }, asides: [{ what: "Notice n1", text: expect.stringMatching(/^Not pursuing: /) }] });
+    expect(v.findings[0]!.why).toContain("Two set aside.");
+    expect(build(world({ pairs: [...pairs, fit("p8", "n1", { state: "shortlisted" })], settle: ready([not]) })).findings[0]!.figure.value).toBe("6");
+  });
+  it("leaves a person out of who the asking goes to, and brings them back once asked again", () => {
+    const f = asking([5, 5, 5, 5, 4]);
+    const person = (day: string) => answer("asking:all", signatureOf([{ id: "p1", day }]), { kind: "person", id: "p1" });
+    const without = buildAsking({ ...f, messages: { ...f.messages!, sends: [...f.messages!.sends, ...sent([0, 0, 0, 0, 1]).map((s) => ({ ...s, itemId: "more" }))] }, settle: ready([person("2026-10-01")]) }, { funder: null })!;
+    expect([without.figure.value, without.asides.map((a) => a.what), without.why.at(-1)]).toEqual(["4", ["Person 001"], "One set aside."]);
+    const again = buildAsking({ ...f, settle: ready([person("2026-09-01")]) }, { funder: null })!;
+    expect(again.evidence.kind === "asking" && again.evidence.people.find((p) => p.id === "p1")!.back).toBe("Back because the record changed since Dec 12.");
+  });
+
+  it("marks what is new and what changed, on the view as it opens and only there", () => {
+    const f = base({ settle: ready([], { day: "2026-12-18", findings: {} }) });
+    expect(build(f).findings[0]!.novelty).toBe("New");
+    expect(build(f, { months: 12 }).findings[0]!.novelty).toBeNull();
+    expect(build(base({ settle: ready([], { day: "2026-12-18", findings: { "unasked:all": "4.x" } }) })).findings[0]!.novelty).toBe("Changed");
+    expect(build(base()).findings[0]!.novelty).toBeNull();
+  });
+  it("notes what was shown only for a full, unfiltered view, with what is settled in it", () => {
+    const f = base();
+    expect(build({ ...f, settle: ready([whole(f)]) }).seen).toEqual({ scope: "all", findings: { "unasked:all": expect.stringMatching(/^5\./) } });
+    for (const v of [build(f, { lens: "unasked" }), build(f, { funder: "NIH" }), build(f, { months: 3 }), build({ ...f, cutShort: true }), build({ ...f, messages: null }), build({ ...f, settle: { state: "missing" } })]) expect(v.seen).toBeNull();
+  });
+  it("offers nothing to set aside without the tables, and says nothing about it", () => {
+    const v = build(base({ settle: { state: "missing" } }));
+    expect([v.findings[0]!.target, v.unread]).toEqual([null, []]);
+    expect(build(base({ settle: { state: "unread" } })).unread).toEqual([UNREAD.settle]);
   });
 });
 

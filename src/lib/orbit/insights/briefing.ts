@@ -35,6 +35,7 @@ import {
   UNASKED_MIN,
   YEAR_SHOWN_MONTHS,
 } from "@/lib/orbit/insights/rules";
+import { asideLine, noveltyOf, scopeKeyOf, seenMark, settleReader, signatureOf, standsAside, type AsideLine, type Item, type SetAside, type Settle, type SettleReader, type SettleTarget } from "@/lib/orbit/insights/settle";
 import { timingOf } from "@/lib/orbit/opportunity/model";
 import { oppAddress } from "@/lib/orbit/opportunities/address";
 import { listedOpen, type CatalogNotice } from "@/lib/orbit/opportunities/catalog";
@@ -45,7 +46,7 @@ import { ORBIT_ROOT, opportunityHref, personHref, withCommunity } from "@/lib/or
 import { matchHref } from "@/lib/orbit/pipeline/model";
 import { campusBlock, type CampusCheck, type PublishedOverlay } from "@/lib/orbit/opportunity/campus";
 import { RUNUP_DAYS, startByOf, type RunupSize } from "@/lib/orbit/runup";
-import { STATE_WORD, type OrbitState } from "@/lib/orbit/state";
+import { OPEN_STATES, STATE_WORD, type OrbitState } from "@/lib/orbit/state";
 import type { StripStage } from "@/lib/orbit/today";
 import { numberWord } from "@/lib/orbit/today-words";
 import { matchKey } from "@/lib/review/decisions";
@@ -142,6 +143,8 @@ export type BriefingFacts = {
   watched: { total: number; nobody: ReadonlyArray<{ id: string; title: string; date: string }>; unassessed: number; unknown: number } | null;
   /** The forecasts this team watches. Null when that could not be read. */
   watching: ReadonlySet<string> | null;
+  /** What the team set aside here, and what this viewer last saw. */
+  settle: Settle;
   /** The day Atlas was last copied. */
   atlasAsOf: string | null;
   /** Whether a link to a classic screen can work. */
@@ -161,6 +164,9 @@ export type Grade = { kind: GradeKind; short: string; text: string };
 export type Dot = { message: boolean; fit: boolean };
 export type ReachLine = { slug: string; label: string; line: string; holds: string | null; dots: Dot[] | null };
 
+/** A person or notice inside a finding that can be set aside alone. `target` is null where nothing can be. `back` says why one that was set aside is here again. */
+export type Part = { target: SettleTarget | null; back: string | null };
+
 export type FitRow = {
   key: string;
   personId: string;
@@ -175,11 +181,11 @@ export type FitRow = {
   /** Fewer working days than the usual run-up are left. */
   short: boolean;
   date: string;
-};
+} & Part;
 
-export type AskedRow = { id: string; name: string; href: string | null; role: string; asks: number; count: string; stands: string };
-export type AlsoRow = { id: string; name: string; href: string | null; role: string; line: string; last: string };
-export type SilentList = { heading: string; rows: Array<{ id: string; name: string; href: string | null; open: string }> };
+export type AskedRow = { id: string; name: string; href: string | null; role: string; asks: number; count: string; stands: string } & Part;
+export type AlsoRow = { id: string; name: string; href: string | null; role: string; line: string; last: string } & Part;
+export type SilentList = { heading: string; rows: Array<{ id: string; name: string; href: string | null; open: string } & Part> };
 
 export type Evidence =
   | { kind: "unasked"; reach: ReachLine[]; heading: string; rows: FitRow[] }
@@ -202,10 +208,18 @@ export type Finding = {
   evidence: Evidence;
   notes: string[];
   move: { label: string; href: string } | null;
+  /** What "Not a gap" would set aside. Null where nothing can be kept. */
+  target: SettleTarget | null;
+  /** Why a finding that was set aside is here again. */
+  back: string | null;
+  /** Against this viewer's last visit on an earlier day. */
+  novelty: "New" | "Changed" | null;
+  /** The people and notices set aside inside it. Its counts leave them out. */
+  asides: AsideLine[];
 };
 
-/** What a builder returns: `because` follows "Here" or "First". */
-export type Draft = Omit<Finding, "because"> & { because: { lead: string | null; reason: string } };
+/** What a builder returns: `because` follows "Here" or "First", and `items` are the ids and dates it rests on. */
+export type Draft = Omit<Finding, "because" | "target" | "back" | "novelty"> & { because: { lead: string | null; reason: string }; items: Item[]; signature: string };
 
 export type BlindSpot = { key: string; count: string | null; text: string; link: { label: string; href: string } | null; list: Array<{ id: string; title: string; href: string; date: string }> };
 
@@ -221,11 +235,18 @@ export type BriefingView = {
   lenses: Array<{ lens: Lens | null; word: string; /** Null when what it counts could not be read. */ count: number | null; href: string; current: boolean }>;
   filters: { funder: string | null; funders: Array<{ value: string; href: string }>; anyHref: string; months: PeriodMonths; periods: Array<{ months: PeriodMonths; word: string; href: string }> };
   findings: Finding[];
+  /** Findings set aside whole, each a line in the place it would have had: before the finding at `at`. */
+  settled: Array<AsideLine & { key: string; at: number }>;
+  /** People and notices set aside inside a finding that no longer shows, so there is still a way back. */
+  loose: AsideLine[];
+  /** What to note as shown today. Null for a filtered view, or one that could not be read in full. */
+  seen: { scope: string; findings: Record<string, string> } | null;
   order: string | null;
   blind: BlindSpot[];
 };
 
 export const NOTHING_STANDS_OUT = "Nothing stands out in this view.";
+export const ALL_SETTLED = "Everything here is settled.";
 /** With nothing to list and something unread, "nothing stands out" would be a claim about what was not seen. */
 export const NOT_READ_IN_FULL = "This view could not be read in full.";
 export const ORDER_NOTE = "The briefing is ordered by what must start first, then by what has no date. Whatever rests on an incomplete record comes last. Fit never decides the order, and nothing here is a score.";
@@ -238,6 +259,7 @@ export const UNREAD = {
   standing: "Where people stand on each notice could not be read just now, so nothing here says who has not been asked.",
   cutShort: "There were more assessments than one read holds, so there may be more.",
   internal: "Internal deadlines could not be read just now, so the dates here are the sponsors’.",
+  settle: "What your team set aside could not be read just now, so it is listed here again.",
   nobody: "Nobody is listed in this community yet.",
 } as const;
 
@@ -275,6 +297,10 @@ export function shareWords(share: number): string {
 // Unasked fits (3.2)
 // ---------------------------------------------------------------------------
 
+/** Pure. The scope, as a finding's key names it. */
+export const scopeKey = (facts: BriefingFacts): string => scopeKeyOf(facts.community, facts.communities);
+/** Pure. "One set aside." */
+export const asideCount = (n: number): string => `${Word(n)} set aside.`;
 export const slugOf = (facts: BriefingFacts): string | null => facts.community?.slug || null;
 export const peopleById = (facts: BriefingFacts): Map<string, BriefingPerson> => new Map((facts.people ?? []).map((p) => [p.id, p]));
 export const hrefOf = (p: BriefingPerson, slug: string | null): string | null => (p.page === false ? null : personHref(p.id, slug));
@@ -314,8 +340,57 @@ export function timeOf(notice: CatalogNotice, facts: Pick<BriefingFacts, "today"
 
 type Fit = { pair: BriefingPair; person: BriefingPerson; notice: CatalogNotice; date: string; working: number; usual: number; slack: number; start: string };
 
-/** Pure. The close fits nobody has asked about, on notices open with a date in the period. The nearest date first. */
-export function unaskedFits(facts: BriefingFacts, request: { funder: string | null; months: number }): Fit[] {
+/** The dates the office works to are known only when the internal deadlines were read. */
+const datesKnown = (facts: BriefingFacts): boolean => facts.internal != null;
+
+/** Pure. Whether the team set a notice aside in Ahead, and why it is back where that no longer holds. It holds while the notice keeps its date. */
+export function noticeAside(facts: BriefingFacts, reader: SettleReader, id: string, date: string): { held: SetAside | null; back: string | null } {
+  return standsAside(reader.whole(noticeKey(id)), noticeItems(id, date), facts.today, datesKnown(facts));
+}
+export const noticeKey = (id: string): string => `notice:${id}`;
+export const noticeItems = (id: string, date: string): Item[] => [{ id, day: date }];
+
+/** Pure. The notices in motion: someone in scope is past "not asked" on one, or outreach on it has begun by Today's rule. */
+export function movingNotices(facts: BriefingFacts): Set<string> {
+  const people = new Set((facts.people ?? []).map((p) => p.id));
+  const out = new Set(facts.pairs.filter((p) => p.state !== "new" && OPEN_STATES.has(p.state) && people.has(p.personId)).map((p) => p.opportunityId));
+  for (const [id, m] of Array.from(facts.motion ?? [])) if (m.stage !== "none" || m.queued) out.add(id);
+  return out;
+}
+
+type SplitFits = { kept: Fit[]; aside: Array<{ fit: Fit; by: SetAside; /** Set aside with its whole notice. */ whole: boolean }>; back: Map<string, string> };
+
+/** Pure. The close fits nobody has asked about, on notices open with a date in the period, and the ones among them this team set aside. The nearest date first. */
+export function splitFits(facts: BriefingFacts, request: { funder: string | null; months: number }): SplitFits {
+  const reader = settleReader(facts.settle);
+  // Once someone has been chosen or asked, the notice is being pursued whatever was said before, here as in Ahead.
+  const moving = movingNotices(facts);
+  const split: SplitFits = { kept: [], aside: [], back: new Map() };
+  for (const fit of openFits(facts, request)) {
+    const notice = moving.has(fit.notice.id) ? null : noticeAside(facts, reader, fit.notice.id, fit.date).held;
+    const key = matchKey(fit.notice.id, fit.person.id);
+    const pair = standsAside(reader.part("unasked", { kind: "pair", id: key }), [fitItem(fit)], facts.today, datesKnown(facts));
+    if (pair.back) split.back.set(key, pair.back);
+    const by = notice ?? pair.held;
+    if (by) split.aside.push({ fit, by, whole: notice != null });
+    else split.kept.push(fit);
+  }
+  return split;
+}
+
+/** Pure. The close fits nobody has asked about, less what this team set aside. */
+export const unaskedFits = (facts: BriefingFacts, request: { funder: string | null; months: number }): Fit[] => splitFits(facts, request).kept;
+
+const fitItem = (f: Fit): Item => ({ id: matchKey(f.notice.id, f.person.id), day: f.date, funder: f.notice.funder });
+
+/** Pure. What was set aside inside Unasked fits, a line for each pair and one for each whole notice. */
+function fitAsides(split: SplitFits, today: string): AsideLine[] {
+  const out = new Map<string, AsideLine>();
+  for (const { fit, by, whole } of split.aside) out.set(by.id, whole ? asideLine(by, fit.notice.title, today, "Not pursuing") : asideLine(by, `${fit.person.name}, ${fit.notice.title}`, today));
+  return Array.from(out.values());
+}
+
+function openFits(facts: BriefingFacts, request: { funder: string | null; months: number }): Fit[] {
   if (!facts.notices || !facts.standingRead || facts.matching !== "ready") return [];
   const people = peopleById(facts);
   const until = monthsOn(facts.today, request.months);
@@ -373,7 +448,7 @@ function reachLines(facts: BriefingFacts, fits: readonly Fit[]): ReachLine[] {
   return out;
 }
 
-function fitRow(f: Fit, facts: BriefingFacts, months: number): FitRow {
+function fitRow(f: Fit, facts: BriefingFacts, months: number, part: (id: string, item: Item) => Part): FitRow {
   const slug = slugOf(facts);
   const linked = f.person.page !== false;
   const days = `${countOf(f.working, "working day")} left`;
@@ -390,13 +465,16 @@ function fitRow(f: Fit, facts: BriefingFacts, months: number): FitRow {
     left: f.slack < 0 ? `${days}, usual ${f.usual}` : days,
     short: f.slack < 0,
     date: f.date,
+    ...part(matchKey(f.notice.id, f.person.id), fitItem(f)),
   };
 }
 
 /** Pure. The finding, or null when too few pairs meet the rule. */
 export function buildUnasked(facts: BriefingFacts, request: Pick<BriefingRequest, "funder" | "months">): Draft | null {
-  const fits = unaskedFits(facts, request);
+  const split = splitFits(facts, request);
+  const fits = split.kept;
   if (fits.length < UNASKED_MIN) return null;
+  const key = `unasked:${scopeKey(facts)}`;
   const slug = slugOf(facts);
   const inScope = new Set((facts.people ?? []).map((p) => p.id));
   // After a read that was cut short nothing is said about shares or places: only that there are at least this many.
@@ -437,16 +515,24 @@ export function buildUnasked(facts: BriefingFacts, request: Pick<BriefingRequest
     if (two) why.push(`${Word(two.count)} belong to two people, ${listOf(two.names)}.`);
   }
 
+  if (split.aside.length) why.push(asideCount(split.aside.length));
+
   const ahead = fits.filter((f) => f.slack >= 0).map((f) => f.start).sort();
   const start = ahead[0] ?? fits.map((f) => f.start).sort()[0]!;
   const about = cluster?.community ?? chosen ?? null;
   const weeks = about?.since ? Math.floor(calendarDaysBetween(about.since, facts.today) / 7) : null;
   const shortRecord = about && weeks != null && weeks >= 0 && weeks < SHORT_RECORD_WEEKS ? ` ${about.label} has been in Prospera since ${shortDate(about.since!, facts.today)}, so its record is ${weeks < 1 ? "less than a week" : countOf(weeks, "week")} long.` : "";
 
-  const rows = base.slice(0, ROWS_SHOWN).map((f) => fitRow(f, facts, request.months));
+  const rows = base.slice(0, ROWS_SHOWN).map((f) =>
+    fitRow(f, facts, request.months, (id, item) => ({ target: facts.settle.state === "ready" ? { key, subject: { kind: "pair", id }, signature: signatureOf([item]) } : null, back: split.back.get(id) ?? null })),
+  );
+  const items = fits.map(fitItem);
   const rest = fits.length - rows.length;
   return {
-    key: `unasked:${facts.community?.slug || "all"}`,
+    key,
+    items,
+    signature: signatureOf(items, { until: monthsOn(facts.today, request.months), funder: request.funder }),
+    asides: fitAsides(split, facts.today),
     lens: "unasked",
     figure: { value: String(fits.length), label: facts.cutShort ? "At least. Close fits, not asked" : "Close fits, not asked", amber: calendarDaysBetween(facts.today, start) <= SOON_START_DAYS },
     overline: "Unasked fits · where they cluster",
@@ -501,9 +587,40 @@ export function leanOf(counts: ReadonlyMap<string, AskCount>, nameOf: (id: strin
 
 const ABSENT_MAIL: Grade = { kind: "absent", short: "Mail sent from your own account", text: "Mail sent from your own account." };
 
+/**
+ * Pure. The people this team set aside in this finding, and why any of them
+ * are back. A person is held while the last ask on record is the one that was
+ * there when they were set aside.
+ */
+function splitPeople(facts: BriefingFacts): { held: Map<string, SetAside>; back: Map<string, string>; itemOf: (id: string) => Item } {
+  const last = asksByPerson(facts.messages?.sends ?? [], new Set((facts.people ?? []).map((p) => p.id)));
+  const itemOf = (id: string): Item => ({ id, day: last.get(id)?.last.day ?? null });
+  const reader = settleReader(facts.settle);
+  const held = new Map<string, SetAside>();
+  const back = new Map<string, string>();
+  for (const p of facts.people ?? []) {
+    const a = standsAside(reader.part("asking", { kind: "person", id: p.id }), [itemOf(p.id)], facts.today);
+    if (a.held) held.set(p.id, a.held);
+    if (a.back) back.set(p.id, a.back);
+  }
+  return { held, back, itemOf };
+}
+
+function peopleAsides(facts: BriefingFacts): AsideLine[] {
+  const { held } = splitPeople(facts);
+  return (facts.people ?? []).flatMap((p) => (held.has(p.id) ? [asideLine(held.get(p.id)!, p.name, facts.today)] : []));
+}
+
 /** Pure. The finding, or null when neither half has anything to say, or messages could not be read. */
-export function buildAsking(facts: BriefingFacts, request: Pick<BriefingRequest, "funder">): Draft | null {
-  if (!facts.messages || !facts.people?.length) return null;
+export function buildAsking(given: BriefingFacts, request: Pick<BriefingRequest, "funder">): Draft | null {
+  if (!given.messages || !given.people?.length) return null;
+  const { held, back, itemOf } = splitPeople(given);
+  // Someone set aside is left out of every count here, on both sides.
+  const facts = { ...given, messages: given.messages, people: given.people.filter((p) => !held.has(p.id)) };
+  if (!facts.people.length) return null;
+  const key = `asking:${scopeKey(facts)}`;
+  const part = (id: string): Part => ({ target: facts.settle.state === "ready" ? { key, subject: { kind: "person", id }, signature: signatureOf([itemOf(id)]) } : null, back: back.get(id) ?? null });
+  const asideWhy = held.size ? [asideCount(held.size)] : [];
   const slug = slugOf(facts);
   const people = peopleById(facts);
   const nameOf = (id: string) => people.get(id)?.name ?? "";
@@ -518,17 +635,19 @@ export function buildAsking(facts: BriefingFacts, request: Pick<BriefingRequest,
   const openWord = (p: BriefingPerson) => (p.open == null || (facts.cutShort && !p.open) ? "Not counted" : facts.cutShort ? `At least ${countOf(p.open, "opportunity", "opportunities")} open for them` : p.open ? `${countOf(p.open, "opportunity", "opportunities")} open for them` : "None in range");
   const silent: SilentList | null = quiet.length
     ? // Whoever has the most open comes first, as Gaps listed them: that is where a first message is most likely to land.
-      { heading: silentLine, rows: [...quiet].sort((a, b) => (b.open ?? 0) - (a.open ?? 0) || a.name.localeCompare(b.name)).map((p) => ({ id: p.id, name: p.name, href: hrefOf(p, slug), open: openWord(p) })) }
+      { heading: silentLine, rows: [...quiet].sort((a, b) => (b.open ?? 0) - (a.open ?? 0) || a.name.localeCompare(b.name)).map((p) => ({ id: p.id, name: p.name, href: hrefOf(p, slug), open: openWord(p), ...part(p.id) })) }
     : null;
   const filtered = request.funder ? ["This finding counts every ask, whichever funder is chosen."] : [];
-  const frame = { key: `asking:${facts.community?.slug || "all"}`, lens: "attention" as const, overline: "Where the asking goes", start: null, careful: false, move: null, because: { lead: "No date presses.", reason: "because it shapes who hears from this office at all." } };
+  const rests = (items: Item[]) => ({ items, signature: signatureOf(items) });
+  const frame = { key, asides: peopleAsides(given), lens: "attention" as const, overline: "Where the asking goes", start: null, careful: false, move: null, because: { lead: "No date presses.", reason: "because it shapes who hears from this office at all." } };
 
   if (!lean) {
     return {
       ...frame,
+      ...rests(quiet.map((p) => ({ id: `quiet:${p.id}` }))),
       figure: { value: String(quiet.length), label: "People, no message on record", amber: false },
       headline: silentLine,
-      why: [],
+      why: asideWhy,
       grades: [{ kind: "record", short: "Messages sent, and answers logged", text: "Every message sent from Prospera, and every answer someone logged." }, ABSENT_MAIL, { kind: "absent", short: "Whether they would want to hear", text: "Whether any of them would want to hear from this office." }],
       evidence: { kind: "asking", heading: "", people: [], also: null, silent },
       notes: ["On record means a message sent from Prospera, or an answer someone logged.", ...filtered],
@@ -548,6 +667,8 @@ export function buildAsking(facts: BriefingFacts, request: Pick<BriefingRequest,
   }
   if (beside.size) why.push(`For the notices they were asked about, ${facts.cutShort ? "at least " : ""}${word(beside.size)} other ${beside.size === 1 ? "person was" : "people were"} in range and ${beside.size === 1 ? "was" : "were"} not asked.`);
 
+  why.push(...asideWhy);
+
   const standsOf = (last: SentAsk): string => {
     const state = last.noticeId ? facts.stands.get(matchKey(last.noticeId, last.personId)) : undefined;
     // An ask was sent, so a state from before one is out of date: say the day it was sent.
@@ -561,6 +682,7 @@ export function buildAsking(facts: BriefingFacts, request: Pick<BriefingRequest,
   const more = alsoIds.length - ALSO_IN_RANGE_SHOWN;
   return {
     ...frame,
+    ...rests(lean.people.map((p) => ({ id: `asked:${p.personId}`, day: p.last.day }))),
     figure: { value: String(lean.people.length), label: `People, ${lean.held} of ${lean.total} asks`, amber: false },
     headline: `${shareWords(lean.held / lean.total)} of the asks in the last twelve months went to ${word(lean.people.length)} people.`,
     why,
@@ -574,13 +696,13 @@ export function buildAsking(facts: BriefingFacts, request: Pick<BriefingRequest,
       heading: `The ${word(lean.people.length)}`,
       people: lean.people.map((c) => {
         const p = people.get(c.personId)!;
-        return { id: p.id, name: p.name, href: hrefOf(p, slug), role: roleOf(p, facts), asks: c.asks, count: countOf(c.asks, "ask"), stands: standsOf(c.last) };
+        return { id: p.id, name: p.name, href: hrefOf(p, slug), role: roleOf(p, facts), asks: c.asks, count: countOf(c.asks, "ask"), stands: standsOf(c.last), ...part(p.id) };
       }),
       also: alsoIds.length
         ? {
             rows: alsoIds.slice(0, ALSO_IN_RANGE_SHOWN).map((id) => {
               const p = people.get(id)!;
-              return { id, name: p.name, href: hrefOf(p, slug), role: roleOf(p, facts), line: `In range for ${facts.cutShort ? "at least " : ""}${word(beside.get(id)!)} of those notices.`, last: lastOf(id) };
+              return { id, name: p.name, href: hrefOf(p, slug), role: roleOf(p, facts), line: `In range for ${facts.cutShort ? "at least " : ""}${word(beside.get(id)!)} of those notices.`, last: lastOf(id), ...part(id) };
             }),
             more: more > 0 ? `${facts.cutShort ? `At least ${word(more)}` : Word(more)} more ${more === 1 ? "is" : "are"} in range for the same notices.` : null,
           }
@@ -602,7 +724,7 @@ export function inOrder<T extends { start: string | null; careful: boolean }>(fi
 }
 
 /** Pure. "Two things you may be missing." */
-export const briefingHeadline = (n: number): string => (n === 0 ? NOTHING_STANDS_OUT : `${Word(n)} ${n === 1 ? "thing" : "things"} you may be missing.`);
+export const briefingHeadline = (n: number, settled = 0): string => (n === 0 ? (settled ? ALL_SETTLED : NOTHING_STANDS_OUT) : `${Word(n)} ${n === 1 ? "thing" : "things"} you may be missing.`);
 
 /** Pure. What presses, then what rests on an incomplete record. Null when nothing is listed. */
 export function briefingLead(findings: ReadonlyArray<{ start: string | null; careful: boolean }>, today: string): string | null {
@@ -689,8 +811,31 @@ export function buildBriefing(facts: BriefingFacts, asked: BriefingRequest, ahea
 
   const empty = facts.people != null && facts.people.length === 0;
   const drafts = empty ? [] : [buildUnasked(facts, request), buildAsking(facts, request)].filter((d): d is Draft => d != null);
-  const shown = inOrder(drafts.filter((d) => !request.lens || d.lens === request.lens));
-  const findings = shown.map((d, i): Finding => ({ ...d, overline: d.careful ? `${d.overline} · read with care` : d.overline, because: [d.because.lead, `${i === 0 ? "First" : "Here"} ${d.because.reason}`].filter(Boolean).join(" ") }));
+  const reader = settleReader(facts.settle);
+  const seen = facts.settle.state === "ready" ? facts.settle.seen : null;
+  // What was seen is noted for the view as it opens, so only that view is compared with it.
+  const asOpened = !request.funder && request.months === DEFAULT_PERIOD_MONTHS;
+  const judged = drafts.map((d) => ({ ...d, ...standsAside(reader.whole(d.key), d.items, facts.today, d.lens === "attention" || datesKnown(facts)) }));
+  const listed = judged.filter((d) => !d.held);
+  const findings: Finding[] = [];
+  const settled: BriefingView["settled"] = [];
+  for (const { held, back, items, signature, because, ...d } of inOrder(judged.filter((x) => !request.lens || x.lens === request.lens))) {
+    if (held) {
+      settled.push({ ...asideLine(held, d.overline, facts.today), key: d.key, at: findings.length });
+      continue;
+    }
+    findings.push({
+      ...d,
+      overline: d.careful ? `${d.overline} · read with care` : d.overline,
+      because: [because.lead, `${findings.length ? "Here" : "First"} ${because.reason}`].filter(Boolean).join(" "),
+      target: reader.ready ? { key: d.key, subject: null, signature } : null,
+      back,
+      // A count that is only "at least" cannot be said to have changed.
+      novelty: back || !asOpened || facts.cutShort ? null : noveltyOf(d.key, items, seen),
+    });
+  }
+  const without = (lens: Lens) => !empty && (!request.lens || request.lens === lens) && !drafts.some((d) => d.lens === lens);
+  const loose = [...(without("unasked") ? fitAsides(splitFits(facts, request), facts.today) : []), ...(without("attention") && facts.messages ? peopleAsides(facts) : [])];
 
   const unread: string[] = [];
   if (empty) unread.push(facts.community?.slug ? UNREAD.nobody : "Nobody is on file yet.");
@@ -702,6 +847,7 @@ export function buildBriefing(facts: BriefingFacts, asked: BriefingRequest, ahea
   if (!facts.messages && facts.standingRead && !findings.some((f) => f.lens === "unasked")) unread.push(UNREAD.messages);
   if (facts.cutShort && !findings.some((f) => f.lens === "unasked")) unread.push(UNREAD.cutShort);
   if (!facts.internal) unread.push(UNREAD.internal);
+  if (facts.settle.state === "unread") unread.push(UNREAD.settle);
 
   const blind = !facts.people || !facts.notices || !facts.standingRead || !facts.messages || facts.matching === "unavailable" || facts.cutShort;
   // A lens with nothing under it counts zero only when everything it needs was read.
@@ -709,10 +855,10 @@ export function buildBriefing(facts: BriefingFacts, asked: BriefingRequest, ahea
     unasked: Boolean(facts.people && facts.notices && facts.standingRead && facts.matching === "ready" && !facts.cutShort),
     attention: Boolean(facts.people && facts.messages),
   };
-  const countUnder = (lens: Lens | null) => drafts.filter((d) => !lens || d.lens === lens).length || (empty || (lens ? known[lens] : LENSES.every((l) => known[l])) ? 0 : null);
+  const countUnder = (lens: Lens | null) => listed.filter((d) => !lens || d.lens === lens).length || (empty || (lens ? known[lens] : LENSES.every((l) => known[l])) ? 0 : null);
   return {
     view: "briefing",
-    headline: !findings.length && blind ? NOT_READ_IN_FULL : briefingHeadline(findings.length),
+    headline: !findings.length && blind ? NOT_READ_IN_FULL : briefingHeadline(findings.length, settled.length + loose.length),
     lead: briefingLead(findings, facts.today),
     ahead,
     readFrom: readFromLine(facts),
@@ -726,6 +872,9 @@ export function buildBriefing(facts: BriefingFacts, asked: BriefingRequest, ahea
       periods: PERIOD_MONTHS.map((months) => ({ months, word: `Next ${months} months`, href: briefingHref({ ...request, months }, slug) })),
     },
     findings,
+    settled,
+    loose,
+    seen: facts.settle.state === "ready" && asOpened && !request.lens && !facts.cutShort && known.attention && (known.unasked || facts.matching === "not_set_up") ? { scope: scopeKey(facts), findings: Object.fromEntries(drafts.map((d) => [d.key, seenMark(d.items)])) } : null,
     order: findings.length ? ORDER_NOTE : null,
     blind: buildBlindSpots(facts),
   };

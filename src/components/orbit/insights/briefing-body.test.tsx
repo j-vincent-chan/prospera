@@ -8,10 +8,15 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const calls = vi.hoisted(() => ({ shortlist: [] as unknown[], back: [] as unknown[], push: [] as string[], refuse: false }));
+const calls = vi.hoisted(() => ({ shortlist: [] as unknown[], back: [] as unknown[], aside: [] as unknown[], undo: [] as unknown[], seen: [] as unknown[], push: [] as string[], refuse: false }));
 vi.mock("@/app/actions/orbit-match-actions", () => ({
   shortlistMatchAction: async (input: unknown) => (calls.shortlist.push(input), calls.refuse ? { ok: false, error: "No." } : { ok: true, resurfaceOn: null }),
   bringBackMatchAction: async (input: unknown) => (calls.back.push(input), { ok: true }),
+}));
+vi.mock("@/app/actions/orbit-insights-actions", () => ({
+  setAsideAction: async (input: unknown) => (calls.aside.push(input), calls.refuse ? { ok: false, error: "No." } : { ok: true, id: "a1" }),
+  undoSetAsideAction: async (input: unknown) => (calls.undo.push(input), { ok: true }),
+  recordInsightsSeenAction: async (input: unknown) => (calls.seen.push(input), { ok: true }),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: (href: string) => calls.push.push(href) }) }));
 vi.mock("@/components/orbit/landscape/landscape-screen", () => ({ chip: "" }));
@@ -34,7 +39,7 @@ const FIRST = "Shortlist Dmitri Eriksen for Digital tools for stroke recovery";
 const DONE = "Shortlisted. Queued in Outreach. Nothing has been sent.";
 
 beforeEach(() => {
-  Object.assign(calls, { shortlist: [], back: [], push: [], refuse: false });
+  Object.assign(calls, { shortlist: [], back: [], aside: [], undo: [], seen: [], push: [], refuse: false });
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
 });
@@ -116,5 +121,62 @@ describe("the Briefing on screen", () => {
   it("lists watched notices with nobody in range", async () => {
     await draw();
     expect(Array.from(host.querySelectorAll("details a")).map((a) => a.textContent)).toEqual(["A watched notice"]);
+  });
+
+  it("asks why, and keeps the answer for the whole finding with its note", async () => {
+    await draw();
+    const f = view().findings[1]!;
+    await press(button(`Not a gap: ${f.headline}`));
+    expect(calls.aside).toEqual([]);
+    expect(host.textContent).toContain("Why is it not a gap?");
+    const note = host.querySelector<HTMLInputElement>('input[type="text"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(note, "In January.");
+      note.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await press(button("Already in hand"));
+    expect(calls.aside).toEqual([{ ...f.target, reason: "in_hand", note: "In January." }]);
+    // The way back is on the message, before the page has been read again.
+    await press(Array.from(document.querySelectorAll("button")).find((b) => b.textContent === "Undo"));
+    expect(calls.undo).toEqual([{ id: "a1" }]);
+  });
+
+  it("sets one row aside alone, and Keep it closes the question and saves nothing", async () => {
+    await draw();
+    const [row] = (view().findings[0]!.evidence as { rows: Array<{ name: string; title: string; target: unknown }> }).rows;
+    const open = `Not a gap: ${row!.name} for ${row!.title}`;
+    await press(button(open));
+    await press(button("Keep it"));
+    expect([calls.aside, host.textContent!.includes("Why is it not a gap?"), document.activeElement === button(open)]).toEqual([[], false, true]);
+    await press(button(open));
+    await press(button("The record is wrong"));
+    expect(calls.aside).toEqual([{ ...(row!.target as object), reason: "record_wrong", note: "" }]);
+  });
+
+  it("leaves the question open when the answer is refused", async () => {
+    calls.refuse = true;
+    await draw();
+    await press(button(`Not a gap: ${view().findings[0]!.headline}`));
+    await press(button("Not a priority now"));
+    expect(host.textContent).toContain("Why is it not a gap?");
+  });
+
+  it("shows what was set aside as a line, with who, the note and Undo", async () => {
+    await draw(view("set-aside"));
+    for (const words of ["Set aside: already in hand. Prospera will not raise it again unless the record changes.", "By Fixtures teammate, Dec 12", "Note: We are widening the list in January.", "Set aside, and left out of the counts above"]) expect(host.textContent).toContain(words);
+    await press(button("Undo setting aside Where the asking goes"));
+    expect(calls.undo).toHaveLength(1);
+  });
+
+  it("offers nothing to set aside on a database without the tables", async () => {
+    await draw(view("no-tables"));
+    expect(host.textContent).not.toContain("Not a gap");
+    expect(calls.seen).toEqual([]);
+  });
+
+  it("notes what was shown once the page is on screen, and not again for the same view", async () => {
+    await draw();
+    await draw();
+    expect(calls.seen).toEqual([view().seen]);
   });
 });

@@ -13,8 +13,9 @@
  * A forecast never carries a fit: nobody is read against one.
  */
 import { addDays, calendarDaysBetween, countOf, shortDate, workingDaysBetween } from "@/lib/orbit/dates";
-import { buildBlindSpots, dateIn, hrefOf, monthsOn, NOT_READ_IN_FULL, peopleById, roleOf, slugOf, timeOf, unaskedFits, UNREAD, word, Word, type BlindSpot, type BriefingFacts, type BriefingPair, type NoticeMotion, type NoticeTime } from "@/lib/orbit/insights/briefing";
+import { buildBlindSpots, dateIn, hrefOf, monthsOn, movingNotices, noticeAside, noticeItems, noticeKey, NOT_READ_IN_FULL, peopleById, roleOf, slugOf, timeOf, splitFits, UNREAD, word, Word, type BlindSpot, type BriefingFacts, type BriefingPair, type NoticeMotion, type NoticeTime } from "@/lib/orbit/insights/briefing";
 import { AHEAD_MONTHS, AXIS_BEFORE, DEFAULT_AHEAD_MONTHS, START_AMBER_WORKING_DAYS, START_JUST_PASSED, START_NEXT_MONTH, START_THIS_WEEK, START_THREE_MONTHS, STRIP_GAP, STRIP_LANES, YEAR_SHOWN_MONTHS } from "@/lib/orbit/insights/rules";
+import { asideLine, settleReader, signatureOf, type AsideLine, type SetAside, type SettleReader, type SettleTarget } from "@/lib/orbit/insights/settle";
 import { noticeFacts } from "@/lib/orbit/opportunity/model";
 import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
 import { isParentAnnouncement } from "@/lib/orbit/opportunities/parent";
@@ -99,6 +100,10 @@ export type AheadRow = {
   people: InvolvedRow[];
   /** On a forecast: whether this team watches it. Null when that could not be read. */
   watched?: boolean | null;
+  /** What "Not pursuing" would set aside. Null in motion, and where nothing can be kept. */
+  target: SettleTarget | null;
+  /** Why a notice that was set aside is here again. */
+  back: string | null;
 };
 
 export type AheadGroup = { key: string; title: string; note: string | null; /** "4", or "at least 4". */ count: string; folded: boolean; rows: AheadRow[] };
@@ -119,6 +124,8 @@ export type AheadView = {
   axis: AheadAxis;
   strip: { marks: StripShape[]; more: Array<{ x: number; count: number }>; lanes: number; says: string };
   groups: AheadGroup[];
+  /** Notices the team is not pursuing. They are in no group, count or mark. */
+  asides: Array<AsideLine & { href: string }>;
   foot: string;
   blind: BlindSpot[];
 };
@@ -144,7 +151,7 @@ export function motionsOf(facts: Pick<TodayFacts, "today" | "matches" | "pairs">
   }));
 }
 
-type Listed = { notice: CatalogNotice; time: NoticeTime; pairs: BriefingPair[]; motion: boolean };
+type Listed = { notice: CatalogNotice; time: NoticeTime; pairs: BriefingPair[]; motion: boolean; /** Not being pursued, on this team's word. */ aside: SetAside | null; back: string | null };
 
 /** Whether the page can say who has been asked at all. Without it no notice is listed: calling one "nobody asked" would be a guess. */
 export const canSay = (facts: BriefingFacts): boolean => Boolean(facts.people && facts.notices && facts.matching === "ready" && facts.standingRead && facts.motion);
@@ -156,14 +163,17 @@ export function listedAhead(facts: BriefingFacts, months: number): Listed[] {
   const until = monthsOn(facts.today, months);
   const inRange = new Map<string, BriefingPair[]>();
   for (const p of facts.pairs) if (OPEN_STATES.has(p.state) && people.has(p.personId)) inRange.set(p.opportunityId, [...(inRange.get(p.opportunityId) ?? []), p]);
+  const reader = settleReader(facts.settle);
+  const moving = movingNotices(facts);
   const out: Listed[] = [];
   for (const [id, pairs] of Array.from(inRange)) {
     const notice = facts.notices!.get(id);
     const time = notice && timeOf(notice, facts, until);
     if (!notice || !time) continue;
-    const standing = facts.motion!.get(id);
     // Shortlisted is in motion too: someone chose a person for it. Today words such a notice "nobody asked", which is also so.
-    out.push({ notice, time, pairs, motion: pairs.some((p) => p.state !== "new") || Boolean(standing && (standing.stage !== "none" || standing.queued)) });
+    const motion = moving.has(id);
+    const { held, back } = motion ? { held: null, back: null } : noticeAside(facts, reader, id, time.date);
+    out.push({ notice, time, pairs, motion, aside: held, back });
   }
   return out;
 }
@@ -185,15 +195,18 @@ export function listedForecasts(facts: BriefingFacts, months: number): Array<{ n
 export function lapseSentence(facts: BriefingFacts, months: AheadMonths): string | null {
   if (!canSay(facts) || !facts.people!.length) return null;
   const by = dateIn(monthsOn(facts.today, months), facts.today, months);
-  const fits = unaskedFits(facts, { funder: null, months }).length;
-  const dates = listedAhead(facts, months).filter((l) => !l.motion).length;
+  const { kept, aside } = splitFits(facts, { funder: null, months });
+  const fits = kept.length;
+  const listed = listedAhead(facts, months);
+  const dates = listed.filter((l) => !l.motion && !l.aside).length;
+  const left = aside.length || listed.some((l) => l.aside) ? " What was set aside is left out." : "";
   const n = (count: number) => `${facts.cutShort ? "at least " : ""}${word(count)}`;
   const parts = [
     fits ? `${n(fits)} close ${fits === 1 ? "fit passes" : "fits pass"} unasked` : null,
     dates ? `${n(dates)} ${dates === 1 ? "date passes" : "dates pass"} with nobody asked or shortlisted` : null,
   ].filter((p): p is string => p != null);
-  if (!parts.length) return facts.cutShort ? null : `Nothing in this view lapses by ${by}.`;
-  return `If nothing changes by ${by}: ${parts.join(" and ")}.`;
+  if (!parts.length) return facts.cutShort ? null : `Nothing in this view lapses by ${by}.${left}`;
+  return `If nothing changes by ${by}: ${parts.join(" and ")}.${left}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -270,6 +283,8 @@ function whyOf(l: Listed, facts: BriefingFacts, months: number): string {
 
 const TIER_ORDER = { strong: 0, moderate: 1 } as const;
 
+const targetOf = (facts: BriefingFacts, id: string, date: string): SettleTarget | null => (facts.settle.state === "ready" ? { key: noticeKey(id), subject: null, signature: signatureOf(noticeItems(id, date)) } : null);
+
 function noticeRow(l: Listed, facts: BriefingFacts, months: number, axis: Scale): AheadRow {
   const { today } = facts;
   const slug = slugOf(facts);
@@ -294,6 +309,8 @@ function noticeRow(l: Listed, facts: BriefingFacts, months: number, axis: Scale)
     bar: { from: axis.at(time.start), gone: !l.motion && time.start < today ? axis.at(time.date < today ? time.date : today) : null },
     at: axis.at(time.date),
     why: whyOf(l, facts, months),
+    target: l.motion ? null : targetOf(facts, notice.id, time.date),
+    back: l.back,
     people: [...pairs]
       .sort((a, b) => TIER_ORDER[a.tier] - TIER_ORDER[b.tier] || people.get(a.personId)!.name.localeCompare(people.get(b.personId)!.name))
       .map((p): InvolvedRow => {
@@ -313,7 +330,7 @@ function noticeRow(l: Listed, facts: BriefingFacts, months: number, axis: Scale)
   };
 }
 
-function forecastRow({ notice, opens }: { notice: CatalogNotice; opens: string }, facts: BriefingFacts, months: number, axis: Scale): AheadRow {
+function forecastRow({ notice, opens }: { notice: CatalogNotice; opens: string }, back: string | null, facts: BriefingFacts, months: number, axis: Scale): AheadRow {
   const m = Number(opens.slice(5, 7)) - 1;
   const year = opens.slice(0, 4);
   const [sponsor] = noticeFacts(notice, { control: null, internal: false, size: "small", working: null, slack: null }, facts.today);
@@ -333,6 +350,8 @@ function forecastRow({ notice, opens }: { notice: CatalogNotice; opens: string }
     at: axis.at(opens),
     why: `The sponsor has said this is coming and has given ${MONTH_LONG[m]} ${year} as its estimate. Estimates move.`,
     people: [],
+    target: targetOf(facts, notice.id, opens),
+    back,
     watched: facts.watching ? facts.watching.has(notice.id) : null,
   };
 }
@@ -399,10 +418,14 @@ export function buildAhead(facts: BriefingFacts, request: AheadRequest): AheadVi
   const { months } = request;
   const axis = axisOf(today, months);
   const listed = listedAhead(facts, months);
-  const rows = listed.map((l) => noticeRow(l, facts, months, axis)).sort(byStart);
+  const reader: SettleReader = settleReader(facts.settle);
+  const expected = listedForecasts(facts, months).map((f) => ({ ...f, ...noticeAside(facts, reader, f.notice.id, f.opens) }));
+  const rows = listed.filter((l) => !l.aside).map((l) => noticeRow(l, facts, months, axis)).sort(byStart);
   const waiting = rows.filter((r) => !r.motion);
   const moving = rows.filter((r) => r.motion).sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
-  const forecasts = listedForecasts(facts, months).map((f) => forecastRow(f, facts, months, axis)).sort(byStart);
+  const forecasts = expected.filter((f) => !f.held).map((f) => forecastRow(f, f.back, facts, months, axis)).sort(byStart);
+
+  const asides = [...listed.map((l) => ({ notice: l.notice, by: l.aside })), ...expected.map((f) => ({ notice: f.notice, by: f.held }))].flatMap(({ notice, by }) => (by ? [{ ...asideLine(by, notice.title, today, "Not pursuing"), href: opportunityHref(notice.id, slug) }] : []));
 
   const empty = facts.people != null && facts.people.length === 0;
   const unread: string[] = [];
@@ -413,6 +436,7 @@ export function buildAhead(facts: BriefingFacts, request: AheadRequest): AheadVi
   if (!facts.standingRead || !facts.motion) unread.push(UNREAD.standing);
   if (facts.cutShort) unread.push(UNREAD.cutShort);
   if (!facts.internal) unread.push(UNREAD.internal);
+  if (facts.settle.state === "unread") unread.push(UNREAD.settle);
 
   const count = (n: number) => (facts.cutShort ? `at least ${n}` : String(n));
   const groups: AheadGroup[] = groupsOf(waiting, facts, request.group).filter((g) => g.rows.length).map((g) => ({ ...g, count: count(g.rows.length) }));
@@ -437,6 +461,7 @@ export function buildAhead(facts: BriefingFacts, request: AheadRequest): AheadVi
     axis: { today: axis.today, ticks: axis.ticks },
     strip: { ...strip, says: last.length ? `${countOf(last.length, "date")} from ${shortDate(last[0]!, today)} to ${shortDate(last[last.length - 1]!, today)}. Each is listed below.` : "No dates in view." },
     groups,
+    asides,
     foot: AHEAD_FOOT,
     blind: buildBlindSpots(facts),
   };
