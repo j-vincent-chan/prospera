@@ -14,6 +14,8 @@
  *   - who has a message on record: `loadSentTo` and `writtenTo`, as Gaps;
  *   - when each person's own NIH awards end: Prospera's copy of Atlas, by the
  *     read the Investigators list makes (`loadRunningAwards`);
+ *   - which field of science each person and notice stands in: their Atlas
+ *     themes and the subjects stored on the notice (`field-load.ts`);
  *   - watched notices with nobody in range: `watchedGaps`, as Gaps.
  *
  * What the team set aside here is Insights' own (`settle-load.ts`).
@@ -36,6 +38,7 @@ import { fixtureBriefingFacts } from "@/lib/orbit/fixtures/insights";
 import { motionsOf } from "@/lib/orbit/insights/ahead";
 import { campusDates } from "@/lib/orbit/insights/briefing";
 import type { BriefingFacts, BriefingPair } from "@/lib/orbit/insights/briefing";
+import { loadFieldFacts } from "@/lib/orbit/insights/field-load";
 import { ASK_DAYS } from "@/lib/orbit/insights/rules";
 import { scopeKeyOf } from "@/lib/orbit/insights/settle";
 import { loadSettle } from "@/lib/orbit/insights/settle-load";
@@ -49,7 +52,7 @@ import { loadRunningAwards } from "@/lib/orbit/people/research-load";
 import { pairsByPerson } from "@/lib/orbit/people/load";
 import { isOpenPair } from "@/lib/orbit/people/model";
 import { isOwnCommunities, scopeCommunity } from "@/lib/orbit/served";
-import type { OrbitState } from "@/lib/orbit/state";
+import { OPEN_STATES, type OrbitState } from "@/lib/orbit/state";
 import { readChecks, readOverlays, todayMatchOf, todayPairs } from "@/lib/orbit/today-load";
 import { loadMatchBoard } from "@/lib/outreach/match-queries";
 import { matchKey } from "@/lib/review/decisions";
@@ -120,7 +123,7 @@ async function loadLive(context: OrbitContext, communitySlug: string | null): Pr
   const chosen = community && !isOwnCommunities(community) ? community : null;
   const listed = chosen ? [chosen] : context.communities;
 
-  const [directory, doNotContact, index, matching, standing, campus, board, dismissed, sentTo, sends, members, watching, coverage, withRecord, awards, together, atlas, settle] = await Promise.all([
+  const [directory, doNotContact, index, matching, standing, campus, board, dismissed, sentTo, sends, members, watching, coverage, withRecord, awards, together, atlas, settle, fields] = await Promise.all([
     readDirectory(db),
     orNull("do not contact", () => readDoNotContact(db)),
     orNull("catalog", () => getCatalogIndex("current", context.today)),
@@ -139,6 +142,7 @@ async function loadLive(context: OrbitContext, communitySlug: string | null): Pr
     orNull("papers together", () => loadTogether(context)),
     peopleAtlasOn(context) ? orNull("Atlas", () => readAtlasAsOf(db)) : null,
     loadSettle(db, { teamId, userId: context.viewer.id, scope: scopeKeyOf(community, listed), today: context.today }),
+    loadFieldFacts(context, db),
   ]);
 
   // The scope: the chosen community, this viewer's own communities together, or everyone. Unknown members are an unknown scope.
@@ -152,8 +156,12 @@ async function loadLive(context: OrbitContext, communitySlug: string | null): Pr
       : null;
 
   const pairs: BriefingPair[] = [];
+  const leads = matching.showLeads ? new Set<string>() : null;
   for (const [opportunityId, inRange] of Array.from(rangeFrom(matching.queue, standing.recipients, { ...range, members: scoped ?? null }).pairs)) {
-    for (const p of inRange) if (p.tier !== "exploratory") pairs.push({ opportunityId, personId: p.personId, tier: p.tier, state: p.state });
+    for (const p of inRange) {
+      if (p.tier !== "exploratory") pairs.push({ opportunityId, personId: p.personId, tier: p.tier, state: p.state });
+      else if (OPEN_STATES.has(p.state)) leads?.add(opportunityId);
+    }
   }
   const stands = new Map<string, OrbitState>();
   for (const [personId, held] of Array.from(byPerson)) for (const x of held) stands.set(matchKey(x.opportunityId, personId), x.state);
@@ -192,6 +200,8 @@ async function loadLive(context: OrbitContext, communitySlug: string | null): Pr
     watching: watching ? new Set(watching.result.forecasts.filter((f) => f.watched).map((f) => f.id)) : null,
     awards,
     together,
+    fields,
+    leads,
     settle,
     atlasAsOf: atlas?.copiedAt?.slice(0, 10) ?? null,
     classic: context.classicAvailable,

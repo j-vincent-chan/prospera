@@ -22,7 +22,7 @@ const range = (from: number, to: number) => Array.from({ length: to - from + 1 }
 function world(over: Partial<BriefingFacts> = {}): BriefingFacts {
   return {
     today: TODAY, calendar: "ucsf", community: null, people: people(20), communities: [], matching: "ready", pairs: [], cutShort: false, standingRead: true,
-    notices: new Map(range(1, 40).map((i) => [`n${i}`, notice(`n${i}`)])), internal: new Map(), motion: new Map(), watching: null, messages: { written: new Set(people(20).map((p) => p.id)), sends: [] }, stands: new Map(), coverage: null, withRecord: null, watched: null, atlasAsOf: null, awards: new Map(), together: { held: new Set(), joins: new Map() }, settle: { state: "ready", asides: [], seen: null }, classic: true, ...over,
+    notices: new Map(range(1, 40).map((i) => [`n${i}`, notice(`n${i}`)])), internal: new Map(), motion: new Map(), watching: null, messages: { written: new Set(people(20).map((p) => p.id)), sends: [] }, stands: new Map(), coverage: null, withRecord: null, watched: null, atlasAsOf: null, awards: new Map(), together: { held: new Set(), joins: new Map() }, fields: "off", leads: null, settle: { state: "ready", asides: [], seen: null }, classic: true, ...over,
   };
 }
 const community = (slug: string, label: string, members: ReadonlySet<string> | null, since: string | null = "2020-01-01") => ({ slug, label, members, since });
@@ -36,16 +36,16 @@ const fixture = (show: InsightsCase | null = null, slug: string | null = null) =
 
 describe("the address", () => {
   it("reads what is on the lists, and falls back for anything else", () => {
-    expect(readBriefingRequest({ lens: "attention", funder: "NIH", months: "12" })).toEqual({ lens: "attention", funder: "NIH", months: 12 });
-    expect(readBriefingRequest({ lens: "positioning", months: "7" })).toEqual(DEFAULT_BRIEFING);
+    expect(readBriefingRequest({ lens: "attention", funder: "NIH", months: "12" })).toEqual({ lens: "attention", funder: "NIH", field: null, months: 12 });
+    expect(readBriefingRequest({ lens: "nonsense", months: "7", field: "Not a field" })).toEqual(DEFAULT_BRIEFING);
     expect(readBriefingRequest(undefined)).toEqual(DEFAULT_BRIEFING);
   });
   it("comes back the same, and leaves defaults out", () => {
     expect(briefingHref(DEFAULT_BRIEFING, null)).toBe("/orbit/landscape");
-    const href = briefingHref({ lens: "unasked", funder: "A & B", months: 3 }, "alpha");
+    const href = briefingHref({ lens: "unasked", funder: "A & B", field: "cancer", months: 3 }, "alpha");
     const query = new URL(href, "http://x").searchParams;
     expect(query.get("community")).toBe("alpha");
-    expect(readBriefingRequest(Object.fromEntries(query))).toEqual({ lens: "unasked", funder: "A & B", months: 3 });
+    expect(readBriefingRequest(Object.fromEntries(query))).toEqual({ lens: "unasked", funder: "A & B", field: "cancer", months: 3 });
   });
   it("reads a funder the catalog does not have as none chosen", () => {
     expect(buildBriefing(world({ pairs: fits(3) }), { ...DEFAULT_BRIEFING, funder: "Nobody" }).filters.funder).toBeNull();
@@ -313,7 +313,7 @@ describe("the order and the head", () => {
   it("narrows by lens and keeps every count", () => {
     const v = buildBriefing(fixture(), { ...DEFAULT_BRIEFING, lens: "attention" });
     expect(v.findings.map((x) => x.lens)).toEqual(["attention"]);
-    expect(v.lenses.map((l) => [l.word, l.count, l.current])).toEqual([["Everything", 7, false], ["Teams", 4, false], ["Continuity", 1, false], ["Unasked fits", 1, false], ["Attention", 1, true]]);
+    expect(v.lenses.map((l) => [l.word, l.count, l.current])).toEqual([["Everything", 10, false], ["Teams", 4, false], ["Continuity", 1, false], ["Unasked fits", 1, false], ["Positioning", 3, false], ["Attention", 1, true]]);
     expect(v.findings[0]!.because).toMatch(/^No date presses\. First because/);
   });
 });
@@ -354,11 +354,12 @@ function sentences(v: BriefingView): string[] {
     if (f.evidence.kind === "unasked") out.push(f.evidence.heading, ...f.evidence.reach.flatMap((r) => [r.line, r.holds]), ...f.evidence.rows.map((r) => r.left));
     else if (f.evidence.kind === "team") out.push(f.evidence.unread, f.evidence.more, ...(f.evidence.line?.says ?? []), f.evidence.line?.note ?? null, ...(f.evidence.line?.links ?? []).map((l) => l.label), f.also?.label ?? null);
     else if (f.evidence.kind === "continuity") out.push(f.evidence.heading, f.evidence.today, f.evidence.mark.label, ...f.evidence.rows.map((r) => r.label), ...renewers(f).flatMap((r) => [r.awards, r.gap, r.fact?.replace(/: .*/, "") ?? null]));
+    else if (f.evidence.kind === "field") out.push(...f.evidence.detail.left, ...f.evidence.detail.people.map((p) => p.why), ...f.evidence.detail.notices.map((n) => n.date));
     else out.push(f.evidence.heading, ...f.evidence.people.flatMap((p) => [p.count, p.stands]), f.evidence.also?.more ?? null, ...(f.evidence.also?.rows ?? []).flatMap((r) => [r.line, r.last]), f.evidence.silent?.heading ?? null, ...(f.evidence.silent?.rows ?? []).map((r) => r.open));
   }
   const lines = [...v.settled, ...v.loose, ...v.findings.flatMap((f) => f.asides)];
   out.push(...lines.flatMap((l) => [l.text, l.who]), ...v.findings.flatMap((f) => [f.back, f.novelty]));
-  for (const f of v.findings) out.push(...(f.evidence.kind === "unasked" ? f.evidence.rows : f.evidence.kind === "continuity" ? renewers(f) : f.evidence.kind === "team" ? [] : [...f.evidence.people, ...(f.evidence.also?.rows ?? []), ...(f.evidence.silent?.rows ?? [])]).map((r) => r.back));
+  for (const f of v.findings) out.push(...(f.evidence.kind === "unasked" ? f.evidence.rows : f.evidence.kind === "continuity" ? renewers(f) : f.evidence.kind === "team" || f.evidence.kind === "field" ? [] : [...f.evidence.people, ...(f.evidence.also?.rows ?? []), ...(f.evidence.silent?.rows ?? [])]).map((r) => r.back));
   for (const b of v.blind) out.push(b.text, b.link?.label ?? null);
   return out.filter((s): s is string => Boolean(s));
 }
@@ -367,7 +368,7 @@ const NEVER = [/overlook/i, /neglect/i, /ignor/i, /\bnot pursued\b/i, /\bmissed\
 
 describe("words", () => {
   const cases: Array<InsightsCase | null> = [null, ...(Object.keys(INSIGHTS_CASES) as InsightsCase[])];
-  const views = cases.flatMap((show) => [null, "immunox", "diabetes-center"].flatMap((slug) => ([null, "NIH"] as const).flatMap((funder) => ([3, 6, 12] as const).map((months) => buildBriefing(fixture(show, slug), { lens: null, funder, months })))));
+  const views = cases.flatMap((show) => [null, "immunox", "diabetes-center"].flatMap((slug) => ([null, "NIH"] as const).flatMap((funder) => ([3, 6, 12] as const).map((months) => buildBriefing(fixture(show, slug), { lens: null, funder, field: null, months })))));
 
   it("never uses a word from the list, in any case, scope or period", () => {
     const said = new Set([...views.flatMap(sentences), ...Object.values(UNREAD), NOT_READ_IN_FULL]);
@@ -386,14 +387,15 @@ describe("when something cannot be read", () => {
   const view = (show: InsightsCase, slug: string | null = null) => buildBriefing(fixture(show, slug), DEFAULT_BRIEFING);
   const kinds = (v: BriefingView) => v.findings.map((f) => f.lens);
   it.each([
-    ["no-matching", UNREAD.not_set_up, ["continuity", "attention"]],
-    ["fit-unread", UNREAD.unavailable, ["continuity", "attention"]],
-    ["no-standing", UNREAD.standing, ["continuity"]],
+    ["no-matching", UNREAD.not_set_up, ["continuity", "attention", "positioning", "positioning", "positioning"]],
+    ["fit-unread", UNREAD.unavailable, ["continuity", "attention", "positioning", "positioning", "positioning"]],
+    ["no-standing", UNREAD.standing, ["continuity", "positioning", "positioning", "positioning"]],
     ["no-catalog", UNREAD.catalog, ["continuity", "attention"]],
     ["no-people", UNREAD.directory, []],
-    ["no-internal", UNREAD.internal, ["unasked", "teams", "teams", "continuity", "teams", "teams", "attention"]],
-    ["no-awards", UNREAD.awards, ["unasked", "teams", "teams", "teams", "teams", "attention"]],
-    ["no-together", UNREAD.together, ["unasked", "teams", "continuity", "teams", "attention"]],
+    ["no-internal", UNREAD.internal, ["unasked", "teams", "teams", "continuity", "teams", "teams", "attention", "positioning", "positioning", "positioning"]],
+    ["no-awards", UNREAD.awards, ["unasked", "teams", "teams", "teams", "teams", "attention", "positioning", "positioning", "positioning"]],
+    ["no-together", UNREAD.together, ["unasked", "teams", "continuity", "teams", "attention", "positioning", "positioning", "positioning"]],
+    ["no-fields", UNREAD.fields, ["unasked", "teams", "teams", "continuity", "teams", "teams", "attention"]],
   ] as Array<[InsightsCase, string, string[]]>)("%s says so and keeps what does not depend on it", (show, line, left) => {
     const v = view(show);
     expect(v.unread).toContain(line);
@@ -404,20 +406,21 @@ describe("when something cannot be read", () => {
     expect(view("quiet").headline).toBe(NOTHING_STANDS_OUT);
   });
   it("keeps unasked fits without messages, and leaves out the coverage lines", () => {
-    expect(kinds(view("no-messages"))).toEqual(["unasked", "teams", "teams", "continuity", "teams", "teams"]);
+    expect(kinds(view("no-messages"))).toEqual(["unasked", "teams", "teams", "continuity", "teams", "teams", "positioning", "positioning", "positioning"]);
     expect(view("no-coverage").blind.map((b) => b.key)).not.toContain("not-assessed");
     expect(view("no-coverage").readFrom).not.toContain("assessment");
   });
   it("counts nothing under a lens it could not read, rather than zero", () => {
     const counts = (show: InsightsCase | null, slug: string | null = null) => buildBriefing(fixture(show, slug), DEFAULT_BRIEFING).lenses.map((l) => l.count);
-    expect(counts("no-messages")).toEqual([6, 4, 1, 1, null]);
-    expect(counts("fit-unread")).toEqual([2, null, 1, null, 1]);
-    expect(counts("no-awards")).toEqual([6, 4, null, 1, 1]);
+    expect(counts("no-messages")).toEqual([9, 4, 1, 1, 3, null]);
+    expect(counts("fit-unread")).toEqual([5, null, 1, null, 3, 1]);
+    expect(counts("no-awards")).toEqual([9, 4, null, 1, 3, 1]);
     // Two people with no paper together cannot be told without Atlas. Several in range for one award can.
-    expect(counts("awards-off")).toEqual([4, 2, null, 1, 1]);
-    expect(counts("no-people")).toEqual([null, null, null, null, null]);
-    expect(counts("quiet")).toEqual([0, 0, 0, 0, 0]);
-    expect(counts("empty", "immunox")).toEqual([0, 0, 0, 0, 0]);
+    expect(counts("awards-off")).toEqual([4, 2, null, 1, null, 1]);
+    expect(counts("no-people")).toEqual([null, null, null, null, null, null]);
+    expect(counts("no-fields")).toEqual([7, 4, 1, 1, null, 1]);
+    expect(counts("quiet")).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(counts("empty", "immunox")).toEqual([0, 0, 0, 0, 0, 0]);
   });
   it("claims no absence from a read that was cut short", () => {
     const v = buildBriefing(fixture("cut-short"), DEFAULT_BRIEFING);
@@ -426,7 +429,7 @@ describe("when something cannot be read", () => {
     expect(said).toContain("At least 3 hold one of these fits");
     expect(said).toContain("Not counted");
     const none = buildBriefing(world({ cutShort: true }), DEFAULT_BRIEFING);
-    expect([none.headline, none.unread, none.lenses.map((l) => l.count)]).toEqual([NOT_READ_IN_FULL, [UNREAD.cutShort], [null, null, 0, null, 0]]);
+    expect([none.headline, none.unread, none.lenses.map((l) => l.count)]).toEqual([NOT_READ_IN_FULL, [UNREAD.cutShort], [null, null, 0, null, null, 0]]);
     expect(buildBlindSpots(world({ cutShort: true, watched: { total: 2, nobody: [{ id: "n1", title: "T", date: "" }], unassessed: 1, unknown: 0 } })).find((b) => b.key === "watched")).toMatchObject({ count: "1", list: [], text: "notice you watch has not been assessed. That is not the same as nobody in range." });
   });
   it("says a community has nobody in it", () => {
@@ -445,7 +448,7 @@ describe("setting aside", () => {
     const f = asking([5, 5, 5, 5, 4], { pairs: fits(5) });
     const v = build({ ...f, settle: ready([whole(f)]) });
     expect(v.settled).toEqual([expect.objectContaining({ key: "unasked:all", at: 0, what: "Unasked fits · where they cluster", text: "Set aside: already in hand. Prospera will not raise it again unless the record changes." })]);
-    expect([v.headline, v.lenses.map((l) => l.count), v.findings.map((x) => x.because)]).toEqual(["One thing you may be missing.", [1, 0, 0, 0, 1], [expect.stringMatching(/First because/)]]);
+    expect([v.headline, v.lenses.map((l) => l.count), v.findings.map((x) => x.because)]).toEqual(["One thing you may be missing.", [1, 0, 0, 0, null, 1], [expect.stringMatching(/First because/)]]);
   });
   it("says so when everything is settled, and lists it again once undone", () => {
     const f = base();
@@ -521,7 +524,7 @@ describe("setting aside", () => {
 
 describe("the invented world", () => {
   it("shows every kind of finding, for everyone and for each community", () => {
-    for (const slug of [null, "immunox", "diabetes-center"]) expect(new Set(buildBriefing(fixture(null, slug), DEFAULT_BRIEFING).findings.map((f) => f.lens))).toEqual(new Set(["unasked", "teams", "continuity", "attention"]));
+    for (const slug of [null, "immunox", "diabetes-center"]) expect(new Set(buildBriefing(fixture(null, slug), DEFAULT_BRIEFING).findings.map((f) => f.lens))).toEqual(new Set(["unasked", "teams", "continuity", "positioning", "attention"]));
   });
   it("loses a pair, and only that pair, once it is shortlisted", () => {
     const before = fixture();

@@ -16,7 +16,7 @@ function world(notices: CatalogNotice[], pairs: BriefingPair[], over: Partial<Br
   const people = [1, 2, 3].map((n) => ({ id: `p${n}`, name: `Person ${n}`, role: null, open: 0 }));
   return {
     today: TODAY, calendar: "ucsf", community: null, people, communities: [], matching: "ready", pairs, cutShort: false, standingRead: true, motion: new Map(), watching: new Set(),
-    notices: new Map(notices.map((n) => [n.id, n])), internal: new Map(), messages: null, stands: new Map(), coverage: null, withRecord: null, watched: null, atlasAsOf: null, awards: new Map(), together: "off", settle: { state: "ready", asides: [], seen: null }, classic: true, ...over,
+    notices: new Map(notices.map((n) => [n.id, n])), internal: new Map(), messages: null, stands: new Map(), coverage: null, withRecord: null, watched: null, atlasAsOf: null, awards: new Map(), together: "off", fields: "off", leads: null, settle: { state: "ready", asides: [], seen: null }, classic: true, ...over,
   };
 }
 const fixture = (show: InsightsCase | null = null, slug: string | null = null) => fixtureBriefingFacts({ community: slug, show, watched: null });
@@ -122,6 +122,18 @@ describe("the groups", () => {
     const of = (group: (typeof AHEAD_GROUPINGS)[number]) => ahead(f, { group }).groups.map((g) => [g.title, g.rows.map((r) => r.id)]);
     expect(of("community")).toEqual([["X", ["a"]], ["Y", ["a"]], ["No community on record", ["b"]]]);
     expect(of("funder")).toEqual([["Alder", ["b"]], ["NIH", ["a"]]]);
+  });
+  it("groups by field, renewals by their people, and says what has none", () => {
+    const v = ahead(fixture(), { group: "field", months: 12 });
+    expect(v.groups.map((g) => g.title)).toEqual(expect.arrayContaining(["Infection and host defense", "Autoimmunity and tolerance"]));
+    const listed = new Set(ahead(fixture(), { months: 12 }).groups.flatMap((g) => g.rows.map((r) => r.id)));
+    expect(new Set(rows(v).map((r) => r.id))).toEqual(listed);
+    expect(v.groups.some((g) => g.key.startsWith("field:") && g.rows.some((r) => r.renewal))).toBe(true);
+    // Without fields the grouping is not offered, and an old link opens by start date.
+    for (const show of ["no-fields", "awards-off"] as const) {
+      const w = ahead(fixture(show), { group: "field" });
+      expect([w.groupings.map((g) => g.group), w.groupings.find((g) => g.current)!.group]).toEqual([["start", "community", "funder"], "start"]);
+    }
   });
   it("says community could not be read, rather than none", () => {
     const f = world([notice("a")], [fit("p1", "a")], { communities: [{ slug: "x", label: "X", members: null, since: null }] });

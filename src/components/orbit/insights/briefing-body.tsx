@@ -5,13 +5,14 @@ import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useId, useState, type ReactNode } from "react";
 import { loadAheadReadingsAction, recordInsightsSeenAction } from "@/app/actions/orbit-insights-actions";
 import { bringBackMatchAction, shortlistMatchAction } from "@/app/actions/orbit-match-actions";
+import { FieldLists } from "@/components/orbit/insights/field-lists";
 import { AsideList, AsideRow, Back, Settleable, SettledWord, useSettling, type Settling } from "@/components/orbit/insights/settle-controls";
 import { chip } from "@/components/orbit/landscape/landscape-screen";
 import { button, overline } from "@/components/orbit/opportunity/styles";
 import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
 import { TierMark } from "@/components/orbit/tier-mark";
 import { GRADE_WORD, type BlindSpot, type BriefingView, type Dot, type Evidence, type Finding, type FitRow, type Grade, type GradeKind, type ReachLine, type RenewRow, type SilentList } from "@/lib/orbit/insights/briefing";
-import { NO_MESSAGE_SHOWN, PAST_RENEWAL_SHOWN } from "@/lib/orbit/insights/rules";
+import { NO_MESSAGE_SHOWN, PAST_RENEWAL_SHOWN, ROWS_SHOWN } from "@/lib/orbit/insights/rules";
 import type { AsideLine } from "@/lib/orbit/insights/settle";
 import { cn } from "@/lib/utils/cn";
 
@@ -154,11 +155,21 @@ function Filters({ view }: { view: BriefingView }) {
         ))}
       </nav>
       {filters.funders.length ? (
-        <select aria-label="Funder" value={filters.funder ?? ""} onChange={(e) => router.push(filters.funders.find((f) => f.value === e.target.value)?.href ?? filters.anyHref, { scroll: false })} className={cn(field, "max-[560px]:flex-1")}>
+        <select aria-label="Funder" value={filters.funder ?? ""} onChange={(e) => router.push(filters.funders.find((f) => f.value === e.target.value)?.href ?? filters.anyHref, { scroll: false })} className={cn(field, "max-[560px]:flex-1 min-[561px]:max-w-[190px]")}>
           <option value="">All funders</option>
           {filters.funders.map((f) => (
             <option key={f.value} value={f.value}>
               {f.value}
+            </option>
+          ))}
+        </select>
+      ) : null}
+      {filters.fields.length ? (
+        <select aria-label="Field" value={filters.field ?? ""} onChange={(e) => router.push(filters.fields.find((f) => f.value === e.target.value)?.href ?? filters.anyFieldHref, { scroll: false })} className={cn(field, "max-[560px]:w-full min-[561px]:max-w-[190px]")}>
+          <option value="">All fields</option>
+          {filters.fields.map((f) => (
+            <option key={f.value} value={f.value}>
+              {f.word}
             </option>
           ))}
         </select>
@@ -281,6 +292,8 @@ function EvidenceView({ evidence: e, grades, notes, asides, shortlisting, settli
         <ContinuityEvidence evidence={e} settling={settling} />
       ) : e.kind === "team" ? (
         <TeamEvidence evidence={e} />
+      ) : e.kind === "field" ? (
+        <FieldLists detail={e.detail} first={ROWS_SHOWN} />
       ) : (
         <AskingEvidence evidence={e} settling={settling} />
       )}

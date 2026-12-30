@@ -81,7 +81,7 @@ describe("a heading", () => {
     expect(of("Natural Killer Cells")).toEqual(["innate"]);
     expect(of("Neutrophils")).toEqual(["innate"]);
     expect(of("Depression")).toEqual(["mental_health"]);
-    expect(of("Smoking")).toEqual(["health_behavior"]);
+    expect(of("Smoking")).toEqual(["tobacco_alcohol"]);
     expect(of("Medicaid")).toEqual(["health_systems"]);
     expect(of("Immunity")).toEqual(["t_b_cells", "innate"]);
     expect(of("Regulatory T-Lymphocytes")).toEqual(["autoimmunity"]);
@@ -89,6 +89,18 @@ describe("a heading", () => {
     expect(of("Asthma")).toEqual(["allergy"]);
     expect(of("Dementia")).toEqual(["aging"]);
     expect(of("HIV Infections")).toEqual(["infection"]);
+  });
+
+  it("tells apart the five parts of public health and society", () => {
+    const at = (...trees: string[]) => fieldsOfHeading(trees);
+    expect(at("F01.145.022.750", "F01.145.317.269.875", "I01.880.735.878")).toEqual(["tobacco_alcohol"]);
+    expect(at("J01.576.423.850.730.500", "N06.850.601.500")).toEqual(["environment_work"]);
+    expect(at("N01.400.525")).toEqual(["environment_work"]);
+    expect(at("I01.198.240.856", "I01.880.735.900")).toEqual(["violence_safety"]);
+    expect(at("I01.240.425.513.500", "N01.224.425.394.500", "N06.850.505.400.425.675")).toEqual(["social_conditions"]);
+    expect(at("N01.400.535")).toEqual(["public_health"]);
+    // Suicide stands with mental health, though the tree also lists it as a social problem.
+    expect(at("F01.145.126.980.875.225", "I01.880.735.856.225")).toEqual(["mental_health"]);
   });
 
   it("is found by its own name as well as Atlas's, and belongs nowhere when no branch holds it", () => {
@@ -104,6 +116,10 @@ describe("a shelf the tree names", () => {
     expect(shelvesOfHeading(["C08.381", "C23.888"])).toEqual(["mesh:C08"]);
     expect(shelvesOfHeading(["C04.588.364", "C11.319"])).toEqual(["cancer"]);
     for (const none of ["C23.550.291", "C22.180", "Z01.107", "H01.770.644"]) expect(shelvesOfHeading([none]), none).toEqual([]);
+  });
+
+  it("keeps the plainer name the owner gave one", () => {
+    expect(shelfNames([{ name: "Respiratory Tract Diseases", tree_numbers: ["C08"] }])("mesh:C08")).toBe("Lungs and breathing");
   });
 
   it("puts a body part with its diseases", () => {

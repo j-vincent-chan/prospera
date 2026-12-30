@@ -29,14 +29,17 @@ import {
   NO_MESSAGE_MIN,
   PAIR_FINDINGS,
   PERIOD_MONTHS,
+  QUIET_FINDINGS,
   ROWS_SHOWN,
   SHARE_WORDS,
   SHORT_RECORD_WEEKS,
   SOON_START_DAYS,
   TEAM_FINDINGS,
+  THIN_FINDINGS,
   UNASKED_MIN,
   YEAR_SHOWN_MONTHS,
 } from "@/lib/orbit/insights/rules";
+import { branchesOf, dateOf, dueLine, fieldHref, fieldMap, fieldParam, inSentence, noticeMarks, noticeWhy, personWhy, pictureOf, plainKey, quietFields, quietKnown, reachMark, runupDays, thinFields, type FieldFacts, type FieldHere, type FieldMap, type FieldPicture, type FitMark, type ReachMark } from "@/lib/orbit/insights/field";
 import { continuityOf, type Awards, type Continuity } from "@/lib/orbit/insights/continuity";
 import { asideLine, noveltyOf, scopeKeyOf, seenMark, settleReader, signatureOf, standsAside, type AsideLine, type Item, type SetAside, type Settle, type SettleReader, type SettleTarget } from "@/lib/orbit/insights/settle";
 import { isTeamAward, lineOf, papersWhy, subjectsWhy, type TeamLine } from "@/lib/orbit/insights/teams";
@@ -65,14 +68,14 @@ import { matchKey } from "@/lib/review/decisions";
 // What the page can ask for. It lives in the address.
 // ---------------------------------------------------------------------------
 
-/** The lenses that are built, in the order of their chips. Positioning comes with its step. */
-export const LENSES = ["teams", "continuity", "unasked", "attention"] as const;
+/** The lenses, in the order of their chips. */
+export const LENSES = ["teams", "continuity", "unasked", "positioning", "attention"] as const;
 export type Lens = (typeof LENSES)[number];
-export const LENS_WORD: Record<Lens, string> = { teams: "Teams", continuity: "Continuity", unasked: "Unasked fits", attention: "Attention" };
+export const LENS_WORD: Record<Lens, string> = { teams: "Teams", continuity: "Continuity", unasked: "Unasked fits", positioning: "Positioning", attention: "Attention" };
 
 export type PeriodMonths = (typeof PERIOD_MONTHS)[number];
-export type BriefingRequest = { lens: Lens | null; funder: string | null; months: PeriodMonths };
-export const DEFAULT_BRIEFING: BriefingRequest = { lens: null, funder: null, months: DEFAULT_PERIOD_MONTHS };
+export type BriefingRequest = { lens: Lens | null; funder: string | null; /** A field of science, by its key. */ field: string | null; months: PeriodMonths };
+export const DEFAULT_BRIEFING: BriefingRequest = { lens: null, funder: null, field: null, months: DEFAULT_PERIOD_MONTHS };
 
 type Params = Record<string, string | string[] | undefined> | null | undefined;
 const one = (v: string | string[] | undefined): string => (Array.isArray(v) ? v[0] : v)?.trim() ?? "";
@@ -84,6 +87,7 @@ export function readBriefingRequest(params: Params): BriefingRequest {
   return {
     lens: (LENSES as readonly string[]).includes(lens) ? (lens as Lens) : null,
     funder: one(params?.funder).slice(0, 120) || null,
+    field: fieldParam(params?.field),
     months: (PERIOD_MONTHS as readonly number[]).includes(months) ? (months as PeriodMonths) : DEFAULT_PERIOD_MONTHS,
   };
 }
@@ -93,6 +97,7 @@ export function briefingHref(request: BriefingRequest, slug: string | null): str
   const query = new URLSearchParams();
   if (request.lens) query.set("lens", request.lens);
   if (request.funder) query.set("funder", request.funder);
+  if (request.field) query.set("field", request.field);
   if (request.months !== DEFAULT_PERIOD_MONTHS) query.set("months", String(request.months));
   const text = query.toString();
   return withCommunity(`${ORBIT_ROOT}/landscape${text ? `?${text}` : ""}`, slug);
@@ -157,6 +162,10 @@ export type BriefingFacts = {
   awards: Awards;
   /** What joins each pair, as the Connections maps draw it. "off" where this site does not read Atlas, null when the copy could not be read. */
   together: Together | "off" | null;
+  /** Which field of science each person and notice stands in. "off" where this site does not read Atlas, null when it could not be worked out. */
+  fields: FieldFacts | "off" | null;
+  /** The notices with a possible lead in scope. Null for a viewer who has not turned them on. */
+  leads: ReadonlySet<string> | null;
   /** What the team set aside here, and what this viewer last saw. */
   settle: Settle;
   /** The day Atlas was last copied. */
@@ -222,7 +231,25 @@ export type RunwayRow = RenewRow & { x: number; label: string; gold: boolean };
 export type LinePerson = { id: string; name: string; tier: OrbitTier; /** Their communities in scope. */ place: string | null };
 export type AssessedRow = { id: string; name: string; /** Their Connections tab, or their page where Connections has nothing on them. */ href: string | null; role: string; tier: OrbitTier };
 
+export type FieldPerson = { id: string; name: string; href: string | null; role: string; why: string; mark: ReachMark };
+export type FieldNotice = { id: string; title: string; href: string; facts: string; date: string; fit: FitMark; /** Null where that could not be read. */ asked: boolean | null; why: string };
+/** One field in full: its picture, everyone in it and every open notice. */
+export type FieldDetail = {
+  key: string;
+  name: string;
+  /** Its page in the Field view. */
+  href: string;
+  picture: FieldPicture;
+  people: FieldPerson[];
+  notices: FieldNotice[];
+  /** What is left out of the count of notices. */
+  left: string[];
+  /** Which parts of the subject tree make the field, or how it came to be a field. */
+  defined: string;
+};
+
 export type Evidence =
+  | { kind: "field"; detail: FieldDetail }
   | { kind: "team"; noticeId: string; line: (Omit<TeamLine, "order"> & { people: LinePerson[] }) | null; /** Why there is no line. */ unread: string | null; rows: AssessedRow[]; more: string | null }
   | { kind: "continuity"; heading: string; today: string; years: Array<{ year: string; x: number }>; mark: { x: number; label: string }; rows: RunwayRow[]; past: RenewRow[]; undated: RenewRow[] }
   | { kind: "unasked"; reach: ReachLine[]; heading: string; rows: FitRow[] }
@@ -273,7 +300,7 @@ export type BriefingView = {
   /** What could not be read, and what that takes away. */
   unread: string[];
   lenses: Array<{ lens: Lens | null; word: string; /** Null when what it counts could not be read. */ count: number | null; href: string; current: boolean }>;
-  filters: { funder: string | null; funders: Array<{ value: string; href: string }>; anyHref: string; months: PeriodMonths; periods: Array<{ months: PeriodMonths; word: string; href: string }> };
+  filters: { funder: string | null; funders: Array<{ value: string; href: string }>; anyHref: string; /** Empty where fields could not be worked out. */ fields: Array<{ value: string; word: string; href: string }>; field: string | null; anyFieldHref: string; months: PeriodMonths; periods: Array<{ months: PeriodMonths; word: string; href: string }> };
   findings: Finding[];
   /** Findings set aside whole, each a line in the place it would have had: before the finding at `at`. */
   settled: Array<AsideLine & { key: string; at: number }>;
@@ -301,6 +328,7 @@ export const UNREAD = {
   internal: "Internal deadlines could not be read just now, so the dates here are the sponsors’.",
   awards: "NIH awards could not be read just now, so nothing here is about when they end.",
   together: "Papers together could not be read just now, so nothing here says who has published together.",
+  fields: "Fields of science could not be worked out just now, so nothing here is about them.",
   settle: "What your team set aside could not be read just now, so it is listed here again.",
   nobody: "Nobody is listed in this community yet.",
 } as const;
@@ -315,7 +343,7 @@ export const Word = (n: number): string => (n === 0 ? "None" : numberWord(n));
 export const word = (n: number): string => Word(n).toLowerCase();
 const have = (n: number): string => (n <= 1 ? "has" : "have");
 /** Pure. "A", "A and B", "A, B and C". */
-const listOf = (parts: readonly string[]): string => (parts.length < 2 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`);
+export const listOf = (parts: readonly string[]): string => (parts.length < 2 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`);
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 /** Pure. The same day some months on, or the last day of a shorter month. */
@@ -1123,6 +1151,145 @@ export function buildTeams(facts: BriefingFacts, request: Pick<BriefingRequest, 
 }
 
 // ---------------------------------------------------------------------------
+// Positioning (3.8)
+// ---------------------------------------------------------------------------
+
+export const fieldsIn = (facts: BriefingFacts): FieldFacts | null => (facts.fields && facts.fields !== "off" ? facts.fields : null);
+
+/** Pure. Everyone and everything in their fields, or null where people, notices or fields could not be read. */
+export function fieldMapOf(facts: BriefingFacts): FieldMap | null {
+  const had = MAPS.get(facts);
+  if (had !== undefined) return had;
+  const f = fieldsIn(facts);
+  const open = openNotices(facts);
+  const map = f && open && facts.people ? fieldMap(facts, f, open) : null;
+  MAPS.set(facts, map);
+  return map;
+}
+/** The findings, the filter and the blind spots of one page all ask for the same map. Facts are never changed once read. */
+const MAPS = new WeakMap<BriefingFacts, FieldMap | null>();
+
+/** Pure. One field in full, for a finding and for the Field view alike. */
+export function fieldDetail(field: FieldHere, facts: BriefingFacts): FieldDetail {
+  const f = fieldsIn(facts)!;
+  const slug = slugOf(facts);
+  const people = peopleById(facts);
+  const marksOf = noticeMarks(facts, movingNotices(facts));
+  const branches = branchesOf(field.key);
+  return {
+    key: field.key,
+    name: field.name,
+    href: fieldHref({ lens: null, field: field.key }, slug),
+    picture: pictureOf(field, facts, marksOf, runupDays(facts)),
+    people: field.people.map(({ id, name }) => ({ id, name, href: hrefOf(people.get(id)!, slug), role: roleOf(people.get(id)!, facts), why: personWhy(f.people.get(id), field.key), mark: reachMark(facts, id) })),
+    notices: field.notices.map((n) => ({ id: n.id, title: n.title, href: opportunityHref(n.id, slug), facts: factsLine(n, { limited: facts.internal?.has(n.id) ?? false, today: facts.today }), date: dueLine(n, facts), ...marksOf(n.id), why: noticeWhy(f.notices.get(n.id)) })),
+    left: [
+      field.services ? `${Word(field.services)} more open ${field.services === 1 ? "notice pays" : "notices pay"} for services or programs and not for research. ${field.services === 1 ? "It is" : "They are"} not counted here.` : null,
+      field.forecasts ? `${Word(field.forecasts)} ${field.forecasts === 1 ? "is" : "are"} announced and not open yet.` : null,
+    ].filter((s): s is string => s != null),
+    defined: branches ? `${field.name} holds these parts of the National Library of Medicine’s subject list, and what stands under them: ${branches.join("; ")}.` : `${field.name} is a part of the National Library of Medicine’s subject list. Subjects that no named field holds are shown under the part they belong to.`,
+  };
+}
+
+/** "federal notice" while that is true of all of them. */
+const noticeKind = (notices: readonly CatalogNotice[]): string => (notices.some((n) => n.foundation) ? "notice" : "federal notice");
+const NOT_BY_SUBJECT = "A notice is placed by what it is chiefly about. One about a disease may still call for this work.";
+
+/** Pure. The caveat every quiet field carries (3.8). It names foundations as absent only while the catalog holds none of theirs. */
+export const quietCaveat = (foundations: number): string => `This may be a gap in the catalog and not in the funding. ${foundations ? `Prospera holds ${foundations} foundation or industry ${foundations === 1 ? "notice" : "notices"} and the rest are federal` : "Prospera holds federal notices only"}, and foundations and industry pay for much of this field. NIH parent announcements are always open and are not counted here.`;
+
+/** Pure. What fields rest on that is not on record. */
+function unplacedLine(map: FieldMap): string {
+  const { unread, unsettled } = map.notices;
+  const nobody = map.people.notInAtlas + map.people.unplaced;
+  return [
+    unread ? `${Word(unread)} open ${unread === 1 ? "notice has" : "notices have"} not been read for ${unread === 1 ? "its" : "their"} subjects.` : null,
+    unsettled ? `${Word(unsettled)} could not be settled.` : null,
+    nobody ? `${Word(nobody)} ${nobody === 1 ? "investigator is" : "investigators are"} in no field.` : null,
+    NOT_BY_SUBJECT,
+  ].filter(Boolean).join(" ");
+}
+
+function positioningDraft(kind: "thin" | "quiet", field: FieldHere, map: FieldMap, facts: BriefingFacts, request: Pick<BriefingRequest, "funder">): Draft {
+  const { people, notices } = field;
+  const detail = fieldDetail(field, facts);
+  const about = inSentence(field.name);
+  const where = facts.community ? `in ${facts.community.label}` : "here";
+  const open = notices.length;
+  const kindWord = noticeKind(notices);
+  const items: Item[] = [{ id: `field:${field.key}` }, ...notices.map((n) => ({ id: n.id }))];
+  const why: string[] = [];
+  if (kind === "thin") {
+    const near = dateOf(notices[0]!, facts);
+    if (near) why.push(`The nearest date is ${dateIn(near, facts.today, 12)}.`);
+    // Said only when it is known of every one of them.
+    if (detail.notices.every((n) => n.fit !== "unknown")) {
+      const nobody = detail.notices.filter((n) => n.fit === "nobody").length;
+      const waiting = detail.notices.filter((n) => n.fit === "not_assessed").length;
+      if (nobody) why.push(nobody === open ? "Nobody is in range for any of them." : `Nobody is in range for ${word(nobody)} of them.`);
+      if (waiting) why.push(waiting === open ? "None has been assessed yet." : `${Word(waiting)} ${have(waiting)} not been assessed.`);
+    }
+    if (detail.notices.every((n) => n.asked === false)) why.push("Nobody has been asked or shortlisted for any of them.");
+  } else why.push(quietCaveat((openNotices(facts) ?? []).filter((n) => n.foundation).length));
+  const n = people.length;
+  return {
+    key: `${kind}:${scopeKey(facts)}.${plainKey(field.key)}`,
+    about: `${field.name}, ${kind === "thin" ? "many notices and few people" : "a quiet strength"}`,
+    items,
+    signature: signatureOf(items),
+    asides: [],
+    lens: "positioning",
+    figure: kind === "thin" ? { value: String(open), label: `Open notices, ${countOf(n, "person", "people")}`, amber: false } : { value: String(n), label: `People, ${countOf(open, "open notice")}`, amber: false },
+    overline: kind === "thin" ? "Many notices, few people" : "A quiet strength",
+    headline:
+      kind === "thin"
+        ? `${Word(open)} ${kindWord}s on ${about} are open. ${Word(n)} ${n === 1 ? "person" : "people"} ${where} ${n === 1 ? "works" : "work"} on it.`
+        : `${Word(n)} people ${where === "here" ? "" : `${where} `}work on ${about}. ${open ? `${Word(open)} ${kindWord}${open === 1 ? " is" : "s are"} open for them.` : "No open notice in the catalog is about it."}`,
+    why,
+    grades: [
+      { kind: "record", short: "What each notice is about, and published papers", text: "What each notice was read to be about, with its own words. The papers behind each person’s themes, counted from Atlas." },
+      { kind: "inferred", short: "Who works in the field", text: "Who works in the field: a theme of theirs belongs to it, with at least three papers in ten years. A rule places them. Nobody has confirmed it." },
+      kind === "thin"
+        ? { kind: "absent", short: "Work not published yet, and notices placed elsewhere", text: `Work that is not published yet. ${unplacedLine(map)}` }
+        : { kind: "absent", short: "Foundations, industry, and notices placed elsewhere", text: `What foundations and industry have open. ${unplacedLine(map)}` },
+    ],
+    because: { lead: null, reason: kind === "thin" ? "because many notices are open in it for each person who works on it." : "because it rests on what the catalog holds, which is not all there is." },
+    start: null,
+    careful: kind === "quiet",
+    evidence: { kind: "field", detail },
+    notes: request.funder ? ["This finding counts every open notice, whichever funder is chosen."] : [],
+    move: { label: "See it in the Field", href: detail.href },
+  };
+}
+
+/** Pure. At most `THIN_FINDINGS` fields with many notices and few people, and `QUIET_FINDINGS` quiet ones, beside any the team has set aside. */
+export function buildPositioning(facts: BriefingFacts, request: Pick<BriefingRequest, "funder" | "field">): Draft[] {
+  const map = fieldMapOf(facts);
+  if (!map) return [];
+  const reader = settleReader(facts.settle);
+  const take = (kind: "thin" | "quiet", fields: readonly FieldHere[], most: number): Draft[] => {
+    const out: Draft[] = [];
+    let left = most;
+    for (const field of fields) {
+      if (!left) break;
+      if (request.field && field.key !== request.field) continue;
+      const d = positioningDraft(kind, field, map, facts, request);
+      if (!standsAside(reader.whole(d.key), d.items, facts.today).held) left -= 1;
+      out.push(d);
+    }
+    return out;
+  };
+  return [...take("thin", thinFields(map), THIN_FINDINGS), ...take("quiet", quietFields(map), QUIET_FINDINGS)];
+}
+
+/** Pure. The facts with only the notices of one field, for the findings a field narrows. */
+export function inField(facts: BriefingFacts, field: string | null): BriefingFacts {
+  const f = fieldsIn(facts);
+  if (!field || !f || !facts.notices) return facts;
+  return { ...facts, notices: new Map(Array.from(facts.notices).filter(([id]) => (f.notices.get(id)?.shelves as string[] | undefined)?.includes(field))) };
+}
+
+// ---------------------------------------------------------------------------
 // Order and head (2.2, 3.1)
 // ---------------------------------------------------------------------------
 
@@ -1165,7 +1332,7 @@ export function readFromLine(facts: BriefingFacts): string | null {
 }
 
 /** Pure. The notices the sponsors list as open, as Funding counts them. A parent announcement is always open and is matched to nobody, so it is not one of them. */
-function openNotices(facts: BriefingFacts): CatalogNotice[] | null {
+export function openNotices(facts: BriefingFacts): CatalogNotice[] | null {
   return facts.notices ? Array.from(facts.notices.values()).filter((n) => listedOpen(n) && !isParentAnnouncement(n.title, n.scope)) : null;
 }
 
@@ -1210,6 +1377,13 @@ export function buildBlindSpots(facts: BriefingFacts): BlindSpot[] {
     if (n) add("no-awards", n, `${n === 1 ? "investigator’s NIH awards are" : "investigators’ NIH awards are"} not loaded, so nothing here says when they end.`);
   } else if (!awards) out.push({ key: "awards", count: null, text: "Awards and papers together could not be read.", link: null, list: [] });
   if (awards && facts.together === null) out.push({ key: "together", count: null, text: "Papers together could not be read.", link: null, list: [] });
+  const map = fieldMapOf(facts);
+  if (map) {
+    const { unread } = map.notices;
+    if (unread) add("not-read", unread, `open ${unread === 1 ? "notice has" : "notices have"} not been read for what ${unread === 1 ? "it is" : "they are"} about, so no field counts ${unread === 1 ? "it" : "them"}.${quietKnown(map) ? "" : " Until more are read, no field here is called quiet."}`);
+    const nobody = map.people.notInAtlas + map.people.unplaced;
+    if (nobody) add("no-field", nobody, `${nobody === 1 ? "investigator is" : "investigators are"} in no field, because ${nobody === 1 ? "that person is" : "they are"} not in Atlas or ${nobody === 1 ? "has" : "have"} too few recent papers in any one of them.`);
+  }
   out.push({ key: "mail", count: null, text: "Only mail sent from Prospera, or logged in it, is counted.", link: null, list: [] });
   return out;
 }
@@ -1223,16 +1397,19 @@ export function buildBriefing(facts: BriefingFacts, asked: BriefingRequest, ahea
   const slug = slugOf(facts);
   const open = openNotices(facts);
   const funders = Array.from(new Set((open ?? []).map((n) => n.funder))).sort((a, b) => a.localeCompare(b));
-  // A funder the catalog no longer has reads as none chosen, so an old link still opens the page.
-  const request: BriefingRequest = { ...asked, funder: asked.funder && funders.includes(asked.funder) ? asked.funder : null };
+  const map = fieldMapOf(facts);
+  const fields = (map?.fields ?? []).filter((f) => f.notices.length || f.services).sort((a, b) => a.name.localeCompare(b.name));
+  // A funder or a field that is no longer there reads as none chosen, so an old link still opens the page.
+  const request: BriefingRequest = { ...asked, funder: asked.funder && funders.includes(asked.funder) ? asked.funder : null, field: fields.some((f) => f.key === asked.field) ? asked.field : null };
+  const narrowed = inField(facts, request.field);
 
   const empty = facts.people != null && facts.people.length === 0;
-  const teams = empty ? { drafts: [], passed: [] } : buildTeams(facts, request);
-  const drafts = empty ? [] : [buildUnasked(facts, request), buildAsking(facts, request), buildContinuity(facts, request), ...teams.drafts].filter((d): d is Draft => d != null);
+  const teams = empty ? { drafts: [], passed: [] } : buildTeams(narrowed, request);
+  const drafts = empty ? [] : [buildUnasked(narrowed, request), buildAsking(facts, request), buildContinuity(facts, request), ...teams.drafts, ...buildPositioning(facts, request)].filter((d): d is Draft => d != null);
   const reader = settleReader(facts.settle);
   const seen = facts.settle.state === "ready" ? facts.settle.seen : null;
   // What was seen is noted for the view as it opens, so only that view is compared with it.
-  const asOpened = !request.funder && request.months === DEFAULT_PERIOD_MONTHS;
+  const asOpened = !request.funder && !request.field && request.months === DEFAULT_PERIOD_MONTHS;
   const judged = drafts.map((d) => ({ ...d, ...standsAside(reader.whole(d.key), d.items, facts.today, (d.lens !== "unasked" && d.lens !== "teams") || datesKnown(facts)) }));
   const listed = judged.filter((d) => !d.held);
   const findings: Finding[] = [];
@@ -1245,15 +1422,17 @@ export function buildBriefing(facts: BriefingFacts, asked: BriefingRequest, ahea
     findings.push({
       ...d,
       overline: d.careful ? `${d.overline} · read with care` : d.overline,
+      notes: request.field && (d.lens === "attention" || d.lens === "continuity") ? [...d.notes, "This finding is about people, so the chosen field does not narrow it."] : d.notes,
       because: [because.lead, `${findings.length ? "Here" : "First"} ${because.reason}`].filter(Boolean).join(" "),
-      target: reader.ready ? { key: d.key, subject: null, signature } : null,
+      // An answer given to part of a finding would stand for all of it, so a whole one is set aside only with no field chosen.
+      target: reader.ready && (!request.field || (d.lens !== "unasked" && d.lens !== "teams")) ? { key: d.key, subject: null, signature } : null,
       back,
       // A count that is only "at least" cannot be said to have changed.
       novelty: back || !asOpened || (facts.cutShort && d.lens !== "continuity") ? null : noveltyOf(d.key, items, seen),
     });
   }
   const without = (lens: Lens) => !empty && (!request.lens || request.lens === lens) && !drafts.some((d) => d.lens === lens);
-  const loose = [...(without("unasked") ? fitAsides(splitFits(facts, request), facts.today) : []), ...(without("attention") && facts.messages ? peopleAsides(facts) : []), ...(without("continuity") ? renewAsides(facts, splitRenewals(facts).held) : [])];
+  const loose = [...(without("unasked") ? fitAsides(splitFits(narrowed, request), facts.today) : []), ...(without("attention") && facts.messages ? peopleAsides(facts) : []), ...(without("continuity") ? renewAsides(facts, splitRenewals(facts).held) : [])];
   // A team award the team is not pursuing is named here unless a finding above already says so.
   if (!request.lens || request.lens === "teams") for (const line of teams.passed) if (![...loose, ...findings.flatMap((f) => f.asides)].some((l) => l.id === line.id)) loose.push(line);
 
@@ -1269,18 +1448,21 @@ export function buildBriefing(facts: BriefingFacts, asked: BriefingRequest, ahea
   if (!facts.internal) unread.push(UNREAD.internal);
   if (facts.awards === null) unread.push(UNREAD.awards);
   if (facts.together === null) unread.push(UNREAD.together);
+  if (facts.fields === null) unread.push(UNREAD.fields);
   if (facts.settle.state === "unread") unread.push(UNREAD.settle);
 
-  const blind = !facts.people || !facts.notices || !facts.standingRead || !facts.messages || facts.matching === "unavailable" || facts.awards === null || facts.together === null || facts.cutShort;
+  const blind = !facts.people || !facts.notices || !facts.standingRead || !facts.messages || facts.matching === "unavailable" || facts.awards === null || facts.together === null || facts.fields === null || facts.cutShort;
   // A lens with nothing under it counts zero only when everything it needs was read.
   const fitsKnown = Boolean(facts.people && facts.notices && facts.standingRead && facts.matching === "ready" && !facts.cutShort);
   const known: Record<Lens, boolean> = {
     teams: fitsKnown && togetherIn(facts) != null,
     continuity: awardsKnown(facts),
     unasked: fitsKnown,
+    // With much of the catalog unread, none listed is not none there.
+    positioning: map != null && (quietKnown(map) || !map.notices.open),
     attention: Boolean(facts.people && facts.messages),
   };
-  const countUnder = (lens: Lens | null) => listed.filter((d) => !lens || d.lens === lens).length || (empty || (lens ? known[lens] : LENSES.every((l) => known[l] || (l === "continuity" && facts.awards === "off") || (l === "teams" && fitsKnown && facts.together === "off"))) ? 0 : null);
+  const countUnder = (lens: Lens | null) => listed.filter((d) => !lens || d.lens === lens).length || (empty || (lens ? known[lens] : LENSES.every((l) => known[l] || (l === "continuity" && facts.awards === "off") || (l === "positioning" && facts.fields === "off") || (l === "teams" && fitsKnown && facts.together === "off"))) ? 0 : null);
   return {
     view: "briefing",
     headline: !findings.length && blind ? NOT_READ_IN_FULL : briefingHeadline(findings.length, settled.length + loose.length),
@@ -1293,13 +1475,16 @@ export function buildBriefing(facts: BriefingFacts, asked: BriefingRequest, ahea
       funder: request.funder,
       funders: funders.map((value) => ({ value, href: briefingHref({ ...request, funder: value }, slug) })),
       anyHref: briefingHref({ ...request, funder: null }, slug),
+      field: request.field,
+      fields: fields.map((f) => ({ value: f.key, word: f.name, href: briefingHref({ ...request, field: f.key }, slug) })),
+      anyFieldHref: briefingHref({ ...request, field: null }, slug),
       months: request.months,
       periods: PERIOD_MONTHS.map((months) => ({ months, word: `Next ${months} months`, href: briefingHref({ ...request, months }, slug) })),
     },
     findings,
     settled,
     loose,
-    seen: facts.settle.state === "ready" && asOpened && !request.lens && !facts.cutShort && known.attention && facts.awards !== null && facts.together !== null && (known.unasked || facts.matching === "not_set_up") ? { scope: scopeKey(facts), findings: Object.fromEntries(drafts.map((d) => [d.key, seenMark(d.items)])) } : null,
+    seen: facts.settle.state === "ready" && asOpened && !request.lens && !facts.cutShort && known.attention && facts.awards !== null && facts.together !== null && facts.fields !== null && (known.unasked || facts.matching === "not_set_up") ? { scope: scopeKey(facts), findings: Object.fromEntries(drafts.map((d) => [d.key, seenMark(d.items)])) } : null,
     order: findings.length ? ORDER_NOTE : null,
     blind: buildBlindSpots(facts),
   };

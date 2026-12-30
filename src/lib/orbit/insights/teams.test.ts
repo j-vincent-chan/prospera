@@ -19,7 +19,7 @@ const atlas = (held: number, joins: Record<string, Partial<Join>> = {}): Togethe
 function world(notices: CatalogNotice[], pairs: BriefingPair[], over: Partial<BriefingFacts> = {}): BriefingFacts {
   return {
     today: TODAY, calendar: "ucsf", community: null, people: names(9).map((p) => ({ ...p, role: null, open: 0 })), communities: [], matching: "ready", pairs, cutShort: false, standingRead: true, motion: new Map(), watching: null,
-    notices: new Map(notices.map((n) => [n.id, n])), internal: new Map(), messages: null, stands: new Map(), coverage: null, withRecord: null, watched: null, atlasAsOf: null, awards: new Map(), together: atlas(9), settle: { state: "ready", asides: [], seen: null }, classic: true, ...over,
+    notices: new Map(notices.map((n) => [n.id, n])), internal: new Map(), messages: null, stands: new Map(), coverage: null, withRecord: null, watched: null, atlasAsOf: null, awards: new Map(), together: atlas(9), fields: "off", leads: null, settle: { state: "ready", asides: [], seen: null }, classic: true, ...over,
   };
 }
 const keys = (f: BriefingFacts, request: { funder: string | null; months: 3 | 6 | 12 } = PERIOD) => buildTeams(f, request).drafts.map((d) => d.key);

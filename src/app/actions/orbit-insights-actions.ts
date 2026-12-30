@@ -42,7 +42,7 @@ export async function loadAheadReadingsAction(raw: z.input<typeof input>): Promi
 }
 
 const scope = z.string().regex(/^[a-z0-9._+-]{1,300}$/i);
-const findingKey = z.string().regex(/^(unasked|asking|continuity|notice|team|pair):[a-z0-9._+-]{1,300}$/i);
+const findingKey = z.string().regex(/^(unasked|asking|continuity|notice|team|pair|thin|quiet):[a-z0-9._+-]{1,300}$/i);
 const uuid = z.string().uuid();
 const subject = z.discriminatedUnion("kind", [
   z.object({ kind: z.enum(["person", "notice"]), id: uuid }),

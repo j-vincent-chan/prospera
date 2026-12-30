@@ -17,8 +17,9 @@
  * renewal is being prepared, so they are never "in motion".
  */
 import { addDays, calendarDaysBetween, countOf, shortDate, workingDaysBetween } from "@/lib/orbit/dates";
-import { awardsKnown, buildBlindSpots, dateIn, renewalHeadline, renewalStart, renewalWhy, renewRow, splitRenewals, hrefOf, monthsOn, movingNotices, noticeAside, noticeItems, noticeKey, NOT_READ_IN_FULL, peopleById, roleOf, slugOf, timeOf, splitFits, UNREAD, word, Word, type RenewalGroup, type RenewRow, type BlindSpot, type BriefingFacts, type BriefingPair, type NoticeMotion, type NoticeTime } from "@/lib/orbit/insights/briefing";
+import { awardsKnown, buildBlindSpots, dateIn, fieldsIn, renewalHeadline, renewalStart, renewalWhy, renewRow, splitRenewals, hrefOf, monthsOn, movingNotices, noticeAside, noticeItems, noticeKey, NOT_READ_IN_FULL, peopleById, roleOf, slugOf, timeOf, splitFits, UNREAD, word, Word, type RenewalGroup, type RenewRow, type BlindSpot, type BriefingFacts, type BriefingPair, type NoticeMotion, type NoticeTime } from "@/lib/orbit/insights/briefing";
 import { AHEAD_MONTHS, AXIS_BEFORE, DEFAULT_AHEAD_MONTHS, START_AMBER_WORKING_DAYS, START_JUST_PASSED, START_NEXT_MONTH, START_THIS_WEEK, START_THREE_MONTHS, STRIP_GAP, STRIP_LANES, YEAR_SHOWN_MONTHS } from "@/lib/orbit/insights/rules";
+import type { ShelfKey } from "@/lib/orbit/insights/fields";
 import { renewalDates } from "@/lib/orbit/insights/continuity";
 import { isTeamAward } from "@/lib/orbit/insights/teams";
 import { asideLine, settleReader, signatureOf, type AsideLine, type SetAside, type SettleReader, type SettleTarget } from "@/lib/orbit/insights/settle";
@@ -38,9 +39,9 @@ import { matchKey } from "@/lib/review/decisions";
 // ---------------------------------------------------------------------------
 
 export type AheadMonths = (typeof AHEAD_MONTHS)[number];
-export const AHEAD_GROUPINGS = ["start", "community", "funder"] as const;
+export const AHEAD_GROUPINGS = ["start", "community", "field", "funder"] as const;
 export type AheadGrouping = (typeof AHEAD_GROUPINGS)[number];
-export const GROUPING_WORD: Record<AheadGrouping, string> = { start: "By start date", community: "By community", funder: "By funder" };
+export const GROUPING_WORD: Record<AheadGrouping, string> = { start: "By start date", community: "By community", field: "By field", funder: "By funder" };
 export type AheadRequest = { months: AheadMonths; group: AheadGrouping; motion: boolean };
 export const DEFAULT_AHEAD: AheadRequest = { months: DEFAULT_AHEAD_MONTHS, group: "start", motion: false };
 
@@ -444,6 +445,24 @@ function groupsOf(rows: readonly AheadRow[], facts: BriefingFacts, group: AheadG
     const of = (r: AheadRow) => (r.renewal ? "NIH" : facts.notices!.get(r.id)!.funder);
     return Array.from(new Set(rows.map(of))).sort((a, b) => a.localeCompare(b)).map((funder) => ({ key: `funder:${funder}`, title: funder, note: null, folded: false, rows: rows.filter((r) => of(r) === funder) }));
   }
+  if (group === "field") {
+    const f = fieldsIn(facts)!;
+    const under = new Map<ShelfKey, AheadRow[]>();
+    const open: AheadRow[] = [];
+    const none: AheadRow[] = [];
+    for (const r of rows) {
+      const read = f.notices.get(r.id);
+      const keys = new Set(r.renewal ? r.renewal.people.flatMap((p) => f.people.get(p.id)?.placed.map((x) => x.field) ?? []) : (read?.shelves ?? []));
+      for (const key of Array.from(keys)) under.set(key, [...(under.get(key) ?? []), r]);
+      if (!keys.size) (read?.kind === "any" ? open : none).push(r);
+    }
+    const nameOf = (key: ShelfKey) => f.names.get(key) ?? key;
+    return [
+      ...Array.from(under).sort((a, b) => nameOf(a[0]).localeCompare(nameOf(b[0]))).map(([key, mine]) => ({ key: `field:${key}`, title: nameOf(key), note: "A row is listed under each field it belongs to.", folded: false, rows: mine })),
+      { key: "field:any", title: "Open to any subject", note: null, folded: false, rows: open },
+      { key: "field:none", title: "No field on record", note: null, folded: false, rows: none },
+    ];
+  }
   const note = facts.communities.length > 1 ? "A row is listed under each community with someone in it." : null;
   const placed = new Set<string>();
   const out: Array<Omit<AheadGroup, "count">> = facts.communities.flatMap((c) => {
@@ -470,8 +489,11 @@ export function aheadHeadline(counts: { week: number; month: number; past: numbe
 }
 
 /** Pure. Ahead, for one request. */
-export function buildAhead(facts: BriefingFacts, request: AheadRequest): AheadView {
+export function buildAhead(facts: BriefingFacts, asked: AheadRequest): AheadView {
   const { today } = facts;
+  const byField = fieldsIn(facts) != null;
+  // Without fields there is nothing to group by, so the page opens as it does by itself.
+  const request: AheadRequest = asked.group === "field" && !byField ? { ...asked, group: "start" } : asked;
   const slug = slugOf(facts);
   const { months } = request;
   const axis = axisOf(today, months);
@@ -498,6 +520,7 @@ export function buildAhead(facts: BriefingFacts, request: AheadRequest): AheadVi
   if (facts.cutShort) unread.push(UNREAD.cutShort);
   if (!facts.internal) unread.push(UNREAD.internal);
   if (facts.awards === null) unread.push(UNREAD.awards);
+  if (facts.fields === null && asked.group === "field") unread.push(UNREAD.fields);
   if (facts.settle.state === "unread") unread.push(UNREAD.settle);
 
   const count = (n: number) => (facts.cutShort ? `at least ${n}` : String(n));
@@ -518,7 +541,7 @@ export function buildAhead(facts: BriefingFacts, request: AheadRequest): AheadVi
     sentence: lapseSentence(facts, months),
     unread,
     windows: AHEAD_MONTHS.map((m) => ({ months: m, word: `${m} months`, href: aheadHref({ ...request, months: m }, slug), current: m === months })),
-    groupings: AHEAD_GROUPINGS.map((group) => ({ group, word: GROUPING_WORD[group], href: aheadHref({ ...request, group }, slug), current: group === request.group })),
+    groupings: AHEAD_GROUPINGS.filter((group) => group !== "field" || byField).map((group) => ({ group, word: GROUPING_WORD[group], href: aheadHref({ ...request, group }, slug), current: group === request.group })),
     motion: { on: request.motion, count: known || empty ? moving.length : null, href: aheadHref({ ...request, motion: !request.motion }, slug) },
     axis: { today: axis.today, ticks: axis.ticks, renewals: awardsKnown(facts) ? renewalDates(today, until).map(axis.at) : [] },
     strip: { ...strip, says: last.length ? `${countOf(last.length, "date")} from ${shortDate(last[0]!, today)} to ${shortDate(last[last.length - 1]!, today)}. Each is listed below.` : "No dates in view." },

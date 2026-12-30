@@ -13,14 +13,17 @@
  * is little to say (`INSIGHTS_CASES`). It is read in fixtures mode only.
  */
 import { buildPack } from "@/lib/orbit/connections/pack";
-import { togetherOf } from "@/lib/orbit/connections/together";
+import { joinKey, togetherOf, type Together } from "@/lib/orbit/connections/together";
 import { fixtureNetInput, fixtureOthers } from "@/lib/orbit/fixtures/connections";
 import { FIXTURE_COMMUNITIES, FIXTURE_MATCHES, FIXTURE_PEOPLE, FIXTURE_TODAY } from "@/lib/orbit/fixtures/data";
 import { fixtureAssessed, fixtureCatalogIndex, FIXTURE_WATCHED } from "@/lib/orbit/fixtures/opportunities";
 import { FIXTURE_EXTRAS, fixtureCatalog } from "@/lib/orbit/fixtures/catalog";
 import { fixtureTodayFacts } from "@/lib/orbit/fixtures/today";
 import { motionsOf } from "@/lib/orbit/insights/ahead";
-import { buildAsking, buildContinuity, buildTeams, buildUnasked, splitRenewals, renewRow, campusDates, noticeItems, noticeKey, scopeKey, timeOf, unaskedFits, type BriefingFacts, type BriefingPair, type SentAsk } from "@/lib/orbit/insights/briefing";
+import { buildAsking, buildContinuity, buildPositioning, buildTeams, buildUnasked, splitRenewals, renewRow, campusDates, noticeItems, noticeKey, scopeKey, timeOf, unaskedFits, type BriefingFacts, type BriefingPair, type SentAsk } from "@/lib/orbit/insights/briefing";
+import type { FieldFacts, NoticeField } from "@/lib/orbit/insights/field";
+import { FIELDS, KEPT_SHELVES } from "@/lib/orbit/insights/field-list";
+import type { PersonFields, ShelfKey } from "@/lib/orbit/insights/fields";
 import { signatureOf, type SetAside } from "@/lib/orbit/insights/settle";
 import type { AwardFacts } from "@/lib/orbit/people/profile";
 import { fixtureResearch } from "@/lib/orbit/fixtures/research";
@@ -60,6 +63,10 @@ export const INSIGHTS_CASES = {
   "no-together": "Papers together could not be read",
   "awards-off": "A site that does not read Atlas",
   "settle-unread": "What was set aside could not be read",
+  "no-fields": "Fields of science could not be worked out",
+  "few-read": "Most notices have not been read for their subjects",
+  bridges: "Two fields whose people share subjects and no papers",
+  leads: "A viewer with possible leads turned on",
 } as const;
 export type InsightsCase = keyof typeof INSIGHTS_CASES;
 
@@ -211,9 +218,84 @@ function world(): Omit<BriefingFacts, "community" | "watched" | "classic"> {
     ]),
     // The map's own people, by name: only the directory's six carry Prospera's id on it.
     together: togetherOf(buildPack(fixtureNetInput(), { generation: null, resultsDate: null }), ([, name, investigatorId]) => investigatorId ?? idOf.get(name) ?? null),
+    fields: fixtureFields(people, [...index.entries.map((e) => e.notice), ...extras]),
+    leads: null,
     settle: { state: "ready", asides: [], seen: null },
     atlasAsOf: "2026-12-19",
   };
+}
+
+// ---------------------------------------------------------------------------
+// Fields of science
+// ---------------------------------------------------------------------------
+
+/** By department: [field, theme, papers]. The people in it also hold what `ALSO_IN` adds. */
+const DEPARTMENT_FIELDS: ReadonlyArray<readonly [department: string, ...Array<readonly [ShelfKey, string, number]>]> = [
+  ["Immunology", ["t_b_cells", "T-Lymphocytes, Regulatory", 21], ["autoimmunity", "Autoimmune Diseases", 9]],
+  ["Islet Biology", ["type1_islets", "Islets of Langerhans", 18]],
+  ["Epidemiology", ["type1_islets", "Diabetes Mellitus, Type 1", 14]],
+  ["Pathology", ["t_b_cells", "Immunologic Memory", 7], ["innate", "Inflammation", 12]],
+  ["Medicine", ["autoimmunity", "Autoimmune Diseases", 11]],
+  ["Cell Biology", ["genes_cells", "Cell Survival", 6]],
+];
+const ALSO_IN: Readonly<Record<string, readonly [ShelfKey, string, number]>> = {
+  "Arjun Tanaka": ["infection", "Tuberculosis", 8],
+  "Naomi Yilmaz": ["infection", "Malaria", 6],
+  "Mateo Halloran": ["infection", "Virus Diseases", 4],
+  "Dmitri Eriksen": ["brain", "Stroke", 5],
+  "Hana Petrov": ["heart_kidney", "Heart Failure", 7],
+  "Clara Rasmus": ["heart_kidney", "Heart Failure", 3],
+  "Wei Zhao": ["mesh:C08", "Asthma", 4],
+};
+/** Atlas has no themes for one, and too few recent papers for another. A third is not in Atlas. */
+const UNPLACED: Readonly<Record<string, PersonFields["why"] | "not in Atlas">> = { "Greta Corwin": "no_themes", "Emeka Brightwater": "few_recent", "Nils Delacroix": "not in Atlas" };
+
+/** What each notice of the invented catalog is about, by words in its title: [words, field, subject]. */
+const ABOUT: ReadonlyArray<readonly [words: RegExp, field: ShelfKey | null, subject: string]> = [
+  [/type 1 diabetes|islet|beta cell|diabetes onset/i, "type1_islets", "Diabetes Mellitus, Type 1"],
+  [/T cell memory/i, "t_b_cells", "Immunologic Memory"],
+  [/autoimmunity/i, "autoimmunity", "Autoimmune Diseases"],
+  [/inflamed tissue/i, "innate", "Inflammation"],
+  [/HIV|tuberculosis|malaria|antibiotic|influenza|emerging viruses/i, "infection", "Communicable Diseases"],
+  [/cancer|leukemia|tumor/i, "cancer", "Neoplasms"],
+  [/stroke|Parkinson|epilepsy|pain|brain injury|\bALS\b|migraine|spinal/i, "brain", "Nervous System Diseases"],
+  [/heart failure|blood pressure/i, "heart_kidney", "Cardiovascular Diseases"],
+  [/asthma|sleep apnea|pulmonary/i, "mesh:C08", "Lung Diseases"],
+  [/sickle/i, "mesh:C15", "Anemia, Sickle Cell"],
+  [/Alzheimer|\baging|dementia|frailty|caregiver/i, "aging", "Aging"],
+  [/depression|schizophrenia|suicide|anxiety|autism|opioid|stimulant/i, "mental_health", "Mental Disorders"],
+  [/nicotine/i, "tobacco_alcohol", "Tobacco Use Disorder"],
+  [/preterm|maternal|birth defects|children|adolescents|infertility/i, "pregnancy_child", "Pregnancy Complications"],
+  [/osteoporosis|muscle/i, "bone_joint", "Musculoskeletal Diseases"],
+  [/air pollution|smoke|water safety|lead exposure|pesticide|workplace|food safety/i, "environment_work", "Environmental Exposure"],
+  [/violence|victim|reentry/i, "violence_safety", "Violence"],
+  [/patient safety|readmissions|primary care|telehealth|workforce|nurse|community health|rural|diagnostic/i, "health_systems", "Health Services"],
+  [/macular|glaucoma|vision/i, "mesh:C11", "Eye Diseases"],
+  [/machine learning/i, "data_imaging", "Machine Learning"],
+];
+const SHELF_NAMES: ReadonlyArray<readonly [ShelfKey, string]> = [...FIELDS.map((f) => [f.key, f.name] as const), ...(Object.entries(KEPT_SHELVES) as Array<[ShelfKey, string]>), ["mesh:C11", "Eye Diseases"], ["mesh:C15", "Hemic and Lymphatic Diseases"]];
+
+function fixtureFields(people: ReadonlyArray<{ id: string; name: string; role: string }>, notices: readonly CatalogNotice[]): FieldFacts {
+  const own = new Map<string, PersonFields>();
+  for (const p of people) {
+    const why = UNPLACED[p.name];
+    if (why === "not in Atlas") continue;
+    const at = DEPARTMENT_FIELDS.find(([department]) => p.role.includes(department))?.slice(1) as Array<readonly [ShelfKey, string, number]> | undefined;
+    const placed = why ? [] : [...(at ?? []), ...(ALSO_IN[p.name] ? [ALSO_IN[p.name]!] : [])].map(([field, theme, papers]) => ({ field, themes: [theme], papers }));
+    own.set(p.id, { placed, why: placed.length ? null : ((why as PersonFields["why"]) ?? "no_field") });
+  }
+  const read = new Map<string, NoticeField>();
+  notices.forEach((n, i) => {
+    // One in fifty has not been read, and one in ninety could not be settled.
+    if (i % 50 === 49) return;
+    const hit = ABOUT.find(([words]) => words.test(n.title));
+    const none = { shelves: [], research: true, subjects: [], quote: null };
+    if (i % 90 === 89) read.set(n.id, { kind: "unsettled", ...none });
+    else if (/^Training program|^Small business/.test(n.title)) read.set(n.id, { kind: "any", ...none });
+    else if (!hit) read.set(n.id, { kind: "outside", ...none });
+    else read.set(n.id, { kind: "subjects", shelves: hit[1] ? [hit[1]] : [], research: !/^(Community programs|Partnerships)/.test(n.title), subjects: [hit[2]], quote: `This invented notice is about ${n.title.replace(/^.* (of|in|to|for|and) /, "")}` });
+  });
+  return { names: new Map(SHELF_NAMES), people: own, notices: read };
 }
 
 /** Answers the invented team gave. `stale` is one given before the record changed. */
@@ -227,7 +309,7 @@ function settled(f: BriefingFacts, which: "some" | "all" | "stale"): BriefingFac
   if (which === "all" && unasked) add({ key: unasked.key, subject: null, signature: unasked.signature, reason: "not_now", by: null, mine: true, day: f.today });
   const renewing = buildContinuity(f, period);
   if (which === "all" && renewing) add({ key: renewing.key, subject: null, signature: renewing.signature, reason: "in_hand" });
-  if (which === "all") for (const d of buildTeams(f, period).drafts) add({ key: d.key, subject: null, signature: d.signature, reason: "in_hand" });
+  if (which === "all") for (const d of [...buildTeams(f, period).drafts, ...buildPositioning(f, { funder: null, field: null })]) add({ key: d.key, subject: null, signature: d.signature, reason: "in_hand" });
   const renewer = splitRenewals(f).groups[0]?.people[1];
   const own = which !== "all" && renewer ? renewRow(renewer, f, new Map()).target : null;
   if (own) add({ ...own, signature: stale ? own.signature.replace(/:\d{8}/, ":20270630") : own.signature, reason: "in_hand", note: "A renewal is being written." });
@@ -242,7 +324,7 @@ function settled(f: BriefingFacts, which: "some" | "all" | "stale"): BriefingFac
 }
 
 const CASES: Record<InsightsCase, (f: BriefingFacts) => BriefingFacts> = {
-  quiet: (f) => ({ ...f, pairs: f.pairs.filter((p) => p.state !== "new"), messages: { written: new Set(f.people!.map((p) => p.id)), sends: [] }, awards: new Map(f.people!.map((p) => [p.id, []])) }),
+  quiet: (f) => ({ ...f, pairs: f.pairs.filter((p) => p.state !== "new"), messages: { written: new Set(f.people!.map((p) => p.id)), sends: [] }, awards: new Map(f.people!.map((p) => [p.id, []])), fields: { ...(f.fields as FieldFacts), people: new Map(f.people!.map((p) => [p.id, { placed: [{ field: "genes_cells", themes: ["Gene Expression"], papers: 4 }], why: null }])) } }),
   "no-lean": (f) => ({ ...f, messages: { ...f.messages!, sends: [] } }),
   spread: (f) => {
     const kept = new Set(["Naomi Yilmaz", "Arjun Tanaka", "Hana Petrov"].map((name) => f.people!.find((p) => p.name === name)?.id));
@@ -265,8 +347,18 @@ const CASES: Record<InsightsCase, (f: BriefingFacts) => BriefingFacts> = {
   "no-tables": (f) => ({ ...f, settle: { state: "missing" } }),
   "no-awards": (f) => ({ ...f, awards: null }),
   "no-together": (f) => ({ ...f, together: null }),
-  "awards-off": (f) => ({ ...f, awards: "off", together: "off", atlasAsOf: null }),
+  "awards-off": (f) => ({ ...f, awards: "off", together: "off", fields: "off", atlasAsOf: null }),
   "settle-unread": (f) => ({ ...f, settle: { state: "unread" } }),
+  "no-fields": (f) => ({ ...f, fields: null }),
+  "few-read": (f) => ({ ...f, fields: typeof f.fields === "object" && f.fields ? { ...f.fields, notices: new Map(Array.from(f.fields.notices).filter((_, i) => i % 3 === 0)) } : f.fields }),
+  bridges: (f) => {
+    const t = f.together as Together;
+    const of = (department: string) => f.people!.filter((p) => p.role?.includes(department));
+    const joins = new Map(t.joins);
+    for (const [i, a] of Array.from(of("Islet Biology").entries())) for (const [k, b] of Array.from(of("Pathology").entries())) if ((i + k) % 3 === 0) joins.set(joinKey(a.id, b.id), { papers: 0, other: null, subjects: k % 2 ? ["Tissue injury", "Cell survival"] : ["Tissue maps", "Tissue injury"] });
+    return { ...f, together: { ...t, joins } };
+  },
+  leads: (f) => ({ ...f, leads: new Set(Array.from(f.notices!.values()).filter((n) => /^(Biomarkers|Mechanisms) of/.test(n.title)).map((n) => n.id)) }),
 };
 
 /** The Briefing's facts in the invented world, for everyone or one community. */

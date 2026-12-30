@@ -5,6 +5,7 @@ import { LandscapeScreen } from "@/components/orbit/landscape/landscape-screen";
 import { getOrbitContext } from "@/lib/orbit/context";
 import { readAheadRequest } from "@/lib/orbit/insights/ahead";
 import { readBriefingRequest } from "@/lib/orbit/insights/briefing";
+import { readFieldRequest } from "@/lib/orbit/insights/field";
 import { insightsV2On } from "@/lib/orbit/insights/insights-on";
 import { loadInsights } from "@/lib/orbit/insights/load";
 import { insightsViewOf, movedTo } from "@/lib/orbit/insights/model";
@@ -35,7 +36,7 @@ export default async function OrbitLandscapePage({ searchParams }: OrbitPageProp
     const moved = movedTo(searchParams?.view, slug);
     if (moved) redirect(moved);
     const show = searchParams?.show;
-    return <InsightsScreen page={await loadInsights(context, slug, insightsViewOf(searchParams?.view), { request: readBriefingRequest(searchParams), ahead: readAheadRequest(searchParams), show: typeof show === "string" ? show : null })} />;
+    return <InsightsScreen page={await loadInsights(context, slug, insightsViewOf(searchParams?.view), { request: readBriefingRequest(searchParams), ahead: readAheadRequest(searchParams), field: readFieldRequest(searchParams), show: typeof show === "string" ? show : null })} />;
   }
   return <LandscapeScreen page={await loadLandscape(context, slug, landscapeViewOf(searchParams?.view))} />;
 }

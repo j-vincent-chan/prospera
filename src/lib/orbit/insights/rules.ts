@@ -114,14 +114,22 @@ export const LINE_PEOPLE = 6;
 export const SHARED_SUBJECTS_NAMED = 3;
 
 // ---------------------------------------------------------------------------
-// Positioning (3.8). A starting point: step 7 opens with the owner's decision.
+// Positioning (3.8). "Rising demand" is not built: it needs two full years of
+// notices, and the catalog cannot compare two fairly before mid 2028.
 // ---------------------------------------------------------------------------
 
-/** Demand is rising where this many times as many notices opened in the last twelve months as in the twelve before. */
-export const RISING_TIMES = 2;
-
-/** A thin bench is at most this many people. */
+/** A thin bench is at most this many people, and at least one. */
 export const THIN_BENCH = 5;
+
+/** It is a finding where at least this many notices are open. */
+export const THIN_NOTICES = 5;
+
+/** At most this many findings of each kind. The Field lists every field. */
+export const THIN_FINDINGS = 2;
+export const QUIET_FINDINGS = 2;
+
+/** No field is called quiet while more than this share of the open notices has not been read for its subjects. */
+export const QUIET_UNREAD_SHARE = 0.05;
 
 /** A quiet strength has at least this many people, and at most this many open federal notices. */
 export const QUIET_PEOPLE = 12;
@@ -165,3 +173,23 @@ export const FIELD_VOTES = 2;
 
 /** A shelf the subject tree names is put to the owner, to keep, rename or merge, once this many people are on it. */
 export const SHELF_PEOPLE = 3;
+
+// ---------------------------------------------------------------------------
+// The Field (5)
+// ---------------------------------------------------------------------------
+
+/** Two fields are a bridge where at least this many pairs, one person from each, share subjects and no paper... */
+export const BRIDGE_PAIRS = 5;
+
+/** ...and pairs with a paper together are at most this share of those. Neither number has been tried on live data. */
+export const BRIDGE_PAPER_SHARE = 0.2;
+
+/** Bridges listed, and pairs named under each. */
+export const BRIDGES_SHOWN = 10;
+export const BRIDGE_PAIRS_SHOWN = 5;
+
+/** A notice this many days off, or with no date, stands on the outer edge of a picture. */
+export const PICTURE_DAYS = 365;
+
+/** Notices listed at first under a field. */
+export const FIELD_ROWS_SHOWN = 25;

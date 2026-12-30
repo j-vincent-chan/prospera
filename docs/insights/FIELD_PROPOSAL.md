@@ -93,6 +93,8 @@ This is a **first draft for you to mark up**, not a finding:
 
 **The list as it stands: 22 fields.** The draft above changed once people were counted. Immunology without a single disease had no field, so "T and B cells" and "Innate immunity and inflammation" were added. "Population health and health systems" became "Health systems, costs and policy" and "Tobacco, health behavior and social conditions". "Mental health and substance use" was added. The working list is `src/lib/orbit/insights/field-list.ts`.
 
+**The list as built for the screens: 26 fields and two kept shelves.** "Tobacco, health behavior and social conditions" held too much to say anything thin or full, so it became five: "Tobacco and alcohol", "Public health and health behavior", "Environment, work and food safety", "Violence, crime and safety" and "Social conditions and equity". The shelves the subject tree made for lungs and for skin keep their own place, with plain names. No notice was read again: fields are worked out from each notice's exact subjects.
+
 Two answers sit beside the list: **"Any field"**, for a notice that leaves the science open, and **"Outside these fields"**. The catalog holds every federal notice, so many will be outside.
 
 ### People
@@ -168,3 +170,10 @@ Each part stops for your word.
 3. **Rising:** *Default: choice 1, leave it out and show "many notices, few people".*
 
 7a needs the first two. The third can wait until 7c.
+
+## As built (7c)
+
+- The screens are `field.ts` (counting and the picture), `field-view.ts` (the Field), `buildPositioning` in `briefing.ts` (the findings) and `field-load.ts` (what a live page reads). They call no model and write nothing.
+- "Rising demand" is left out. It compares two years of notices, and the catalog does not hold two full ones. The finding that needs no history, many notices and few people, stands in its place.
+- A field is called quiet only while no more than one open notice in twenty is unread. New notices are not read by themselves, so the reading script has to be run now and then.
+- The numbers for "many notices", "quiet" and "bridges" are in `rules.ts`. They are defaults and have not been tried on the live record.

@@ -52,9 +52,9 @@ afterEach(async () => {
 describe("the Briefing on screen", () => {
   it("opens the first finding and keeps the second closed", async () => {
     await draw();
-    expect(Array.from(host.querySelectorAll("button[aria-expanded][aria-controls]")).map((b) => [b.textContent, b.getAttribute("aria-expanded")])).toEqual([["Hide the evidence", "true"], ...Array.from({ length: 6 }, () => ["How we know", "false"])]);
+    expect(Array.from(host.querySelectorAll("button[aria-expanded][aria-controls]")).map((b) => [b.textContent, b.getAttribute("aria-expanded")])).toEqual([["Hide the evidence", "true"], ...Array.from({ length: 9 }, () => ["How we know", "false"])]);
     expect(host.textContent).not.toContain("No message on record");
-    await press(Array.from(host.querySelectorAll("button")).filter((b) => b.textContent === "How we know").pop());
+    await press(Array.from(host.querySelectorAll("button")).filter((b) => b.textContent === "How we know").at(-4));
     expect(host.textContent).toContain("15 of 37 investigators have no message from this office on record.");
   });
 

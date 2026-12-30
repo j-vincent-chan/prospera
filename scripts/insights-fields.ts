@@ -16,6 +16,7 @@ import { createClient } from "@supabase/supabase-js";
 import type { AtlasPaper, AtlasPaperTheme, AtlasTheme } from "../src/lib/atlas-share/contract";
 import { fetchMeshDescriptorRows } from "../src/lib/fit/classify/mesh-db";
 import { foldMeshName } from "../src/lib/fit/topic/notice-mesh";
+import { KEPT_SHELVES } from "../src/lib/orbit/insights/field-list";
 import { checkFields, fieldsOfPerson, fieldsOfTheme, headingIndex, shelfNames, tallyFields } from "../src/lib/orbit/insights/fields";
 import { FIELD_PAPERS, FIELD_YEARS, QUIET_PEOPLE, SHELF_PEOPLE, THIN_BENCH } from "../src/lib/orbit/insights/rules";
 import { fetchAllRows } from "../src/lib/supabase/fetch-all-rows";
@@ -98,7 +99,7 @@ async function main() {
   const grown = t.rows.filter((x) => x.field.startsWith("mesh:"));
   if (grown.length) {
     console.log(`\n  Shelves the vocabulary names, for medical work outside the list:`);
-    for (const r of grown) console.log(`  ${r.name.padEnd(48)}${String(r.people).padStart(5)}${r.by.map((n) => String(n).padStart(6)).join("")}   ${r.people >= SHELF_PEOPLE ? "keep, rename or merge?" : ""}`);
+    for (const r of grown) console.log(`  ${r.name.padEnd(48)}${String(r.people).padStart(5)}${r.by.map((n) => String(n).padStart(6)).join("")}   ${r.field in KEPT_SHELVES ? "kept" : r.people >= SHELF_PEOPLE ? "keep, rename or merge?" : ""}`);
   }
 
   const own = themes.filter((x) => x.is_primary && !x.is_other);

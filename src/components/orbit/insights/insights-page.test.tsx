@@ -61,10 +61,10 @@ afterEach(() => {
 describe("with the setting on", () => {
   beforeEach(() => vi.stubEnv("ORBIT_INSIGHTS_V2", "1"));
 
-  it("opens the three addresses", async () => {
+  it("opens the four addresses", async () => {
     const briefing = await open();
-    expect(tabs(briefing)).toEqual(["Briefing", "Ahead", "Connections"]);
-    expect([current(briefing), headline(briefing)]).toEqual(["Briefing", "Seven things you may be missing."]);
+    expect(tabs(briefing)).toEqual(["Briefing", "Ahead", "Field", "Connections"]);
+    expect([current(briefing), headline(briefing)]).toEqual(["Briefing", "Ten things you may be missing."]);
     expect(under(briefing)).toContain("What this briefing cannot see.");
     const ahead = await open({ view: "ahead" });
     expect([current(ahead), headline(ahead)]).toEqual(["Ahead", "Three things should start this week, and four more in the next month."]);
@@ -72,6 +72,10 @@ describe("with the setting on", () => {
     expect(under(ahead)).not.toContain("Already in motion");
     expect(under(await open({ view: "ahead", motion: "1" }))).toContain("Already in motion");
     expect(current(await open({ view: "connections" }))).toBe("Connections");
+    const field = await open({ view: "field", field: "infection" });
+    expect([current(field), headline(field)]).toEqual(["Field", "Where your science meets the funding."]);
+    expect(under(field)).toContain("Infection and host defense");
+    expect(field).toContain("Insights · All communities · 21 fields");
   });
 
   it("reads the filters and the invented case from the address", async () => {
@@ -84,7 +88,7 @@ describe("with the setting on", () => {
   it.each([
     ["gaps", "/orbit/landscape"],
     ["awards", "/orbit/landscape?view=ahead"],
-    ["themes", "/orbit/landscape"],
+    ["themes", "/orbit/landscape?view=field"],
     ["community", "/orbit/landscape"],
   ])("leads ?view=%s on, after the gate, with the community kept", async (view, href) => {
     await expect(open({ view })).rejects.toThrow(`redirect ${href}`);

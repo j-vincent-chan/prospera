@@ -25,7 +25,7 @@ import { papersWithThemes } from "@/lib/atlas-share/paper-themes";
 import { shownPapers } from "@/lib/atlas-share/people";
 import { treeNumberIsUnder } from "@/lib/fit/classify/mesh";
 import { foldMeshName } from "@/lib/fit/topic/notice-mesh";
-import { FIELDS, type Field, type FieldKey } from "@/lib/orbit/insights/field-list";
+import { FIELDS, KEPT_SHELVES, type Field, type FieldKey } from "@/lib/orbit/insights/field-list";
 import { FIELD_PAPERS, FIELD_VOTES, FIELD_YEARS, QUIET_PEOPLE, THIN_BENCH } from "@/lib/orbit/insights/rules";
 
 export type Heading = { name: string; tree_numbers: readonly string[] };
@@ -104,6 +104,7 @@ export function shelvesOfHeading(trees: readonly string[]): ShelfKey[] {
 export function shelfNames(rows: readonly Heading[]): (key: ShelfKey) => string {
   const at = new Map<string, string>(LIST.map((f) => [f.key, f.name]));
   for (const r of rows) for (const t of r.tree_numbers) if (!t.includes(".")) at.set(`mesh:${t}`, r.name);
+  for (const [key, name] of Object.entries(KEPT_SHELVES)) at.set(key, name);
   return (key) => at.get(key) ?? key;
 }
 

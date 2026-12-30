@@ -10,6 +10,7 @@ describe("the addresses", () => {
   it("opens on the Briefing, and reads anything unknown as the Briefing", () => {
     for (const param of [undefined, null, "", "briefing", "nonsense", "toString", ["ahead", "connections"]]) expect(insightsViewOf(param)).toBe("briefing");
     expect(insightsViewOf("ahead")).toBe("ahead");
+    expect(insightsViewOf("field")).toBe("field");
     expect(insightsViewOf("connections")).toBe("connections");
   });
 
@@ -22,7 +23,7 @@ describe("the addresses", () => {
   it("leads each earlier view's address to the view that took its place, with the community", () => {
     expect(movedTo("gaps", "immunox")).toBe("/orbit/landscape?community=immunox");
     expect(movedTo("awards", "immunox")).toBe("/orbit/landscape?view=ahead&community=immunox");
-    expect(movedTo("themes", "immunox")).toBe("/orbit/landscape?community=immunox");
+    expect(movedTo("themes", "immunox")).toBe("/orbit/landscape?view=field&community=immunox");
     expect(movedTo("community", "immunox")).toBe("/orbit/landscape?community=immunox");
     expect(movedTo("awards", null)).toBe("/orbit/landscape?view=ahead");
   });
@@ -32,11 +33,11 @@ describe("the addresses", () => {
   });
 
   it("does not move a view of its own, or a name every object has", () => {
-    for (const param of [undefined, "briefing", "ahead", "connections", "nonsense", "toString", ["gaps"]]) expect(movedTo(param, null)).toBeNull();
+    for (const param of [undefined, "briefing", "ahead", "field", "connections", "nonsense", "toString", ["gaps"]]) expect(movedTo(param, null)).toBeNull();
   });
 
   it("never leads to an address that moves again", () => {
-    for (const param of ["gaps", "awards", "themes", "community", "field"]) {
+    for (const param of ["gaps", "awards", "themes", "community"]) {
       const view = new URLSearchParams(movedTo(param, null)!.split("?")[1]).get("view");
       expect(movedTo(view, null)).toBeNull();
     }
@@ -54,9 +55,9 @@ describe("the frame", () => {
     expect(buildInsights(ahead(null, { ...DEFAULT_AHEAD, months: 12 })).overline).toBe("Insights · The next 12 months · All communities");
   });
 
-  it("lists three views, with the open one marked, and no Field before it is built", () => {
+  it("lists the four views, with the open one marked", () => {
     const page = buildInsights(ahead("immunox"));
-    expect(page.tabs.map((t) => [t.word, t.current])).toEqual([["Briefing", false], ["Ahead", true], ["Connections", false]]);
+    expect(page.tabs.map((t) => [t.word, t.current])).toEqual([["Briefing", false], ["Ahead", true], ["Field", false], ["Connections", false]]);
     expect(page.tabs.every((t) => t.href.includes("community=immunox"))).toBe(true);
   });
 
@@ -76,7 +77,7 @@ describe("the frame", () => {
   });
 
   it("has its own headline for a view with nothing to list", () => {
-    expect(buildInsights(briefing(null)).headline).toBe("Seven things you may be missing.");
+    expect(buildInsights(briefing(null)).headline).toBe("Ten things you may be missing.");
     expect(buildInsights(briefing("quiet")).headline).toBe("Nothing stands out in this view.");
   });
 });
