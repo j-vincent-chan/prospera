@@ -4,7 +4,6 @@ import { MeOpportunitiesScreen } from "@/components/orbit/investigator/me-opport
 import { MeOpportunityScreen } from "@/components/orbit/investigator/me-opportunity-screen";
 import { AwayWeeks } from "@/components/orbit/investigator/me-plan";
 import { MePursuitsScreen } from "@/components/orbit/investigator/me-pursuits-screen";
-import { MeRecordScreen } from "@/components/orbit/investigator/me-record-screen";
 import { MeResearchScreen } from "@/components/orbit/investigator/me-research-screen";
 import { MeTimeChart } from "@/components/orbit/investigator/me-time-chart";
 import { MeTodayScreen } from "@/components/orbit/investigator/me-today-screen";
@@ -16,9 +15,9 @@ import { fixtureRecordFacts } from "@/lib/orbit/fixtures/record";
 import { FIXTURE_ME, fixtureTalk, fixtureTalkKnown } from "@/lib/orbit/fixtures/talk";
 import { loadInvestigatorFacts, loadSavedNotices } from "@/lib/orbit/investigator/load";
 import { buildMePursuits } from "@/lib/orbit/investigator/me-pursuits";
-import { buildMeRecord } from "@/lib/orbit/investigator/me-record";
+import { buildMeRecord, type MeRecord } from "@/lib/orbit/investigator/me-record";
 import { buildMeResearch } from "@/lib/orbit/investigator/me-research";
-import { isMeTab, ME_TAB_PARAM, meTabOf } from "@/lib/orbit/investigator/me-tabs";
+import { isMeTab, ME_TAB_PARAM, meTabOf, type MeTab } from "@/lib/orbit/investigator/me-tabs";
 import { loadMeRecord } from "@/lib/orbit/investigator/me-research-load";
 import { isAnswer } from "@/lib/orbit/investigator/model";
 import { buildMeOpportunities } from "@/lib/orbit/investigator/opportunities";
@@ -38,6 +37,7 @@ import { FROM_LIST, FROM_PURSUITS, investigatorPath, isViewAs, meViewOf, opportu
 import type { GrantsAnswer } from "@/lib/orbit/people/atlas-source";
 import { loadRecordFacts } from "@/lib/orbit/record/load";
 import { recordOn } from "@/lib/orbit/record/on";
+import type { RecordKind } from "@/lib/orbit/record/rules";
 import { titlesOf } from "@/lib/orbit/talk/load";
 import { meTalkOf, meTalkRows, NO_TALK, type MeTalk, type Talk } from "@/lib/orbit/talk/model";
 import { readTalk } from "@/lib/orbit/talk/store";
@@ -84,6 +84,17 @@ const planFor = async ({ token, opened, context }: MeVisit, look: string | strin
   return opened && !isViewAs(token) ? withBookmarks(plan, await readOwnBookmarks(opened.admin, opened.link.investigatorId)) : plan;
 };
 
+/** Which records each section lists, and so which can be corrected there. */
+const EDITED: Partial<Record<MeTab, RecordKind>> = { research: "paper", grants: "grant", trials: "trial" };
+/** The page sends the browser only the list its section shows. */
+const onlyKind = (page: MeRecord, kind: RecordKind): MeRecord => ({
+  ...page,
+  papers: kind === "paper" ? page.papers : { ...page.papers, rows: [] },
+  grants: kind === "grant" ? page.grants : { ...page.grants, rows: [] },
+  trials: kind === "trial" ? page.trials : { ...page.trials, rows: [] },
+  funding: kind === "grant" ? page.funding : null,
+});
+
 /** The page at one address under the person's own, or null where there is none. */
 export async function mePage(visit: MeVisit, parts: readonly string[], searchParams: MeQuery): Promise<ReactElement | null> {
   const { token, opened, context } = visit;
@@ -93,26 +104,28 @@ export async function mePage(visit: MeVisit, parts: readonly string[], searchPar
   // Fixtures mode refuses every write, so `?changes=1` is how a person's own corrections are looked at there, on every page they reach.
   const changes = searchParams?.changes === "1";
 
-  if (name === RECORD_PAGE) {
-    if (!recordOn()) return null;
-    const facts = opened ? await loadRecordFacts(opened.admin, opened.link, context.today).catch(() => null) : fixtureRecordFacts({ changes, look: searchParams?.record });
-    return facts ? <MeRecordScreen token={token} page={buildMeRecord(facts, context.calendar)} /> : null;
-  }
+  // My record was a page of its own. Its records are corrected where they are listed now, and it opened on the grants.
+  if (name === RECORD_PAGE) redirect(investigatorPath(token, "grants"));
 
   if (isMeTab(name)) {
     if (parts.length > 1) return null;
     // Addresses from when the sections were tabs of one page.
     const old = name === "research" ? meTabOf(searchParams?.[ME_TAB_PARAM]) : null;
     if (old && old !== "research") redirect(investigatorPath(token, old));
-    const [facts, answer] = opened ? await Promise.all([looking ? loadResearchAs(opened.admin, opened.link, context.today) : loadMyResearch(opened.admin, opened.link, context.today), loadMeRecord(opened.admin, opened.link, context.today)]) : [fixtureResearchFacts({ learned: searchParams?.learned === "1" }), fixtureMeRecord(searchParams?.record, searchParams?.papers, changes)];
-    if (!facts) return null;
     const tab = name;
+    // The section's own records can be corrected in place, where correcting is on: papers under Research, grants under Grants, studies under Clinical Trials.
+    const kind = recordOn() ? EDITED[tab] : undefined;
+    const [facts, answer, source] = opened
+      ? await Promise.all([looking ? loadResearchAs(opened.admin, opened.link, context.today) : loadMyResearch(opened.admin, opened.link, context.today), loadMeRecord(opened.admin, opened.link, context.today), kind ? loadRecordFacts(opened.admin, opened.link, context.today).catch(() => null) : null])
+      : [fixtureResearchFacts({ learned: searchParams?.learned === "1" }), fixtureMeRecord(searchParams?.record, searchParams?.papers, changes), kind ? fixtureRecordFacts({ changes, look: searchParams?.record }) : null];
+    if (!facts) return null;
+    const editing = kind && source && answer.state === "ready" ? onlyKind(buildMeRecord(source, context.calendar), kind) : null;
     // The map is read only where the page is asked for with its section open, and only for someone who has a record to stand at its centre.
     const connections = tab === "collaborators" && answer.state === "ready" ? await loadOwnConnections(opened?.admin ?? null, opened?.link.investigatorId ?? FIXTURE_ME).catch(() => null) : undefined;
     const page = buildMeResearch({ facts: looking ? researchWithoutPrivate(facts) : facts, answer, token });
     // Their co-authors are counted from the same papers the page lists, and read with the map.
     const coAuthors = connections !== undefined && page.record ? await loadOwnCoAuthors(opened?.admin ?? null, { name: page.name, today: context.today, papers: page.record.papers.rows.filter((p) => !p.note).map((p) => ({ pmid: p.pmid, year: p.year, led: p.led })) }) : undefined;
-    return <MeResearchScreen token={token} page={page} record={recordOn()} tab={tab} connections={connections} coAuthors={coAuthors} />;
+    return <MeResearchScreen token={token} page={page} record={recordOn()} tab={tab} connections={connections} coAuthors={coAuthors} editing={editing} />;
   }
 
   // Search is part of Opportunities.
@@ -177,7 +190,7 @@ export async function mePage(visit: MeVisit, parts: readonly string[], searchPar
     list = <MePursuitsScreen embedded page={page} talks={talks} start={typeof p === "string" ? p : null} bookmarked={listed!.saved?.map((r) => ({ id: r.id, title: r.title, line: [r.source, r.date].filter(Boolean).join(" · "), hasPage: r.card != null, noticeUrl: r.noticeUrl })) ?? null} />;
   }
   return (
-    <MeTodayScreen token={token} page={today} chart={chart} record={recordOn()} talkUnread={talk.state === "unread"} talks={meTalkRows(talk, me, facts, titles)} view={view}>
+    <MeTodayScreen token={token} page={today} chart={chart} talkUnread={talk.state === "unread"} talks={meTalkRows(talk, me, facts, titles)} view={view}>
       {list}
     </MeTodayScreen>
   );

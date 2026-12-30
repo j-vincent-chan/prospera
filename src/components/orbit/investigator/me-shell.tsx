@@ -42,7 +42,7 @@ export function MeShell({ fontVariables, fixtures, record, token = OWN_ACCOUNT, 
                 <span className="sr-only">{looking ? "Prospera, their New Opportunities" : "Prospera, your New Opportunities"}</span>
               </Link>
               <Suspense fallback={null}>
-                <MeTopNav record={record} />
+                <MeTopNav />
               </Suspense>
               <div className="ml-auto flex min-w-0 items-center gap-x-1.5 min-[901px]:gap-x-[clamp(12px,1.6vw,24px)]">
                 <Suspense fallback={null}>
@@ -65,7 +65,7 @@ export function MeShell({ fontVariables, fixtures, record, token = OWN_ACCOUNT, 
             </span>
           </footer>
           <Suspense fallback={null}>
-            <MeTabBar record={record} />
+            <MeTabBar />
           </Suspense>
         </OrbitToastProvider></MeKey>
       </OrbitSurfaceProvider>

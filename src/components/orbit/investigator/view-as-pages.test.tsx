@@ -88,13 +88,20 @@ describe("every page, in the invented world", () => {
   });
   const ask = { talk: "1", plan: "1", changes: "1", learned: "1" };
 
-  it.each([["Today", []], ["All opportunities", ["view=all"]], ["one opportunity", ["opportunities", FIXTURE_NOTICE]], ["Pursuing", ["view=pursuing"]], ["Overview", ["overview"]], ["My record", ["record"]]] as Array<[string, string[]]>)("%s is read only and stays with the person", async (_n, rest) => {
+  it.each([["Today", []], ["All opportunities", ["view=all"]], ["one opportunity", ["opportunities", FIXTURE_NOTICE]], ["Pursuing", ["view=pursuing"]], ["Overview", ["overview"]], ["Grants", ["grants"]], ["Clinical Trials", ["trials"]]] as Array<[string, string[]]>)("%s is read only and stays with the person", async (_n, rest) => {
     const html = await draw(FIXTURE_MAYA, rest, ask);
     readOnly(html, FIXTURE_MAYA);
     expect(html).not.toContain("There is nothing at this address");
     // Two things the invented person answered for themselves alone.
     if (rest[0] === "pursuits") expect(html).not.toMatch(/After my renewal goes in|Predicting diabetes onset/);
     expect(html).not.toMatch(/Weeks you are away|Back again|aria-pressed="(true|false)"[^>]*>[^<]*<svg[^>]*width="14"/);
+    // Someone looking sees the person's changes to their record, and can make or undo none.
+    expect(html).not.toMatch(/data-fix=|Add a missing|>Undo</);
+    if (rest[0] === "grants") expect(html).toMatch(/data-record-made="fixture-change-1"/);
+  });
+
+  it("the old address of My record leads to the person's grants", async () => {
+    await expect(draw(FIXTURE_MAYA, ["record"], ask)).rejects.toThrow(`REDIRECT /orbit/as/${FIXTURE_MAYA}/grants`);
   });
 });
 

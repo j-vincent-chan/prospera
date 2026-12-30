@@ -239,12 +239,17 @@ describe("who can reach a private answer", () => {
     expect(action).toContain("await viewableName(admin, looked)");
   });
 
-  it("My record writes through the two correction actions alone, reads one person's own record, and never touches a fit", () => {
+  it("correcting a record writes through the two correction actions alone, reads one person's own record, and never touches a fit", () => {
     const text = (path: string) => sources.find((f) => f.path === path)!.text;
     expect(naming("loadRecordFacts").filter((p) => /\(orbit-me\)|me-/.test(p))).toEqual(["src/components/orbit/investigator/me-pages.tsx"]);
     expect(text("src/components/orbit/investigator/me-pages.tsx")).toContain("loadRecordFacts(opened.admin, opened.link, context.today)");
     expect(text("src/lib/orbit/record/load.ts")).toContain("readAtlasRecord(admin, link.investigatorId, { alone: true })");
-    const screen = text("src/components/orbit/investigator/me-record-screen.tsx");
+    // With the setting off no record is read for correcting, and no section is handed one.
+    expect(text("src/components/orbit/investigator/me-pages.tsx")).toContain("const kind = recordOn() ? EDITED[tab] : undefined;");
+    const screen = text("src/components/orbit/investigator/me-record-edit.tsx");
+    // The office's profile draws the same tables, and hands them nothing to correct with.
+    expect(naming("RecordEditor")).toEqual(["src/components/orbit/investigator/me-record-edit.tsx", "src/components/orbit/investigator/me-research-screen.tsx"]);
+    expect(sources.filter((f) => !isTest(f.path) && /^src\/(app\/\(orbit\)|components\/orbit\/people)\//.test(f.path) && /\bedit=\{/.test(f.text)).map((f) => f.path)).toEqual(["src/components/orbit/people/paper-list.tsx", "src/components/orbit/people/person-funding.tsx", "src/components/orbit/people/person-research.tsx"]);
     expect(Array.from(new Set(screen.match(/\b\w+Action\b/g)))).toEqual(["saveCorrectionAction", "undoCorrectionAction"]);
     expect(screen).not.toMatch(/@\/lib\/fit|tier|supabase|console\.|localStorage|sessionStorage|document\.cookie/i);
     expect(text("src/lib/orbit/investigator/me-record.ts")).not.toMatch(/@\/lib\/fit|supabase|console\.|(?<!Array)\.from\(/);
