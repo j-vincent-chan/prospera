@@ -14,7 +14,7 @@ function useSections() {
   return ORBIT_SECTIONS.map((s) => ({ ...s, href: withCommunity(s.href, community), current: s.id === current }));
 }
 
-export type NavLink = { id: string; label: string; href: string; current: boolean };
+export type NavLink = { id: string; label: string; href: string; current: boolean; /** A shorter word for the phone bar, where six sections share the width. The full name is still what is read out. */ short?: string };
 
 /** The header's navigation, above 900px. The current section is brighter and sits on a blue line drawn over the header's rule. */
 export function TopNavLinks({ links: sections }: { links: readonly NavLink[] }) {
@@ -50,12 +50,13 @@ export function TabBarLinks({ links: sections }: { links: readonly NavLink[] }) 
           key={s.id}
           href={s.href}
           aria-current={s.current ? "page" : undefined}
+          aria-label={s.short ? s.label : undefined}
           className={cn(
-            "inline-flex min-h-[56px] flex-auto items-center justify-center px-1 text-[12.5px] font-[520] tracking-[-0.01em]",
+            "inline-flex min-h-[56px] flex-auto items-center justify-center px-1 text-center text-[12.5px] font-[520] tracking-[-0.01em]",
             s.current ? "text-orbit-blue shadow-[inset_0_2px_rgb(var(--orbit-blue))] hover:text-orbit-blue" : "text-orbit-muted hover:text-orbit-ink",
           )}
         >
-          {s.label}
+          {s.short ?? s.label}
         </Link>
       ))}
     </nav>

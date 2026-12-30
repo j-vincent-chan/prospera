@@ -172,7 +172,7 @@ describe("who can reach a private answer", () => {
     expect(pages).toContain("isViewAs(token) ? NO_PLAN : opened ? readOwnPlan(");
     expect(pages.match(/readOwnPlan\(/g)).toHaveLength(1);
     for (const [loader, instead] of [["loadInvestigatorFacts", "loadFactsAs"], ["loadMyResearch", "loadResearchAs"]] as const) for (const line of pages.split("\n").filter((l) => l.includes(`${loader}(`))) expect(line.indexOf(`${instead}(`), line).toBeGreaterThan(-1);
-    for (const line of pages.split("\n").filter((l) => l.includes("loadInvestigatorFacts("))) expect(line.trimStart().startsWith("const read = looking ?"), line).toBe(true);
+    for (const line of pages.split("\n").filter((l) => l.includes("loadInvestigatorFacts("))) expect(/^const (read|kept) = looking \?/.test(line.trimStart()), line).toBe(true);
     expect(naming("investigator_viewers")).toEqual(["src/lib/orbit/investigator/view-as.ts"]);
     // The page, and the one read its Connections map asks for afterwards, which checks again who is asking.
     expect(naming("openViewAs")).toEqual(["src/app/(orbit-as)/orbit/as/[[...page]]/page.tsx", "src/app/actions/orbit-own-connections-actions.ts", "src/lib/orbit/investigator/view-as.ts"]);
@@ -221,7 +221,7 @@ describe("who can reach a private answer", () => {
     const text = (path: string) => sources.find((f) => f.path === path)!.text;
     // Read by the pages, for the person they are of, and only with the section named.
     expect(naming("loadOwnConnections")).toEqual(["src/components/orbit/investigator/me-pages.tsx", "src/lib/orbit/connections/load.ts"]);
-    expect(text("src/components/orbit/investigator/me-pages.tsx")).toContain('tab === "connections" && answer.state === "ready" ? await loadOwnConnections(opened?.admin ?? null, opened?.link.investigatorId ?? FIXTURE_ME)');
+    expect(text("src/components/orbit/investigator/me-pages.tsx")).toContain('tab === "collaborators" && answer.state === "ready" ? await loadOwnConnections(opened?.admin ?? null, opened?.link.investigatorId ?? FIXTURE_ME)');
     // The one thing asked for afterwards is the papers behind a pair, and the server settles whose pair it is.
     const map = text("src/components/orbit/investigator/me-connections.tsx");
     expect(map.match(/\w+Action\(/g)).toEqual(["loadOwnPairEvidenceAction("]);

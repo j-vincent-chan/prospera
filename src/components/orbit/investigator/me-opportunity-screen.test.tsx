@@ -107,8 +107,8 @@ describe("the way back", () => {
   it("leads to where it was opened from", async () => {
     const back = async (searchParams: Record<string, string>) => (await mount((await open(["opportunities", sent], searchParams)) as ReactElement)).querySelector("article a")!;
     expect((await back({})).getAttribute("href")).toBe("/orbit/me");
-    expect((await back({ from: "list" })).getAttribute("href")).toBe("/orbit/me/opportunities");
-    expect((await back({ from: "pursuits" })).getAttribute("href")).toBe("/orbit/me/pursuits");
+    expect((await back({ from: "list" })).getAttribute("href")).toBe("/orbit/me?view=all");
+    expect((await back({ from: "pursuits" })).getAttribute("href")).toBe("/orbit/me?view=pursuing");
     expect((await back({ from: "https://example.org" })).getAttribute("href")).toBe("/orbit/me");
   });
 });
@@ -119,7 +119,7 @@ describe("the page", () => {
     expect(host.querySelectorAll("[data-check]")).toHaveLength(6);
     expect(host.querySelector('[data-check="room"]')!.getAttribute("data-status")).toBe("yours");
     expect(host.querySelectorAll("[data-check] button")).toHaveLength(0);
-    expect(host.querySelector('nav[aria-label="Primary"] a[aria-current="page"]')!.textContent).toBe("Opportunities");
+    expect(host.querySelector('nav[aria-label="Primary"] a[aria-current="page"]')!.textContent).toBe("New Opportunities");
     expect(host.textContent).toContain("Opening this page tells no one.");
   });
 

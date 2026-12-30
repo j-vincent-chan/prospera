@@ -29,7 +29,7 @@ import { fixtureCorrections } from "@/lib/orbit/fixtures/record";
 import { fixtureResearch } from "@/lib/orbit/fixtures/research";
 import { buildInvestigatorPage } from "@/lib/orbit/investigator/model";
 import { buildMeResearch, litWords, type RecordAnswer } from "@/lib/orbit/investigator/me-research";
-import { ME_TABS, meTabOf } from "@/lib/orbit/investigator/me-tabs";
+import { isMeTab, ME_TABS, meTabOf } from "@/lib/orbit/investigator/me-tabs";
 import { loadMeRecord } from "@/lib/orbit/investigator/me-research-load";
 import { opportunityPath } from "@/lib/orbit/links/paths";
 import { buildCareer } from "@/lib/orbit/people/career";
@@ -94,14 +94,16 @@ describe("the same counts as the office's profile", () => {
     expect([fact("awards").value, fact("studies").value]).toEqual([String(theirs.view.grants.rows!.length), String(theirs.view.trials.rows!.length)]);
     // The one grant of their own ends within a year, so the month is gold, as its bar is.
     expect([fact("runs").value, fact("runs").gold]).toEqual(["Aug 2027", true]);
-    expect(r.facts.map((f) => f.tab)).toEqual(["research", "research", "funding", "funding", "funding"]);
+    expect(r.facts.map((f) => f.tab)).toEqual(["research", "research", "grants", "grants", "trials"]);
     const few = buildMeResearch({ facts: fixtureResearchFacts(), answer: fixtureMeRecord("few") }).record!;
     expect(few.facts.find((f) => f.id === "awards")!.value).toBe("Not loaded yet");
   });
 
   it("has the profile's sections without Opportunities, and an address names one", () => {
-    expect(ME_TABS.map(([, word]) => word)).toEqual(["Overview", "Research", "Funding and trials", "Connections"]);
-    expect([meTabOf("funding"), meTabOf("opportunities"), meTabOf(undefined), meTabOf(["research"])]).toEqual(["funding", "overview", "overview", "overview"]);
+    expect(ME_TABS).toEqual([["overview", "Overview"], ["research", "Research"], ["grants", "Grants"], ["trials", "Clinical Trials"], ["collaborators", "Collaborators"]]);
+    expect(["grants", "opportunities", undefined, "record"].map((v) => isMeTab(v))).toEqual([true, false, false, false]);
+    // Addresses from when the sections were tabs of one page still lead somewhere.
+    expect([meTabOf("funding"), meTabOf("connections"), meTabOf("overview"), meTabOf("opportunities"), meTabOf(undefined), meTabOf(["research"])]).toEqual(["grants", "collaborators", "overview", null, null, null]);
   });
 });
 

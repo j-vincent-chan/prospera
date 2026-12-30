@@ -35,7 +35,8 @@ import OwnPages from "@/app/(orbit-me)/orbit/me/[[...page]]/page";
 import { OrbitSurfaceProvider } from "@/components/orbit/orbit-surface";
 import { OrbitToastProvider } from "@/components/orbit/orbit-toast";
 
-const open = (searchParams: Record<string, string> = {}) => OwnPages({ params: { page: ["research"] }, searchParams }) as Promise<ReactElement>;
+/** One section of the person's record, each a page of its own. */
+const open = (searchParams: Record<string, string> = {}, section = "overview") => OwnPages({ params: { page: [section] }, searchParams }) as Promise<ReactElement>;
 beforeEach(() => {
   vi.stubEnv("ORBIT_FIXTURES", "1");
   vi.stubEnv("ORBIT_FIXTURES_INTERFACE", "orbit");
@@ -82,65 +83,57 @@ describe("My research", () => {
     expect(host.querySelectorAll("[data-cited]")).toHaveLength(0);
   });
 
-  it("opens on Overview, with the profile's sections as tabs and no Opportunities tab", async () => {
+  it("Overview is the person, their career and their own words, and the sections are pages in the menu", async () => {
     const host = await mount(await open());
-    expect(Array.from(host.querySelectorAll('[role="tab"]'), (t) => t.textContent)).toEqual(["Overview", "Research", "Funding and trials", "Connections"]);
-    expect(host.querySelector('[role="tabpanel"]')!.getAttribute("data-tab")).toBe("overview");
+    expect(host.querySelector('[role="tab"]')).toBeNull();
+    expect(host.querySelector("#me-panel")!.getAttribute("data-tab")).toBe("overview");
     expect(host.querySelector('[data-header="full"] h1')!.textContent).toContain("Maya Chen");
     for (const h of ["Is this yours?", "Your career so far", "Where your work is heading", "Background", "Where I’m headed", "How often the brief comes"]) expect(host.textContent, h).toContain(h);
     expect(host.textContent).not.toMatch(/Prospera’s reading|Why now|Ask first|What to raise/);
   });
 
-  it("a key fact opens its section, and the address then names it", async () => {
+  it("a key fact leads to the page it was counted from", async () => {
     const host = await mount(await open());
-    await press(host.querySelector('[data-fact="runs"]')!);
-    expect(host.querySelector('[role="tabpanel"]')!.getAttribute("data-tab")).toBe("funding");
-    expect(window.location.search).toBe("?tab=funding");
-    expect(host.querySelector('[data-header="compact"]')).not.toBeNull();
-    for (const h of ["When the grants end", "Your own grants", "Programs you help run", "NIH awards", "Your part", "Clinical trials"]) expect(host.textContent, h).toContain(h);
-    expect(host.querySelector('[data-note="bridge"]')).toBeNull();
-    await press(host.querySelector("#me-tab-overview")!);
-    expect(window.location.search).toBe("");
+    expect(Array.from(host.querySelectorAll("[data-fact]"), (a) => [a.getAttribute("data-fact"), a.getAttribute("href")])).toEqual([["papers", "/orbit/me/research"], ["led", "/orbit/me/research"], ["awards", "/orbit/me/grants"], ["runs", "/orbit/me/grants"], ["studies", "/orbit/me/trials"]]);
   });
 
-  it("?tab= opens that section, and an unknown one opens Overview", async () => {
-    expect((await mount(await open({ tab: "funding" }))).querySelector('[role="tabpanel"]')!.getAttribute("data-tab")).toBe("funding");
-    expect((await mount(await open({ tab: "opportunities" }))).querySelector('[role="tabpanel"]')!.getAttribute("data-tab")).toBe("overview");
+  it("Grants and Clinical Trials are pages of their own, each with its half of the record", async () => {
+    const grants = await mount(await open({}, "grants"));
+    expect(grants.querySelector("#me-panel")!.getAttribute("data-tab")).toBe("grants");
+    expect(grants.querySelector('[data-header="compact"]')).not.toBeNull();
+    for (const h of ["When the grants end", "Your own grants", "Programs you help run", "NIH awards", "Your part"]) expect(grants.textContent, h).toContain(h);
+    expect(grants.querySelector("#profile-trials")).toBeNull();
+    expect(grants.querySelector('[data-note="bridge"]')).toBeNull();
+    const trials = await mount(await open({}, "trials"));
+    expect(Array.from(trials.querySelectorAll("#me-panel h2"), (h) => h.textContent)).toEqual(["Clinical trials"]);
+    expect(trials.textContent).not.toContain("When the grants end");
   });
 
-  it("Research is the themes and the papers, in words that speak to the person", async () => {
-    const host = await mount(await open({ tab: "research" }));
-    await act(async () => void (await import("@/components/orbit/people/person-research")));
-    await act(async () => {});
-    for (const h of ["Themes over time", "Behind your opportunities", "papers you led", "Your part", "Helped find:"]) expect(host.textContent, h).toContain(h);
-    const theme = host.querySelector("[data-theme-row] button")!;
-    await press(theme);
-    expect(theme.getAttribute("aria-pressed")).toBe("true");
-    await press(host.querySelector('[data-set="all"]')!);
-    expect(host.querySelector("[data-papers-status]")!.textContent).toMatch(/of \d+ papers in/);
+  it("an address from when the sections were tabs of one page leads to the section's own page", async () => {
+    const old = (tab: string) => OwnPages({ params: { page: ["research"] }, searchParams: { tab } });
+    await expect(old("funding")).rejects.toThrow("REDIRECT /orbit/me/grants");
+    await expect(old("connections")).rejects.toThrow("REDIRECT /orbit/me/collaborators");
+    await expect(old("overview")).rejects.toThrow("REDIRECT /orbit/me/overview");
   });
 
-  it("Connections is read only once it is opened, by asking for the page with that section named", async () => {
-    const host = await mount(await open());
-    expect(world.replaced).toEqual([]);
-    await press(host.querySelector("#me-tab-connections")!);
-    expect(host.querySelector('[data-map="reading"]')).not.toBeNull();
-    expect(world.replaced).toEqual(["/?tab=connections"]);
+  it("the map is read only for Collaborators, and only for someone with a record", async () => {
+    for (const section of ["overview", "grants", "trials"]) await open({}, section);
     expect(world.maps).toEqual([]);
-    // Asked for with the section named, the map is read, for the person alone. Here it could not be, and the page says so.
-    const again = await mount(await open({ tab: "connections" }));
+    expect(world.lists).toEqual([]);
+    // Here the map could not be read, and its view says so. The co-authors are still listed.
+    const host = await mount(await open({}, "collaborators"));
     expect(world.maps).toHaveLength(1);
-    expect(again.querySelector('[data-coauthors="ready"]')).not.toBeNull();
-    await press(again.querySelector('[data-connections-view="map"]')!);
-    expect(again.querySelector("[data-coauthors]")).toBeNull();
-    expect(again.querySelector('[data-map="unread"]')!.textContent).toContain("could not be read just now");
-    // Someone with no record has no section to open, so nothing is read for them.
-    await open({ tab: "connections", record: "none" });
+    expect(host.querySelector('[data-coauthors="ready"]')).not.toBeNull();
+    await press(host.querySelector('[data-connections-view="map"]')!);
+    expect(host.querySelector("[data-coauthors]")).toBeNull();
+    expect(host.querySelector('[data-map="unread"]')!.textContent).toContain("could not be read just now");
+    // Someone with no record has nothing to stand at the centre of, so nothing is read for them.
+    await open({ record: "none" }, "collaborators");
     expect(world.maps).toHaveLength(1);
   });
 
   it("Connections opens on everyone they have written with, counted from their own papers", async () => {
-    const host = await mount(await open({ tab: "connections" }));
+    const host = await mount(await open({}, "collaborators"));
     // Read once, in fixtures mode with no database, for the person the page is of.
     expect(world.lists).toHaveLength(1);
     expect(world.lists[0]!.slice(0, 2)).toEqual([null, "Maya Chen"]);
@@ -168,13 +161,13 @@ describe("My research", () => {
     expect(rows().map((r) => r.querySelector("button span")!.textContent)).toEqual(["Ríos P"]);
     // Nothing is read for the list on any other section.
     world.lists = [];
-    await open({ tab: "research" });
+    await open({}, "research");
     expect(world.lists).toEqual([]);
   });
 
   it("speaks to the person, and never as the office does", async () => {
-    for (const tab of ["overview", "funding"]) {
-      const host = await mount(await open({ tab }));
+    for (const tab of ["overview", "grants"]) {
+      const host = await mount(await open({}, tab));
       expect(host.textContent, tab).toContain("Your own grants");
       expect(host.textContent!.replace("Maya Chen", ""), tab).not.toMatch(/Maya|Their part|Read these first|Supports:|close fit|stored answer|helps run|Ask about/);
     }

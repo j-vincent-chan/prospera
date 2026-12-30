@@ -18,7 +18,7 @@ import { loadInvestigatorFacts, loadSavedNotices } from "@/lib/orbit/investigato
 import { buildMePursuits } from "@/lib/orbit/investigator/me-pursuits";
 import { buildMeRecord } from "@/lib/orbit/investigator/me-record";
 import { buildMeResearch } from "@/lib/orbit/investigator/me-research";
-import { ME_TAB_PARAM, meTabOf } from "@/lib/orbit/investigator/me-tabs";
+import { isMeTab, ME_TAB_PARAM, meTabOf } from "@/lib/orbit/investigator/me-tabs";
 import { loadMeRecord } from "@/lib/orbit/investigator/me-research-load";
 import { isAnswer } from "@/lib/orbit/investigator/model";
 import { buildMeOpportunities } from "@/lib/orbit/investigator/opportunities";
@@ -33,7 +33,7 @@ import { loadMeGrants } from "@/lib/orbit/investigator/time-load";
 import { buildMeToday } from "@/lib/orbit/investigator/today";
 import { loadFactsAs, loadResearchAs, researchWithoutPrivate, withoutPrivate } from "@/lib/orbit/investigator/view-as";
 import type { OpenedPerson } from "@/lib/orbit/links/account";
-import { FROM_LIST, FROM_PURSUITS, isViewAs, opportunitiesPath, OPPORTUNITY_PAGES, opportunityPath, PURSUIT_PARAM, RECORD_PAGE } from "@/lib/orbit/links/paths";
+import { FROM_LIST, FROM_PURSUITS, investigatorPath, isViewAs, meViewOf, opportunitiesPath, OPPORTUNITY_PAGES, opportunityPath, PURSUIT_PARAM, pursuitPath, pursuitsPath, RECORD_PAGE, VIEW_PARAM } from "@/lib/orbit/links/paths";
 import type { GrantsAnswer } from "@/lib/orbit/people/atlas-source";
 import { loadRecordFacts } from "@/lib/orbit/record/load";
 import { recordOn } from "@/lib/orbit/record/on";
@@ -94,12 +94,16 @@ export async function mePage(visit: MeVisit, parts: readonly string[], searchPar
     return facts ? <MeRecordScreen token={token} page={buildMeRecord(facts, context.calendar)} /> : null;
   }
 
-  if (name === "research") {
+  if (isMeTab(name)) {
+    if (parts.length > 1) return null;
+    // Addresses from when the sections were tabs of one page.
+    const old = name === "research" ? meTabOf(searchParams?.[ME_TAB_PARAM]) : null;
+    if (old && old !== "research") redirect(investigatorPath(token, old));
     const [facts, answer] = opened ? await Promise.all([looking ? loadResearchAs(opened.admin, opened.link, context.today) : loadMyResearch(opened.admin, opened.link, context.today), loadMeRecord(opened.admin, opened.link, context.today)]) : [fixtureResearchFacts({ learned: searchParams?.learned === "1" }), fixtureMeRecord(searchParams?.record, searchParams?.papers, changes)];
     if (!facts) return null;
-    const tab = meTabOf(searchParams?.[ME_TAB_PARAM]);
+    const tab = name;
     // The map is read only where the page is asked for with its section open, and only for someone who has a record to stand at its centre.
-    const connections = tab === "connections" && answer.state === "ready" ? await loadOwnConnections(opened?.admin ?? null, opened?.link.investigatorId ?? FIXTURE_ME).catch(() => null) : undefined;
+    const connections = tab === "collaborators" && answer.state === "ready" ? await loadOwnConnections(opened?.admin ?? null, opened?.link.investigatorId ?? FIXTURE_ME).catch(() => null) : undefined;
     const page = buildMeResearch({ facts: looking ? researchWithoutPrivate(facts) : facts, answer, token });
     // Their co-authors are counted from the same papers the page lists, and read with the map.
     const coAuthors = connections !== undefined && page.record ? await loadOwnCoAuthors(opened?.admin ?? null, { name: page.name, today: context.today, papers: page.record.papers.rows.filter((p) => !p.note).map((p) => ({ pmid: p.pmid, year: p.year, led: p.led })) }) : undefined;
@@ -109,20 +113,12 @@ export async function mePage(visit: MeVisit, parts: readonly string[], searchPar
   // Search is part of Opportunities.
   if (name === "search") redirect(opportunitiesPath(token));
 
+  // The list and Pursuits are lists of New Opportunities now. Their old addresses lead there.
   if (name === "pursuits") {
-    const talking = talkFor(opened, searchParams?.talk);
-    // `kept`: also what they answered on notices that have closed since. No other page asks for those.
-    const plan = await planFor(visit, searchParams?.plan);
-    const read = looking ? (opened ? await loadFactsAs(opened.admin, opened.link, context.today, { kept: true }) : withoutPrivate(fixturePursuitFacts())) : opened ? await loadInvestigatorFacts(opened.admin, opened.link, context.today, { kept: true, back: dueBack(plan, context.today) }) : fixturePursuitFacts();
-    if (!read) return null;
-    const facts = withPlan(read, plan);
     const p = searchParams?.[PURSUIT_PARAM];
-    const page = buildMePursuits(facts, calendarOf(context.calendar, plan));
-    const talk = await talking;
-    const me = opened?.link.investigatorId ?? FIXTURE_ME;
-    const talks = Object.fromEntries(page.pursuits.flatMap((x): Array<[string, MeTalk]> => { const t = meTalkOf(talk, me, facts, x.id); return t ? [[x.id, t]] : []; }));
-    return <MePursuitsScreen page={page} talks={talks} start={typeof p === "string" ? p : null} />;
+    redirect(typeof p === "string" ? pursuitPath(token, p) : pursuitsPath(token));
   }
+  if (name === OPPORTUNITY_PAGES && !one) redirect(opportunitiesPath(token));
 
   if (name && name !== OPPORTUNITY_PAGES) return null;
   const chosen = typeof searchParams?.a === "string" && isAnswer(searchParams.a) ? searchParams.a : null;
@@ -145,11 +141,6 @@ export async function mePage(visit: MeVisit, parts: readonly string[], searchPar
     return <MeOpportunityScreen key={`${one}:${chosen ?? ""}`} token={token} page={page} picked={chosen} talk={talk} from={searchParams?.from === FROM_LIST ? FROM_LIST : searchParams?.from === FROM_PURSUITS ? FROM_PURSUITS : null} />;
   }
 
-  if (name === OPPORTUNITY_PAGES) {
-    const saved = plan.state !== "ready" ? null : opened ? await loadSavedNotices(opened.admin, savedIds(plan), context.today) : fixtureSaved(plan);
-    return <MeOpportunitiesScreen token={token} page={buildMeOpportunities(facts, calendar, saved)} calendar={context.calendar} />;
-  }
-
   // An answer link from the brief, or a link from another page here: the opportunity has a page of its own. The answer is chosen there, and not sent.
   const o = typeof searchParams?.o === "string" ? searchParams.o : null;
   if (o && facts.cards.some((c) => c.opportunityId === o)) redirect(opportunityPath(token, o, chosen));
@@ -164,5 +155,25 @@ export async function mePage(visit: MeVisit, parts: readonly string[], searchPar
   );
   const talk = await talkFor(opened, searchParams?.talk);
   const titles = !opened ? fixtureTalkKnown().titles : talk.messages.length ? await titlesOf(opened.admin, talk) : new Map<string, string>();
-  return <MeTodayScreen token={token} page={today} chart={chart} talkUnread={talk.state === "unread"} talks={meTalkRows(talk, me, facts, titles)} />;
+  const view = meViewOf(searchParams?.[VIEW_PARAM]);
+  let list: ReactNode = null;
+  if (view === "all") {
+    const saved = plan.state !== "ready" ? null : opened ? await loadSavedNotices(opened.admin, savedIds(plan), context.today) : fixtureSaved(plan);
+    list = <MeOpportunitiesScreen embedded token={token} page={buildMeOpportunities(facts, calendar, saved)} calendar={context.calendar} />;
+  }
+  if (view === "pursuing") {
+    // `kept`: also what they answered on notices that have closed since. No other list asks for those.
+    const kept = looking ? (opened ? await loadFactsAs(opened.admin, opened.link, context.today, { kept: true }) : withoutPrivate(fixturePursuitFacts())) : opened ? await loadInvestigatorFacts(opened.admin, opened.link, context.today, { kept: true, back: dueBack(plan, context.today) }) : fixturePursuitFacts();
+    if (!kept) return null;
+    const all = withPlan(kept, plan);
+    const p = searchParams?.[PURSUIT_PARAM];
+    const page = buildMePursuits(all, calendar);
+    const talks = Object.fromEntries(page.pursuits.flatMap((x): Array<[string, MeTalk]> => { const t = meTalkOf(talk, me, all, x.id); return t ? [[x.id, t]] : []; }));
+    list = <MePursuitsScreen embedded page={page} talks={talks} start={typeof p === "string" ? p : null} />;
+  }
+  return (
+    <MeTodayScreen token={token} page={today} chart={chart} record={recordOn()} talkUnread={talk.state === "unread"} talks={meTalkRows(talk, me, facts, titles)} view={view}>
+      {list}
+    </MeTodayScreen>
+  );
 }

@@ -39,7 +39,7 @@ export function MeShell({ fontVariables, fixtures, record, token = OWN_ACCOUNT, 
             <div className="mx-auto flex min-h-[clamp(58px,5.4vw,76px)] max-w-[1380px] items-center gap-x-1.5 min-[901px]:gap-x-[clamp(16px,2.2vw,34px)]">
               <Link href={linkPath(token)} className="inline-flex min-h-[44px] shrink-0 items-center">
                 <OrbitLogo />
-                <span className="sr-only">{looking ? "Prospera, their Today" : "Prospera, your Today"}</span>
+                <span className="sr-only">{looking ? "Prospera, their New Opportunities" : "Prospera, your New Opportunities"}</span>
               </Link>
               <Suspense fallback={null}>
                 <MeTopNav record={record} />

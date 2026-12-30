@@ -62,8 +62,11 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 async function draw(id: string, rest: string[] = [], searchParams: Record<string, string> = {}): Promise<string> {
-  world.path = `/orbit/as/${[id, ...rest].join("/")}`;
-  return renderToString((await Page({ params: { page: [id, ...rest] }, searchParams })) as ReactElement).replace(/<!-- -->/g, "");
+  // "view=all" names one of New Opportunities' lists, which is in the address's query and not its path.
+  const view = rest[0]?.startsWith("view=") ? rest[0].slice(5) : null;
+  const parts = view ? [] : rest;
+  world.path = `/orbit/as/${[id, ...parts].join("/")}`;
+  return renderToString((await Page({ params: { page: [id, ...parts] }, searchParams: view ? { ...searchParams, view } : searchParams })) as ReactElement).replace(/<!-- -->/g, "");
 }
 
 /** Nothing to press that would write, and nothing leading to the person's own address. */
@@ -85,7 +88,7 @@ describe("every page, in the invented world", () => {
   });
   const ask = { talk: "1", plan: "1", changes: "1", learned: "1" };
 
-  it.each([["Today", []], ["Opportunities", ["opportunities"]], ["one opportunity", ["opportunities", FIXTURE_NOTICE]], ["Pursuits", ["pursuits"]], ["My research", ["research"]], ["My record", ["record"]]] as Array<[string, string[]]>)("%s is read only and stays with the person", async (_n, rest) => {
+  it.each([["Today", []], ["All opportunities", ["view=all"]], ["one opportunity", ["opportunities", FIXTURE_NOTICE]], ["Pursuing", ["view=pursuing"]], ["Overview", ["overview"]], ["My record", ["record"]]] as Array<[string, string[]]>)("%s is read only and stays with the person", async (_n, rest) => {
     const html = await draw(FIXTURE_MAYA, rest, ask);
     readOnly(html, FIXTURE_MAYA);
     expect(html).not.toContain("There is nothing at this address");
@@ -108,7 +111,7 @@ describe("what is read, and shown, with things the person keeps private on file"
   };
 
   it("is the same page as with nothing private on file", async () => {
-    for (const rest of [[], ["opportunities"], ["opportunities", FOUND], ["opportunities", SENT], ["pursuits"], ["research"]]) {
+    for (const rest of [[], ["view=all"], ["opportunities", FOUND], ["opportunities", SENT], ["view=pursuing"], ["overview"], ["research"]]) {
       live();
       const before = await draw(MAYA, rest);
       live(PRIVATE);

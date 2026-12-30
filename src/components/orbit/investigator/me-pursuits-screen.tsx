@@ -150,7 +150,7 @@ function PutOff({ later, backs }: { later: readonly MeLater[]; backs: boolean })
   );
 }
 
-export function MePursuitsScreen({ page, start = null, talks = {} }: { page: MePursuits; /** What was written about each, by notice. Empty where messages are not kept. */ talks?: Readonly<Record<string, MeTalk>>; /** The one a link asked for, where it is on the list. */ start?: string | null }) {
+export function MePursuitsScreen({ page, start = null, talks = {}, embedded = false }: { /** Set under New Opportunities, which has the page's heading. */ embedded?: boolean; page: MePursuits; /** What was written about each, by notice. Empty where messages are not kept. */ talks?: Readonly<Record<string, MeTalk>>; /** The one a link asked for, where it is on the list. */ start?: string | null }) {
   const token = useMeKey();
   const { pursuits, later } = page;
   const [picked, setPicked] = useState<string | null>(start);
@@ -164,10 +164,14 @@ export function MePursuitsScreen({ page, start = null, talks = {} }: { page: MeP
 
   return (
     <div className="flex flex-col">
-      <header className="flex flex-col gap-2.5 pb-7 pt-[clamp(18px,2.4vw,34px)]">
-        <p className={cn(overline, "text-orbit-blue")}>Pursuits</p>
-        <h1 className="text-balance font-orbit-serif text-orbit-h1 font-[450] text-orbit-ink">What you said yes to.</h1>
-      </header>
+      {embedded ? (
+        <h2 className="pb-6 pt-7 font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">What you said yes to.</h2>
+      ) : (
+        <header className="flex flex-col gap-2.5 pb-7 pt-[clamp(18px,2.4vw,34px)]">
+          <p className={cn(overline, "text-orbit-blue")}>Pursuits</p>
+          <h1 className="text-balance font-orbit-serif text-orbit-h1 font-[450] text-orbit-ink">What you said yes to.</h1>
+        </header>
+      )}
 
       {shown ? (
         <div className="grid gap-x-12 gap-y-8 min-[901px]:grid-cols-[minmax(260px,320px)_minmax(0,1fr)]">
