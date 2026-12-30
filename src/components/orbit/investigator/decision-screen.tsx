@@ -14,8 +14,9 @@
 import { useState } from "react";
 import { answerCardAction, notMyLinkAction } from "@/app/actions/orbit-investigator-actions";
 import { InvestigatorNav } from "@/components/orbit/investigator/investigator-nav";
-import { button, lines, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
+import { button, field, lines, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
 import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
+import { shortDate } from "@/lib/orbit/dates";
 import { ANSWERS, ANSWER_WORD, REASON_MAX, type Answer, type Card, type InvestigatorPage } from "@/lib/orbit/investigator/model";
 import { isViewAs, OWN_ACCOUNT } from "@/lib/orbit/links/paths";
 import { cn } from "@/lib/utils/cn";
@@ -30,17 +31,24 @@ export function Choices({ card, token, picked, onDone, stacked = false }: { card
   const [choice, setChoice] = useState<Answer | null>(picked ?? card.answer?.value ?? null);
   const [reason, setReason] = useState(card.answer?.reason ?? "");
   const [outside, setOutside] = useState(card.answer?.outside ?? false);
+  // A day that has come is behind them: the field starts empty.
+  const chosenDay = card.plan && !card.plan.due ? (card.plan.back ?? "") : "";
+  const [back, setBack] = useState(chosenDay);
+  const offer = choice === "not_now" ? (card.plan?.offer ?? null) : null;
+  const day = offer ? back : "";
+  const badDay = Boolean(offer && day && (day < offer.min || day > offer.max));
   const marksOutside = card.canMarkOutside && choice === "not_for_me";
   const withReason = choice === "not_now" || choice === "not_for_me";
-  const unchanged = choice === card.answer?.value && (reason.trim() || null) === (card.answer?.reason ?? null) && (!marksOutside || outside === (card.answer?.outside ?? false));
+  const unchanged = choice === card.answer?.value && (reason.trim() || null) === (card.answer?.reason ?? null) && (!marksOutside || outside === (card.answer?.outside ?? false)) && (choice !== "not_now" || day === chosenDay);
 
   const send = () => {
     if (!choice) return;
     write(
-      () => answerCardAction({ token, opportunityId: card.id, answer: choice, reason: withReason ? reason.trim() || null : null, outside: marksOutside && outside }),
+      () => answerCardAction({ token, opportunityId: card.id, answer: choice, reason: withReason ? reason.trim() || null : null, outside: marksOutside && outside, ...(card.plan ? { bringBackOn: day || null } : {}) }),
       () => {
         onDone();
-        return { message: card.shared ? `Sent: ${ANSWER_WORD[choice]}.` : choice === "interested" ? "Saved, and shared: Interested." : `Saved for you alone: ${ANSWER_WORD[choice]}.` };
+        const returns = day ? ` It comes back to Today on ${shortDate(day)}.` : "";
+        return { message: card.shared ? `Sent: ${ANSWER_WORD[choice]}.${returns}` : choice === "interested" ? "Saved, and shared: Interested." : `Saved for you alone: ${ANSWER_WORD[choice]}.${returns}` };
       },
     );
   };
@@ -76,6 +84,25 @@ export function Choices({ card, token, picked, onDone, stacked = false }: { card
         </div>
       ) : null}
 
+      {offer ? (
+        <div className="mt-4 max-w-[620px]">
+          <label htmlFor={`back-${card.id}`} className="mb-1.5 block text-[14px] text-orbit-text">
+            Bring it back to Today on, if you like
+          </label>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <input id={`back-${card.id}`} type="date" value={back} min={offer.min} max={offer.max} aria-describedby={`back-note-${card.id}`} aria-invalid={badDay || undefined} onChange={(e) => setBack(e.target.value)} className={cn(field, "w-[200px]")} />
+            {back ? (
+              <button type="button" onClick={() => setBack("")} className={quiet}>
+                No day
+              </button>
+            ) : null}
+          </div>
+          <p id={`back-note-${card.id}`} className={cn("mb-0 mt-1.5 text-[13.5px]", badDay ? "text-orbit-amber" : "text-orbit-muted")}>
+            {badDay ? `Choose a day from ${shortDate(offer.min)} to ${shortDate(offer.max)}.` : `${offer.seen} No email is sent.`}
+          </p>
+        </div>
+      ) : null}
+
       {marksOutside ? (
         <label className="mt-3 flex min-h-[44px] max-w-[620px] cursor-pointer items-start gap-3 py-2 text-[15px] leading-normal text-orbit-ink">
           <input type="checkbox" checked={outside} onChange={(e) => setOutside(e.target.checked)} className="mt-1 size-[18px] flex-none accent-orbit-blue" />
@@ -88,7 +115,7 @@ export function Choices({ card, token, picked, onDone, stacked = false }: { card
 
       <p className="mb-0 mt-4 text-[14px] leading-normal text-orbit-text">{card.goesTo}</p>
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
-        <button type="button" disabled={!choice || pending || unchanged} onClick={send} className={primary}>
+        <button type="button" disabled={!choice || pending || unchanged || badDay} onClick={send} className={primary}>
           {pending ? "Saving…" : card.shared ? "Send my answer" : "Save my answer"}
         </button>
         {card.answer ? (

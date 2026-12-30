@@ -59,10 +59,12 @@ import { orbitFixtures } from "@/lib/orbit/fixtures/mode";
 import { addDirection, DIRECTION_MAX, removeDirection, setDirectionShared } from "@/lib/orbit/investigator/directions";
 import { changeAskedAnswer, recordSearchInterest } from "@/lib/orbit/investigator/interest";
 import { loadInvestigatorFacts } from "@/lib/orbit/investigator/load";
-import { ANSWERS, cardFor, REASON_MAX, toResponse } from "@/lib/orbit/investigator/model";
+import { ANSWERS, backWindow, cardFor, REASON_MAX, toResponse } from "@/lib/orbit/investigator/model";
 import { ORDERS, QUICK } from "@/lib/orbit/investigator/opp-order";
 import { searchMyOpportunities, type OppSearch } from "@/lib/orbit/investigator/opportunities";
-import { clearOutside, writeOwnAnswer } from "@/lib/orbit/investigator/private";
+import { calendarOf, CHECK_ANSWERS, CHECK_CODES, dueBack, NO_PLAN, savedIds, weeksAhead, withPlan } from "@/lib/orbit/investigator/plan";
+import { readBringBack, readOwnPlan, setAwayWeek, setBringBack, setCheck, setSaved } from "@/lib/orbit/investigator/plan-store";
+import { clearOutside, takeBackAnswer, writeOwnAnswer } from "@/lib/orbit/investigator/private";
 import { investigatorV2On } from "@/lib/orbit/investigator/redesign-on";
 import { loadOpenCatalog } from "@/lib/orbit/investigator/research";
 import { searchOpen, type SearchResult } from "@/lib/orbit/investigator/search";
@@ -93,9 +95,13 @@ const answerInput = z.object({
   reason: z.string().max(REASON_MAX).nullable(),
   /** With "Not for me" on something nobody sent: it is outside their work. */
   outside: z.boolean().optional(),
+  /** With "Not now", from the redesigned pages: the day to bring it back, or null for none. */
+  bringBackOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
 });
 const tokenInput = z.object({ token: z.string().regex(TOKEN_SHAPE) });
 
+/** A day that is in the calendar: not 30 February. */
+const isDay = (iso: string): boolean => { const t = Date.parse(`${iso}T00:00:00Z`); return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === iso; };
 const firstOf = (name: string): string => name.trim().split(/\s+/)[0] || name;
 
 /** The office's screens that show a person's place on a notice. */
@@ -109,10 +115,31 @@ const answer = orbitAction(async (input: z.input<typeof answerInput>): Promise<R
   if (!opened) return { ok: false, error: INVALID };
   const { admin, link } = opened;
 
-  const facts = await loadInvestigatorFacts(admin, link, isoToday());
+  // The person's own plans belong to the signed-in pages alone. A personal link neither reads nor writes one.
+  const planned = v.token === OWN_ACCOUNT && investigatorV2On();
+  const today = isoToday();
+  const plan = planned ? await readOwnPlan(admin, link.investigatorId, today) : NO_PLAN;
+  const read = await loadInvestigatorFacts(admin, link, today, { back: dueBack(plan, today) });
+  const facts = read ? withPlan(read, plan) : null;
   const card = facts ? cardFor(facts, v.opportunityId) : null;
   if (!facts || !card) return { ok: false, error: "That opportunity is not on your page any more. Nothing was saved." };
   const reason = v.answer === "interested" ? null : v.reason?.trim() || null;
+
+  // The day to bring it back is kept first: an answer that names a day no one will act on is worse than none.
+  const comeBackOn = planned && v.answer === "not_now" ? (v.bringBackOn ?? null) : null;
+  let putBack = async (): Promise<void> => {};
+  if (planned && v.bringBackOn !== undefined) {
+    if (comeBackOn) {
+      const days = backWindow(card, today);
+      if (!days || comeBackOn < days.min || comeBackOn > days.max || !isDay(comeBackOn)) return { ok: false, error: "Choose a day after today and before it is due. Nothing was saved." };
+    }
+    const target = { investigatorId: link.investigatorId, opportunityId: v.opportunityId };
+    const before = await readBringBack(admin, link.investigatorId, v.opportunityId);
+    if (comeBackOn || before) {
+      if (!(await setBringBack(admin, { ...target, on: comeBackOn })) && comeBackOn) return { ok: false, error: "The day to bring it back could not be kept, so nothing was saved. Please try again." };
+      putBack = async () => void (await setBringBack(admin, { ...target, on: before ?? null }));
+    }
+  }
 
   const inv = card.invitation;
   if (inv) {
@@ -135,7 +162,8 @@ const answer = orbitAction(async (input: z.input<typeof answerInput>): Promise<R
       responseNote: inv.note,
       respondedAt: inv.answeredAt,
     };
-    const done = await recordResponse(admin, ctx, { response: toResponse[v.answer], note: reason, via: "personal_link" });
+    const done = await recordResponse(admin, ctx, { response: toResponse[v.answer], note: reason, via: "personal_link", comeBackOn });
+    if (!done.ok) await putBack();
     if (!done.ok) return { ok: false, error: NEEDS_MIGRATION.test(done.error) ? "That answer cannot be saved yet. Please reply to the message you were sent instead." : NOT_SAVED };
     for (const path of officePaths(v.opportunityId, link.investigatorId)) revalidatePath(path);
     return { ok: true };
@@ -145,6 +173,7 @@ const answer = orbitAction(async (input: z.input<typeof answerInput>): Promise<R
   if (card.asked) {
     if (card.asked.answer === v.answer && (card.asked.note?.trim() || null) === reason) return { ok: true };
     const done = await changeAskedAnswer(admin, { teamId: link.teamId, recipientId: card.asked.recipientId, itemId: card.asked.itemId, answer: v.answer, note: reason, personName: facts.person.name, noticeTitle: card.notice.title });
+    if (!done.ok) await putBack();
     if (!done.ok) return { ok: false, error: NOT_SAVED };
     for (const path of officePaths(v.opportunityId, link.investigatorId)) revalidatePath(path);
     return { ok: true };
@@ -153,7 +182,10 @@ const answer = orbitAction(async (input: z.input<typeof answerInput>): Promise<R
   // An answer to something nobody sent. It is theirs alone, unless it is "Interested".
   const before = card.own?.answer ?? null;
   const saved = await writeOwnAnswer(admin, { investigatorId: link.investigatorId, opportunityId: v.opportunityId, answer: v.answer, reason, outside: v.outside === true });
-  if (!saved) return { ok: false, error: NOT_SAVED };
+  if (!saved) {
+    await putBack();
+    return { ok: false, error: NOT_SAVED };
+  }
   if (v.answer === "interested" && before !== "interested") {
     try {
       const { notifyImmediate } = await import("@/lib/notifications/digest");
@@ -276,9 +308,11 @@ export async function searchListAction(input: z.input<typeof listInput>): Promis
   const opened = await openPages(OWN_ACCOUNT);
   if (!opened) return { ok: false, error: "Your pages could not be opened. Please reload and try again." };
   const today = isoToday();
-  const [facts, catalog] = await Promise.all([loadInvestigatorFacts(opened.admin, opened.link, today), loadOpenCatalog(opened.admin, today)]);
+  const plan = await readOwnPlan(opened.admin, opened.link.investigatorId, today);
+  const [read, catalog] = await Promise.all([loadInvestigatorFacts(opened.admin, opened.link, today, { back: dueBack(plan, today) }), loadOpenCatalog(opened.admin, today)]);
+  const facts = read ? withPlan(read, plan) : null;
   if (!facts || !catalog.index) return { ok: false, error: "The list of opportunities could not be read just now. Please try again." };
-  const result = searchMyOpportunities(query, { index: catalog.index, limited: catalog.limited, facts, home: homeWord(OWN_ACCOUNT), calendar, quick, order });
+  const result = searchMyOpportunities(query, { index: catalog.index, limited: catalog.limited, facts, home: homeWord(OWN_ACCOUNT), calendar: calendarOf(calendar, plan), quick, order, ...(plan.state === "ready" ? { saved: new Set(savedIds(plan)) } : {}) });
   await addNoticeUrls(opened.admin, result.rows);
   return { ok: true, result };
 }
@@ -378,6 +412,85 @@ const clearOne = orbitAction(async (input: z.input<typeof clearInput>): Promise<
 
 export async function clearLearnedAction(input: z.input<typeof clearInput>): Promise<Result | FixturesResult> {
   return clearOne(input);
+}
+
+// ---------------------------------------------------------------------------
+// The person's own plans (investigator plan, step 8)
+// ---------------------------------------------------------------------------
+
+const PLAN_NOT_SAVED = "That could not be saved. Please try again.";
+const ownNotice = z.object({ token: z.literal(OWN_ACCOUNT), opportunityId: z.string().uuid() });
+
+/** The signed-in person, on the redesigned pages. A personal link's token is refused. Nobody is told of anything written this way, and no strategist's screen changes. */
+async function openOwn() {
+  return investigatorV2On() ? openPages(OWN_ACCOUNT) : null;
+}
+
+const awayInput = z.object({ token: z.literal(OWN_ACCOUNT), week: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), away: z.boolean() });
+const away = orbitAction(async (input: z.input<typeof awayInput>): Promise<Result> => {
+  const parsed = awayInput.safeParse(input);
+  if (!parsed.success || !weeksAhead(isoToday()).includes(parsed.data.week)) return { ok: false, error: PLAN_NOT_SAVED };
+  const opened = await openOwn();
+  if (!opened) return { ok: false, error: INVALID };
+  return (await setAwayWeek(opened.admin, { investigatorId: opened.link.investigatorId, week: parsed.data.week, away: parsed.data.away })) ? { ok: true } : { ok: false, error: PLAN_NOT_SAVED };
+});
+export async function setAwayWeekAction(input: z.input<typeof awayInput>): Promise<Result | FixturesResult> {
+  return away(input);
+}
+
+const savedInput = ownNotice.extend({ saved: z.boolean() });
+const save = orbitAction(async (input: z.input<typeof savedInput>): Promise<Result> => {
+  const parsed = savedInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: PLAN_NOT_SAVED };
+  const opened = await openOwn();
+  if (!opened) return { ok: false, error: INVALID };
+  return (await setSaved(opened.admin, { investigatorId: opened.link.investigatorId, opportunityId: parsed.data.opportunityId, saved: parsed.data.saved })) ? { ok: true } : { ok: false, error: PLAN_NOT_SAVED };
+});
+export async function saveNoticeAction(input: z.input<typeof savedInput>): Promise<Result | FixturesResult> {
+  return save(input);
+}
+
+const checkInput = ownNotice.extend({ code: z.enum(CHECK_CODES), answer: z.enum(CHECK_ANSWERS).nullable() });
+const check = orbitAction(async (input: z.input<typeof checkInput>): Promise<Result> => {
+  const parsed = checkInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: PLAN_NOT_SAVED };
+  const opened = await openOwn();
+  if (!opened) return { ok: false, error: INVALID };
+  return (await setCheck(opened.admin, { investigatorId: opened.link.investigatorId, opportunityId: parsed.data.opportunityId, code: parsed.data.code, answer: parsed.data.answer })) ? { ok: true } : { ok: false, error: PLAN_NOT_SAVED };
+});
+export async function answerCheckAction(input: z.input<typeof checkInput>): Promise<Result | FixturesResult> {
+  return check(input);
+}
+
+/** Leaves something that is back put off, with no new day. The "Not now" stands as it was given, so nobody is told again. */
+const leave = orbitAction(async (input: z.input<typeof ownNotice>): Promise<Result> => {
+  const parsed = ownNotice.safeParse(input);
+  if (!parsed.success) return { ok: false, error: PLAN_NOT_SAVED };
+  const opened = await openOwn();
+  if (!opened) return { ok: false, error: INVALID };
+  const { admin, link } = opened;
+  const on = await readBringBack(admin, link.investigatorId, parsed.data.opportunityId);
+  // A day still ahead may have been shared, so it is changed with the answer and not here.
+  if (!on || on.slice(0, 10) > isoToday()) return { ok: false, error: PLAN_NOT_SAVED };
+  return (await setBringBack(admin, { investigatorId: link.investigatorId, opportunityId: parsed.data.opportunityId, on: null })) ? { ok: true } : { ok: false, error: PLAN_NOT_SAVED };
+});
+export async function leavePutOffAction(input: z.input<typeof ownNotice>): Promise<Result | FixturesResult> {
+  return leave(input);
+}
+
+/** Takes back a "Not now" or "Not for me" that nobody else was told of. An answer to a person, and "Interested", cannot be unsaid: they are changed instead. */
+const takeBack = orbitAction(async (input: z.input<typeof ownNotice>): Promise<Result> => {
+  const parsed = ownNotice.safeParse(input);
+  if (!parsed.success) return { ok: false, error: PLAN_NOT_SAVED };
+  const opened = await openOwn();
+  if (!opened) return { ok: false, error: INVALID };
+  const { admin, link } = opened;
+  if (!(await takeBackAnswer(admin, link.investigatorId, parsed.data.opportunityId))) return { ok: false, error: "That answer could not be taken back. Please try again." };
+  if (await readBringBack(admin, link.investigatorId, parsed.data.opportunityId)) await setBringBack(admin, { investigatorId: link.investigatorId, opportunityId: parsed.data.opportunityId, on: null });
+  return { ok: true };
+});
+export async function takeBackAnswerAction(input: z.input<typeof ownNotice>): Promise<Result | FixturesResult> {
+  return takeBack(input);
 }
 
 const waitingInput = z.object({ token: pagesKey, id: z.string().uuid(), answer: z.enum(["mine", "not_mine"]) });

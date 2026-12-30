@@ -50,8 +50,8 @@ export type MePursuit = {
   hasPage: boolean;
 };
 
-export type MeLater = LaterRow & { noticeUrl: string | null; hasPage: boolean };
-export type MePursuits = { office: string; pursuits: MePursuit[]; later: MeLater[] };
+export type MeLater = LaterRow & { noticeUrl: string | null; hasPage: boolean; /** When it comes back to Today, where they chose a day. */ back: string | null };
+export type MePursuits = { office: string; pursuits: MePursuit[]; later: MeLater[]; /** A day to bring something back can be chosen. */ backs: boolean };
 
 const STEPS = ["Interested", "In development", "Submitted", "Outcome"] as const;
 const AT: Partial<Record<PursuitStage, number>> = { pursuing: 1, submitted: 2, outcome: 3 };
@@ -145,7 +145,7 @@ export function buildMePursuits(facts: InvestigatorFacts, calendar: HolidayCalen
   const later = all
     .filter((c) => placeOf(c) === "later")
     .sort((a, b) => Number(a.notice.bucket === "closed") - Number(b.notice.bucket === "closed") || (answerOf(b)!.on ?? "").localeCompare(answerOf(a)!.on ?? "") || a.notice.title.localeCompare(b.notice.title))
-    .map((c) => ({ ...laterOf(c, facts), noticeUrl: c.noticeUrl, hasPage: hasPage(c) }));
+    .map((c) => ({ ...laterOf(c, facts), noticeUrl: c.noticeUrl, hasPage: hasPage(c), back: c.plan?.back && c.notice.bucket !== "closed" ? (c.plan.due ? "It is back on Today." : `It comes back to Today on ${shortDate(c.plan.back, today)}.`) : null }));
 
-  return { office, pursuits, later };
+  return { office, pursuits, later, backs: all.some((c) => c.plan) };
 }

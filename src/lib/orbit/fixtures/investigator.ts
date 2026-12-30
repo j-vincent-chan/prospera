@@ -22,7 +22,8 @@ import type { RecordAnswer } from "@/lib/orbit/investigator/me-research";
 import type { ResearchFacts } from "@/lib/orbit/investigator/research";
 import type { HolidayCalendar } from "@/lib/orbit/dates";
 import type { Order, Quick } from "@/lib/orbit/investigator/opp-order";
-import { searchMyOpportunities, type OppSearch } from "@/lib/orbit/investigator/opportunities";
+import { NO_PLAN, savedIds, type MePlan, type NoticeNote } from "@/lib/orbit/investigator/plan";
+import { searchMyOpportunities, type OppSearch, type SavedNotice } from "@/lib/orbit/investigator/opportunities";
 import { NO_DETAIL, type NoticeDetail } from "@/lib/orbit/investigator/opportunity";
 import { officeWord } from "@/lib/orbit/investigator/opportunity-load";
 import { searchOpen, type SearchResult } from "@/lib/orbit/investigator/search";
@@ -105,6 +106,43 @@ export function fixturePursuitFacts(): InvestigatorFacts {
   };
 }
 
+/**
+ * The invented person's own plans. `look` is a looking aid (`?plan=`), since
+ * fixtures mode refuses every write: "1" is a plan with something in every
+ * part, "off" a database without the tables, "unread" one that did not answer.
+ */
+export function fixturePlan(look?: string | string[]): MePlan {
+  if (look === "off") return NO_PLAN;
+  if (look === "unread") return { ...NO_PLAN, state: "unread" };
+  if (look !== "1") return { state: "ready", away: [], notes: new Map() };
+  const cards = fixtureInvestigatorFacts().cards;
+  const sent = cards.find((c) => c.invitation)!.opportunityId;
+  const found = cards.filter((c) => !c.invitation).map((c) => c.opportunityId);
+  const other = fixtureCatalog().notices.find((n) => n.bucket === "open" && !cards.some((c) => c.opportunityId === n.id))!.id;
+  const note = (over: Partial<NoticeNote>): NoticeNote => ({ savedAt: null, checks: {}, back: null, ...over });
+  return {
+    state: "ready",
+    away: ["2027-01-04", "2027-01-11"],
+    notes: new Map([
+      [sent, note({ savedAt: "2026-12-19T17:00:00Z", checks: { room: "yes", "lead:text": "yes", "trial:not_allowed": "no" } })],
+      [other, note({ savedAt: "2026-12-18T17:00:00Z" })],
+      ...(found[0] ? [[found[0], note({ back: FIXTURE_TODAY })] as const] : []),
+      ["fixture-pursuit-later", note({ back: "2027-01-20" })],
+    ]),
+  };
+}
+
+/** The found card the invented plan brings back was put off first. */
+export function fixturePlanned(facts: InvestigatorFacts, plan: MePlan): InvestigatorFacts {
+  return { ...facts, cards: facts.cards.map((c) => (plan.notes.get(c.opportunityId)?.back && !c.invitation ? { ...c, own: { answer: "not_now", reason: "After the holidays", answeredAt: "2026-12-02T17:00:00Z" } } : c)) };
+}
+
+/** What the invented person saved, as the catalog has it. */
+export function fixtureSaved(plan: MePlan): SavedNotice[] {
+  const { notices, limited } = fixtureCatalog();
+  return savedIds(plan).flatMap((id) => { const notice = notices.find((n) => n.id === id); return notice ? [{ notice, noticeUrl: null, limited: limited.has(id) }] : []; });
+}
+
 /** The invented notice's own text, as `loadNoticeDetail` gives a real one. */
 export function fixtureNoticeDetail(id: string): NoticeDetail {
   const facts = fixturePageFacts(id, { community: null, includeLeads: false });
@@ -123,7 +161,7 @@ export function fixtureSearch(token: string, query: string, home?: string): Sear
 }
 
 /** The same invented catalog, searched as the redesigned Opportunities page searches. */
-export const fixtureListSearch = (query: string, how: { quick: readonly Quick[]; order: Order; calendar: HolidayCalendar }): OppSearch => searchMyOpportunities(query, { index: fixtureIndex(), limited: new Set(Array.from(fixtureCatalog().limited.keys())), facts: fixtureInvestigatorFacts(), home: "Today", ...how });
+export const fixtureListSearch = (query: string, how: { quick: readonly Quick[]; order: Order; calendar: HolidayCalendar }): OppSearch => searchMyOpportunities(query, { index: fixtureIndex(), limited: new Set(Array.from(fixtureCatalog().limited.keys())), facts: fixtureInvestigatorFacts(), home: "Today", saved: new Set<string>(), ...how });
 
 /**
  * The invented "My research". `learned` is a looking aid: fixtures mode

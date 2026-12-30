@@ -12,10 +12,14 @@
  *     renew on NIH's R01 cycle and when that is due are `ownFunding`'s and
  *     `nextRenewal`'s, as on the office's profile of the person.
  *
+ * Weeks the person marked as away are in the calendar this is given, so
+ * every count leaves them out, and the words beside it say how many days.
+ *
  * Every bar comes with its facts in words, so the picture is never the only
  * way to them.
  */
-import { calendarDaysBetween, countOf, shortDate, workingDaysBetween, type HolidayCalendar } from "@/lib/orbit/dates";
+import { awayDaysBetween, calendarDaysBetween, countOf, shortDate, workingDaysBetween, type HolidayCalendar } from "@/lib/orbit/dates";
+import { weeksAhead, type MePlan } from "@/lib/orbit/investigator/plan";
 import type { InvestigatorFacts } from "@/lib/orbit/investigator/model";
 import { placeOf } from "@/lib/orbit/investigator/me-pursuits";
 import type { TimeFunding, TimeItem, TimeLane, TimeOpen } from "@/lib/orbit/investigator/time-layout";
@@ -37,13 +41,21 @@ const startDate = (iso: string, today: string): string => (/\d{4}$/.test(shortDa
 
 type Words = Pick<TimeItem, "due" | "start" | "sub" | "head" | "said" | "short">;
 
+/** "5 days you are away are left out." Null where none are. */
+export function awayWords(from: string, to: string, calendar: HolidayCalendar): string | null {
+  const n = awayDaysBetween(from, to, calendar);
+  return n ? `${countOf(n, "working day")} you are away ${n === 1 ? "is" : "are"} left out.` : null;
+}
+
 /** The day to start and the words for it, from a due date and the working days left. */
 function wordsFor(label: string, due: string, size: RunupSize, left: number, what: string, today: string, calendar: HolidayCalendar): Words {
   const usual = RUNUP_DAYS[size];
   const slack = left - usual;
   const by = `${label} ${shortDate(due, today)}`;
   const have = `You have ${countOf(left, "working day")}`;
-  if (slack < 0) return { due, start: null, short: true, sub: `${by} · less time than usual`, head: "Less time than usual", said: `${have}. ${what} usually takes ${usual}.` };
+  const away = awayWords(today, due, calendar);
+  const tail = away ? ` ${away}` : "";
+  if (slack < 0) return { due, start: null, short: true, sub: `${by} · less time than usual`, head: "Less time than usual", said: `${have}. ${what} usually takes ${usual}.${tail}` };
   const start = startByOf(due, size, calendar);
   const first = start <= today;
   return {
@@ -52,7 +64,7 @@ function wordsFor(label: string, due: string, size: RunupSize, left: number, wha
     short: false,
     sub: `${by} · ${first ? "start today" : `start by ${shortDate(start, today)}`}`,
     head: first ? "Start today" : `Start by ${startDate(start, today)}`,
-    said: slack ? `${have}, ${slack} more than it usually takes.` : `${have}, exactly what it usually takes.`,
+    said: `${have}, ${slack ? `${slack} more than it usually takes` : "exactly what it usually takes"}.${tail}`,
   };
 }
 
@@ -60,7 +72,7 @@ function wordsFor(label: string, due: string, size: RunupSize, left: number, wha
 const DONE = new Set(["submitted", "outcome", "parked", "closed"]);
 
 /** Pure. The opportunities, and those with no date to draw. `page` is the Today built from the same facts. */
-export function buildMeTime(facts: InvestigatorFacts, page: Pick<MeToday, "rows">, calendar: HolidayCalendar): TimeOpen {
+export function buildMeTime(facts: InvestigatorFacts, page: Pick<MeToday, "rows">, calendar: HolidayCalendar, plan?: Pick<MePlan, "state" | "away">): TimeOpen {
   const { today } = facts;
   const byId = new Map(facts.cards.map((c) => [c.opportunityId, c]));
   const items: TimeItem[] = [];
@@ -82,9 +94,11 @@ export function buildMeTime(facts: InvestigatorFacts, page: Pick<MeToday, "rows"
     }
   };
   add("waiting", page.rows.waiting.map((r) => r.id));
+  // What is back stands where it came from.
+  for (const r of page.rows.back) add(r.card.invited ? "waiting" : "found", [r.id]);
   add("found", page.rows.found.map((r) => r.id));
   add("pursuing", page.rows.answered.map((r) => r.id));
-  return { today, items, undated };
+  return { today, items, undated, ...(plan?.state === "ready" ? { weeks: weeksAhead(today).map((on) => ({ on, away: plan.away.includes(on) })) } : {}) };
 }
 
 const listOf = (a: readonly string[]): string => (a.length > 2 ? `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}` : a.join(" and "));

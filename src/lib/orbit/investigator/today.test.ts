@@ -113,9 +113,9 @@ describe("what reaches the browser", () => {
 
 describe("the sentences", () => {
   it("says who waits and what was found", () => {
-    expect(meLead({ waiting: 0, found: 0, answered: 3 }, "Research Development")).toBe("No one is waiting for an answer from you.");
-    expect(meLead({ waiting: 1, found: 2, answered: 0 }, "Research Development")).toBe("Someone is waiting for your answer. Prospera found 2 opportunities close to your work. Research Development is told only if you say you are interested.");
-    expect(meLead({ waiting: 2, found: 0, answered: 0 }, "x")).toBe("Two opportunities sent to you wait for an answer.");
+    expect(meLead({ waiting: 0, back: 0, found: 0, answered: 3 }, "Research Development")).toBe("No one is waiting for an answer from you.");
+    expect(meLead({ waiting: 1, back: 0, found: 2, answered: 0 }, "Research Development")).toBe("Someone is waiting for your answer. Prospera found 2 opportunities close to your work. Research Development is told only if you say you are interested.");
+    expect(meLead({ waiting: 2, back: 0, found: 0, answered: 0 }, "x")).toBe("Two opportunities sent to you wait for an answer.");
     expect(today([]).empty).toContain("Nothing is waiting for you.");
     expect(today([]).dateLine).toBe("Monday, December 21 · Maya Chen");
   });

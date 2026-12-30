@@ -13,7 +13,7 @@ const server = vi.hoisted(() => ({ sent: [] as unknown[], answer: { ok: true } a
 vi.mock("@/lib/orbit/record/load", () => ({ loadRecordFacts: async () => null }));
 // The page is run outside a server here, where React has no per-request cache.
 vi.mock("react", async (original) => ({ ...(await original<typeof import("react")>()), cache: (fn: unknown) => fn }));
-vi.mock("@/app/actions/orbit-investigator-actions", () => ({ answerCardAction: async (input: unknown) => (server.sent.push(input), server.answer), notMyLinkAction: async () => ({ ok: true }) }));
+vi.mock("@/app/actions/orbit-investigator-actions", () => ({ answerCheckAction: async (input: unknown) => (server.sent.push(input), server.answer), answerCardAction: async (input: unknown) => (server.sent.push(input), server.answer), notMyLinkAction: async () => ({ ok: true }) }));
 vi.mock("@/app/actions/auth", () => ({ signOut: async () => {} }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: () => {} }),
@@ -115,13 +115,38 @@ describe("the way back", () => {
 });
 
 describe("the page", () => {
-  it("lists six checks, says which are questions, offers no way to answer them, and marks Opportunities", async () => {
-    const host = await mount((await open(["opportunities", sent])) as ReactElement);
+  it("lists six checks, says which are questions, and marks Opportunities; without their plans kept there is no way to answer them", async () => {
+    const host = await mount((await open(["opportunities", sent], { plan: "off" })) as ReactElement);
     expect(host.querySelectorAll("[data-check]")).toHaveLength(6);
     expect(host.querySelector('[data-check="room"]')!.getAttribute("data-status")).toBe("yours");
     expect(host.querySelectorAll("[data-check] button")).toHaveLength(0);
     expect(host.querySelector('nav[aria-label="Primary"] a[aria-current="page"]')!.textContent).toBe("Opportunities");
     expect(host.textContent).toContain("Opening this page tells no one.");
+  });
+
+  it("takes yes or no on a question, for them alone, and nothing on what is settled", async () => {
+    const host = await mount((await open(["opportunities", sent])) as ReactElement);
+    const room = host.querySelector('[data-check="room"]')!;
+    await press(button(room, "Yes"));
+    expect(server.sent).toEqual([{ token: "me", opportunityId: sent, code: "room", answer: "yes" }]);
+    for (const c of Array.from(host.querySelectorAll('[data-check]:not([data-status="yours"])'))) expect(c.querySelectorAll("button")).toHaveLength(0);
+    expect(host.textContent).toContain("only you see what you say");
+  });
+
+  it("asks for a day only with “Not now”, says who will see it, and sends it with the answer", async () => {
+    const host = await mount((await open(["opportunities", sent], { a: "not_now" })) as ReactElement);
+    const at = () => host.querySelector<HTMLInputElement>('input[type="date"]')!;
+    const first = at().min;
+    expect(host.textContent).toMatch(/will see this day with your answer\. No email is sent\./);
+    const type = (v: string) => act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(at(), v); at().dispatchEvent(new Event("input", { bubbles: true })); });
+    await type("2026-12-01");
+    expect((button(host, "Send my answer") as HTMLButtonElement).disabled).toBe(true);
+    await press(button(host, "Interested"));
+    expect(host.querySelector('input[type="date"]')).toBeNull();
+    await press(button(host, "Not now"));
+    await type(first);
+    await press(button(host, "Send my answer"));
+    expect(server.sent).toEqual([expect.objectContaining({ answer: "not_now", bringBackOn: first })]);
   });
 
   it("keeps the reason and “outside my work” on something nobody sent", async () => {

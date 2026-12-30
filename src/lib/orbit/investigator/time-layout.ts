@@ -32,7 +32,7 @@ export type TimeItem = {
   /** "You have 33 working days, 3 more than it usually takes." */
   said: string;
 };
-export type TimeOpen = { today: string; items: TimeItem[]; undated: Array<{ id: string; lane: TimeLane; title: string; href: string; said: string }> };
+export type TimeOpen = { today: string; items: TimeItem[]; undated: Array<{ id: string; lane: TimeLane; title: string; href: string; said: string }>; /** The weeks that can be marked away, by their Monday. Absent where that is not kept. */ weeks?: Array<{ on: string; away: boolean }> };
 export type TimeFunding = { items: TimeItem[]; note: string | null };
 
 export type TimeSpan = "weeks" | "months";
@@ -48,6 +48,8 @@ export type Placed = { item: TimeItem; row: number; /** Where the bar starts and
 export type TimeLayout = {
   columns: Array<{ label: string; x: number }>;
   today: number;
+  /** Where the weeks away stand in the window. */
+  away: Array<{ from: number; to: number }>;
   lanes: Record<TimeLane, { placed: Placed[]; rows: number }>;
   /** Those that start after the window. */
   later: TimeItem[];
@@ -66,7 +68,7 @@ function windowOf(span: TimeSpan, today: string): { from: string; to: string; co
 }
 
 /** Pure. */
-export function layoutTime(items: readonly TimeItem[], today: string, span: TimeSpan): TimeLayout {
+export function layoutTime(items: readonly TimeItem[], today: string, span: TimeSpan, away: readonly string[] = []): TimeLayout {
   const w = windowOf(span, today);
   const days = calendarDaysBetween(w.from, w.to);
   const at = (iso: string) => Math.min(1, Math.max(0, calendarDaysBetween(w.from, iso) / days));
@@ -92,7 +94,7 @@ export function layoutTime(items: readonly TimeItem[], today: string, span: Time
     for (const item of mine.filter((i) => i.kind === "grant" || i.kind === "shared")) lanes[lane].placed.push({ item, row: rows++, from: at(today), to: item.due ? at(item.due) : 1, ends: item.due != null && item.due < w.to, label: at(today) });
     lanes[lane].rows = rows;
   }
-  return { columns: w.columns.map((c) => ({ label: c.label, x: at(c.on) })), today: at(today), lanes, later };
+  return { columns: w.columns.map((c) => ({ label: c.label, x: at(c.on) })), today: at(today), away: away.filter((on) => on < w.to && addDays(on, 7) > w.from).map((on) => ({ from: at(on), to: at(addDays(on, 7)) })), lanes, later };
 }
 
 /** Pure. What the panel opens on: the one to start first. One with less time than usual comes before any other. */

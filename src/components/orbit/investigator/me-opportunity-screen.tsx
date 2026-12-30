@@ -2,9 +2,13 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { answerCheckAction } from "@/app/actions/orbit-investigator-actions";
 import { Choices } from "@/components/orbit/investigator/decision-screen";
+import { LeavePutOff, SaveButton, TakeBack } from "@/components/orbit/investigator/me-plan";
 import { ARCS, DatesSection, FactStrip, heading, WantsSection } from "@/components/orbit/opportunity/notice-view";
 import { button, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
+import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
+import { CHECK_ANSWERS } from "@/lib/orbit/investigator/plan";
 import type { Answer, Card } from "@/lib/orbit/investigator/model";
 import type { MeCheck, MeCheckStatus, MeOpportunity } from "@/lib/orbit/investigator/opportunity";
 import { type FROM_LIST, type FROM_PURSUITS, OWN_ACCOUNT, investigatorPath, OWN_OPPORTUNITIES_HREF, OWN_PAGES_HREF } from "@/lib/orbit/links/paths";
@@ -15,8 +19,8 @@ import { cn } from "@/lib/utils/cn";
  * it worth your time, on what grounds, and what do you say to it.
  *
  * The server decides everything shown (`buildMeOpportunity`). A question
- * only the person can answer is listed as a question; answering it here
- * comes later. Opening the page writes nothing, and an answer chosen in the
+ * only the person can answer is listed as a question, and where their plans
+ * are kept they answer it here for themselves. Opening the page writes nothing, and an answer chosen in the
  * brief arrives chosen and not sent.
  */
 const label = cn(overline, "text-orbit-muted");
@@ -33,7 +37,7 @@ function Ring({ page }: { page: MeOpportunity }) {
         Is it worth your time?
       </h2>
       <div className="relative w-full max-w-[338px] self-center">
-        <svg role="img" aria-label={`${page.settled} of 6 settled. ${page.checks.map((c) => `${c.label}, ${WORD[c.status].toLowerCase()}`).join(". ")}.`} viewBox="0 0 340 226" fill="none" className="block h-auto w-full">
+        <svg role="img" aria-label={`${page.settled} of 6 settled. ${page.checks.map((c) => `${c.label}, ${wordOf(c).toLowerCase()}`).join(". ")}.`} viewBox="0 0 340 226" fill="none" className="block h-auto w-full">
           {ARCS.map((a, i) => {
             const c = page.checks[i]!;
             return (
@@ -68,13 +72,32 @@ function CheckMark({ status }: { status: MeCheckStatus }) {
   );
 }
 
-function Checks({ checks }: { checks: readonly MeCheck[] }) {
+/** What stands beside a check: the person's own word where they gave one. */
+const wordOf = (c: MeCheck): string => (c.ask?.mine ? `You said ${c.ask.mine}` : WORD[c.status]);
+
+/** Yes and no, for the person alone. Pressing the one that is on takes it away. */
+function Ask({ id, check }: { id: string; check: MeCheck & { ask: NonNullable<MeCheck["ask"]> } }) {
+  const { pending, write } = useOrbitWrite();
+  const { code, mine } = check.ask;
+  return (
+    <div role="group" aria-label={`Your answer: ${check.label}`} className="mt-3 flex flex-wrap gap-2">
+      {CHECK_ANSWERS.map((a) => (
+        <button key={a} type="button" aria-pressed={mine === a} disabled={pending} onClick={() => write(() => answerCheckAction({ token: OWN_ACCOUNT, opportunityId: id, code, answer: mine === a ? null : a }), () => null)} className={cn(button, "min-w-[84px]", mine === a && "bg-orbit-raised ring-2 ring-orbit-ink")}>
+          {mine === a ? <span aria-hidden="true">✓</span> : null}
+          {a === "yes" ? "Yes" : "No"}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Checks({ checks, id }: { checks: readonly MeCheck[]; id: string }) {
   return (
     <section aria-labelledby="me-checks" className="flex flex-col">
       <h2 id="me-checks" className={heading}>
         Six checks
       </h2>
-      <p className="pb-4 pt-1 text-[15px] text-orbit-muted">Prospera fills in what the notice and your record settle. The rest only you know. There is nowhere to answer those here yet.</p>
+      <p className="pb-4 pt-1 text-[15px] text-orbit-muted">Prospera fills in what the notice and your record settle. The rest only you know.{checks.some((c) => c.ask) ? " Answer them here if it helps you decide: only you see what you say." : ""}</p>
       <ul className="flex flex-col border-b border-orbit-rule">
         {checks.map((c) => (
           <li key={c.key} data-check={c.key} data-status={c.status} className="flex gap-3.5 border-t border-orbit-rule py-4">
@@ -82,7 +105,7 @@ function Checks({ checks }: { checks: readonly MeCheck[] }) {
             <div className="min-w-0">
               <h3 className="flex flex-wrap items-baseline gap-x-3.5 text-[16px] font-semibold text-orbit-ink">
                 {c.label}
-                <span className={cn("text-[14px] font-medium", TEXT[c.status])}>{WORD[c.status]}</span>
+                <span className={cn("text-[14px] font-medium", TEXT[c.status])}>{wordOf(c)}</span>
               </h3>
               <p className="mt-0.5 text-[15.5px] leading-[1.5] text-orbit-text">{c.text}</p>
               {c.quote ? (
@@ -90,6 +113,7 @@ function Checks({ checks }: { checks: readonly MeCheck[] }) {
                   “{c.quote}”<span className={cn(label, "mt-1 block")}>The notice’s own words</span>
                 </blockquote>
               ) : null}
+              {c.ask ? <Ask id={id} check={{ ...c, ask: c.ask }} /> : null}
             </div>
           </li>
         ))}
@@ -140,11 +164,14 @@ function AnswerPanel({ card, token, picked }: { card: Card; token: string; picke
             {card.answer?.said ?? "Saved."}
           </p>
           {card.answer?.reason ? <p className="mt-1 text-[14.5px] text-orbit-text">Your reason: “{card.answer.reason}”</p> : null}
+          {card.plan?.backSaid ? <p className="mt-1 text-[14.5px] text-orbit-text">{card.plan.backSaid}</p> : null}
           {card.answer ? (
             <button type="button" onClick={() => setOpen(true)} className={cn(button, "mt-3 w-full")}>
               Change my answer
             </button>
           ) : null}
+          {card.plan?.due ? <LeavePutOff card={card} onDone={() => {}} className="mt-2 w-full" /> : null}
+          <TakeBack card={card} onDone={() => setOpen(true)} />
         </div>
       )}
       <p className="mt-4 border-t border-orbit-rule pt-3 text-[13.5px] text-orbit-muted">Opening this page tells no one.</p>
@@ -161,11 +188,14 @@ export function MeOpportunityScreen({ token, page, picked = null, from = null }:
         <Link href={back.href} className={quiet}>
           <span aria-hidden="true">←</span> {back.word}
         </Link>
-        {card.noticeUrl ? (
-          <a href={card.noticeUrl} target="_blank" rel="noopener noreferrer" className={quiet}>
-            View the notice<span className="sr-only"> (opens the sponsor’s page in a new tab)</span>
-          </a>
-        ) : null}
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          {card.noticeUrl ? (
+            <a href={card.noticeUrl} target="_blank" rel="noopener noreferrer" className={quiet}>
+              View the notice<span className="sr-only"> (opens the sponsor’s page in a new tab)</span>
+            </a>
+          ) : null}
+          {card.plan ? <SaveButton id={card.id} title={card.title} saved={card.plan.saved} /> : null}
+        </div>
       </div>
 
       <header className="grid gap-x-12 gap-y-7 pb-7 pt-3 min-[1101px]:grid-cols-[minmax(0,1fr)_minmax(320px,380px)]">
@@ -199,7 +229,7 @@ export function MeOpportunityScreen({ token, page, picked = null, from = null }:
 
       <div className="grid gap-x-12 gap-y-12 pt-12 min-[1101px]:grid-cols-[minmax(0,1fr)_minmax(320px,380px)]">
         <div className="flex min-w-0 flex-col gap-12">
-          <Checks checks={page.checks} />
+          <Checks checks={page.checks} id={card.id} />
           <Records cited={page.cited} asks={page.topics.length > 0 || page.turnedAway.length > 0} />
           {/* These two are the strategists' own drawings and bring their space above with them. */}
           <div className="-mt-12 empty:hidden">

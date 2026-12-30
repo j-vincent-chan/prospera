@@ -81,7 +81,7 @@ describe("Pursuits", () => {
   });
 
   it("says so when there is nothing yet", async () => {
-    const host = await mount(<MePursuitsScreen page={{ office: "Research Development", pursuits: [], later: [] }} />);
+    const host = await mount(<MePursuitsScreen page={{ office: "Research Development", pursuits: [], later: [], backs: false }} />);
     expect(host.textContent).toContain("Nothing yet.");
     expect(host.querySelector("a")!.getAttribute("href")).toBe("/orbit/me/opportunities");
   });
