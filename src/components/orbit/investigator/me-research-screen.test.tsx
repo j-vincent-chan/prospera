@@ -1,8 +1,8 @@
 /**
  * @vitest-environment jsdom
  *
- * My research as it is used: read against an opportunity, by theme, and as
- * the plain page for someone with no record. Everyone here is invented.
+ * My research as it is used: its four sections, read against an opportunity,
+ * by theme, and as the plain page for someone with no record. Everyone here is invented.
  */
 import { act, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
@@ -11,8 +11,12 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 vi.mock("@/lib/orbit/record/load", () => ({ loadRecordFacts: async () => null }));
 vi.mock("react", async (original) => ({ ...(await original<typeof import("react")>()), cache: (fn: unknown) => fn }));
 vi.mock("@/app/actions/orbit-investigator-actions", () => ({ addDirectionAction: async () => ({ ok: true }), clearLearnedAction: async () => ({ ok: true }), removeDirectionAction: async () => ({ ok: true }), shareDirectionAction: async () => ({ ok: true }), setBriefCadenceAction: async () => ({ ok: true }) }));
+const world = vi.hoisted(() => ({ replaced: [] as string[], maps: [] as unknown[][] }));
+// The map is read on the server, by code a browser test cannot load. What it answers is tested with it (`connections/load.test.ts`).
+vi.mock("@/lib/orbit/connections/load", () => ({ loadOwnConnections: async (...asked: unknown[]) => (world.maps.push(asked), null) }));
+vi.mock("@/app/actions/orbit-own-connections-actions", () => ({ loadOwnPairEvidenceAction: async () => ({ ok: false, error: "not asked here" }) }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: () => {} }),
+  useRouter: () => ({ refresh: () => {}, replace: (to: string) => void world.replaced.push(to) }),
   notFound: () => {
     throw new Error("NOT_FOUND");
   },
@@ -29,6 +33,9 @@ const open = (searchParams: Record<string, string> = {}) => OwnPages({ params: {
 beforeEach(() => {
   vi.stubEnv("ORBIT_FIXTURES", "1");
   vi.stubEnv("ORBIT_FIXTURES_INTERFACE", "orbit");
+  world.replaced = [];
+  world.maps = [];
+  window.history.replaceState(null, "", "/");
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -68,25 +75,66 @@ describe("My research", () => {
     expect(host.querySelectorAll("[data-cited]")).toHaveLength(0);
   });
 
-  it("a theme picks out its papers above and lists only them below, and takes the place of a chosen opportunity", async () => {
+  it("opens on Overview, with the profile's sections as tabs and no Opportunities tab", async () => {
     const host = await mount(await open());
-    const select = host.querySelector<HTMLSelectElement>("[data-against]")!;
-    await choose(select, select.options[1]!.value);
-    const theme = host.querySelector("[data-theme] button")!;
+    expect(Array.from(host.querySelectorAll('[role="tab"]'), (t) => t.textContent)).toEqual(["Overview", "Research", "Funding and trials", "Connections"]);
+    expect(host.querySelector('[role="tabpanel"]')!.getAttribute("data-tab")).toBe("overview");
+    expect(host.querySelector('[data-header="full"] h1')!.textContent).toContain("Maya Chen");
+    for (const h of ["Is this yours?", "Your career so far", "Where your work is heading", "Background", "Where I’m headed", "How often the brief comes"]) expect(host.textContent, h).toContain(h);
+    expect(host.textContent).not.toMatch(/Prospera’s reading|Why now|Ask first|What to raise/);
+  });
+
+  it("a key fact opens its section, and the address then names it", async () => {
+    const host = await mount(await open());
+    await press(host.querySelector('[data-fact="runs"]')!);
+    expect(host.querySelector('[role="tabpanel"]')!.getAttribute("data-tab")).toBe("funding");
+    expect(window.location.search).toBe("?tab=funding");
+    expect(host.querySelector('[data-header="compact"]')).not.toBeNull();
+    for (const h of ["When the grants end", "Your own grants", "Programs you help run", "NIH awards", "Your part", "Clinical trials"]) expect(host.textContent, h).toContain(h);
+    expect(host.querySelector('[data-note="bridge"]')).toBeNull();
+    await press(host.querySelector("#me-tab-overview")!);
+    expect(window.location.search).toBe("");
+  });
+
+  it("?tab= opens that section, and an unknown one opens Overview", async () => {
+    expect((await mount(await open({ tab: "funding" }))).querySelector('[role="tabpanel"]')!.getAttribute("data-tab")).toBe("funding");
+    expect((await mount(await open({ tab: "opportunities" }))).querySelector('[role="tabpanel"]')!.getAttribute("data-tab")).toBe("overview");
+  });
+
+  it("Research is the themes and the papers, in words that speak to the person", async () => {
+    const host = await mount(await open({ tab: "research" }));
+    await act(async () => void (await import("@/components/orbit/people/person-research")));
+    await act(async () => {});
+    for (const h of ["Themes over time", "Behind your opportunities", "papers you led", "Your part", "Helped find:"]) expect(host.textContent, h).toContain(h);
+    const theme = host.querySelector("[data-theme-row] button")!;
     await press(theme);
     expect(theme.getAttribute("aria-pressed")).toBe("true");
-    expect([select.value, host.querySelectorAll("[data-cited]").length]).toEqual(["", 0]);
     await press(host.querySelector('[data-set="all"]')!);
-    const count = theme.querySelector("span span.font-orbit-mono")!.firstChild!.textContent;
-    expect(host.querySelector("[data-papers-status]")!.textContent).toContain(`of ${count} papers in`);
-    await press(theme);
-    expect(theme.getAttribute("aria-pressed")).toBe("false");
+    expect(host.querySelector("[data-papers-status]")!.textContent).toMatch(/of \d+ papers in/);
+  });
+
+  it("Connections is read only once it is opened, by asking for the page with that section named", async () => {
+    const host = await mount(await open());
+    expect(world.replaced).toEqual([]);
+    await press(host.querySelector("#me-tab-connections")!);
+    expect(host.querySelector('[data-map="reading"]')).not.toBeNull();
+    expect(world.replaced).toEqual(["/?tab=connections"]);
+    expect(world.maps).toEqual([]);
+    // Asked for with the section named, the map is read, for the person alone. Here it could not be, and the page says so.
+    const again = await mount(await open({ tab: "connections" }));
+    expect(world.maps).toHaveLength(1);
+    expect(again.querySelector('[data-map="unread"]')!.textContent).toContain("could not be read just now");
+    // Someone with no record has no section to open, so nothing is read for them.
+    await open({ tab: "connections", record: "none" });
+    expect(world.maps).toHaveLength(1);
   });
 
   it("speaks to the person, and never as the office does", async () => {
-    const host = await mount(await open());
-    expect(host.textContent).toContain("Your own grants");
-    expect(host.textContent).not.toMatch(/Maya|Their part|Read these first|Supports:|close fit|stored answer/);
+    for (const tab of ["overview", "funding"]) {
+      const host = await mount(await open({ tab }));
+      expect(host.textContent, tab).toContain("Your own grants");
+      expect(host.textContent!.replace("Maya Chen", ""), tab).not.toMatch(/Maya|Their part|Read these first|Supports:|close fit|stored answer|helps run|Ask about/);
+    }
   });
 
   it.each([["none", "no research record for you yet"], ["unread", "could not be read just now"]])("?record=%s still shows where they are headed and the brief", async (record, said) => {

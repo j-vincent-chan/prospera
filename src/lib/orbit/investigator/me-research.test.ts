@@ -29,9 +29,12 @@ import { fixtureCorrections } from "@/lib/orbit/fixtures/record";
 import { fixtureResearch } from "@/lib/orbit/fixtures/research";
 import { buildInvestigatorPage } from "@/lib/orbit/investigator/model";
 import { buildMeResearch, litWords, type RecordAnswer } from "@/lib/orbit/investigator/me-research";
+import { ME_TABS, meTabOf } from "@/lib/orbit/investigator/me-tabs";
 import { loadMeRecord } from "@/lib/orbit/investigator/me-research-load";
 import { opportunityPath } from "@/lib/orbit/links/paths";
 import { buildCareer } from "@/lib/orbit/people/career";
+import { buildDirection } from "@/lib/orbit/people/direction";
+import { buildFunding } from "@/lib/orbit/people/funding";
 import { buildPapers, type ListedNotice } from "@/lib/orbit/people/papers";
 import { withProfileColors } from "@/lib/orbit/people/profile-colors";
 import { buildResearch, type ResearchRecord } from "@/lib/orbit/people/research";
@@ -47,7 +50,7 @@ const mine = (record: ResearchRecord) => buildMeResearch({ facts: fixtureResearc
 function office(record: ResearchRecord) {
   const view = buildResearch({ id: MAYA, name: "Maya Chen", today: FIXTURE_TODAY, record: withProfileColors(record) });
   const listed: ListedNotice[] = Array.from(fixtureStoredDetails(MAYA)).map(([id, d]) => ({ opportunityId: id, title: id, href: `/orbit/${id}`, pmids: d.pmids, awards: d.awards, trials: d.trials }));
-  return { view, papers: buildPapers({ research: view, listed, firstName: "Maya" }), career: buildCareer({ research: view, listed, offered: [], firstName: "Maya", today: FIXTURE_TODAY }) };
+  return { view, papers: buildPapers({ research: view, listed, firstName: "Maya" }), career: buildCareer({ research: view, listed, offered: [], firstName: "Maya", today: FIXTURE_TODAY }), funding: buildFunding({ research: view, listed, firstName: "Maya", today: FIXTURE_TODAY }), direction: buildDirection({ research: view, firstName: "Maya", today: FIXTURE_TODAY }) };
 }
 
 beforeEach(() => void Object.assign(world, { on: true, asked: [], fail: false }));
@@ -67,11 +70,38 @@ describe("the same counts as the office's profile", () => {
     expect(r.career.papers).toEqual(theirs.career.papers);
     expect(r.career.lanes.map((l) => [l.id, l.bars])).toEqual(theirs.career.lanes.map((l) => [l.id, l.bars]));
     expect(r.career.list).toEqual(theirs.career.list);
-    expect(r.themes.map((t) => [t.name, t.papers])).toEqual(theirs.view.research.rows.map((t) => [t.name, t.papers]));
+    // The same themes and the same ring.
+    expect(r.themes.rows).toEqual(theirs.view.research.rows);
+    expect(r.themes.who).toEqual(theirs.view.research.who);
+    expect({ ...r.fingerprint, id: MAYA }).toEqual(theirs.view.fingerprint);
+    // The same chart of when the grants end, the same awards and the same studies.
+    const bars = (f: typeof r.funding) => f.chart && { own: f.chart.own.map((b) => [b.key, b.x, b.gold, b.gapX, b.note]), shared: f.chart.shared.map((b) => [b.key, b.x, b.note]), mark: f.chart.mark, years: f.chart.years };
+    expect(bars(r.funding)).toEqual(bars(theirs.funding));
+    const rows = (f: typeof r.funding) => [f.awards.rows?.map((a) => [a.key, a.part, a.years, a.ends, a.tone]), f.trials.rows?.map((t) => [t.nct, t.kind, t.years, t.status])];
+    expect(rows(r.funding)).toEqual(rows(theirs.funding));
+    // The same counts of where the work is heading.
+    const cards = (d: typeof r.direction) => d && [...d.themes, d.led].map((c) => [c.key, c.word, c.bars]);
+    expect(cards(r.direction)).toEqual(cards(theirs.direction));
+    expect(r.background).toEqual({ education: theirs.view.summary.education, worksOn: theirs.view.summary.worksOn });
   });
 
-  it("each theme's bars add up to its papers", () => {
-    for (const t of mine(maya(600)).record!.themes) expect(t.bars.reduce((a, b) => a + b, 0), t.name).toBe(t.papers);
+  it("the key facts are counted from the same record, and each opens the section it came from", () => {
+    const r = mine(maya()).record!;
+    const theirs = office(maya());
+    const counted = theirs.papers.rows.filter((p) => !p.note);
+    const fact = (id: string) => r.facts.find((f) => f.id === id)!;
+    expect([fact("papers").value, fact("led").value]).toEqual([String(counted.length), String(counted.filter((p) => p.led).length)]);
+    expect([fact("awards").value, fact("studies").value]).toEqual([String(theirs.view.grants.rows!.length), String(theirs.view.trials.rows!.length)]);
+    // The one grant of their own ends within a year, so the month is gold, as its bar is.
+    expect([fact("runs").value, fact("runs").gold]).toEqual(["Aug 2027", true]);
+    expect(r.facts.map((f) => f.tab)).toEqual(["research", "research", "funding", "funding", "funding"]);
+    const few = buildMeResearch({ facts: fixtureResearchFacts(), answer: fixtureMeRecord("few") }).record!;
+    expect(few.facts.find((f) => f.id === "awards")!.value).toBe("Not loaded yet");
+  });
+
+  it("has the profile's sections without Opportunities, and an address names one", () => {
+    expect(ME_TABS.map(([, word]) => word)).toEqual(["Overview", "Research", "Funding and trials", "Connections"]);
+    expect([meTabOf("funding"), meTabOf("opportunities"), meTabOf(undefined), meTabOf(["research"])]).toEqual(["funding", "overview", "overview", "overview"]);
   });
 });
 
@@ -107,10 +137,20 @@ describe("read against an opportunity", () => {
 
 describe("what it never says", () => {
   it("no fit, score or gap, no one else's name, nothing addressed to the office, and no id of the person's", () => {
-    const text = JSON.stringify(mine(maya()));
-    expect(text).not.toMatch(/"tier"|"score"|"gap"|close fit|worth checking|possible lead|stored answer|"why"|recommended/i);
+    const me = mine(maya());
+    // Their own name heads their own page, and is said nowhere else.
+    expect(me.name).toBe("Maya Chen");
+    const text = JSON.stringify({ ...me, name: "" });
+    // "gap" here is only ever the time between a grant ending and its renewal starting.
+    expect(text).not.toMatch(/"tier"|"score"|"gap":"|close fit|worth checking|possible lead|stored answer|"why"|recommended/i);
     for (const p of FIXTURE_PEOPLE) expect(text, p.name).not.toContain(p.name);
-    expect(text).not.toMatch(/Maya|\btheir own\b|this person/);
+    expect(text).not.toMatch(/Maya|\btheir own\b|this person|helps run|Ask about|bridge/);
+    expect(me.record!.funding.notes.map((n) => n.id)).toEqual(["gap", "unseen"]);
+    expect(me.record!.funding.sentence).toBe("The grant that pays for your own research ends within 9 months, on August 31, 2027.");
+    expect(me.record!.funding.shared).toBe("A program you help run lasts to 2030.");
+    expect(me.record!.direction!.heading).toBe("Where your work is heading");
+    expect(me.record!.direction!.led.text).toMatch(/^You led /);
+    expect(me.record!.who.brief!.from).toBe("From your UCSF profile");
     expect(text).not.toContain(MAYA);
     expect(text).not.toContain("/orbit/opportunities");
   });
@@ -143,7 +183,10 @@ describe("someone with little or nothing on record", () => {
   it("an empty record says so", () => {
     const me = mine({ ...maya(), themes: [], papers: [], grants: [], trials: [] });
     expect(me.lead).toBe("No paper, grant or study of yours is on file.");
-    expect(me.record!.themes).toEqual([]);
+    expect(me.record!.themes.rows).toEqual([]);
+    expect(me.record!.themes.sentence).toBe("No paper of yours is on file, so there is nothing to group into themes.");
+    expect(me.record!.funding.awards.line).toBe("No NIH award on record.");
+    expect(me.record!.direction).toBeNull();
   });
 });
 

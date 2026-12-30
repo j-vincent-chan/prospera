@@ -16,10 +16,12 @@ export const OWN_PAGES_HREF = "/orbit/me";
 
 /** Where an account allowed to looks at any investigator's pages (`investigator/view-as.ts`). */
 export const VIEW_AS_HREF = "/orbit/as";
-/** What stands in a token's place there. It opens nothing: no action accepts this shape, so nothing can be answered from those pages. */
+/** What stands in a token's place there. It opens nothing: no action that saves anything accepts this shape, so nothing can be answered from those pages. */
 const VIEW_AS_PREFIX = "as/";
 export const viewAsToken = (investigatorId: string): string => `${VIEW_AS_PREFIX}${investigatorId}`;
 export const isViewAs = (token: string): boolean => token.startsWith(VIEW_AS_PREFIX);
+/** Whose pages are being looked at, or null where the token is not of that kind. It says who, and proves nothing: the server checks who is asking. */
+export const viewAsId = (token: string): string | null => (isViewAs(token) ? token.slice(VIEW_AS_PREFIX.length) : null);
 
 /** The address a token opens, or the signed-in person's own pages, or the pages of the person being looked at. */
 export const linkPath = (token: string): string => (token === OWN_ACCOUNT ? OWN_PAGES_HREF : isViewAs(token) ? `/orbit/${token}` : `/i/${token}`);

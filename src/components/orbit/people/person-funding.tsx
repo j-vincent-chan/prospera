@@ -78,7 +78,7 @@ function Bars({ chart, bars, kind }: { chart: Chart; bars: FundingBar[]; kind: "
  * bars and lines are hidden from a screen reader, which reads the rows.
  * `buildFunding` works out every position; this only draws them.
  */
-function FundingChart({ chart, firstName }: { chart: Chart; firstName: string }) {
+function FundingChart({ chart, firstName, you }: { chart: Chart; firstName: string; you: boolean }) {
   return (
     <div data-funding-chart className="flex flex-col">
       <div aria-hidden="true" className={cn(ROW, "border-b border-orbit-rule")}>
@@ -96,7 +96,7 @@ function FundingChart({ chart, firstName }: { chart: Chart; firstName: string })
 
       <section aria-labelledby="funding-own" data-group="own" className="flex flex-col">
         <WordRow chart={chart}>
-          <h3 id="funding-own" className={groupWord}>{`${firstName}’s own grants`}</h3>
+          <h3 id="funding-own" className={groupWord}>{you ? "Your own grants" : `${firstName}’s own grants`}</h3>
         </WordRow>
         {chart.own.length ? (
           <Bars chart={chart} bars={chart.own} kind="own" />
@@ -112,7 +112,7 @@ function FundingChart({ chart, firstName }: { chart: Chart; firstName: string })
       {chart.shared.length ? (
         <section aria-labelledby="funding-shared" data-group="shared" className="flex flex-col">
           <WordRow chart={chart}>
-            <h3 id="funding-shared" className={groupWord}>{`Programs ${firstName} helps run`}</h3>
+            <h3 id="funding-shared" className={groupWord}>{you ? "Programs you help run" : `Programs ${firstName} helps run`}</h3>
           </WordRow>
           <Bars chart={chart} bars={chart.shared} kind="shared" />
         </section>
@@ -142,7 +142,7 @@ function FundingChart({ chart, firstName }: { chart: Chart; firstName: string })
         {chart.legend.shared ? (
           <span className="inline-flex items-center gap-2">
             <span aria-hidden="true" className="h-[10px] w-[18px] rounded-[2px] border border-orbit-blue/40 bg-orbit-blue/20" />
-            A shared program, kept apart from their own grants
+            A shared program, kept apart from {you ? "your" : "their"} own grants
           </span>
         ) : null}
       </p>
@@ -167,8 +167,10 @@ const outside = { target: "_blank", rel: "noopener noreferrer" } as const;
  * award or a trial says "Supports" only where the stored answer for a notice
  * in the person's list cites it by number.
  */
-export function PersonFunding({ funding, firstName }: { funding: FundingView; firstName: string }) {
+export function PersonFunding({ funding, firstName, you = false }: { funding: FundingView; firstName: string; /** The page is the person's own: the words speak to them, and `firstName` is not used. */ you?: boolean }) {
   const { chart, notes, awards, trials } = funding;
+  const part = you ? "Your part" : "Their part";
+  const lead = you ? "Helped find" : "Supports";
   return (
     <div className="flex flex-col gap-[clamp(32px,4.4vw,56px)]" data-funding>
       <section aria-labelledby="profile-funding" className="flex flex-col gap-4">
@@ -179,7 +181,7 @@ export function PersonFunding({ funding, firstName }: { funding: FundingView; fi
           {funding.sentence}
           {funding.shared ? ` ${funding.shared}` : ""}
         </p>
-        {chart ? <FundingChart chart={chart} firstName={firstName} /> : null}
+        {chart ? <FundingChart chart={chart} firstName={firstName} you={you} /> : null}
         {notes.length ? (
           <div data-funding-notes className={cn("grid gap-x-10 gap-y-5 rounded-[12px] bg-orbit-raised px-[clamp(18px,3vw,28px)] py-[clamp(18px,2.4vw,24px)]", NOTE_COLUMNS[notes.length])}>
             {notes.map((n) => (
@@ -201,7 +203,7 @@ export function PersonFunding({ funding, firstName }: { funding: FundingView; fi
           <table role="table" className="w-full border-separate border-spacing-0 max-[900px]:block">
             <thead role="rowgroup" className="max-[900px]:hidden">
               <tr role="row">
-                {["Award", "Their part", "Funded", "End date"].map((h) => (
+                {["Award", part, "Funded", "End date"].map((h) => (
                   <th key={h} role="columnheader" scope="col" className={columnHead}>
                     {h}
                   </th>
@@ -226,10 +228,10 @@ export function PersonFunding({ funding, firstName }: { funding: FundingView; fi
                           {r.corrected}
                         </span>
                       ) : null}
-                      <SupportsLine row={r} />
+                      <SupportsLine row={r} lead={lead} />
                     </span>
                   </td>
-                  <td role="cell" data-l="Their part" className={cn(td, cellLabel, "text-orbit-text")}>
+                  <td role="cell" data-l={part} className={cn(td, cellLabel, "text-orbit-text")}>
                     {r.part}
                   </td>
                   <td role="cell" data-l="Funded" className={cn(td, cellLabel, "text-orbit-text")}>
@@ -282,7 +284,7 @@ export function PersonFunding({ funding, firstName }: { funding: FundingView; fi
                           {r.corrected}
                         </span>
                       ) : null}
-                      <SupportsLine row={r} />
+                      <SupportsLine row={r} lead={lead} />
                     </span>
                   </td>
                   <td role="cell" data-l="Kind" className={cn(td, cellLabel, "text-orbit-text")}>

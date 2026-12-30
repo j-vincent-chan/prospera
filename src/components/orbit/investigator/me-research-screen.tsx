@@ -2,238 +2,312 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { lazy, Suspense, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { OwnConnections } from "@/components/orbit/investigator/me-connections";
 import { BriefCadence } from "@/components/orbit/investigator/brief-cadence";
 import { DirectionsPart, LearnedPart } from "@/components/orbit/investigator/research-parts";
 import { WaitingPapers } from "@/components/orbit/investigator/waiting-papers";
 import { overline, quiet } from "@/components/orbit/opportunity/styles";
 import { CareerDrawing, CareerList, type CareerWords } from "@/components/orbit/people/career-drawing";
-import { Papers, type PaperWords } from "@/components/orbit/people/paper-list";
-import { SupportsLine } from "@/components/orbit/people/profile-parts";
-import type { MeResearch, MeTheme } from "@/lib/orbit/investigator/me-research";
+import type { PaperWords } from "@/components/orbit/people/paper-list";
+import { PersonFunding } from "@/components/orbit/people/person-funding";
+import { body, h2 as title, small as note, SupportsLine } from "@/components/orbit/people/profile-parts";
+import { PersonBackground, PersonDirection } from "@/components/orbit/people/profile-sections";
+import { glyph } from "@/lib/orbit/atlas/geometry";
+import type { PersonConnections } from "@/lib/orbit/connections/load";
+import type { MeFact, MeResearch } from "@/lib/orbit/investigator/me-research";
+import { ME_TAB_PARAM, ME_TABS, type MeTab } from "@/lib/orbit/investigator/me-tabs";
 import { investigatorPath, isViewAs } from "@/lib/orbit/links/paths";
 import { cn } from "@/lib/utils/cn";
 
 /**
- * My research in the Investigator view (investigator plan, step 6): the
- * person's career on one line, their themes and their papers, read against
- * their own opportunities, then where they say they are headed.
+ * My research in the Investigator view: the person's own record, laid out
+ * as the office's profile of them is (owner's request, 2026-12-30). Four
+ * sections: Overview, Research, Funding and trials, and Connections. The
+ * profile's fifth, Opportunities, is their own Opportunities page.
  *
  * The server decides every count and word about the record
- * (`buildMeResearch`). The drawing and the list of papers are the ones the
- * office's profile shows, with words that speak to the person. Choosing an
- * opportunity or a theme writes nothing and leaves nothing.
+ * (`buildMeResearch`). The drawings, the lists and the tables are the ones
+ * the office's profile shows, with words that speak to the person. What that
+ * profile says to the office alone is not here: its reading of the person,
+ * what to ask them, and who else is in range for the same opportunities.
+ *
+ * Choosing a section, an opportunity or a theme writes nothing and leaves
+ * nothing. The Connections map is read only when its section is opened.
  */
-const MeRing = lazy(() => import("@/components/orbit/investigator/me-ring").then((m) => ({ default: m.MeRing })));
+const Research = lazy(() => import("@/components/orbit/people/person-research").then((m) => ({ default: m.PersonResearch })));
 
-const title = "font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink";
-const note = "text-[14px] leading-[1.5] text-orbit-muted";
 const WORDS: CareerWords = { led: "You led it.", cited: "It connected you with the chosen opportunity.", gold: "A grant of your own that ends within a year" };
 const PAPER_WORDS: PaperWords = { first: "Behind your opportunities", led: "Papers you led", part: "Your part", supports: "Helped find", noneFirst: (theme) => `None of the papers behind your opportunities is in ${theme}.` };
-const rgb = (t: MeTheme): string => `rgb(${t.rgb.join(",")})`;
+const TAB_WORD = new Map<MeTab, string>(ME_TABS);
+const gap = "flex flex-col gap-[clamp(28px,3.6vw,44px)]";
 
-function ThemeCard({ theme, years, on, onToggle }: { theme: MeTheme; years: [number, number] | null; on: boolean; onToggle: () => void }) {
-  const max = Math.max(1, ...theme.bars);
+type Rec = NonNullable<MeResearch["record"]>;
+
+/** The key facts. Each opens the section it was counted from. */
+function Facts({ facts, go }: { facts: MeFact[]; go: (tab: MeTab) => void }) {
   return (
-    <li data-theme={theme.k} className={cn("flex flex-col rounded-[10px] border px-[18px] pb-3 pt-4", on ? "border-orbit-ink bg-orbit-raised" : "border-orbit-line")}>
-      <button type="button" aria-pressed={on} onClick={onToggle} className="group block w-full text-left">
-        <span className="flex items-baseline justify-between gap-3">
-          <span className="break-words text-[16px] font-semibold leading-snug text-orbit-ink group-hover:underline group-hover:underline-offset-4">{theme.name}</span>
-          <span className="font-orbit-mono text-[13px] text-orbit-muted">
-            {theme.papers}
-            <span className="sr-only"> {theme.papers === 1 ? "paper" : "papers"}</span>
-          </span>
-        </span>
-        <span aria-hidden="true" className="mb-1 mt-3.5 flex h-[42px] items-end gap-[2px] border-b border-orbit-rule">
-          {theme.bars.map((v, i) => (
-            <span key={i} className="min-w-0 flex-1 rounded-t-[1px]" style={{ height: v ? `max(3px, ${((v / max) * 100).toFixed(1)}%)` : 0, background: rgb(theme) }} />
-          ))}
-        </span>
-        {years ? (
-          <span aria-hidden="true" className="flex justify-between font-orbit-mono text-[12px] text-orbit-muted">
-            <span>{years[0]}</span>
-            <span>{years[1]}</span>
-          </span>
-        ) : null}
-        <span className="mt-2 block text-[13.5px] text-orbit-text">{theme.line}</span>
-      </button>
-      <div className="mt-2.5 border-t border-orbit-rule pt-2.5">
-        {theme.open.length ? <SupportsLine row={{ supports: theme.open, supportsMore: theme.more }} lead="Helped find" /> : <span className="text-[13px] text-orbit-muted">Nothing on your page rests on these papers.</span>}
-      </div>
-    </li>
+    <ul aria-label="Key facts" className="grid grid-cols-2 gap-x-6 gap-y-2 min-[701px]:grid-cols-3 min-[1000px]:grid-cols-5">
+      {facts.map((f) => (
+        <li key={f.id} className="flex">
+          <button type="button" data-fact={f.id} onClick={() => go(f.tab)} className="flex min-h-[44px] w-full flex-col items-start gap-1 border-t border-orbit-rule pb-2 pt-3 text-left hover:bg-orbit-raised">
+            <span className={cn(overline, "text-orbit-muted")}>{f.label}</span>
+            <span data-gold={f.gold || undefined} className={cn("font-orbit-serif leading-tight", f.big ? "text-[27px]" : "text-[18px]", f.gold ? "text-orbit-gold" : f.big ? "text-orbit-ink" : "text-orbit-text")}>
+              {f.value}
+            </span>
+            {f.sub ? <span className={note}>{f.sub}</span> : null}
+            <span className="sr-only">{`Opens ${TAB_WORD.get(f.tab)}.`}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
-function Record({ page, record, recordHref }: { page: MeResearch; record: NonNullable<MeResearch["record"]>; recordHref: string | null }) {
-  const { career, papers, themes, against, years } = record;
-  const [look, setLook] = useState<"line" | "ring">("line");
+/** The career line, and "Read it against" an opportunity of their own. */
+function Career({ page, record, recordHref }: { page: MeResearch; record: Rec; recordHref: string | null }) {
+  const { career, papers, against } = record;
   const [notice, setNotice] = useState<string | null>(null);
-  const [theme, setTheme] = useState<number | null>(null);
   const chosen = against.find((a) => a.id === notice) ?? null;
   const lit = useMemo(() => (chosen ? new Set(career.lit[chosen.id] ?? []) : null), [chosen, career.lit]);
   const supports = useMemo(() => new Map(papers.rows.filter((p) => p.supports.length).map((p) => [`p:${p.pmid}`, p] as [string, typeof p])), [papers.rows]);
   const drawing = career.mode === "drawing" && career.axis != null;
-  const named = theme != null ? papers.themes.find((t) => t.k === theme) : null;
-
-  // The two ways to pick records out are one choice: the drawing shows one at a time.
-  const pickNotice = (id: string | null) => {
-    setNotice(id);
-    if (id) setTheme(null);
-  };
-  const pickTheme = (k: number | null) => {
-    setTheme(k);
-    if (k != null) setNotice(null);
-  };
 
   return (
-    <>
-      <section aria-labelledby="me-career" data-career={career.mode} data-lit={chosen?.id} className="flex flex-col gap-4 border-t border-orbit-rule pt-5">
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-          <h2 id="me-career" className={title}>
-            {career.heading}
-          </h2>
-          {drawing && themes.length ? (
-            <div role="group" aria-label="Drawing" className="inline-flex rounded-[8px] border border-orbit-line p-[3px]">
-              {(["line", "ring"] as const).map((l) => (
-                <button key={l} type="button" aria-pressed={look === l} onClick={() => setLook(l)} className={cn("min-h-[38px] rounded-[5px] px-3.5 text-[14px]", look === l ? "bg-orbit-raised font-semibold text-orbit-ink" : "text-orbit-text hover:text-orbit-ink")}>
-                  {l === "line" ? "Line" : "Ring"}
-                </button>
+    <section aria-labelledby="me-career" data-career={career.mode} data-lit={chosen?.id} className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
+        <h2 id="me-career" className={title}>
+          {career.heading}
+        </h2>
+        {against.length ? (
+          <label className="flex w-[min(100%,380px)] flex-none flex-col gap-1 text-[14px] text-orbit-muted">
+            <span>Read it against</span>
+            <select data-against value={chosen?.id ?? ""} onChange={(e) => setNotice(e.target.value || null)} className="min-h-[44px] w-full min-w-0 cursor-pointer rounded-[7px] border border-orbit-line bg-orbit-ground px-3 py-2 text-[15px] font-medium text-orbit-ink">
+              <option value="">Everything</option>
+              {against.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.title}
+                </option>
               ))}
-            </div>
-          ) : null}
-          {against.length && look === "line" ? (
-            <label className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 text-[14px] text-orbit-text min-[901px]:ml-auto min-[901px]:w-auto">
-              Read it against
-              <select data-against value={chosen?.id ?? ""} onChange={(e) => pickNotice(e.target.value || null)} className="min-h-[44px] w-full min-w-0 cursor-pointer rounded-[7px] border border-orbit-line bg-orbit-ground px-3 py-2 text-[15px] font-medium text-orbit-ink min-[901px]:w-[340px]">
-                <option value="">Everything</option>
-                {against.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.title}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : null}
-        </div>
+            </select>
+          </label>
+        ) : null}
+      </div>
 
-        {look === "line" ? (
+      <div className="flex min-h-[44px] flex-wrap items-center gap-x-5">
+        <p role="status" data-against-said className={cn(body, "max-w-[80ch]")}>
+          {chosen ? chosen.said : career.sentence}
+        </p>
+        {chosen ? (
+          <Link href={chosen.href} prefetch={false} className={quiet}>
+            Open this opportunity<span className="sr-only">: {chosen.title}</span>
+          </Link>
+        ) : null}
+      </div>
+      {drawing ? (
+        <CareerDrawing
+          career={career}
+          papers={papers}
+          lit={lit}
+          said={null}
+          words={WORDS}
+          about={(key) => {
+            const p = supports.get(key);
+            return p ? <SupportsLine row={p} lead="Helped find" /> : null;
+          }}
+        />
+      ) : null}
+
+      {career.notes.map((n) => (
+        <p key={n} data-career-note className={note}>
+          {n}
+        </p>
+      ))}
+      {drawing ? (
+        <details data-career-list className="border-y border-orbit-rule">
+          <summary className="flex min-h-[48px] cursor-pointer list-none items-center gap-2 text-[15px] font-semibold text-orbit-ink marker:hidden [&::-webkit-details-marker]:hidden">Read the same record as a list</summary>
+          <CareerList list={career.list} alone={false} />
+        </details>
+      ) : career.list.items.length ? (
+        <CareerList list={career.list} alone rest="under Research" />
+      ) : null}
+      <p className={note}>
+        Papers are counted only where it has been checked that they are yours. {page.office} sees the same record.{page.asOf ? ` It was last updated ${page.asOf}.` : ""}{" "}
+        {recordHref ? (
           <>
-            <div className="flex min-h-[44px] flex-wrap items-center gap-x-5">
-              <p role="status" data-against-said className="text-[15px] text-orbit-text">
-                {chosen ? chosen.said : named ? `Only the papers on ${named.name} stand out.` : career.sentence}
-              </p>
-              {chosen ? (
-                <Link href={chosen.href} prefetch={false} className={quiet}>
-                  Open this opportunity<span className="sr-only">: {chosen.title}</span>
-                </Link>
-              ) : null}
-            </div>
-            {drawing ? (
-              <CareerDrawing
-                career={career}
-                papers={papers}
-                lit={lit}
-                theme={theme}
-                said={null}
-                words={WORDS}
-                about={(key) => {
-                  const p = supports.get(key);
-                  return p ? <SupportsLine row={p} lead="Helped find" /> : null;
-                }}
-              />
-            ) : null}
+            If something is wrong,{" "}
+            <Link href={recordHref} prefetch={false} className="text-orbit-blue underline underline-offset-4">
+              fix it in My record
+            </Link>
+            .
           </>
         ) : (
-          <Suspense
-            fallback={
-              <p role="status" className={note}>
-                Drawing the ring…
-              </p>
-            }
-          >
-            <MeRing ring={record.ring} papers={papers} theme={theme} onTheme={(k) => pickTheme(k === theme ? null : k)} />
-          </Suspense>
+          <>If something is wrong, tell {page.office}.</>
         )}
-
-        {career.notes.map((n) => (
-          <p key={n} data-career-note className={note}>
-            {n}
-          </p>
-        ))}
-        {drawing ? (
-          <details data-career-list className="border-y border-orbit-rule">
-            <summary className="flex min-h-[48px] cursor-pointer list-none items-center gap-2 text-[15px] font-semibold text-orbit-ink marker:hidden [&::-webkit-details-marker]:hidden">Read the same record as a list</summary>
-            <CareerList list={career.list} alone={false} />
-          </details>
-        ) : career.list.items.length ? (
-          <CareerList list={career.list} alone rest="in the list below" />
-        ) : null}
-        <p className={note}>
-          Papers are counted only where it has been checked that they are yours. {page.office} sees the same record.{page.asOf ? ` It was last updated ${page.asOf}.` : ""}{" "}
-          {recordHref ? (
-            <>
-              If something is wrong,{" "}
-              <Link href={recordHref} prefetch={false} className="text-orbit-blue underline underline-offset-4">
-                fix it in My record
-              </Link>
-              .
-            </>
-          ) : (
-            <>If something is wrong, tell {page.office}.</>
-          )}
-        </p>
-      </section>
-
-      {themes.length ? (
-        <section aria-labelledby="me-themes" className="flex flex-col pt-12">
-          <h2 id="me-themes" className={title}>
-            Your themes, and what each helped find
-          </h2>
-          <p className={cn(note, "pb-4 pt-1")}>{drawing ? "Select a theme to pick out its papers above, and to list only those below." : "Select a theme to list only its papers below."}</p>
-          <ul className="grid gap-3.5 [grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr))]">
-            {themes.map((t) => (
-              <ThemeCard key={t.k} theme={t} years={years} on={theme === t.k} onToggle={() => pickTheme(theme === t.k ? null : t.k)} />
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      {papers.rows.length ? (
-        <div className="pt-12">
-          <Papers themes={themes} papers={papers} words={PAPER_WORDS} theme={theme} setTheme={pickTheme} headClass={title} />
-        </div>
-      ) : null}
-    </>
+      </p>
+    </section>
   );
 }
 
-/** `record` is true where "My record" is a page here (`record/on.ts`); the line about a wrong record then links to it. */
-export function MeResearchScreen({ token, page, record = false }: { token: string; page: MeResearch; record?: boolean }) {
+/**
+ * `record` is true where "My record" is a page here (`record/on.ts`); the line about a wrong record then links to it.
+ * `connections` is what the map is drawn from: undefined until the page is asked for with that section open, and null where it could not be read.
+ */
+export function MeResearchScreen({ token, page, record = false, tab: first = "overview", connections }: { token: string; page: MeResearch; record?: boolean; tab?: MeTab; connections?: PersonConnections | null }) {
   const router = useRouter();
   const after = () => router.refresh();
-  return (
-    <div className="flex flex-col">
-      <header className="flex flex-col gap-2.5 pb-7 pt-[clamp(18px,2.4vw,34px)]">
-        <p className={cn(overline, "text-orbit-blue")}>My research</p>
-        <h1 className="text-balance font-orbit-serif text-orbit-h1 font-[450] text-orbit-ink">What Prospera knows about you.</h1>
-        <p className="max-w-[900px] text-orbit-lead text-orbit-text">{page.lead}</p>
-      </header>
+  const [tab, setTab] = useState<MeTab>(first);
+  const tabs = useRef(new Map<MeTab, HTMLButtonElement>());
+  const r = page.record;
 
-      <WaitingPapers token={token} list={page.own.waiting} office={page.office} fromAtlas={page.record != null} className="border-t border-orbit-rule pb-12 pt-5" title={title} />
+  // The map is read by the server, and only once its section is opened: the page is asked for again with the section named.
+  const wantsMap = tab === "connections" && r != null && connections === undefined;
+  useEffect(() => {
+    if (!wantsMap) return;
+    const url = new URL(window.location.href);
+    url.searchParams.set(ME_TAB_PARAM, "connections");
+    router.replace(`${url.pathname}${url.search}`, { scroll: false });
+  }, [wantsMap, router]);
 
-      {page.record ? <Record page={page} record={page.record} recordHref={record ? investigatorPath(token, "record") : null} /> : (
-        <div className="border-t border-orbit-rule pt-5">
-          <p className="max-w-[760px] text-[15px] text-orbit-text">{page.none}</p>
+  const go = (next: MeTab) => {
+    setTab(next);
+    const url = new URL(window.location.href);
+    if (next === "overview") url.searchParams.delete(ME_TAB_PARAM);
+    else url.searchParams.set(ME_TAB_PARAM, next);
+    window.history.replaceState(null, "", url);
+  };
+  const onKey = (e: KeyboardEvent<HTMLButtonElement>) => {
+    const at = ME_TABS.findIndex(([id]) => id === tab);
+    const to = e.key === "ArrowRight" ? at + 1 : e.key === "ArrowLeft" ? at - 1 : e.key === "Home" ? 0 : e.key === "End" ? ME_TABS.length - 1 : null;
+    if (to == null) return;
+    e.preventDefault();
+    const next = ME_TABS[(to + ME_TABS.length) % ME_TABS.length]![0];
+    go(next);
+    tabs.current.get(next)?.focus();
+  };
+
+  const ring = useMemo(() => (r ? glyph(r.fingerprint) : null), [r]);
+  const own = (
+    <div className="grid gap-x-14 gap-y-12 min-[1001px]:grid-cols-2">
+      <DirectionsPart token={token} page={page.own} after={after} className="min-w-0" title={title} />
+      <div className="flex min-w-0 flex-col gap-12">
+        {/* Learned from private answers, so it is left out where someone else is looking. */}
+        {isViewAs(token) ? null : <LearnedPart token={token} page={page.own} after={after} className="min-w-0" title={title} />}
+        <BriefCadence token={token} cadence={page.own.cadence} office={page.own.office} title={title} />
+      </div>
+    </div>
+  );
+  const waiting = <WaitingPapers token={token} list={page.own.waiting} office={page.office} fromAtlas={r != null} className="" title={title} />;
+
+  if (!r)
+    return (
+      <div className="flex flex-col" data-record="none">
+        <header className="flex flex-col gap-2.5 pb-7 pt-[clamp(18px,2.4vw,34px)]">
+          <p className={cn(overline, "text-orbit-blue")}>My research</p>
+          <h1 className="text-balance font-orbit-serif text-orbit-h1 font-[450] text-orbit-ink">What Prospera knows about you.</h1>
+          <p className="max-w-[900px] text-orbit-lead text-orbit-text">{page.lead}</p>
+        </header>
+        <div className={gap}>
+          {waiting}
+          <p className="max-w-[760px] border-t border-orbit-rule pt-5 text-[15px] text-orbit-text">{page.none}</p>
+          {own}
         </div>
+      </div>
+    );
+
+  const overview = tab === "overview";
+  const name = (
+    <>
+      {page.name}
+      {r.who.degrees ? <small className="pl-3 text-[0.5em] font-normal tracking-normal text-orbit-muted">{r.who.degrees}</small> : null}
+    </>
+  );
+  return (
+    <div className="flex flex-col" data-record="ready">
+      <p className={cn(overline, "pt-[clamp(18px,2.4vw,34px)] text-orbit-blue")}>My research</p>
+      {overview ? (
+        <header data-header="full" className="flex flex-col gap-x-8 gap-y-4 pb-1 pt-3 min-[701px]:flex-row min-[701px]:items-start">
+          <span aria-hidden="true" data-glyph className="mt-1 h-[88px] w-[88px] flex-none rounded-full" style={{ background: ring ?? undefined }} />
+          <div className="flex min-w-0 flex-1 flex-col gap-3">
+            <h1 className="text-balance font-orbit-serif text-orbit-h1 font-[450] text-orbit-ink">{name}</h1>
+            {r.who.roleLine || r.who.profileUrl ? (
+              <p className="text-[15px] text-orbit-text">
+                {r.who.roleLine}
+                {r.who.roleLine && r.who.profileUrl ? " · " : null}
+                {r.who.profileUrl ? (
+                  <a href={r.who.profileUrl} target="_blank" rel="noopener noreferrer" className="text-orbit-blue hover:underline hover:underline-offset-4">
+                    UCSF profile
+                  </a>
+                ) : null}
+              </p>
+            ) : null}
+            {r.who.brief ? (
+              <div data-brief className="flex flex-col gap-1">
+                <p className="max-w-[76ch] font-orbit-serif text-orbit-lead text-orbit-text">{r.who.brief.text}</p>
+                <p className={note}>{r.who.brief.from}</p>
+              </div>
+            ) : null}
+            <p className={cn(body, "max-w-[76ch]")}>What Prospera knows about you: {page.lead.charAt(0).toLowerCase() + page.lead.slice(1)}</p>
+          </div>
+        </header>
+      ) : (
+        <header data-header="compact" className="flex items-start gap-4 pb-1 pt-3">
+          <span aria-hidden="true" data-glyph className="mt-1 h-11 w-11 flex-none rounded-full" style={{ background: ring ?? undefined }} />
+          <div className="flex min-w-0 flex-col gap-1">
+            <h1 className="font-orbit-serif text-[clamp(22px,2.6vw,27px)] font-[450] leading-[1.2] text-orbit-ink">{name}</h1>
+            {r.who.roleLine ? <p className="text-[14px] text-orbit-muted">{r.who.roleLine}</p> : null}
+          </div>
+        </header>
       )}
 
-      <div className="grid gap-x-14 gap-y-12 pt-14 min-[1001px]:grid-cols-2">
-        <DirectionsPart token={token} page={page.own} after={after} className="min-w-0" title={title} />
-        <div className="flex min-w-0 flex-col gap-12">
-          {/* Learned from private answers, so it is left out where someone else is looking. */}
-          {isViewAs(token) ? null : <LearnedPart token={token} page={page.own} after={after} className="min-w-0" title={title} />}
-          <BriefCadence token={token} cadence={page.own.cadence} office={page.own.office} title={title} />
-        </div>
+      {/* The tabs wrap onto a second line on a narrow screen: none is hidden, and none is scrolled out of sight. */}
+      <div role="tablist" aria-label="My research sections" className="mt-4 flex flex-wrap gap-x-7 border-b border-orbit-rule">
+        {ME_TABS.map(([id, word]) => (
+          <button
+            key={id}
+            ref={(el) => {
+              if (el) tabs.current.set(id, el);
+              else tabs.current.delete(id);
+            }}
+            type="button"
+            role="tab"
+            id={`me-tab-${id}`}
+            aria-selected={tab === id}
+            aria-controls="me-panel"
+            tabIndex={tab === id ? 0 : -1}
+            onClick={() => go(id)}
+            onKeyDown={onKey}
+            className={cn("-mb-px inline-flex min-h-[44px] flex-none items-center border-b-2 text-[16px]", tab === id ? "border-orbit-blue font-semibold text-white" : "border-transparent text-orbit-muted hover:text-orbit-ink")}
+          >
+            {word}
+          </button>
+        ))}
+      </div>
+
+      <div role="tabpanel" id="me-panel" aria-labelledby={`me-tab-${tab}`} data-tab={tab} className="pt-[clamp(20px,3vw,36px)]">
+        {tab === "overview" ? (
+          <div className={gap}>
+            {waiting}
+            <Facts facts={r.facts} go={go} />
+            <Career page={page} record={r} recordHref={record ? investigatorPath(token, "record") : null} />
+            {r.direction ? <PersonDirection direction={r.direction} /> : null}
+            <PersonBackground research={{ summary: r.background }} />
+            <div className="border-t border-orbit-rule pt-[clamp(24px,3.4vw,40px)]">{own}</div>
+          </div>
+        ) : null}
+        {tab === "research" ? (
+          <Suspense
+            fallback={
+              <p role="status" className={body}>
+                Drawing your themes…
+              </p>
+            }
+          >
+            <Research research={{ research: r.themes, fingerprint: r.fingerprint }} papers={r.papers} firstName="You" own={PAPER_WORDS} />
+          </Suspense>
+        ) : null}
+        {tab === "funding" ? <PersonFunding funding={r.funding} firstName="You" you /> : null}
+        {tab === "connections" ? <OwnConnections token={token} fingerprint={r.fingerprint} map={connections} /> : null}
       </div>
     </div>
   );
