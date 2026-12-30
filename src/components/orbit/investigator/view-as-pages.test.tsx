@@ -1,5 +1,5 @@
 /**
- * Looking at someone's redesigned pages (`/orbit/as/<id>`). They are built by
+ * Looking at someone's pages (`/orbit/as/<id>`). They are built by
  * the same code as the person's own, so each test asks what that must not
  * bring along: anything private, anything that writes, and any way onto the
  * person's own address. Nobody is real.
@@ -56,7 +56,6 @@ function live(over: Record<string, Array<Record<string, unknown>>> = {}, viewer:
   world.context = { fixtures: false, today: "2026-12-21", calendar: "ucsf", routing: RULE, viewer: { id: ADMIN, isAdmin: true, ...viewer }, team: { id: TEAM, name: "Office", archived: false } };
 }
 beforeEach(() => {
-  vi.stubEnv("ORBIT_INVESTIGATOR_V2", "me");
   vi.stubEnv("ORBIT_PROFILE_RECORD", "1");
   live();
 });
@@ -82,7 +81,6 @@ describe("every page, in the invented world", () => {
   beforeEach(() => {
     vi.stubEnv("ORBIT_FIXTURES", "1");
     vi.stubEnv("ORBIT_FIXTURES_INTERFACE", "orbit");
-    vi.stubEnv("ORBIT_INVESTIGATOR_V2", "all");
     world.context = { ...(world.context as object), fixtures: true };
   });
   const ask = { talk: "1", plan: "1", changes: "1", learned: "1" };
@@ -149,16 +147,10 @@ describe("who, and where", () => {
     expect(await draw(MAYA, ["opportunities", "nope"])).toContain("There is nothing at this address");
     expect(await draw(MAYA, ["else"])).toContain("There is nothing at this address");
   });
-
-  it("is the older view while the redesign is off", async () => {
-    vi.stubEnv("ORBIT_INVESTIGATOR_V2", "");
-    await expect(draw(MAYA, ["opportunities"])).rejects.toThrow("NOT_FOUND");
-  });
 });
 
 describe("the actions", () => {
   it("refuse what stands in the token's place, and write nothing", async () => {
-    vi.stubEnv("ORBIT_INVESTIGATOR_V2", "all");
     const token = viewAsToken(MAYA);
     for (const press of [
       () => setAwayWeekAction({ token, week: "2026-12-28", away: true }),

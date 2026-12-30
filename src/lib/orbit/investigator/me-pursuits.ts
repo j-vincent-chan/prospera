@@ -1,10 +1,10 @@
 /**
- * An investigator's Pursuits in the redesigned view (investigator plan,
- * step 4). Pure.
+ * An investigator's Pursuits (investigator plan, step 4). Pure.
  *
  * The words are `pursuits.ts`'s. What this adds is the stage as a line of
- * four, the dates, and what the older page lost: a notice that has closed
- * stays here, so an application sent in is still found after its deadline.
+ * four, the dates, and what their open cards alone would lose: a notice that
+ * has closed stays here, so an application sent in is still found after its
+ * deadline.
  *
  *   - **The stages are the ones Outreach records**, and no others: they said
  *     yes, it is being developed, it was submitted, an outcome is on file.

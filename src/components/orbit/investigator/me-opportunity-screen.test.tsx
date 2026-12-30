@@ -44,7 +44,6 @@ async function follow(searchParams: Record<string, string>): Promise<ReactElemen
 beforeEach(() => {
   vi.stubEnv("ORBIT_FIXTURES", "1");
   vi.stubEnv("ORBIT_FIXTURES_INTERFACE", "orbit");
-  vi.stubEnv("ORBIT_INVESTIGATOR_V2", "me");
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -95,12 +94,9 @@ describe("an answer link from the brief", () => {
 });
 
 describe("the address", () => {
-  it("is a page only for this person's own opportunities, and only in the redesigned view", async () => {
+  it("is a page only for this person's own opportunities", async () => {
     await expect(open(["opportunities", "00000000-0000-4000-8000-0000000000ff"])).rejects.toThrow("NOT_FOUND");
-    vi.stubEnv("ORBIT_INVESTIGATOR_V2", "0");
-    await expect(open(["opportunities", sent])).rejects.toThrow("NOT_FOUND");
-    // With the setting off, the brief's link opens the page it always did.
-    expect(isValidElement(await open(undefined, { o: sent, a: "interested" }))).toBe(true);
+    expect(isValidElement(await open(["opportunities", sent]))).toBe(true);
   });
 });
 

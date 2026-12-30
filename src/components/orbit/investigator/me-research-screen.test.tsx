@@ -4,7 +4,7 @@
  * My research as it is used: read against an opportunity, by theme, and as
  * the plain page for someone with no record. Everyone here is invented.
  */
-import { act, isValidElement, type ReactElement } from "react";
+import { act, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -22,7 +22,6 @@ vi.mock("next/navigation", () => ({
 }));
 
 import OwnPages from "@/app/(orbit-me)/orbit/me/[[...page]]/page";
-import { MeResearchScreen } from "@/components/orbit/investigator/me-research-screen";
 import { OrbitSurfaceProvider } from "@/components/orbit/orbit-surface";
 import { OrbitToastProvider } from "@/components/orbit/orbit-toast";
 
@@ -30,7 +29,6 @@ const open = (searchParams: Record<string, string> = {}) => OwnPages({ params: {
 beforeEach(() => {
   vi.stubEnv("ORBIT_FIXTURES", "1");
   vi.stubEnv("ORBIT_FIXTURES_INTERFACE", "orbit");
-  vi.stubEnv("ORBIT_INVESTIGATOR_V2", "me");
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -58,14 +56,6 @@ const choose = (el: HTMLSelectElement, value: string) =>
 const press = (el: Element) => act(async () => void el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
 
 describe("My research", () => {
-  it("is the new page only where the setting is on", async () => {
-    const page = await open();
-    expect(isValidElement(page) && page.type === MeResearchScreen).toBe(true);
-    vi.stubEnv("ORBIT_INVESTIGATOR_V2", "0");
-    const older = await open();
-    expect(isValidElement(older) && older.type === MeResearchScreen).toBe(false);
-  });
-
   it("lights up the records behind an opportunity, says how many, and leads to it", async () => {
     const host = await mount(await open());
     expect(host.querySelectorAll("[data-cited]")).toHaveLength(0);

@@ -129,7 +129,7 @@ describe("the page", () => {
     const foundAnswered = card({ opportunityId: "e", own: { answer: "not_for_me", reason: null, answeredAt: "2026-12-01T00:00:00Z" } });
     expect(orderCards([foundAnswered, sentAnswered, foundLater, found, sentWaiting]).map((c) => c.opportunityId)).toEqual(["a", "b", "c", "d", "e"]);
     const page = buildInvestigatorPage(facts([foundAnswered, sentAnswered, foundLater, found, sentWaiting]));
-    expect([page.overline, page.waiting, page.empty]).toEqual(["For you · 5 opportunities", 3, null]);
+    expect([page.cards.length, page.empty]).toEqual([5, null]);
   });
 
   it("says so when nothing is waiting", () => {

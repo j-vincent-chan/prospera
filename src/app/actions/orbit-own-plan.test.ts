@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { answerCardAction, answerCheckAction, leavePutOffAction, saveNoticeAction, setAwayWeekAction, takeBackAnswerAction } from "@/app/actions/orbit-investigator-actions";
-import { ELI, FOUND, MAYA, seed, SENT, TEAM, TOKEN, UNRELATED } from "@/lib/orbit/investigator/__support__/world";
+import { ELI, EXPIRED_TOKEN, FOUND, MAYA, seed, SENT, TEAM, UNRELATED } from "@/lib/orbit/investigator/__support__/world";
 import { loadInvestigatorFacts } from "@/lib/orbit/investigator/load";
 import { dueBack, withPlan } from "@/lib/orbit/investigator/plan";
 import { readOwnPlan } from "@/lib/orbit/investigator/plan-store";
@@ -46,7 +46,6 @@ async function todayOn(day: string) {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   on("2026-12-21");
-  vi.stubEnv("ORBIT_INVESTIGATOR_V2", "me");
   db = memoryDb({ ...seed(), investigator_accounts: [{ user_id: ME, investigator_id: MAYA, team_id: TEAM }], investigator_away_weeks: [], investigator_notice_notes: [] });
   Object.assign(world, { db, user: ME, found: true, notified: [], revalidated: [] });
 });
@@ -174,19 +173,10 @@ describe("weeks away, saving and the checks", () => {
       leavePutOffAction({ token: token as never, opportunityId: FOUND }),
       takeBackAnswerAction({ token: token as never, opportunityId: FOUND }),
     ];
-    for (const r of await Promise.all(all(TOKEN))) expect(r.ok).toBe(false);
+    for (const r of await Promise.all(all(EXPIRED_TOKEN))) expect(r.ok).toBe(false);
     world.user = null;
     for (const r of await Promise.all(all(OWN_ACCOUNT))) expect(r.ok).toBe(false);
-    world.user = ME;
-    vi.stubEnv("ORBIT_INVESTIGATOR_V2", "");
-    for (const r of await Promise.all(all(OWN_ACCOUNT))) expect(r.ok).toBe(false);
     expect(db.writes).toEqual([]);
-  });
-
-  it("a personal link's answer neither reads nor writes a plan, whatever it sends", async () => {
-    expect(await answerCardAction({ token: TOKEN, opportunityId: SENT, answer: "not_now", reason: null, bringBackOn: "2027-01-20" })).toEqual({ ok: true });
-    expect(db.tables.investigator_notice_notes).toEqual([]);
-    expect(JSON.stringify([db.tables.outreach_recipients, world.notified])).not.toMatch(/come back/);
   });
 });
 

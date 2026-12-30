@@ -14,7 +14,7 @@ import { isViewAs, linkPath, OWN_ACCOUNT, VIEW_AS_HREF } from "@/lib/orbit/links
 import { cn } from "@/lib/utils/cn";
 
 /**
- * The redesigned Investigator view's frame (investigator plan, step 1): the
+ * The Investigator view's frame (investigator plan, step 1): the
  * strategists' frame (`orbit-shell.tsx`) with the investigator's own pages
  * in it. Like the frame it replaces, it reads nothing. The page under it
  * decides who may look. On a personal link it has no way into the

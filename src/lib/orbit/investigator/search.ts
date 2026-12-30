@@ -46,7 +46,7 @@ export type SearchRow = {
   relationLine: string;
   /** "I'm interested" is offered: nothing connects it with them yet. */
   canAsk: boolean;
-  /** It has a card on their For you page. */
+  /** It has a card on their Today page. */
   onPage: boolean;
 };
 
@@ -64,19 +64,19 @@ export type SearchResult = {
 
 const EMPTY: Omit<SearchResult, "query"> = { headline: "", notes: [], rows: [], more: 0, keep: null };
 
-function relationOf(card: CardFacts | undefined, today: string, office: string, home: string): Pick<SearchRow, "relation" | "relationLine" | "canAsk" | "onPage"> {
+function relationOf(card: CardFacts | undefined, today: string, office: string): Pick<SearchRow, "relation" | "relationLine" | "canAsk" | "onPage"> {
   if (!card) return { relation: "none", relationLine: "Not matched to your record.", canAsk: true, onPage: false };
   const inv = card.invitation;
   if (inv) {
     const who = inv.senderName?.trim() || office;
-    return { relation: "sent", relationLine: `${who} sent you this on ${shortDate(inv.sentAt, today)}. It is on your ${home} page.`, canAsk: false, onPage: true };
+    return { relation: "sent", relationLine: `${who} sent you this on ${shortDate(inv.sentAt, today)}. It is on your Today page.`, canAsk: false, onPage: true };
   }
   if (card.asked) {
     const yes = card.asked.answer === "interested";
-    return { relation: yes ? "said_yes" : "none", relationLine: yes ? `You said you are interested on ${shortDate(card.asked.on, today)}. ${office} was told.` : `You asked about this, then changed your answer. It is on your ${home} page.`, canAsk: false, onPage: true };
+    return { relation: yes ? "said_yes" : "none", relationLine: yes ? `You said you are interested on ${shortDate(card.asked.on, today)}. ${office} was told.` : `You asked about this, then changed your answer. It is on your Today page.`, canAsk: false, onPage: true };
   }
   if (card.own?.answer === "interested") return { relation: "said_yes", relationLine: `You said you are interested on ${shortDate(card.own.answeredAt, today)}. ${office} was told.`, canAsk: false, onPage: true };
-  return { relation: "found", relationLine: `Close to your record. It is on your ${home} page.`, canAsk: false, onPage: true };
+  return { relation: "found", relationLine: `Close to your record. It is on your Today page.`, canAsk: false, onPage: true };
 }
 
 /** Pure. For a notice nobody could apply to now, the line that says so in place of "I'm interested". Null for an actionable notice. */
@@ -88,7 +88,7 @@ function notNowLine(n: CatalogNotice, today: string): string | null {
   return standing.actionability === "verify" ? `The sponsor lists this as open. Its dates are being checked${why}.` : `The sponsor lists this as open, and nothing can be sent in now${why}.`;
 }
 
-export type SearchInput = { index: CatalogIndex; today: string; /** Notices the campus lists as one per institution. */ limited: ReadonlySet<string>; cards: readonly CardFacts[]; office: string; /** What the page with their cards is called: "Today" in the redesigned view. */ home?: string };
+export type SearchInput = { index: CatalogIndex; today: string; /** Notices the campus lists as one per institution. */ limited: ReadonlySet<string>; cards: readonly CardFacts[]; office: string };
 
 /** Pure. */
 export const searchOpen = (rawQuery: string, input: SearchInput): SearchResult => runOpenSearch(rawQuery, input).result;
@@ -129,7 +129,7 @@ export function runOpenSearch(rawQuery: string, input: SearchInput, narrow?: (no
 
   const rows: SearchRow[] = ordered.slice(0, SEARCH_SHOWN).map((n) => {
     const facts = [factsLine(n, { limited: input.limited.has(n.id), today }), n.ceiling != null ? `Up to ${money(n.ceiling)}` : null, n.due ? `Due ${shortDate(n.due, today)}` : n.dueNote].filter(Boolean).join(" · ");
-    const relation = relationOf(byId.get(n.id), today, input.office, input.home ?? "For you");
+    const relation = relationOf(byId.get(n.id), today, input.office);
     const notNow = notNowLine(n, today);
     // Already on their page: that card's own line stands. Otherwise say why it cannot be asked about.
     return { id: n.id, title: n.title, marks: markSpans(n.title, run.matchers), facts, noticeUrl: null, ...(notNow && relation.relation === "none" ? { ...relation, relationLine: notNow, canAsk: false } : notNow ? { ...relation, canAsk: false } : relation) };

@@ -4,7 +4,7 @@ import { ORBIT_INTERFACE, OrbitSurfaceProvider } from "@/components/orbit/orbit-
 import { OrbitToastProvider } from "@/components/orbit/orbit-toast";
 import { cn } from "@/lib/utils/cn";
 
-/** The plain frame behind a personal link: the wordmark and the page. The older pages stand in it, and so does a link that opens nothing. */
+/** The plain frame of a link that opens nothing: the wordmark and the page. */
 export function LinkFrame({ fontVariables, children }: { fontVariables: string; children: ReactNode }) {
   return (
     <div data-interface={ORBIT_INTERFACE} className={cn(fontVariables, "flex min-h-screen flex-col bg-orbit-ground")}>

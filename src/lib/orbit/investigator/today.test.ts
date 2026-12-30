@@ -7,7 +7,6 @@ import { fixtureInvestigatorFacts } from "@/lib/orbit/fixtures/investigator";
 import { workingDaysBetween } from "@/lib/orbit/dates";
 import { meLead } from "@/lib/orbit/investigator/me-words";
 import { buildInvestigatorPage, type CardFacts, type InvestigatorFacts } from "@/lib/orbit/investigator/model";
-import { investigatorV2On } from "@/lib/orbit/investigator/redesign-on";
 import { buildMeToday } from "@/lib/orbit/investigator/today";
 import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
 import { slackLine } from "@/lib/orbit/runup";
@@ -118,13 +117,6 @@ describe("the sentences", () => {
     expect(meLead({ waiting: 2, back: 0, found: 0, answered: 0 }, "x")).toBe("Two opportunities sent to you wait for an answer.");
     expect(today([]).empty).toContain("Nothing is waiting for you.");
     expect(today([]).dateLine).toBe("Monday, December 21 · Maya Chen");
-  });
-});
-
-describe("the setting", () => {
-  it("is off on a live site unless it is named, and on in fixtures unless it is 0", () => {
-    expect([undefined, "", "0", "1", "true", "me", "all"].map((v) => investigatorV2On({ ORBIT_INVESTIGATOR_V2: v }, false))).toEqual([false, false, false, false, false, true, true]);
-    expect([undefined, "0", "me"].map((v) => investigatorV2On({ ORBIT_INVESTIGATOR_V2: v }, true))).toEqual([true, false, true]);
   });
 });
 

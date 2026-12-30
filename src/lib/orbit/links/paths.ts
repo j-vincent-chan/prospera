@@ -20,22 +20,19 @@ export const VIEW_AS_HREF = "/orbit/as";
 const VIEW_AS_PREFIX = "as/";
 export const viewAsToken = (investigatorId: string): string => `${VIEW_AS_PREFIX}${investigatorId}`;
 export const isViewAs = (token: string): boolean => token.startsWith(VIEW_AS_PREFIX);
-export const VIEW_AS_PAGES = ["for-you", "pursuits", "research"] as const;
 
 /** The address a token opens, or the signed-in person's own pages, or the pages of the person being looked at. */
 export const linkPath = (token: string): string => (token === OWN_ACCOUNT ? OWN_PAGES_HREF : isViewAs(token) ? `/orbit/${token}` : `/i/${token}`);
 
-/** The investigator's pages behind a link. "for-you" is the link's own address. */
-export const INVESTIGATOR_PAGES = ["for-you", "pursuits", "search", "research"] as const;
-export type InvestigatorPageKey = (typeof INVESTIGATOR_PAGES)[number];
-/** "Your record" (profile redesign, step 7). It is a page only where its setting is on (`record/on.ts`), so it is kept apart from the four that always are. */
+/** "My record" is a page only where its setting is on (`record/on.ts`). */
 export const RECORD_PAGE = "record" as const;
-export type InvestigatorNavKey = InvestigatorPageKey | typeof RECORD_PAGE;
+/** The investigator's pages. "for-you" is Today, at the link's own address. */
+export type InvestigatorNavKey = "for-you" | "pursuits" | "research" | typeof RECORD_PAGE;
 /** Pure. */
 export const investigatorPath = (token: string, page: InvestigatorNavKey = "for-you"): string => (page === "for-you" ? linkPath(token) : `${linkPath(token)}/${page}`);
 
 /**
- * The redesigned view's other addresses. Each takes whose pages they are
+ * The other addresses. Each takes whose pages they are
  * first: a person on a personal link stays on that link, and one signed in
  * stays on `/orbit/me`.
  */

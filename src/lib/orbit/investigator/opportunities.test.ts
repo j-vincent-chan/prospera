@@ -17,8 +17,8 @@ const facts = fixtureInvestigatorFacts();
 const notices = fixtureCatalog().notices;
 const index = buildCatalogIndex(notices);
 const limited = new Set(Array.from(fixtureCatalog().limited.keys()));
-const search = (query: string, how: { quick?: Quick[]; order?: Order } = {}) => searchMyOpportunities(query, { index, limited, facts, calendar: "ucsf", home: "Today", quick: how.quick ?? [], order: how.order ?? "first" });
-const older = (query: string) => searchOpen(query, { index, limited, today: facts.today, cards: facts.cards, office: facts.office, home: "Today" });
+const search = (query: string, how: { quick?: Quick[]; order?: Order } = {}) => searchMyOpportunities(query, { index, limited, facts, calendar: "ucsf", quick: how.quick ?? [], order: how.order ?? "first" });
+const older = (query: string) => searchOpen(query, { index, limited, today: facts.today, cards: facts.cards, office: facts.office });
 const QUERIES = ["rural", "diabetes", "R01 due before March", "over $300k", "NIH", "cell", "early career", "foundations", "forecast", "kidney", "zzzz", "dates need checking", "not actionable"];
 
 describe("a person's own matches", () => {
@@ -65,8 +65,8 @@ describe("a search", () => {
       { ...base, id: "later", title: "Quokka study later", bucket: "forecasted" as const, source: "forecasted" as const, standing: "forecast" as const, due: null, opens: "2027-03-01" },
     ];
     const input = { index: buildCatalogIndex(some), limited: new Set<string>() };
-    const was = searchOpen("quokka", { ...input, today: facts.today, cards: facts.cards, office: facts.office, home: "Today" });
-    const now = searchMyOpportunities("quokka", { ...input, facts, calendar: "ucsf", home: "Today", quick: [], order: "first" });
+    const was = searchOpen("quokka", { ...input, today: facts.today, cards: facts.cards, office: facts.office });
+    const now = searchMyOpportunities("quokka", { ...input, facts, calendar: "ucsf", quick: [], order: "first" });
     expect(now.rows.map((r) => [r.id, r.canAsk, r.notNow])).toEqual(was.rows.map((r) => [r.id, r.canAsk, r.canAsk ? null : r.relationLine]));
     expect(now.rows.map((r) => r.canAsk)).toEqual([true, false, false]);
     expect(now.rows[1]!.notNow).toContain("No future application cycle");

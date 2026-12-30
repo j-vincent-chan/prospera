@@ -1,5 +1,5 @@
 /**
- * The redesigned pages behind a personal link (investigator plan, step 10),
+ * The pages behind a personal link (investigator plan, step 10),
  * as they are drawn: every address stays on the link, nothing leads into the
  * strategists' app, and a link that opens nothing says one thing. Everyone
  * here is invented.
@@ -37,7 +37,6 @@ const BASE = `/i/${TOKEN}`;
 beforeEach(() => {
   vi.stubEnv("ORBIT_FIXTURES", "1");
   vi.stubEnv("ORBIT_FIXTURES_INTERFACE", "orbit");
-  vi.stubEnv("ORBIT_INVESTIGATOR_V2", "all");
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -77,11 +76,5 @@ describe("behind a personal link", () => {
     expect(none).toContain("This link does not open anything.");
     expect(none).not.toMatch(/Maya|This isn’t me|<nav/);
     expect(await draw(`${BASE}/opportunities/nope`, Opportunity({ params: { ...p, id: "nope" } }))).toContain("This link does not open anything.");
-  });
-
-  it("at `me`, the link's pages are the older ones and the new addresses open nothing", async () => {
-    vi.stubEnv("ORBIT_INVESTIGATOR_V2", "me");
-    expect(renderToString(await Opportunities({ params: p }))).toContain("This link does not open anything.");
-    expect(await LinkLayout({ params: p, children: "as it was" })).toBe("as it was");
   });
 });

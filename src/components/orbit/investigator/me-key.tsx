@@ -4,7 +4,7 @@ import { createContext, useContext, type ReactNode } from "react";
 import { isViewAs, OWN_ACCOUNT } from "@/lib/orbit/links/paths";
 
 /**
- * Whose pages the redesigned view is showing: `OWN_ACCOUNT` for someone
+ * Whose pages the view is showing: `OWN_ACCOUNT` for someone
  * signed in, or the token of the personal link that opened them. The frame
  * gives it once, and every address and every press under it uses it. It is
  * the token already in the page's address. The server checks it each time.

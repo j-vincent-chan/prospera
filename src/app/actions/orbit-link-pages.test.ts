@@ -1,5 +1,5 @@
 /**
- * What a personal link may do once its pages are the redesigned ones
+ * What a personal link may do
  * (investigator plan, step 10), through an invented database that keeps
  * every write. The link acts for the one person it was made for, for the
  * office that made it, and stops the moment it is withdrawn. Nobody is real.
@@ -8,7 +8,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { answerCardAction, answerCheckAction, notMyLinkAction, saveNoticeAction, searchListAction, setAwayWeekAction, takeBackAnswerAction } from "@/app/actions/orbit-investigator-actions";
 import { addTaskAction, sendMessageAction, tickTaskAction } from "@/app/actions/orbit-talk-actions";
 import { ELI, EXPIRED_TOKEN, FOUND, MAYA, OTHER_TEAM, OTHER_TEAM_TOKEN, seed, SENT, TEAM, TOKEN, WITHDRAWN_TOKEN } from "@/lib/orbit/investigator/__support__/world";
-import { linksV2On, investigatorV2On } from "@/lib/orbit/investigator/redesign-on";
 import { peopleWithPages } from "@/lib/orbit/links/account";
 import { officeTalks } from "@/lib/orbit/talk/model";
 import { readTalk } from "@/lib/orbit/talk/store";
@@ -39,7 +38,6 @@ let said: ReturnType<typeof vi.spyOn>[];
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-21T20:00:00Z"));
-  vi.stubEnv("ORBIT_INVESTIGATOR_V2", "all");
   db = memoryDb({ ...seed(), investigator_accounts: [], investigator_messages: [], investigator_tasks: [], investigator_away_weeks: [], investigator_notice_notes: [] });
   Object.assign(world, { db, office: null, notified: [], address: `198.51.100.${++n}` });
   said = (["log", "warn", "error", "info", "debug"] as const).map((m) => vi.spyOn(console, m).mockImplementation(() => {}));
@@ -51,7 +49,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-/** Everything the redesigned pages add, pressed with one token. */
+/** Everything that is not an answer, pressed with one token. */
 const every = (token: string) => [
   () => setAwayWeekAction({ token, week: MONDAY, away: true }),
   () => saveNoticeAction({ token, opportunityId: FOUND, saved: true }),
@@ -59,21 +57,6 @@ const every = (token: string) => [
   () => searchListAction({ token, query: "rural", quick: [], order: "soonest" as never, calendar: "ucsf" }),
   () => sendMessageAction({ person: token, opportunityId: SENT, body: "PRIVATE-WORDS" }),
 ];
-
-describe("the setting", () => {
-  it("opens the redesigned pages to a link at `all`, and to accounts alone at `me`", () => {
-    const at = (value?: string) => [investigatorV2On({ ORBIT_INVESTIGATOR_V2: value }, false), linksV2On({ ORBIT_INVESTIGATOR_V2: value }, false)];
-    expect(at("all")).toEqual([true, true]);
-    expect(at("me")).toEqual([true, false]);
-    for (const off of [undefined, "", "0", "1"]) expect(at(off)).toEqual([false, false]);
-  });
-
-  it("at `me`, a link can do nothing the redesigned pages add", async () => {
-    vi.stubEnv("ORBIT_INVESTIGATOR_V2", "me");
-    for (const press of every(TOKEN)) expect((await press()).ok).toBe(false);
-    expect(db.writes).toEqual([]);
-  });
-});
 
 describe("a link that opens", () => {
   it("keeps the person's own plans, under the person it was made for, and tells nobody", async () => {
@@ -140,10 +123,5 @@ describe("whose", () => {
     expect((await readTalk(db as never, { teamId: TEAM })).messages).toEqual([]);
     expect((await peopleWithPages(db as never, TEAM)).has(ELI)).toBe(false);
     expect(await peopleWithPages(db as never, OTHER_TEAM)).toEqual(new Set([MAYA]));
-  });
-
-  it("at `me`, a link does not make someone reachable, because they could not read it there", async () => {
-    vi.stubEnv("ORBIT_INVESTIGATOR_V2", "me");
-    expect(await peopleWithPages(db as never, TEAM)).toEqual(new Set());
   });
 });

@@ -57,8 +57,8 @@ export async function loadFactsAs(admin: SupabaseClient, person: PagePerson, tod
   return withoutPrivate({ ...facts, cards: facts.cards.map((c) => { const on = said.get(c.opportunityId); return on ? { ...c, own: { answer: "interested", reason: null, answeredAt: on } } : c; }) });
 }
 
-export async function loadResearchAs(admin: SupabaseClient, person: PagePerson, today: string, opts: { tables?: boolean } = {}): Promise<ResearchFacts | null> {
-  const facts = await loadMyResearch(admin, person, today, { own: false, ...opts });
+export async function loadResearchAs(admin: SupabaseClient, person: PagePerson, today: string): Promise<ResearchFacts | null> {
+  const facts = await loadMyResearch(admin, person, today, { own: false });
   return facts ? researchWithoutPrivate(facts) : null;
 }
 
@@ -82,7 +82,6 @@ export async function viewableName(admin: SupabaseClient, id: string): Promise<s
   const { data, error } = await admin.from("investigators").select("full_name").eq("id", id).is("archived_at", null).maybeSingle();
   return error ? null : ((data as { full_name: string } | null)?.full_name ?? null);
 }
-export const isViewable = async (admin: SupabaseClient, id: string): Promise<boolean> => (await viewableName(admin, id)) !== null;
 
 /** The invented world has one investigator's pages: Maya Chen's. */
 export const fixtureViewable = (): ViewablePerson[] => FIXTURE_PEOPLE.filter((p) => p.key === "maya").map((p) => ({ id: p.id, name: p.name, department: null }));

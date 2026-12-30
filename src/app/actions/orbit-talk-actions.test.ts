@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addTaskAction, removeTaskAction, sendMessageAction, settleMessageAction, tickTaskAction } from "@/app/actions/orbit-talk-actions";
-import { ELI, FOUND, MAYA, OTHER_TEAM, seed, SENT, TEAM, TOKEN, UNRELATED } from "@/lib/orbit/investigator/__support__/world";
+import { ELI, EXPIRED_TOKEN, FOUND, MAYA, OTHER_TEAM, seed, SENT, TEAM, UNRELATED } from "@/lib/orbit/investigator/__support__/world";
 import { loadInvestigatorFacts } from "@/lib/orbit/investigator/load";
 import { OWN_ACCOUNT } from "@/lib/orbit/links/paths";
 import { meTalkOf, meTalkRows, officeTalks } from "@/lib/orbit/talk/model";
@@ -42,7 +42,6 @@ const task = (n: number, over: Record<string, unknown> = {}) => ({ id: id(n), te
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-21T20:00:00Z"));
-  vi.stubEnv("ORBIT_INVESTIGATOR_V2", "me");
   db = memoryDb({ ...seed(), investigator_accounts: [{ user_id: ME, investigator_id: MAYA, team_id: TEAM }], investigator_messages: [], investigator_tasks: [] });
   Object.assign(world, { db, notified: [] });
   as(ME);
@@ -106,7 +105,7 @@ describe("a message from each side reaches the other", () => {
 });
 
 describe("who can write", () => {
-  it("not a personal link, not a visitor, and nobody while the new view is off", async () => {
+  it("not a personal link that has run out, and not a visitor", async () => {
     const every = (person: string) => [
       sendMessageAction({ person, opportunityId: SENT, body: "x" }),
       settleMessageAction({ person, messageId: id(1) }),
@@ -114,11 +113,8 @@ describe("who can write", () => {
       tickTaskAction({ person, taskId: id(1), done: true }),
       removeTaskAction({ person, taskId: id(1) }),
     ];
-    for (const r of await Promise.all(every(TOKEN))) expect(r.ok).toBe(false);
+    for (const r of await Promise.all(every(EXPIRED_TOKEN))) expect(r.ok).toBe(false);
     as(null);
-    for (const r of await Promise.all([...every(OWN_ACCOUNT), ...every(MAYA)])) expect(r.ok).toBe(false);
-    as(ME);
-    vi.stubEnv("ORBIT_INVESTIGATOR_V2", "");
     for (const r of await Promise.all([...every(OWN_ACCOUNT), ...every(MAYA)])) expect(r.ok).toBe(false);
     expect(db.writes).toEqual([]);
   });

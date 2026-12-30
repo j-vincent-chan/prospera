@@ -3,7 +3,7 @@
 /** How often the brief comes, chosen by the investigator (plan PR 9; shown under My research since PR 10). */
 import { useState } from "react";
 import { setBriefCadenceAction } from "@/app/actions/orbit-investigator-actions";
-import { sectionTitle } from "@/components/orbit/investigator/investigator-nav";
+import { sectionTitle } from "@/components/orbit/investigator/page-parts";
 import { button } from "@/components/orbit/opportunity/styles";
 import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
 import { CADENCES, CADENCE_WORD, type Cadence } from "@/lib/orbit/brief/model";
