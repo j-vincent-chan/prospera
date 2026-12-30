@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { button, overline, primary } from "@/components/orbit/opportunity/styles";
 import { box, link, tick, warnBox } from "@/components/orbit/morning/parts";
+import { NoticeTitle } from "@/components/orbit/today/notice-title";
 import { TierMark } from "@/components/orbit/tier-mark";
 import { countOf } from "@/lib/orbit/dates";
 import type { MorningDate, MorningMain, MorningNotice } from "@/lib/orbit/morning/model";
@@ -103,7 +104,9 @@ export function MorningNoticeRow({ notice: n, current, main, flash, editing, rev
           ) : null}
           {reminder.iso ? <p className={cn("text-[13px] font-[580]", reminder.state === "due" ? "text-orbit-amber" : "text-orbit-blue")}>{reminder.state === "due" ? "Your reminder is due" : `Returns ${reminder.word}`}</p> : null}
         </div>
-        <h3 className={cn("font-orbit-serif text-[26px] font-[450] leading-[1.18] tracking-[-0.02em]", n.left ? "text-orbit-muted" : "text-orbit-ink")}>{n.title}</h3>
+        <h3 className={cn("font-orbit-serif text-[26px] font-[450] leading-[1.18] tracking-[-0.02em]", n.left ? "text-orbit-muted" : "text-orbit-ink")}>
+          <NoticeTitle notice={n} />
+        </h3>
 
         {n.back ? <p className={cn(warnBox, "max-w-[66ch]")}>{n.back}</p> : null}
         {n.left ? (

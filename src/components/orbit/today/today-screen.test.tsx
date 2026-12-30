@@ -64,7 +64,7 @@ const screen = (page: TodayPage, showSettled = false, open?: TodayGroup) => (
 );
 /** The page as the server renders it. The screen shows one group at a time, so with no group named this is every group's render, in order. */
 const html = (page: TodayPage, open?: TodayGroup): string => (open ? renderToString(screen(page, false, open)).replace(/<!-- -->/g, "") : TODAY_GROUPS.map((g) => html(page, g)).join(""));
-const words = (markup: string) => markup.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/\s+/g, " ");
+const words = (markup: string) => markup.replace(/<a [^>]*data-title[^>]*>(.*?)<\/a>/g, "$1").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/\s+/g, " ");
 
 async function mount(page: TodayPage, showSettled = false, open?: TodayGroup) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);

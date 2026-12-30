@@ -18,6 +18,7 @@ import { useOrbitToast } from "@/components/orbit/orbit-toast";
 import { PersonAvatar } from "@/components/orbit/person-avatar";
 import { TierMark } from "@/components/orbit/tier-mark";
 import { PARENT_NOTE } from "@/lib/orbit/opportunities/parent";
+import { NoticeTitle, WithNoticeTitle } from "@/components/orbit/today/notice-title";
 import { todayHead, todayHeadText } from "@/components/orbit/today/today-head";
 import { undoSettled } from "@/components/orbit/today/undo-settled";
 import { TodayStrip } from "@/components/orbit/today/today-strip";
@@ -127,7 +128,9 @@ function SettledLine({ id, settled, pending, focus, onUndo, inner = false }: { i
       <span className={cn(overline, "flex-none text-orbit-mint")}>
         <span aria-hidden="true">✓ </span>Settled
       </span>
-      <span className="min-w-0 flex-[1_1_240px] text-orbit-text">{settled.text}</span>
+      <span className="min-w-0 flex-[1_1_240px] text-orbit-text">
+        <WithNoticeTitle text={settled.text} notice={settled.notice} />
+      </span>
       {onUndo ? (
         <button type="button" className={quiet} disabled={pending} onClick={onUndo}>
           Undo
@@ -401,7 +404,9 @@ export function TodayScreen({ page, strip, community, showSettled = false, open,
         ) : (
           <div className="flex flex-wrap items-start gap-x-5 gap-y-3">
             <div className="flex min-w-0 flex-[1_1_360px] flex-col gap-1">
-              <h3 className="text-[16px] font-semibold text-orbit-ink">{s.title}</h3>
+              <h3 className="text-[16px] font-semibold text-orbit-ink">
+                <NoticeTitle notice={s} />
+              </h3>
               <Facts facts={s.facts} tier={s.tier} notice={{ title: s.title, href: s.href }} />
               <p className="text-[14px] text-orbit-muted">{s.names}</p>
             </div>
@@ -441,7 +446,9 @@ export function TodayScreen({ page, strip, community, showSettled = false, open,
             ) : null}
             <span className="min-w-0">{r.over}</span>
           </p>
-          <h2 className="max-w-[820px] text-balance font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">{r.headline}</h2>
+          <h2 className="max-w-[820px] text-balance font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">
+            <WithNoticeTitle text={r.headline} notice={r.notice} />
+          </h2>
           {r.body ? <p className="max-w-[760px] text-orbit-text">{r.body}</p> : null}
           {r.note ? (
             <p className="max-w-[760px] border-l-2 border-orbit-line pl-4">
@@ -569,7 +576,7 @@ export function TodayScreen({ page, strip, community, showSettled = false, open,
                 <li key={h.key} data-history={h.saved ?? h.key} className="grid items-baseline gap-x-6 gap-y-1 border-t border-orbit-rule py-3 min-[901px]:grid-cols-[92px_minmax(0,1fr)_minmax(64px,auto)]">
                   <span className={cn(overline, "text-orbit-muted")}>{h.when}</span>
                   <span className="min-w-0 text-[15px] text-orbit-text">
-                    {h.text}
+                    <WithNoticeTitle text={h.text} notice={h.notice} />
                     {h.notice ? (
                       <>
                         {" "}
@@ -639,7 +646,9 @@ export function TodayScreen({ page, strip, community, showSettled = false, open,
             {page.motion.map((m) => (
               <li key={m.id} className="grid items-baseline gap-x-6 gap-y-0.5 border-t border-orbit-rule py-3 min-[901px]:grid-cols-[minmax(140px,220px)_minmax(0,1fr)_auto]">
                 <span className="text-[15px] font-semibold text-orbit-ink">{m.who}</span>
-                <span className="text-[15px] text-orbit-text">{m.text}</span>
+                <span className="text-[15px] text-orbit-text">
+                  <WithNoticeTitle text={m.text} notice={m.notice} />
+                </span>
                 <Link href={m.href} className={inlineLink}>
                   {m.wait}
                   {m.action ? <span className="sr-only">. {m.action}</span> : null}

@@ -389,7 +389,7 @@ describe("ask about campus", () => {
   it("moves to In motion once the program has been asked, with how long", () => {
     const asked = page({ notices: withNotice("spatial", { check: { state: "asked", reportedDue: null, note: null, updatedBy: "someone", updatedByName: null, updatedAt: "2026-12-18T17:00:00Z" } }) });
     expect(asked.rows.find((r) => r.kind === "campus")).toBeUndefined();
-    expect(asked.motion.find((m) => m.id === `campus:${id("spatial")}`)).toEqual({ id: `campus:${id("spatial")}`, who: "Limited Submission Program", text: "Spatial maps of inflamed tissue. Asked about the internal deadline.", wait: "Waiting on the program, 3 days", href: `/orbit/opportunities/${id("spatial")}`, action: "Record what they said" });
+    expect(asked.motion.find((m) => m.id === `campus:${id("spatial")}`)).toEqual({ id: `campus:${id("spatial")}`, who: "Limited Submission Program", notice: { title: "Spatial maps of inflamed tissue", href: `/orbit/opportunities/${id("spatial")}` }, text: "Spatial maps of inflamed tissue. Asked about the internal deadline.", wait: "Waiting on the program, 3 days", href: `/orbit/opportunities/${id("spatial")}`, action: "Record what they said" });
   });
 
   it("leaves nobody to decide on once a campus team is selected, under Dates or under New", () => {

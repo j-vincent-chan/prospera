@@ -7,6 +7,7 @@ import { MorningEditor } from "@/components/orbit/morning/morning-editor";
 import { box, link, tick } from "@/components/orbit/morning/parts";
 import { useLeaveGuard, useMorningEdits, type OpenAt } from "@/components/orbit/morning/use-morning-edits";
 import { overline } from "@/components/orbit/opportunity/styles";
+import { NoticeTitle } from "@/components/orbit/today/notice-title";
 import { todayHead, todayHeadText } from "@/components/orbit/today/today-head";
 import { undoSettled } from "@/components/orbit/today/undo-settled";
 import { countOf, type HolidayCalendar } from "@/lib/orbit/dates";
@@ -133,7 +134,9 @@ export function ActivityScreen({ page, today, calendar, views = null }: Props) {
               const n = page.notices[g.id]!;
               return (
                 <div key={g.id} data-group={g.id} className="mt-3.5 border-t border-orbit-rule pt-3.5">
-                  <h3 className="font-semibold text-orbit-ink">{n.title}</h3>
+                  <h3 className="font-semibold text-orbit-ink">
+                    <NoticeTitle notice={n} />
+                  </h3>
                   {g.meta ? <p className="text-[13px] text-orbit-muted">{g.meta}</p> : null}
                   <div role="group" aria-label={`Your actions on ${n.title}`}>
                     {g.actions.map((a) => (
@@ -165,15 +168,17 @@ export function ActivityScreen({ page, today, calendar, views = null }: Props) {
             {page.reminders.length ? (
               <ul className="mt-3.5">
                 {page.reminders.map((r) => {
-                  const { title } = page.notices[r.id]!;
+                  const notice = page.notices[r.id]!;
                   return (
                     <li key={r.id} data-reminder={r.state} className={rowLook}>
                       <span className={cn("w-[56px] flex-none font-semibold", r.state === "due" ? "text-orbit-amber" : r.state === "ahead" ? "text-orbit-blue" : "text-orbit-muted")}>{r.day}</span>
                       <span className="min-w-0 flex-[1_1_200px]">
-                        <span className="block text-orbit-ink">{title}</span>
+                        <span className="block text-orbit-ink">
+                          <NoticeTitle notice={notice} />
+                        </span>
                         <span className="block text-[14px] text-orbit-muted">{r.said}</span>
                       </span>
-                      {opener(r.id, `reminder:${r.id}`, "remind", "Change", `the reminder on ${title}`)}
+                      {opener(r.id, `reminder:${r.id}`, "remind", "Change", `the reminder on ${notice.title}`)}
                       {editorsAt(`reminder:${r.id}`)}
                     </li>
                   );
@@ -191,14 +196,16 @@ export function ActivityScreen({ page, today, calendar, views = null }: Props) {
               </h2>
               <ul className="mt-3.5">
                 {page.left.map((l) => {
-                  const { title } = page.notices[l.id]!;
+                  const notice = page.notices[l.id]!;
                   return (
                     <li key={l.id} data-left={l.id} className={rowLook}>
                       <span className="min-w-0 flex-[1_1_200px]">
-                        <span className="block text-orbit-ink">{title}</span>
+                        <span className="block text-orbit-ink">
+                          <NoticeTitle notice={notice} />
+                        </span>
                         <span className="block text-[14px] text-orbit-muted">{l.said}</span>
                       </span>
-                      {opener(l.id, `left:${l.id}`, "reply", "Correct this reply", title)}
+                      {opener(l.id, `left:${l.id}`, "reply", "Correct this reply", notice.title)}
                       {editorsAt(`left:${l.id}`)}
                     </li>
                   );
@@ -219,7 +226,11 @@ export function ActivityScreen({ page, today, calendar, views = null }: Props) {
                   <p className={cn(overline, KIND[l.kind].look)}>{KIND[l.kind].word}</p>
                   <p className="mt-1 max-w-[66ch] whitespace-pre-wrap text-orbit-ink">{l.text}</p>
                   <div className="flex flex-wrap items-center gap-x-4 text-[13px] text-orbit-muted">
-                    <span className="max-[480px]:w-full">{[l.notice?.title, l.when].filter(Boolean).join(" · ")}</span>
+                    <span className="max-[480px]:w-full">
+                      {l.notice ? <NoticeTitle notice={l.notice} /> : null}
+                      {l.notice && l.when ? " · " : null}
+                      {l.when}
+                    </span>
                     {l.notice?.id ? opener(l.notice.id, `line:${l.key}`, l.kind === "reply" ? "reply" : l.kind === "reminder" ? "remind" : "note", "Reopen", l.notice.title) : null}
                     {l.notice?.href ? (
                       <Link href={l.notice.href} className={link}>

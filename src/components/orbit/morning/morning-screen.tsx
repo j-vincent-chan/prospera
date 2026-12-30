@@ -15,6 +15,7 @@ import { useLeaveGuard, useMorningEdits, without, type Change, type OpenAt } fro
 import { CampusQuote } from "@/components/orbit/opportunity/campus-block";
 import { overline } from "@/components/orbit/opportunity/styles";
 import type { WriteResult } from "@/components/orbit/opportunity/use-orbit-write";
+import { NoticeTitle, WithNoticeTitle } from "@/components/orbit/today/notice-title";
 import { todayHead, todayHeadText } from "@/components/orbit/today/today-head";
 import { PersonEvidence } from "@/components/orbit/people/person-evidence";
 import { undoSettled } from "@/components/orbit/today/undo-settled";
@@ -461,7 +462,9 @@ export function MorningScreen({ page, today, calendar, community, allHref, views
               <li key={r.id} data-return={r.tag} className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5 border-t border-orbit-rule py-2.5">
                 <span className={cn(overline, "w-[112px] flex-none", TAG[r.tag].look)}>{TAG[r.tag].word}</span>
                 <span className="min-w-0 flex-[1_1_320px] text-[15px] text-orbit-text">
-                  <strong className="font-semibold text-orbit-ink">{r.title}.</strong> {r.why}
+                  <strong className="font-semibold text-orbit-ink">
+                    <NoticeTitle notice={r} />.
+                  </strong> {r.why}
                 </span>
                 {byId.has(r.id) ? (
                   <button type="button" className={link} onClick={() => goNotice(r.id)}>
@@ -543,7 +546,7 @@ export function MorningScreen({ page, today, calendar, community, allHref, views
                   {String(i + 1).padStart(2, "0")} / {String(decisions.length).padStart(2, "0")} · {d.over}
                 </p>
                 <h2 id={`morning-${i}`} className="mt-2 max-w-[24ch] text-balance font-orbit-serif text-[clamp(28px,2.7vw,36px)] font-[450] leading-[1.12] tracking-[-0.025em] text-orbit-ink min-[681px]:max-w-[34ch]">
-                  {d.title}
+                  <WithNoticeTitle text={d.title} notice={d.notices.find((n) => d.title.includes(n.title))} />
                 </h2>
                 <p className="mt-2 max-w-[64ch] text-orbit-muted">{d.why}</p>
                 {d.id === toolsAt ? tools : null}

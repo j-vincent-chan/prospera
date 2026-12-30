@@ -167,7 +167,7 @@ export type TodayRow = {
   subs: TodaySub[];
 };
 
-export type MotionRow = { id: string; who: string; text: string; wait: string; href: string; action: string | null };
+export type MotionRow = { id: string; who: string; /** The notice it is about. `href` below is where the wait itself is kept. */ notice: { title: string; href: string }; text: string; wait: string; href: string; action: string | null };
 
 export type StripDate = {
   id: string;
@@ -713,13 +713,13 @@ export function buildToday(facts: TodayFacts): TodayPage {
     if (m.group !== "waiting") continue;
     const v = viewOf(m.opportunityId, m.title);
     const waited = daysSince(m.contactedAt) ?? 0;
-    motion.push({ id: `wait:${m.recipientId}`, who: m.name, text: `${v.title}. Asked.`, wait: `Waiting on ${firstNameOf(m.name)}, ${waited === 0 ? "since today" : countOf(waited, "day")}`, href: matchHref(m.opportunityId, m.investigatorId, slug), action: null, waited });
+    motion.push({ id: `wait:${m.recipientId}`, who: m.name, notice: noticeLink(v), text: `${v.title}. Asked.`, wait: `Waiting on ${firstNameOf(m.name)}, ${waited === 0 ? "since today" : countOf(waited, "day")}`, href: matchHref(m.opportunityId, m.investigatorId, slug), action: null, waited });
   }
   for (const [id, pairs] of Array.from(pairsOf)) {
     const v = viewOf(id);
     if (v.campus?.block?.step !== "asked" || !pairs.some((p) => OPEN_STATES.has(p.state))) continue;
     const waited = daysSince(v.entry?.check?.updatedAt ?? null) ?? 0;
-    motion.push({ id: `campus:${id}`, who: LSP.short.replace(/^the /, ""), text: `${v.title}. Asked about the internal deadline.`, wait: `Waiting on the program, ${waited === 0 ? "since today" : countOf(waited, "day")}`, href: v.href, action: "Record what they said", waited });
+    motion.push({ id: `campus:${id}`, who: LSP.short.replace(/^the /, ""), notice: noticeLink(v), text: `${v.title}. Asked about the internal deadline.`, wait: `Waiting on the program, ${waited === 0 ? "since today" : countOf(waited, "day")}`, href: v.href, action: "Record what they said", waited });
   }
   motion.sort((a, b) => b.waited - a.waited || a.who.localeCompare(b.who) || a.id.localeCompare(b.id));
 
