@@ -230,9 +230,12 @@ describe("who can reach a private answer", () => {
     expect(naming("loadOwnCoAuthors")).toEqual(["src/components/orbit/investigator/me-pages.tsx", "src/lib/orbit/coauthors/load.ts"]);
     expect(naming("paper_authors").filter((p) => !p.startsWith("scripts/"))).toEqual(["src/lib/orbit/coauthors/load.ts"]);
     expect(text("src/lib/orbit/coauthors/load.ts")).not.toMatch(/\.(insert|update|upsert|delete)\(/);
-    const list = text("src/components/orbit/investigator/me-coauthors.tsx");
-    expect(list).not.toMatch(/Action\(|href=\{?["`]\/|@\/lib\/fit|orbit\/tiers|supabase|fetch\(|localStorage|sessionStorage|document\.cookie/);
-    expect(text("src/lib/orbit/coauthors/model.ts")).not.toMatch(/^import /m);
+    // The list and the map drawn over it ask the server for nothing, keep nothing, and open nobody's page.
+    for (const file of ["src/components/orbit/investigator/me-coauthors.tsx", "src/components/orbit/investigator/me-coauthor-map.tsx"]) expect(text(file), file).not.toMatch(/Action\(|href=\{?["`]\/|@\/lib\/fit|orbit\/tiers|supabase|fetch\(|localStorage|sessionStorage|document\.cookie/);
+    expect(text("src/components/orbit/investigator/me-coauthor-map.tsx")).not.toMatch(/<a |<Link|href=/);
+    // The counting and the map's layout are pure: the one thing either brings in is the other.
+    expect(text("src/lib/orbit/coauthors/model.ts").match(/^import .*$/gm)).toEqual(['import { buildCoAuthorMap, type CoAuthorMap } from "@/lib/orbit/coauthors/map";']);
+    expect(text("src/lib/orbit/coauthors/map.ts")).not.toMatch(/^import /m);
     expect(naming("loadOwnPairEvidence(")).toEqual(["src/app/actions/orbit-own-connections-actions.ts", "src/lib/orbit/connections/load.ts"]);
     const action = text("src/app/actions/orbit-own-connections-actions.ts");
     expect(action).not.toMatch(/\.(insert|update|upsert|delete)\(|console\.|investigatorId: z\./);

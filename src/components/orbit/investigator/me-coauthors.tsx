@@ -1,7 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { CoAuthorMapDrawing } from "@/components/orbit/investigator/me-coauthor-map";
 import { body, small as note } from "@/components/orbit/people/profile-parts";
+import type { AtlasTheme } from "@/lib/orbit/atlas/geometry";
 import { CO_AUTHOR_CAUTION, type CoAuthorRow, type CoAuthorsView } from "@/lib/orbit/coauthors/model";
 import { cn } from "@/lib/utils/cn";
 
@@ -23,18 +25,49 @@ function parts(row: CoAuthorRow): string | null {
   return [row.theyLed ? `first or last author on ${row.theyLed.toLocaleString("en-US")}` : null, row.youLed ? `you led ${row.youLed.toLocaleString("en-US")}` : null].filter(Boolean).join(" · ") || null;
 }
 
+/** The papers written together, newest first. */
+function Shared({ row, byPmid }: { row: CoAuthorRow; byPmid: ReadonlyMap<string, CoAuthorPaper> }) {
+  return (
+    <>
+      <ul className="flex flex-col gap-1.5">
+        {row.pmids.map((pmid) => {
+          const p = byPmid.get(pmid);
+          return (
+            <li key={pmid} className="flex gap-3 text-[14px] leading-[1.5]">
+              <span className="w-[4ch] flex-none font-orbit-mono text-[13px] text-orbit-muted">{p?.year ?? ""}</span>
+              <span>
+                <a href={pubmed(pmid)} target="_blank" rel="noreferrer" className="text-orbit-ink hover:underline hover:underline-offset-4">
+                  {p?.title ?? `PubMed ${pmid}`}
+                </a>
+                {p?.journal ? <span className="text-orbit-muted"> · {p.journal}</span> : null}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {row.pmidsMore ? <p className={note}>And {times(row.pmidsMore, "older paper")}.</p> : null}
+    </>
+  );
+}
+
 /**
  * Everyone the person has written with, counted from the author lists of
  * their own papers: people outside the communities Prospera holds too.
- * A list and nothing more: no name here opens anyone's page.
+ * The ones written with most are drawn as a map, and everyone is in the
+ * list under it. No name here opens anyone's page.
  */
-export function OwnCoAuthors({ view, papers }: { view: CoAuthorsView; papers: readonly CoAuthorPaper[] }) {
+export function OwnCoAuthors({ view, papers, themes = [] }: { view: CoAuthorsView; papers: readonly CoAuthorPaper[]; /** The person's own themes, for the map's colours. */ themes?: readonly AtlasTheme[] }) {
   const [query, setQuery] = useState("");
   const [shown, setShown] = useState(STEP);
   const [open, setOpen] = useState<string | null>(null);
+  /** The co-author selected on the map. */
+  const [picked, setPicked] = useState<string | null>(null);
   const byPmid = useMemo(() => new Map(papers.map((p) => [p.pmid, p])), [papers]);
   const q = fold(query.trim());
   const rows = useMemo(() => (q ? view.rows.filter((r) => fold(r.name).includes(q)) : view.rows), [view.rows, q]);
+
+  const chosen = picked ? (view.rows.find((r) => r.key === picked) ?? null) : null;
+  const chosenNode = picked ? (view.map?.nodes.find((n) => n.key === picked) ?? null) : null;
 
   if (view.state !== "ready")
     return (
@@ -53,8 +86,40 @@ export function OwnCoAuthors({ view, papers }: { view: CoAuthorsView; papers: re
         ))}
         <p className={note}>{CO_AUTHOR_CAUTION}</p>
       </div>
+      {view.map ? (
+        <section aria-labelledby="coauthor-map-head" className="flex flex-col gap-3">
+          <h3 id="coauthor-map-head" className="text-[17px] font-semibold text-orbit-ink">
+            The people you write with most
+          </h3>
+          <CoAuthorMapDrawing map={view.map} themes={themes} picked={picked} onPick={setPicked} />
+          {chosen && chosenNode ? (
+            <div data-map-picked={chosen.key} className="flex flex-col gap-2 rounded-[10px] bg-orbit-raised p-[clamp(14px,2vw,22px)]">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+                <p className="text-[17px] font-semibold text-orbit-ink">{chosen.name}</p>
+                <button type="button" onClick={() => setPicked(null)} className="inline-flex min-h-[44px] items-center text-[14px] text-orbit-blue hover:underline hover:underline-offset-4">
+                  Clear the selection
+                </button>
+              </div>
+              <p className={note}>{together(chosen, view.since)}</p>
+              {parts(chosen) ? <p className={note}>{parts(chosen)!.charAt(0).toUpperCase() + parts(chosen)!.slice(1)}.</p> : null}
+              {chosenNode.with.length ? (
+                <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[14px] text-orbit-text">
+                  <span>Often on the same papers of yours:</span>
+                  {chosenNode.with.map((w) => (
+                    <button key={w.key} type="button" data-map-with={w.key} onClick={() => setPicked(w.key)} className="inline-flex min-h-[32px] items-center rounded-full border border-orbit-line px-2.5 text-[13.5px] text-orbit-ink hover:border-white/40 max-[900px]:min-h-[44px]">
+                      {w.name} <span className="pl-1.5 font-orbit-mono text-[12px] text-orbit-muted">{w.papers}</span>
+                    </button>
+                  ))}
+                </p>
+              ) : null}
+              <Shared row={chosen} byPmid={byPmid} />
+            </div>
+          ) : null}
+        </section>
+      ) : null}
       {view.rows.length ? (
         <>
+          {view.map ? <h3 className="pt-3 text-[17px] font-semibold text-orbit-ink">Everyone you have written with</h3> : null}
           <label className="flex max-w-[360px] flex-col gap-1.5">
             <span className={note}>Find a name</span>
             <input
@@ -84,23 +149,7 @@ export function OwnCoAuthors({ view, papers }: { view: CoAuthorsView; papers: re
                   {isOpen ? (
                     <div className="flex flex-col gap-2 px-2 pb-4">
                       {detail ? <p className={note}>{detail.charAt(0).toUpperCase() + detail.slice(1)}.</p> : null}
-                      <ul className="flex flex-col gap-1.5">
-                        {row.pmids.map((pmid) => {
-                          const p = byPmid.get(pmid);
-                          return (
-                            <li key={pmid} className="flex gap-3 text-[14px] leading-[1.5]">
-                              <span className="w-[4ch] flex-none font-orbit-mono text-[13px] text-orbit-muted">{p?.year ?? ""}</span>
-                              <span>
-                                <a href={pubmed(pmid)} target="_blank" rel="noreferrer" className="text-orbit-ink hover:underline hover:underline-offset-4">
-                                  {p?.title ?? `PubMed ${pmid}`}
-                                </a>
-                                {p?.journal ? <span className="text-orbit-muted"> · {p.journal}</span> : null}
-                              </span>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                      {row.pmidsMore ? <p className={note}>And {times(row.pmidsMore, "older paper")}.</p> : null}
+                      <Shared row={row} byPmid={byPmid} />
                     </div>
                   ) : null}
                 </li>

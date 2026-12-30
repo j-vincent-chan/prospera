@@ -22,7 +22,8 @@ const VIEWS = [
 
 /**
  * Connections on a person's own page, two ways. "All co-authors" counts
- * everyone on their papers, wherever they work. "Within Prospera" is the
+ * everyone on their papers, wherever they work, and draws the ones they
+ * write with most as a map. "Within Prospera" is the
  * map the office's profile of them draws, which joins only the
  * investigators Prospera holds. Nobody else's page can be opened from
  * either. Opening a pair on the map asks the server for the papers the two
@@ -48,7 +49,7 @@ export function OwnConnections({ token, fingerprint, map, coAuthors, papers }: {
         ))}
       </div>
       {view === "all" ? (
-        <OwnCoAuthors view={coAuthors} papers={papers} />
+        <OwnCoAuthors view={coAuthors} papers={papers} themes={fingerprint.themes} />
       ) : map === null || map.ego === null ? (
         <p data-map={map === null ? "unread" : "unplaced"} className={cn(body, "max-w-[76ch]")}>
           {map === null ? MAP_UNREAD : MAP_UNPLACED}

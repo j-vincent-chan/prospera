@@ -132,6 +132,48 @@ describe("My research", () => {
     expect(world.maps).toHaveLength(1);
   });
 
+  it("the people they write with most are drawn as a map, and selecting one shows the papers the two share", async () => {
+    const host = await mount(await open({}, "collaborators"));
+    const map = host.querySelector("[data-coauthor-map]")!;
+    expect(map.textContent).toMatch(/The \d+ people you have written with/);
+    expect(map.textContent).toContain("What they have written without you is not known here.");
+    const nodes = () => Array.from(map.querySelectorAll("[data-node]"));
+    expect(nodes().length).toBeGreaterThanOrEqual(3);
+    expect(nodes().length).toBeLessThanOrEqual(48);
+    // Each dot is a button that says who, how many papers and in which theme of the person's own work. The Tab key stops on one.
+    expect(nodes()[0]!.getAttribute("aria-label")).toMatch(/^.+, \d+ papers? together, mostly in .+$/);
+    expect(nodes().filter((n) => n.getAttribute("tabindex") === "0")).toHaveLength(1);
+    expect(map.querySelectorAll("[data-link]").length).toBeGreaterThan(0);
+    // Never the person themself, and nothing about fit.
+    expect(nodes().map((n) => n.getAttribute("data-node"))).not.toContain("chen m");
+    expect(map.textContent).not.toMatch(/\bfit\b|score|tier/i);
+
+    expect(host.querySelector("[data-map-picked]")).toBeNull();
+    await press(nodes()[0]!);
+    const picked = host.querySelector("[data-map-picked]")!;
+    expect(picked.getAttribute("data-map-picked")).toBe(nodes()[0]!.getAttribute("data-node"));
+    expect(nodes()[0]!.getAttribute("aria-pressed")).toBe("true");
+    expect(picked.textContent).toMatch(/\d+ papers together/);
+    const links = Array.from(picked.querySelectorAll("a"), (a) => a.getAttribute("href")!);
+    expect(links.length).toBeGreaterThan(0);
+    for (const href of links) expect(href).toMatch(/^https:\/\/pubmed\.ncbi\.nlm\.nih\.gov\/[^/]+\/$/);
+    // Only that person and the ones joined to them stay lit.
+    expect(map.querySelectorAll("[data-node][data-lit]").length).toBeLessThan(nodes().length);
+    // A companion's name selects them in turn.
+    const other = host.querySelector("[data-map-picked] [data-map-with]")!;
+    const next = other.getAttribute("data-map-with");
+    await press(other);
+    expect(host.querySelector("[data-map-picked]")!.getAttribute("data-map-picked")).toBe(next);
+    // One theme at a time, which clears the selection.
+    const themes = Array.from(map.querySelectorAll("[data-map-theme]"));
+    expect(themes.length).toBeGreaterThan(0);
+    await press(themes[themes.length - 1]!);
+    expect(host.querySelector("[data-map-picked]")).toBeNull();
+    expect(map.querySelectorAll("[data-map-theme]")[themes.length - 1]!.getAttribute("aria-pressed")).toBe("true");
+    // The whole list is still under it.
+    expect(host.querySelectorAll("[data-coauthor]")).toHaveLength(25);
+  });
+
   it("Connections opens on everyone they have written with, counted from their own papers", async () => {
     const host = await mount(await open({}, "collaborators"));
     // Read once, in fixtures mode with no database, for the person the page is of.
