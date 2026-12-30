@@ -13,6 +13,7 @@ import { useRouter } from "next/navigation";
 import { BriefCadence } from "@/components/orbit/investigator/brief-cadence";
 import { pageTitle, sectionTitle } from "@/components/orbit/investigator/investigator-nav";
 import { DirectionsPart, LearnedPart } from "@/components/orbit/investigator/research-parts";
+import { WaitingPapers } from "@/components/orbit/investigator/waiting-papers";
 import { button, overline } from "@/components/orbit/opportunity/styles";
 import { RingCanvas } from "@/components/orbit/people/ring-canvas";
 import { TONE_FILL } from "@/components/orbit/people/ring-mini";
@@ -94,6 +95,7 @@ export function ResearchScreen({ token, page, record = false }: { token: string;
   return (
     <div>
       <Record page={page} recordHref={record ? investigatorPath(token, "record") : null} />
+      {looking ? null : <WaitingPapers token={token} list={page.waiting} office={page.office} />}
       <DirectionsPart token={token} page={page} after={after} />
 
       {looking ? null : (

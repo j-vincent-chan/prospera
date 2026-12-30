@@ -23,7 +23,7 @@ const CHUNK = 100;
  * not have, and a copy that cannot be read, both give none: the papers wait,
  * and the next refresh asks again.
  */
-async function acceptedByAtlas(db: SupabaseClient, investigatorId: string, pmids: string[]): Promise<Set<string>> {
+export async function acceptedByAtlas(db: SupabaseClient, investigatorId: string, pmids: string[]): Promise<Set<string>> {
   const accepted = new Set<string>();
   if (!pmids.length) return accepted;
   const { data: link, error } = await db.from("atlas_person_links").select("person_id").eq("investigator_id", investigatorId).maybeSingle();

@@ -43,7 +43,7 @@ export function withoutPrivate(facts: InvestigatorFacts): InvestigatorFacts {
 
 /** Pure. The same for My research: shared directions only, and nothing learned from private answers. */
 export function researchWithoutPrivate(facts: ResearchFacts): ResearchFacts {
-  return { ...facts, facts: withoutPrivate(facts.facts), directions: facts.directions?.filter((d) => d.shared) ?? null, learnedElsewhere: [] };
+  return { ...facts, facts: withoutPrivate(facts.facts), directions: facts.directions?.filter((d) => d.shared) ?? null, learnedElsewhere: [], waiting: [] };
 }
 
 export async function loadFactsAs(admin: SupabaseClient, person: PagePerson, today: string): Promise<InvestigatorFacts | null> {

@@ -40,6 +40,8 @@
  *     an open notice nobody has written to them about.
  *   - **Directions** and **what was learned** are the person's own rows,
  *     named by the link and never by the request.
+ *   - **"Is this yours?"** settles a paper that waits under their name
+ *     (`investigator/waiting.ts`). The office sees it as it sees any paper.
  *
  * Every write is wrapped with `orbitAction`: in fixtures mode it answers
  * "nothing was saved" and stops.
@@ -64,6 +66,9 @@ import { clearOutside, writeOwnAnswer } from "@/lib/orbit/investigator/private";
 import { investigatorV2On } from "@/lib/orbit/investigator/redesign-on";
 import { loadOpenCatalog } from "@/lib/orbit/investigator/research";
 import { searchOpen, type SearchResult } from "@/lib/orbit/investigator/search";
+import { answerWaiting, undoWaiting } from "@/lib/orbit/investigator/waiting";
+import { revalidateDirectory } from "@/lib/investigators/cached-directory";
+import { syncSourceCountsFromCaches } from "@/lib/investigators/refresh-sources";
 import { QUERY_MAX } from "@/lib/orbit/search/query";
 import { openLink, openPages } from "@/lib/orbit/links/open";
 import { OWN_ACCOUNT } from "@/lib/orbit/links/paths";
@@ -373,4 +378,32 @@ const clearOne = orbitAction(async (input: z.input<typeof clearInput>): Promise<
 
 export async function clearLearnedAction(input: z.input<typeof clearInput>): Promise<Result | FixturesResult> {
   return clearOne(input);
+}
+
+const waitingInput = z.object({ token: pagesKey, id: z.string().uuid(), answer: z.enum(["mine", "not_mine"]) });
+
+/** One paper, answered or put back. The person comes from the link or the session; the paper must be one of theirs. */
+const settle = (keep: typeof answerWaiting, refused: string) =>
+  orbitAction(async (input: z.input<typeof waitingInput>): Promise<Result> => {
+    const parsed = waitingInput.safeParse(input);
+    if (!parsed.success) return { ok: false, error: INVALID };
+    const opened = await openPages(parsed.data.token);
+    if (!opened) return { ok: false, error: INVALID };
+    const { investigatorId } = opened.link;
+    if (!(await keep(opened.admin, { investigatorId, id: parsed.data.id, answer: parsed.data.answer, now: new Date() }))) return { ok: false, error: refused };
+    // The counts follow from the papers, and the next refresh works them out again.
+    await syncSourceCountsFromCaches(opened.admin, investigatorId).catch(() => undefined);
+    revalidateDirectory();
+    for (const path of ["/investigators", `/investigators/${investigatorId}`, `/orbit/people/${investigatorId}`]) revalidatePath(path);
+    return { ok: true };
+  });
+
+const settleOne = settle(answerWaiting, "That could not be saved. It may have been settled already. Reload the page to see.");
+const unsettleOne = settle(undoWaiting, "That could not be undone. Nothing was changed.");
+
+export async function answerWaitingPaperAction(input: z.input<typeof waitingInput>): Promise<Result | FixturesResult> {
+  return settleOne(input);
+}
+export async function undoWaitingPaperAction(input: z.input<typeof waitingInput>): Promise<Result | FixturesResult> {
+  return unsettleOne(input);
 }
