@@ -17,7 +17,7 @@ import { buildResearch, type ResearchView } from "@/lib/orbit/people/research";
 
 type Paper = ResearchView["papers"]["rows"][number];
 const paper = (over: Partial<Paper> & { pmid: string }): Paper => ({ year: 2024, title: `An invented paper ${over.pmid}`, journal: "Journal of Invented Immunology", theme: "Theme one", themeK: 0, role: "Co-author", led: false, note: null, ...over });
-const theme = (k: number, name: string, other = false): ResearchView["research"]["rows"][number] => ({ k, name, rgb: [100, 100, 100], other, papers: 1, led: 0, line: "", strip: [] });
+const theme = (k: number, name: string, other = false): ResearchView["research"]["rows"][number] => ({ k, name, rgb: [100, 100, 100], other, papers: 1, led: 0, line: "", places: null, strip: [] });
 const research = (papers: Paper[], themes = [theme(0, "Theme one"), theme(1, "Theme two")]): Pick<ResearchView, "papers" | "research"> => ({
   papers: { rows: papers, line: "" },
   research: { sentence: "", years: [], rows: themes, who: { all: papers.length, led: 0, other: 0 }, alt: "" },

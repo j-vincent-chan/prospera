@@ -15,6 +15,7 @@ import { FIXTURE_RECORDS } from "@/lib/orbit/fixtures/opportunity";
 import { FIXTURE_WORK, fixturePublications } from "@/lib/orbit/fixtures/people";
 import { hash01 } from "@/lib/orbit/ring";
 import { ledRole, roleWord, type EducationRow, type GrantRow, type ResearchPaper, type ResearchRecord, type ResearchTheme, type TrialRow } from "@/lib/orbit/people/research";
+import type { ThemePlace } from "@/lib/orbit/people/places";
 
 export const FIXTURE_ATLAS_AS_OF = "2026-12-18";
 
@@ -40,6 +41,14 @@ const SUBJECT: Record<string, readonly [ci: number, subjects: readonly string[],
   "Spatial imaging": [16, ["Tissue maps", "Multiplexed imaging"], ["Multiplexed imaging"], "Pictures of whole tissues that keep every cell in its place."],
   "Cell therapy": [17, ["Engineered cells", "Regulatory T cell therapy"], ["Cell manufacturing", "Early-phase trials"], "Engineered immune cells given as a treatment."],
   "Tissue injury": [18, ["Inflammation", "Wound responses"], ["Mouse models"], "How tissues respond to damage, and what goes wrong in chronic inflammation."],
+};
+
+/** Where one invented person's papers are about, by theme. He follows cohorts of children in several countries; the others work at the bench. */
+const PLACES: Partial<Record<FixturePersonKey, Record<string, readonly ThemePlace[]>>> = {
+  omar: {
+    "Longitudinal cohorts": [{ name: "Finland", papers: 4 }, { name: "Sweden", papers: 3 }, { name: "Colorado", papers: 2 }],
+    "Risk prediction": [{ name: "Finland", papers: 3 }, { name: "Germany", papers: 2 }],
+  },
 };
 
 const TITLE = ["Mechanisms of", "A single-cell view of", "New models for", "Markers of", "Long-term outcomes in", "A closer look at", "Signals that shape", "Rethinking"] as const;
@@ -119,7 +128,7 @@ function educationOf(key: FixturePersonKey, degree: string): EducationRow[] {
 
 function papersOf(key: FixturePersonKey): { themes: ResearchTheme[]; papers: ResearchPaper[] } {
   const subjects = FIXTURE_WORK[key].subjects.map(([name]) => name);
-  const themes: ResearchTheme[] = subjects.map((name, k) => ({ name, rgb: colourOf(name, k), subjects: SUBJECT[name]?.[1] ?? [name], methods: SUBJECT[name]?.[2] ?? [], summary: SUBJECT[name]?.[3] ?? null }));
+  const themes: ResearchTheme[] = subjects.map((name, k) => ({ name, rgb: colourOf(name, k), subjects: SUBJECT[name]?.[1] ?? [name], methods: SUBJECT[name]?.[2] ?? [], summary: SUBJECT[name]?.[3] ?? null, ...(PLACES[key]?.[name] ? { places: PLACES[key]![name]! } : {}) }));
   const rows = fixturePublications(key).filter((p) => p.verified);
   const papers: ResearchPaper[] = rows.map((p, i) => {
     const k = subjects.findIndex((name) => p.headings.some((h) => h.name === name));
