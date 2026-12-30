@@ -55,7 +55,7 @@ export type MeResearch = {
   /** Said in place of the record where there is none to show. */
   none: string | null;
   record: { career: CareerView; papers: PapersView; themes: MeTheme[]; years: [number, number] | null; against: MeAgainst[]; ring: Pick<FingerprintPerson, "seed" | "themes"> } | null;
-  own: Pick<ResearchPage, "directions" | "learned" | "cadence" | "office">;
+  own: Pick<ResearchPage, "directions" | "learned" | "waiting" | "cadence" | "office">;
 };
 
 export const THEME_NAMED = 2;
@@ -71,8 +71,8 @@ export function litWords(cited: number, drawn: number): string {
 /** Pure. */
 export function buildMeResearch(input: { facts: ResearchFacts; answer: RecordAnswer }): MeResearch {
   const { facts } = input.facts;
-  const { directions, learned, cadence, office } = buildOwn(input.facts);
-  const own = { directions, learned, cadence, office };
+  const { directions, learned, waiting, cadence, office } = buildOwn(input.facts);
+  const own = { directions, learned, waiting, cadence, office };
   if (input.answer.state !== "ready") {
     const missing = input.answer.state === "not_in_atlas";
     return {

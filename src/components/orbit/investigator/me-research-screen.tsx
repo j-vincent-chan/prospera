@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { lazy, Suspense, useMemo, useState } from "react";
 import { BriefCadence } from "@/components/orbit/investigator/brief-cadence";
 import { DirectionsPart, LearnedPart } from "@/components/orbit/investigator/research-parts";
+import { WaitingPapers } from "@/components/orbit/investigator/waiting-papers";
 import { overline, quiet } from "@/components/orbit/opportunity/styles";
 import { CareerDrawing, CareerList, type CareerWords } from "@/components/orbit/people/career-drawing";
 import { Papers, type PaperWords } from "@/components/orbit/people/paper-list";
@@ -217,6 +218,8 @@ export function MeResearchScreen({ token, page, record = false }: { token: strin
         <h1 className="text-balance font-orbit-serif text-orbit-h1 font-[450] text-orbit-ink">What Prospera knows about you.</h1>
         <p className="max-w-[900px] text-orbit-lead text-orbit-text">{page.lead}</p>
       </header>
+
+      <WaitingPapers token={token} list={page.own.waiting} office={page.office} fromAtlas={page.record != null} className="border-t border-orbit-rule pb-12 pt-5" title={title} />
 
       {page.record ? <Record page={page} record={page.record} recordHref={record ? investigatorPath(token, "record") : null} /> : (
         <div className="border-t border-orbit-rule pt-5">
