@@ -29,7 +29,8 @@ import type { SettledUndo } from "@/lib/orbit/today-settled";
 import { cn } from "@/lib/utils/cn";
 
 /**
- * The morning brief: a few decisions to open the day with.
+ * The morning brief, "Priorities" on screen: a few decisions to open the day
+ * with.
  *
  * The server decides what is here, in what order and in what words
  * (`buildMorning`). This screen holds what is being typed. All of it lives
@@ -399,7 +400,7 @@ export function MorningScreen({ page, today, calendar, community, allHref, views
             {page.headline}
           </h1>
           <div className="flex flex-wrap items-center gap-x-4 text-orbit-text">
-            {total ? <span>{countOf(notices.length, "notice")} to look at</span> : <span>Nothing in the brief needs you. Everything else is in the entire list.</span>}
+            {total ? <span>{countOf(notices.length, "notice")} to look at</span> : <span>No priorities right now. Everything else is in the entire list.</span>}
             {total ? (
               <button type="button" className={link} aria-expanded={why} onClick={() => setWhy((v) => !v)}>
                 Why these?
@@ -408,7 +409,7 @@ export function MorningScreen({ page, today, calendar, community, allHref, views
           </div>
           {why ? (
             <p className="max-w-[68ch] animate-orbit-in text-[15px] text-orbit-muted">
-              These are the first of today’s entire list, in its own order: your reminders that are due, then people waiting on you, then dates that are close. Limited submissions are kept together. What you deal with stays here until tomorrow, so the brief can be finished. Fit never decides the order.
+              These are the first of today’s entire list, in its own order: your reminders that are due, then people waiting on you, then dates that are close. Limited submissions are kept together. What you deal with stays here until tomorrow, so your priorities can be finished. Fit never decides the order.
             </p>
           ) : null}
           {page.notes.map((note) => (

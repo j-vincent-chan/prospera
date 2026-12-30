@@ -72,7 +72,7 @@ export type TodayTab = "today" | "all" | "activity";
 export function todayTabs(slug?: string | null, day?: string | null): Array<{ id: TodayTab; label: string; href: string }> {
   const to = (href: string) => withCommunity(day ? `${href}?day=${encodeURIComponent(day)}` : href, slug);
   return [
-    { id: "today", label: "Morning brief", href: to(ORBIT_ROOT) },
+    { id: "today", label: "Priorities", href: to(ORBIT_ROOT) },
     { id: "all", label: "Entire list", href: to(ORBIT_ALL) },
     { id: "activity", label: "Activity", href: to(ORBIT_ACTIVITY) },
   ];
