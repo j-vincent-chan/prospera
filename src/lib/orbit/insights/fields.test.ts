@@ -17,7 +17,8 @@ const HEADINGS = [
   { name: "Cilia", tree_numbers: ["A11.284.180.165"] },
   { name: "Endoplasmic Reticulum", tree_numbers: ["A11.284.430.214.190.875.248"] },
   { name: "Asthma", tree_numbers: ["C08.127.108", "C20.543.480.680.095"] },
-  { name: "Dementia", tree_numbers: ["C10.228.140.776.056"] },
+  { name: "Dementia", tree_numbers: ["C10.228.140.380", "F03.615.400"] },
+  { name: "HIV Infections", tree_numbers: ["C01.221.250.875", "C01.925.782.815.616.400", "C20.673.480"] },
   { name: "Liver Transplantation", tree_numbers: ["E02.095.147.725.490", "E04.936.450.490", "E04.936.580.490"] },
   { name: "Depression", tree_numbers: ["F01.145.126.350"] },
 ];
@@ -72,6 +73,7 @@ describe("a heading", () => {
     expect(of("Insulin-Secreting Cells")).toEqual(["type1_islets"]);
     expect(of("Asthma")).toEqual(["allergy"]);
     expect(of("Dementia")).toEqual(["aging"]);
+    expect(of("HIV Infections")).toEqual(["infection"]);
   });
 
   it("is found by its own name as well as Atlas's, and belongs nowhere when no branch holds it", () => {

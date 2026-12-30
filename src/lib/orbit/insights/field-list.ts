@@ -10,8 +10,11 @@
  * is for a reader, and to notice a branch the yearly edition of the tree
  * has moved: `checkFields` compares the two. Everything beneath a branch
  * belongs to it, unless a longer branch says otherwise, so "Autoimmune
- * Diseases" can hold everything but type 1 diabetes. Branches are from the
- * 2027 edition.
+ * Diseases" can hold everything but type 1 diabetes.
+ *
+ * Branches are from the edition in `mesh_descriptors`, which is older than
+ * 2027's. The 2027 edition moves dementia, among others, so run
+ * `npm run insights:fields` after loading it and mend what it reports.
  *
  * Adding, renaming or splitting a field changes what looks thin and what
  * looks full. Change it only on the owner's word.
@@ -72,6 +75,7 @@ export const FIELDS = [
       ["C01.150", "Bacterial Infections and Mycoses"],
       ["C01.610", "Parasitic Diseases"],
       ["C01.925", "Virus Diseases"],
+      ["C20.673.480", "HIV Infections"],
       ["B03", "Bacteria"],
       ["B04", "Viruses"],
       ["B01.300", "Fungi"],
@@ -116,7 +120,7 @@ export const FIELDS = [
       ["C19.344", "Endocrine Gland Neoplasms"],
       ["A11.872.650", "Neoplastic Stem Cells"],
       ["G04.366.500", "Tumor Microenvironment"],
-      ["G12.485", "Cancer Immunoediting"],
+      ["G12.485", "Immunoediting, Cancer"],
       ["G12.900", "Tumor Escape"],
       ["D23.101.140", "Biomarkers, Tumor"],
       ["D12.776.624", "Neoplasm Proteins"],
@@ -230,7 +234,8 @@ export const FIELDS = [
     name: "Aging and dementia",
     branches: [
       ["G07.345.124", "Aging"],
-      ["C10.228.140.776", "Neurocognitive Disorders"],
+      ["C10.228.140.380", "Dementia"],
+      ["F03.615", "Neurocognitive Disorders"],
       ["C10.574.945", "Tauopathies"],
       ["C23.550.359", "Frailty"],
       ["G04.043", "Cellular Senescence"],
@@ -251,7 +256,7 @@ export const FIELDS = [
       ["A03.620", "Liver"],
       ["G06.591", "Microbiota"],
       ["G10.261", "Digestive System Physiological Phenomena"],
-      ["E02.095.567", "Microbiome Therapeutics"],
+      ["E02.095.231", "Fecal Microbiota Transplantation"],
     ],
   },
   {
