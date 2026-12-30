@@ -24,11 +24,13 @@
 import { isoToday, type RoutingRule } from "@/lib/funding-opportunities/receipt-cycles";
 import { calendarDaysBetween, countOf, shortDate } from "@/lib/orbit/dates";
 import { LSP, type CampusStep } from "@/lib/orbit/opportunity/campus";
+import type { LimitFinding } from "@/lib/orbit/opportunity/limited-detect";
 import { opportunityHref } from "@/lib/orbit/paths";
 import { morningLimits } from "@/lib/orbit/morning/limits";
 import { morningHeadline, type ReminderCutoff } from "@/lib/orbit/morning/words";
 import { OPEN_STATES, type OrbitState } from "@/lib/orbit/state";
 import { orbitTier, TIER_LOOK, type OrbitTier } from "@/lib/orbit/tiers";
+import type { SettledUndo } from "@/lib/orbit/today-settled";
 import { ASK_FLOOR_DAYS, buildToday, type TodayAction, type TodayFacts, type TodayNotice, type TodayRow, type TodaySub } from "@/lib/orbit/today";
 
 // ---------------------------------------------------------------------------
@@ -124,7 +126,20 @@ export type MorningNotice = {
   number: string | null;
   limited: boolean;
   /** Where the campus process stands; null on a notice that is not limited. */
-  campus: { step: CampusStep; word: string; /** The team's own note on the reply. Not the person's. */ teamNote: string | null } | null;
+  campus: {
+    step: CampusStep;
+    word: string;
+    /** The team's own note on the reply. Not the person's. */
+    teamNote: string | null;
+    /** The deadline is the published one, which a recorded reply does not change. */
+    published: boolean;
+    /** No published record lists the notice as limited, so "Not limited" can be recorded. */
+    canDismiss: boolean;
+    /** "Limited submission · one goes forward". */
+    limit: string;
+    /** The notice's sentence, where that is all there is to go on. */
+    quote: LimitFinding | null;
+  } | null;
   dates: MorningDates;
   /** The last day a reminder may fall on. */
   cutoff: ReminderCutoff | null;
@@ -160,13 +175,15 @@ export type MorningDecision = {
   notices: MorningNotice[];
   /** Notices this decision also covers and does not show. */
   more: number;
-  /** The stored line, for a decision settled from the brief today. */
-  settled: { id: string; text: string } | null;
+  /** The stored line, for a decision settled from the brief today, with its way back. */
+  settled: { id: string; text: string; undo: SettledUndo | null } | null;
 };
 
 export type MorningReturn = { id: string; title: string; href: string; tag: "returned" | "not_returned" | "not_yet"; why: string };
 
 export type MorningPage = {
+  /** "Monday, December 21 · All communities". */
+  dateLine: string;
   headline: string;
   /** What could not be read, as Today says it. */
   notes: string[];
@@ -174,6 +191,8 @@ export type MorningPage = {
   progress: { handled: number; total: number };
   /** Reminders, and what became of each. */
   returns: MorningReturn[];
+  /** Decisions waiting behind the ones shown. */
+  next: number;
   /** The person's unfinished actions, on every notice. */
   openActions: number;
 };
@@ -351,7 +370,7 @@ export function buildMorning(facts: MorningFacts): MorningPage {
     if (gone) main = { do: "reply", label: "Correct this reply" };
     else if (row) main = { do: "row", rowId: row.id, action: row.main! };
     else if (remind === "ahead") main = { do: "remind", label: "Change reminder" };
-    else if (block && hold) main = { do: "reply", label: step === "not_asked" ? "Record the reply" : "Update the reply" };
+    else if (block && hold && !entry?.overlay?.internalDue) main = { do: "reply", label: step === "not_asked" ? "Record the reply" : "Update the reply" };
     else if (people.length) main = { do: "review", label: block ? "Review potential teams" : people.length === 1 ? "Review the match" : "Review the matches" };
     else main = { do: "note", label: "Note and actions" };
 
@@ -361,7 +380,7 @@ export function buildMorning(facts: MorningFacts): MorningPage {
       href: opportunityHref(id, slug),
       number: n?.number ?? null,
       limited: block != null,
-      campus: block ? { step: block.step, word: CAMPUS_WORD[block.step], teamNote: block.note } : null,
+      campus: block ? { step: block.step, word: CAMPUS_WORD[block.step], teamNote: block.note, published: Boolean(entry?.overlay?.internalDue), canDismiss: block.basis !== "published", limit: block.eyebrow, quote: block.quote } : null,
       dates,
       cutoff: limits?.cutoff ?? null,
       people,
@@ -369,7 +388,8 @@ export function buildMorning(facts: MorningFacts): MorningPage {
       tally: tallyOf(people),
       rows,
       sub,
-      why: rows[0]?.why ?? null,
+      // "Nothing is on file" was true when the row was raised, and stops being true with this morning's reply.
+      why: rows[0] && !(rows[0].kind === "campus" && step !== "not_asked") ? rows[0].why : null,
       main,
       review: { allowed: hold == null && people.length > 0, hold, flags },
       handled: touched || (remind === "ahead" && !late),
@@ -469,7 +489,7 @@ export function buildMorning(facts: MorningFacts): MorningPage {
   for (const s of base.settled ?? []) {
     const at = morningPlaceOf(s.rowId);
     if (!at || at.place >= MORNING_DECISIONS || places.has(at.place) || !isToday(s.settledAt)) continue;
-    places.set(at.place, { id: s.rowId, kind: "settled", over: "Settled", title: s.line, why: "", notices: [], more: 0, settled: { id: s.id, text: s.line } });
+    places.set(at.place, { id: s.rowId, kind: "settled", over: "Settled", title: s.line, why: "", notices: [], more: 0, settled: { id: s.id, text: s.line, undo: s.undo } });
   }
   const waiting = drawn.slice();
   const decisions: MorningDecision[] = [];
@@ -494,11 +514,13 @@ export function buildMorning(facts: MorningFacts): MorningPage {
   const all = decisions.flatMap((d) => (d.settled ? [true] : d.notices.map((n) => n.handled)));
   const left = decisions.filter((d) => !d.settled && d.notices.some((n) => !n.left)).length;
   return {
+    dateLine: list.dateLine,
     headline: morningHeadline(left),
     notes: list.notes,
     decisions,
     progress: { handled: all.filter(Boolean).length, total: all.length },
     returns,
+    next: waiting.length,
     openActions: facts.actions.filter((a) => !a.doneAt).length,
   };
 }

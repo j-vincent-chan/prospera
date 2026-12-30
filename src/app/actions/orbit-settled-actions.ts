@@ -33,7 +33,7 @@ const undo = z.discriminatedUnion("do", [
   z.object({ do: z.literal("shortlist"), opportunityId: uuid, people: z.array(z.object({ investigatorId: uuid, decidedAt: stamp })).min(1).max(60) }),
   z.object({ do: z.literal("set_aside"), opportunityId: uuid, people: z.array(uuid).min(1).max(60) }),
   z.object({ do: z.literal("stage"), recipientId: uuid, opportunityId: uuid, stage: z.enum(["pursuing", "closed"]), stamp, previous: z.object({ stage: z.string().max(40).nullable(), itemStage: z.string().max(40) }) }),
-  z.object({ do: z.literal("campus"), opportunityId: uuid, stamp: stamp.nullable(), previous: z.object({ state: z.string().max(40), reportedDue: z.string().max(40).nullable(), note: z.string().max(500).nullable() }).nullable() }),
+  z.object({ do: z.literal("campus"), opportunityId: uuid, stamp: stamp.nullable(), previous: z.object({ state: z.string().max(40), reportedDue: z.string().max(40).nullable(), note: z.string().max(500).nullable(), at: stamp.nullish(), by: uuid.nullish() }).nullable() }),
 ]);
 
 const recordInput = z.object({

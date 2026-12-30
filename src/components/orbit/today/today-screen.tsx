@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { undoCampusAction } from "@/app/actions/orbit-campus-actions";
 import { closeSettledAction, recordSettledAction } from "@/app/actions/orbit-settled-actions";
 import {
   comparePeopleAction,
@@ -10,9 +9,6 @@ import {
   setAsideNoticeAction,
   setTodayStageAction,
   shortlistNoticeAction,
-  undoSetAsideNoticeAction,
-  undoShortlistNoticeAction,
-  undoTodayStageAction,
   type ComparePerson,
 } from "@/app/actions/orbit-today-actions";
 import { CampusBlock, CampusQuote } from "@/components/orbit/opportunity/campus-block";
@@ -22,6 +18,7 @@ import { useOrbitToast } from "@/components/orbit/orbit-toast";
 import { PersonAvatar } from "@/components/orbit/person-avatar";
 import { TierMark } from "@/components/orbit/tier-mark";
 import { PARENT_NOTE } from "@/lib/orbit/opportunities/parent";
+import { undoSettled } from "@/components/orbit/today/undo-settled";
 import { TodayStrip } from "@/components/orbit/today/today-strip";
 import { ParentList } from "@/components/orbit/today/today-strip-parts";
 import { WriteComposer, type WriteRequest } from "@/components/orbit/write/composer";
@@ -82,9 +79,6 @@ const inlineLink = "inline-flex items-center text-[14px] font-[580] text-orbit-b
 const stacked = "w-full min-[901px]:justify-center";
 
 const matchHref = (noticeHref: string, personId: string) => `${noticeHref}${noticeHref.includes("?") ? "&" : "?"}${EVIDENCE_PARAM}=${personId}`;
-
-const partly = (r: { undone: number; changed: number }) =>
-  r.changed ? `Undone for ${countOf(r.undone, "person", "people")}. ${r.changed === 1 ? "One had" : `${r.changed} had`} been changed since and stayed as it was.` : "Undone. It is back on your list.";
 
 /** The words of the first control on a row that settles it, for the fixtures-only look at a settled line. */
 function sampleSettled(rows: readonly TodayRow[]): Array<[string, string]> {
@@ -268,29 +262,6 @@ export function TodayScreen({ page, strip, community, showSettled = false, open 
       return next;
     });
 
-  /** The Undo action a change has, with what it says once it is done. */
-  const undoCall = async (u: SettledUndo): Promise<{ ok: true; message: string } | { ok: false; error: string; fixtures?: true }> => {
-    const back = "Undone. It is back on your list.";
-    switch (u.do) {
-      case "shortlist": {
-        const r = await undoShortlistNoticeAction({ opportunityId: u.opportunityId, people: u.people });
-        return r.ok ? { ok: true, message: partly(r) } : r;
-      }
-      case "set_aside": {
-        const r = await undoSetAsideNoticeAction({ opportunityId: u.opportunityId, people: u.people });
-        return r.ok ? { ok: true, message: partly(r) } : r;
-      }
-      case "stage": {
-        const r = await undoTodayStageAction({ recipientId: u.recipientId, opportunityId: u.opportunityId, stage: u.stage, stamp: u.stamp, previous: u.previous });
-        return r.ok ? { ok: true, message: back } : r;
-      }
-      case "campus": {
-        const r = await undoCampusAction({ opportunityId: u.opportunityId, stamp: u.stamp, previous: u.previous });
-        return r.ok ? { ok: true, message: back } : r;
-      }
-    }
-  };
-
   /**
    * One Undo, from the line in the list or from the Settled tab. A refusal
    * means the record has moved on: the line stays, and its Undo goes. `rowId`
@@ -300,7 +271,7 @@ export function TodayScreen({ page, strip, community, showSettled = false, open 
   const undo = (u: SettledUndo, at: { rowId: string | null; saved: string | null }) =>
     write(
       async () => {
-        const res = await undoCall(u);
+        const res = await undoSettled(u);
         if (!res.ok && !res.fixtures) {
           const { rowId, saved } = at;
           if (rowId) setSettled((m) => (m.has(rowId) ? new Map(m).set(rowId, { ...m.get(rowId)!, undo: null }) : m));
