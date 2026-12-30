@@ -37,6 +37,12 @@ import { cn } from "@/lib/utils/cn";
  * Writing opens the composer over the page: from a row (Write, Nudge, Reply),
  * from the evidence panel, or for the people ticked in the table. Nothing is
  * sent from the table itself.
+ *
+ * A row says how to take back what was last done to it, under its buttons:
+ * "Undo shortlist" for someone shortlisted and not yet written to, and "Undo
+ * contacted" for someone recorded as contacted outside Prospera. The same row
+ * offers that record ("Contacted outside Prospera"), which opens the evidence
+ * panel on its short form.
  */
 type Props = {
   page: OpportunityPage;
@@ -57,13 +63,19 @@ const chevron = (
 /** Open, forecast or closed: a word in its own color and shape, so the color is never the only thing that says it. */
 
 export function OpportunityScreen({ page, listHref, initialEvidence, community = null }: Props) {
-  const [evidenceId, setEvidenceId] = useState<string | null>(initialEvidence);
+  const [evidenceId, setEvidenceIdOnly] = useState<string | null>(initialEvidence);
+  // The evidence panel opened on its form for a contact made outside Prospera, from a row's link.
+  const [asking, setAsking] = useState<"outside" | null>(null);
+  const setEvidenceId = (id: string | null, ask: "outside" | null = null) => {
+    setEvidenceIdOnly(id);
+    setAsking(id ? ask : null);
+  };
   const [writing, setWriting] = useState<string[] | null>(null);
   const [chosenId, setChosenId] = useState<string | null>(null);
   const [sharing, setSharing] = useState(false);
   const toast = useOrbitToast();
   const [ticked, setTicked] = useState<string[]>([]);
-  const { pending, write, back, shortlist, snooze, setAside, recordAnswer } = useMatchDecisions(page.id);
+  const { pending, write, back, shortlist, snooze, setAside, recordAnswer, recordOutside, undoOutside } = useMatchDecisions(page.id);
   const everyone = [...page.people.rows, ...page.put];
   const open = everyone.find((r) => r.id === evidenceId) ?? null;
   // Falls away by itself when the person leaves the list: set aside, or outside the community now shown.
@@ -107,6 +119,33 @@ export function OpportunityScreen({ page, listHref, initialEvidence, community =
         <span className="sr-only"> for {row.name}</span>
       </Link>
     ) : null;
+
+  /** The ways back, and the record of a contact made elsewhere: quieter than the row's buttons, on a line of their own under them. */
+  const lesser = "inline-flex min-h-[32px] items-center text-[13px] font-[580] text-orbit-muted underline decoration-orbit-line underline-offset-4 hover:text-orbit-ink disabled:cursor-not-allowed disabled:opacity-45 max-[900px]:min-h-[44px]";
+  const rowExtras = (row: PersonRow) => {
+    const e = row.evidence;
+    const unshortlist = e.decide.back === "Undo shortlist";
+    if (!unshortlist && !e.undoOutside && !(e.recordOutside && row.state === "shortlisted")) return null;
+    return (
+      <span data-row-extras="" className="flex basis-full flex-wrap items-center gap-x-4">
+        {unshortlist ? (
+          <button type="button" className={lesser} disabled={pending} onClick={() => back(row)}>
+            Undo shortlist<span className="sr-only"> of {row.name}</span>
+          </button>
+        ) : null}
+        {e.recordOutside && row.state === "shortlisted" ? (
+          <button type="button" className={lesser} onClick={() => setEvidenceId(row.id, "outside")}>
+            Contacted outside Prospera<span className="sr-only">: record it for {row.name}</span>
+          </button>
+        ) : null}
+        {e.undoOutside ? (
+          <button type="button" className={lesser} disabled={pending} onClick={() => undoOutside(row)}>
+            Undo contacted<span className="sr-only"> outside Prospera, for {row.name}</span>
+          </button>
+        ) : null}
+      </span>
+    );
+  };
 
   const { people } = page;
   const closed = page.about.status.tone === "closed";
@@ -338,6 +377,7 @@ export function OpportunityScreen({ page, listHref, initialEvidence, community =
                       <a href="#orbit-checks-heading" className={quiet} onClick={() => setChosenId(row.id)}>
                         Checks<span className="sr-only"> for {row.name}</span>
                       </a>
+                      {rowExtras(row)}
                     </span>
                   </td>
                 </tr>
@@ -419,7 +459,7 @@ export function OpportunityScreen({ page, listHref, initialEvidence, community =
 
       <DetailsSection page={page} />
 
-      <EvidencePanel row={open} title={page.title} noticeUrl={page.links.notice} reasons={page.reasons} pending={pending} onClose={() => setEvidenceId(null)} onShortlist={shortlist} onSnooze={snooze} onSetAside={setAside} onBack={back} onWrite={(row) => compose([row.id])} onRecordAnswer={recordAnswer} />
+      <EvidencePanel row={open} title={page.title} noticeUrl={page.links.notice} reasons={page.reasons} pending={pending} onClose={() => setEvidenceId(null)} onShortlist={shortlist} onSnooze={snooze} onSetAside={setAside} onBack={back} onWrite={(row) => compose([row.id])} onRecordAnswer={recordAnswer} onRecordOutside={recordOutside} onUndoOutside={undoOutside} ask={asking} />
       <WriteComposer request={writing ? { opportunityId: page.id, people: writing } : null} onClose={() => setWriting(null)} />
     </div>
   );

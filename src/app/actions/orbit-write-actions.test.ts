@@ -23,6 +23,10 @@ const world = vi.hoisted(() => ({
   steps: [] as Array<Record<string, unknown>>,
   answers: [] as Array<Record<string, unknown>>,
   answerResult: { ok: true } as unknown,
+  outside: [] as Array<Record<string, unknown>>,
+  outsideResult: { ok: true } as unknown,
+  outsideUndos: [] as Array<Record<string, unknown>>,
+  outsideUndoResult: { ok: true } as unknown,
   paths: [] as string[],
   onDecide: (() => {}) as (input: Record<string, unknown>) => void,
 }));
@@ -57,7 +61,11 @@ vi.mock("@/app/actions/outreach-actions", () => ({
   sendOutreachAction: async (input: Record<string, unknown>) => (world.sends.push(input), world.sendAnswer ?? { ok: true, sent: (input.recipientIds as string[]).length, failed: [] }),
   recordReplyAction: async (input: Record<string, unknown>) => (world.answers.push(input), world.answerResult),
 }));
-vi.mock("@/app/actions/outreach-match-actions", () => ({ setMatchNextStepAction: async (input: Record<string, unknown>) => (world.steps.push(input), { ok: true }) }));
+vi.mock("@/app/actions/outreach-match-actions", () => ({
+  setMatchNextStepAction: async (input: Record<string, unknown>) => (world.steps.push(input), { ok: true }),
+  markContactedOutsideAction: async (input: Record<string, unknown>) => (world.outside.push(input), world.outsideResult),
+  undoContactedOutsideAction: async (input: Record<string, unknown>) => (world.outsideUndos.push(input), world.outsideUndoResult),
+}));
 vi.mock("@/app/actions/review-actions", () => ({
   decideMatchAction: async (input: Record<string, unknown>) => {
     world.decides.push(input);
@@ -67,7 +75,7 @@ vi.mock("@/app/actions/review-actions", () => ({
   },
 }));
 
-import { openComposerAction, recordAnswerAction, sendFollowUpAction, sendMessageAction } from "@/app/actions/orbit-write-actions";
+import { openComposerAction, recordAnswerAction, recordContactedOutsideAction, sendFollowUpAction, sendMessageAction, undoContactedOutsideOrbitAction } from "@/app/actions/orbit-write-actions";
 import { FIXTURE_NOTICES, FIXTURE_PEOPLE, FIXTURE_TEAM, FIXTURE_TODAY, FIXTURE_VIEWER } from "@/lib/orbit/fixtures/data";
 import type { PersonFacts } from "@/lib/orbit/opportunity/model";
 import type { WriteFacts } from "@/lib/orbit/write/model";
@@ -100,7 +108,10 @@ const nudge = (over: Record<string, unknown> = {}) => ({ ...first(["maya"]), opp
 const reply = (over: Record<string, unknown> = {}) => ({ opportunityId: notice("early"), investigatorId: person("sana"), subject: "Re: An R21", body: "Dear Dr. Ellis,\n\nTuesday at 2 works.\n\nBest,\nAlex", lookAgain: null as string | null, ...over });
 const answer = (over: Record<string, unknown> = {}) => ({ opportunityId: notice("tolerance"), investigatorId: person("maya"), answer: "replied_interested" as const, note: "Yes, send the details." as string | null, ...over });
 
-const wrote = () => world.sends.length + world.decides.length + world.steps.length + world.answers.length;
+/** A first contact the strategist made themself. Maya is new on the repair notice. */
+const outside = (over: Record<string, unknown> = {}) => ({ opportunityId: notice("repair"), investigatorId: person("maya"), how: "email" as const, on: FIXTURE_TODAY, note: "Sent her the notice from my own inbox." as string | null, ...over });
+
+const wrote = () => world.sends.length + world.decides.length + world.steps.length + world.answers.length + world.outside.length + world.outsideUndos.length;
 
 beforeEach(() => {
   db = memoryDb({ outreach_recipients: [place("rec-tolerance-maya", "maya", "contacted", "tolerance"), place("rec-early-sana", "sana", "replied_interested", "early")] });
@@ -117,6 +128,10 @@ beforeEach(() => {
   world.steps = [];
   world.answers = [];
   world.answerResult = { ok: true };
+  world.outside = [];
+  world.outsideResult = { ok: true };
+  world.outsideUndos = [];
+  world.outsideUndoResult = { ok: true };
   world.paths = [];
   // The classic decision queues the person on the notice in Outreach.
   world.onDecide = (input) => void db.tables.outreach_recipients!.push(place(`rec-new-${String(input.investigatorId).slice(-1)}`, FIXTURE_PEOPLE.find((p) => p.id === input.investigatorId)!.key, "selected", "repair"));
@@ -129,6 +144,8 @@ describe("who may write", () => {
     ["send a message", () => sendMessageAction(first(["maya"]))],
     ["reply", () => sendFollowUpAction(reply())],
     ["record an answer", () => recordAnswerAction(answer())],
+    ["record a contact made outside Prospera", () => recordContactedOutsideAction(outside())],
+    ["take such a record back", () => undoContactedOutsideOrbitAction({ opportunityId: notice("tolerance"), investigatorId: person("maya") })],
   ] as const;
 
   it.each(every)("fixtures mode answers and stops before anyone is asked who they are: %s", async (_n, run) => {
@@ -367,5 +384,72 @@ describe("recording an answer that came by email", () => {
   it("takes only the four answers the classic screen records", async () => {
     expect(await recordAnswerAction(answer({ answer: "contacted" }))).toEqual({ ok: false, error: "Choose what they said." });
     expect(world.answers).toEqual([]);
+  });
+});
+
+describe("a first contact made outside Prospera", () => {
+  const shortlisted = { id: "rec-memory-maya", status: "selected" as const, removedAt: null, pursuitStage: null, pursuitOutcome: null, pursuitNote: null, contactedAt: null, repliedAt: null };
+
+  it("records it for someone shortlisted through the classic action, and sends nothing", async () => {
+    db.tables.outreach_recipients!.push(place("rec-memory-maya", "maya", "selected", "memory"));
+    expect(await recordContactedOutsideAction(outside({ opportunityId: notice("memory"), how: "conversation", note: "  " }))).toEqual({ ok: true, shortlisted: false });
+    expect(world.outside).toEqual([{ recipientId: "rec-memory-maya", how: "conversation", on: FIXTURE_TODAY, note: null }]);
+    expect(world.decides).toEqual([]);
+    expect(world.sends).toEqual([]);
+    expect(world.paths).toContain(`/orbit/opportunities/${notice("memory")}`);
+  });
+  it("shortlists someone new on the way, as a first message does", async () => {
+    expect(await recordContactedOutsideAction(outside())).toEqual({ ok: true, shortlisted: true });
+    expect(world.decides).toEqual([{ opportunityId: notice("repair"), investigatorId: person("maya"), status: "confirmed", label: "moderate" }]);
+    expect(world.outside).toEqual([{ recipientId: `rec-new-${person("maya").slice(-1)}`, how: "email", on: FIXTURE_TODAY, note: "Sent her the notice from my own inbox." }]);
+    expect(world.sends).toEqual([]);
+  });
+  it("does not ask for an address on file or room under the team's limit, since nothing is sent", async () => {
+    db.tables.outreach_recipients!.push(place("rec-memory-maya", "maya", "selected", "memory"));
+    world.change = (f: WriteFacts): WriteFacts => ({ ...f, contacts: new Map(), team: { ...f.team, limit: 1 } });
+    expect(await recordContactedOutsideAction(outside({ opportunityId: notice("memory") }))).toEqual({ ok: true, shortlisted: false });
+    expect(world.outside).toHaveLength(1);
+  });
+  it("refuses someone Prospera has already written to, or who has answered", async () => {
+    expect(await recordContactedOutsideAction(outside({ opportunityId: notice("tolerance") }))).toMatchObject({ ok: false, error: expect.stringContaining("a conversation with Maya is already on file") });
+    expect(await recordContactedOutsideAction(outside({ opportunityId: notice("early"), investigatorId: person("sana") }))).toMatchObject({ ok: false, error: expect.stringContaining("already on file") });
+    expect(wrote()).toBe(0);
+  });
+  it("refuses someone marked do not contact, someone not on the notice, and a notice that cannot be opened", async () => {
+    world.change = withPerson("maya", { doNotContact: true });
+    expect(await recordContactedOutsideAction(outside())).toEqual({ ok: false, error: "Nothing was recorded. Maya is marked do not contact on the profile." });
+    world.change = (f: WriteFacts): WriteFacts => ({ ...f, page: { ...f.page, people: [] } });
+    expect(await recordContactedOutsideAction(outside())).toEqual({ ok: false, error: "Nothing was recorded. They are not listed on this notice." });
+    world.change = () => null;
+    expect(await recordContactedOutsideAction(outside())).toEqual({ ok: false, error: "That opportunity could not be opened." });
+    expect(wrote()).toBe(0);
+  });
+  it("refuses a day that has not come, a way it does not know, and an id that is not one", async () => {
+    expect(await recordContactedOutsideAction(outside({ on: "2099-01-01" }))).toEqual({ ok: false, error: "That day has not come yet. Choose today or an earlier day." });
+    for (const bad of [{ how: "fax" }, { on: "yesterday" }, { investigatorId: "x" }]) expect(await recordContactedOutsideAction(outside(bad) as never)).toEqual({ ok: false, error: "Choose how and when you contacted them." });
+    expect(wrote()).toBe(0);
+  });
+  it("records nothing when the place on the notice changed while the form was open", async () => {
+    // The page read them as shortlisted; by now someone has written to them.
+    db.tables.outreach_recipients!.push(place("rec-memory-maya", "maya", "contacted", "memory"));
+    world.change = withPerson("maya", { recipient: shortlisted });
+    expect(await recordContactedOutsideAction(outside({ opportunityId: notice("memory") }))).toMatchObject({ ok: false, error: expect.stringContaining("place on this notice changed while this was open") });
+    expect(world.outside).toEqual([]);
+  });
+  it("passes a refusal from the classic action through", async () => {
+    db.tables.outreach_recipients!.push(place("rec-memory-maya", "maya", "selected", "memory"));
+    world.outsideResult = { ok: false, error: "A conversation with Maya Chen is already on file for this notice. Nothing was changed." };
+    expect(await recordContactedOutsideAction(outside({ opportunityId: notice("memory") }))).toEqual(world.outsideResult);
+  });
+  it("takes it back through the classic undo, for the person's own place on the notice", async () => {
+    expect(await undoContactedOutsideOrbitAction({ opportunityId: notice("tolerance"), investigatorId: person("maya") })).toEqual({ ok: true });
+    expect(world.outsideUndos).toEqual([{ recipientId: "rec-tolerance-maya" }]);
+    expect(world.paths).toContain(`/orbit/opportunities/${notice("tolerance")}`);
+  });
+  it("says so when there is nothing to take back, or the classic undo refuses", async () => {
+    expect(await undoContactedOutsideOrbitAction({ opportunityId: notice("repair"), investigatorId: person("maya") })).toEqual({ ok: false, error: "They are not on this notice any more. Nothing was undone." });
+    world.outsideUndoResult = { ok: false, error: "Maya Chen was written to from Prospera, so there is nothing to undo here." };
+    expect(await undoContactedOutsideOrbitAction({ opportunityId: notice("tolerance"), investigatorId: person("maya") })).toEqual(world.outsideUndoResult);
+    expect(world.paths).toEqual([]);
   });
 });

@@ -16,8 +16,9 @@ export const heldReadOnly = (hold: string): ReadOnlyWords => ({ undecidable: "Yo
  * Pure. A person's row with the decisions and the message taken out of its
  * evidence, and the reason said in their place. What the assessment says,
  * the records and the conversation are left as they are, and so is
- * recording an answer the person has already given.
+ * recording an answer the person has already given. A contact made outside
+ * Prospera is outreach too, so it cannot be recorded, or taken back, here.
  */
 export function readOnlyRow(row: PersonRow, words: ReadOnlyWords): PersonRow {
-  return { ...row, next: null, select: false, evidence: { ...row.evidence, decide: { shortlist: false, snooze: false, setAside: false, back: null }, undecidable: words.undecidable, write: null, notWritable: words.notWritable } };
+  return { ...row, next: null, select: false, evidence: { ...row.evidence, decide: { shortlist: false, snooze: false, setAside: false, back: null }, undecidable: words.undecidable, write: null, notWritable: words.notWritable, recordOutside: false, undoOutside: false } };
 }

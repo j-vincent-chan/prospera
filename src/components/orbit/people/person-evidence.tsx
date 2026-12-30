@@ -70,7 +70,7 @@ export function PersonEvidence({ of, personId, personName, onClose, hold = null,
   }, [openId, ask]);
 
   // An Undo can be pressed after the panel was closed, or with another notice open. Then there is nothing to read again.
-  const { pending, shortlist, snooze, setAside, back, recordAnswer } = useMatchDecisions(openId ?? "", (id) => {
+  const { pending, shortlist, snooze, setAside, back, recordAnswer, recordOutside, undoOutside } = useMatchDecisions(openId ?? "", (id) => {
     if (open.current === `${id}:${personId}`) ask(id);
     onChanged?.(id);
   });
@@ -98,6 +98,8 @@ export function PersonEvidence({ of, personId, personName, onClose, hold = null,
           onClose();
         }}
         onRecordAnswer={recordAnswer}
+        onRecordOutside={recordOutside}
+        onUndoOutside={undoOutside}
       />
       <WriteComposer request={composing} onClose={() => setComposing(null)} onSent={() => router.refresh()} />
     </>
