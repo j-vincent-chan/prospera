@@ -4,7 +4,7 @@
  * Pursuits as it is used: a closed notice still there with its stage, one
  * pursuit at a time, and what was put off. Everyone here is invented.
  */
-import { act, isValidElement, type ReactElement } from "react";
+import { act, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -28,13 +28,11 @@ import OwnPages from "@/app/(orbit-me)/orbit/me/[[...page]]/page";
 import { OrbitSurfaceProvider } from "@/components/orbit/orbit-surface";
 import { OrbitToastProvider } from "@/components/orbit/orbit-toast";
 import { MePursuitsScreen } from "@/components/orbit/investigator/me-pursuits-screen";
-import { PursuitsScreen } from "@/components/orbit/investigator/pursuits-screen";
 
 const open = (searchParams: Record<string, string> = {}) => OwnPages({ params: { page: ["pursuits"] }, searchParams }) as Promise<ReactElement>;
 beforeEach(() => {
   vi.stubEnv("ORBIT_FIXTURES", "1");
   vi.stubEnv("ORBIT_FIXTURES_INTERFACE", "orbit");
-  vi.stubEnv("ORBIT_INVESTIGATOR_V2", "me");
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -54,14 +52,6 @@ async function mount(child: ReactElement) {
 const press = (el: Element) => act(async () => (el as HTMLElement).click());
 
 describe("Pursuits", () => {
-  it("is the new page only with the setting on", async () => {
-    expect((await open()).type).toBe(MePursuitsScreen);
-    vi.stubEnv("ORBIT_INVESTIGATOR_V2", "0");
-    const older = await open();
-    expect(isValidElement(older)).toBe(true);
-    expect((older.props as { children: ReactElement[] }).children[1]!.type).toBe(PursuitsScreen);
-  });
-
   it("shows a submitted application on a closed notice, with where it is now", async () => {
     const host = await mount(await open());
     await press(host.querySelector('[data-pursuit="fixture-pursuit-sent"]')!);

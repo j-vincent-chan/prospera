@@ -1,12 +1,11 @@
 import type { ReactElement } from "react";
-import { InvalidLink } from "@/components/orbit/investigator/investigator-nav";
+import { InvalidLink } from "@/components/orbit/investigator/page-parts";
 import { mePage, type MeQuery } from "@/components/orbit/investigator/me-pages";
 import { openInvestigatorPage } from "@/lib/orbit/investigator/open-page";
 import { readPageOffice } from "@/lib/orbit/links/office";
 
 /**
- * One of the redesigned pages behind a personal link (investigator plan,
- * step 10). The token is all the server is given: a link that does not
+ * One of the pages behind a personal link (investigator plan, step 10). The token is all the server is given: a link that does not
  * open, a page that is not there and a page that could not be read all show
  * the same thing, so nothing is said about which it was.
  */

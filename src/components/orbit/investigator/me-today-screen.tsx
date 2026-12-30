@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Choices } from "@/components/orbit/investigator/decision-screen";
+import { Choices } from "@/components/orbit/investigator/choices";
 import { useLooking } from "@/components/orbit/investigator/me-key";
 import { LeavePutOff, TakeBack } from "@/components/orbit/investigator/me-plan";
 import { button, overline, primary, quiet } from "@/components/orbit/opportunity/styles";

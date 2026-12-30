@@ -6,7 +6,7 @@
  * not. Nobody here is real.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { addDirectionAction, answerCardAction, clearLearnedAction, interestedAction, removeDirectionAction, searchOpenAction, shareDirectionAction } from "@/app/actions/orbit-investigator-actions";
+import { addDirectionAction, answerCardAction, clearLearnedAction, interestedAction, removeDirectionAction, searchListAction, shareDirectionAction } from "@/app/actions/orbit-investigator-actions";
 import { FIXTURE_LINK_TOKEN } from "@/lib/orbit/fixtures/investigator";
 import { FIXTURES_ACTION_MESSAGE } from "@/lib/orbit/fixtures/mode";
 import { CHECK_DATES, CLOSED, ELI, EXPIRED_TOKEN, FORECAST, FOUND, INTERNAL, MAYA, seed, SENT, TEAM, TOKEN, UNRELATED } from "@/lib/orbit/investigator/__support__/world";
@@ -66,8 +66,9 @@ const facts = async () => (await loadInvestigatorFacts(db as never, { investigat
 const order = async () => buildInvestigatorPage(await facts()).cards.map((c) => c.id);
 
 describe("searching everything open", () => {
+  const HOW = { quick: [], order: "first" as const, calendar: "ucsf" as const };
   const search = async (query: string) => {
-    const r = await searchOpenAction({ token: TOKEN, query });
+    const r = await searchListAction({ token: TOKEN, query, ...HOW });
     if (!r.ok) throw new Error(r.error);
     return r.result;
   };
@@ -75,15 +76,15 @@ describe("searching everything open", () => {
   it("finds an open notice nothing connects with them, and offers “I’m interested” on it", async () => {
     const r = await search("rural families");
     expect(r.headline).toBe("1 opportunity, none matched to your record.");
-    expect(r.rows).toMatchObject([{ id: UNRELATED, relation: "none", relationLine: "Not matched to your record.", canAsk: true, onPage: false }]);
+    expect(r.rows).toMatchObject([{ id: UNRELATED, tone: "none", why: "Not matched to your record.", canAsk: true, card: null }]);
     expect(r.keep).toBe("rural families");
   });
 
   it("says what is already on their page, and does not offer it again", async () => {
     const sent = (await search("immune tolerance")).rows.find((x) => x.id === SENT)!;
-    expect([sent.relation, sent.canAsk, sent.relationLine]).toEqual(["sent", false, "Alex Rivera sent you this on Dec 17. It is on your For you page."]);
+    expect([sent.tone, sent.canAsk, sent.why, sent.card?.id]).toEqual(["sent", false, "Alex Rivera sent you this on Dec 17", SENT]);
     const found = (await search("memory T cells")).rows.find((x) => x.id === FOUND)!;
-    expect([found.relation, found.canAsk, found.relationLine]).toEqual(["found", false, "Close to your record. It is on your For you page."]);
+    expect([found.tone, found.canAsk, found.why, found.card?.id]).toEqual(["found", false, expect.stringMatching(/^Connected with .* of yours$/), FOUND]);
   });
 
   it("leaves out what has closed, and never says why something is not a match", async () => {
@@ -96,7 +97,7 @@ describe("searching everything open", () => {
 
   it("lists what the sponsor shows as open or forecast even when nobody can apply now, says why, and does not offer “I’m interested”", async () => {
     const r = await search("rural kidney care");
-    expect(r.rows.map((x) => [x.id, x.canAsk, x.relationLine])).toEqual([
+    expect(r.rows.map((x) => [x.id, x.canAsk, x.notNow])).toEqual([
       [CHECK_DATES, false, "The sponsor lists this as open. Its dates are being checked: Every application date listed has passed."],
       [FORECAST, false, "A forecast: not open yet. Expected to open about Mar 1."],
     ]);
@@ -110,7 +111,7 @@ describe("searching everything open", () => {
   it("names nobody: “for Eli” is not a person here", async () => {
     const r = await search("for Eli Navarro");
     expect(JSON.stringify(r)).not.toMatch(/person|Eli Navarro’s|in range/i);
-    expect(r.rows.every((x) => x.relation !== "found" || x.id === FOUND)).toBe(true);
+    expect(r.rows.every((x) => x.tone !== "found" || x.id === FOUND)).toBe(true);
   });
 
   it("writes nothing, keeps nothing and logs nothing", async () => {
@@ -121,15 +122,14 @@ describe("searching everything open", () => {
   });
 
   it("answers a link that does not open like every other page", async () => {
-    expect(await searchOpenAction({ token: EXPIRED_TOKEN, query: "rural" })).toEqual(INVALID);
+    expect((await searchListAction({ token: EXPIRED_TOKEN, query: "rural", ...HOW })).ok).toBe(false);
   });
 
-  it("searches the invented catalog in fixtures mode, for the invented link only", async () => {
+  it("searches the invented catalog in fixtures mode", async () => {
     world.fixtures = true;
     world.db = null;
-    const r = await searchOpenAction({ token: FIXTURE_LINK_TOKEN, query: "rural" });
+    const r = await searchListAction({ token: FIXTURE_LINK_TOKEN, query: "rural", ...HOW });
     expect(r.ok && r.result.rows.length).toBeGreaterThan(0);
-    expect(await searchOpenAction({ token: TOKEN, query: "rural" })).toEqual(INVALID);
   });
 });
 
@@ -194,8 +194,8 @@ describe("“I’m interested” on something nobody matched to them", () => {
 
   it("refuses a notice that has closed, one already on their page, and one that does not exist", async () => {
     expect(await interestedAction({ token: TOKEN, opportunityId: CLOSED })).toEqual({ ok: false, error: "That opportunity is not open any more. Nothing was saved." });
-    expect(await interestedAction({ token: TOKEN, opportunityId: SENT })).toEqual({ ok: false, error: "This one is already on your For you page. Please answer it there." });
-    expect(await interestedAction({ token: TOKEN, opportunityId: FOUND })).toEqual({ ok: false, error: "This one is already on your For you page. Please answer it there." });
+    expect(await interestedAction({ token: TOKEN, opportunityId: SENT })).toEqual({ ok: false, error: "This one is already on your Today page. Please answer it there." });
+    expect(await interestedAction({ token: TOKEN, opportunityId: FOUND })).toEqual({ ok: false, error: "This one is already on your Today page. Please answer it there." });
     expect(await interestedAction({ token: TOKEN, opportunityId: "00000000-0000-4000-8000-00000000ffff" })).toEqual({ ok: false, error: "That opportunity is not open any more. Nothing was saved." });
     expect(db.writes).toEqual([]);
     expect(world.notified).toEqual([]);

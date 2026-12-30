@@ -40,7 +40,7 @@ import { readTalk } from "@/lib/orbit/talk/store";
 import type { HolidayCalendar } from "@/lib/team/types";
 
 /**
- * The redesigned Investigator view's pages (investigator plan). One builder
+ * The Investigator view's pages (investigator plan). One builder
  * for both ways in: an account that is also an investigator (`/orbit/me`)
  * and a personal link (`/i/<token>`), and for the few accounts that may look
  * at someone else's (`/orbit/as/<id>`). What differs is only how the person is
@@ -92,7 +92,7 @@ export async function mePage(visit: MeVisit, parts: readonly string[], searchPar
   }
 
   if (name === "research") {
-    const [facts, answer] = opened ? await Promise.all([looking ? loadResearchAs(opened.admin, opened.link, context.today, { tables: false }) : loadMyResearch(opened.admin, opened.link, context.today, { tables: false }), loadMeRecord(opened.admin, opened.link, context.today)]) : [fixtureResearchFacts({ learned: searchParams?.learned === "1" }), fixtureMeRecord(searchParams?.record, searchParams?.papers, changes)];
+    const [facts, answer] = opened ? await Promise.all([looking ? loadResearchAs(opened.admin, opened.link, context.today) : loadMyResearch(opened.admin, opened.link, context.today), loadMeRecord(opened.admin, opened.link, context.today)]) : [fixtureResearchFacts({ learned: searchParams?.learned === "1" }), fixtureMeRecord(searchParams?.record, searchParams?.papers, changes)];
     return facts ? <MeResearchScreen token={token} page={buildMeResearch({ facts: looking ? researchWithoutPrivate(facts) : facts, answer, token })} record={recordOn()} /> : null;
   }
 

@@ -48,20 +48,17 @@ describe("who can reach a private answer", () => {
     // Plan PR 10 adds the person's other pages, all behind the same link: Pursuits, and My research through its own loader.
     // An account that is also an investigator reads its own pages at /orbit/me, from the row stored for it.
     expect(naming("loadInvestigatorFacts")).toEqual([
-      "src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx",
-      "src/app/(orbit-public)/i/[token]/page.tsx",
-      "src/app/(orbit-public)/i/[token]/pursuits/page.tsx",
       "src/app/actions/orbit-investigator-actions.ts",
       // Messages (step 9): the person's own pages, or, for the office, the same with `own: false`.
       "src/app/actions/orbit-talk-actions.ts",
-      // The redesigned pages, for an account and for a personal link alike (step 10).
+      // The pages, for an account and for a personal link alike (step 10).
       "src/components/orbit/investigator/me-pages.tsx",
       "src/lib/orbit/brief/run.ts",
       "src/lib/orbit/investigator/load.ts",
       "src/lib/orbit/investigator/research.ts",
       "src/lib/orbit/investigator/view-as.ts",
     ]);
-    expect(naming("loadMyResearch")).toEqual(["src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/app/(orbit-public)/i/[token]/research/page.tsx", "src/components/orbit/investigator/me-pages.tsx", "src/lib/orbit/investigator/research.ts", "src/lib/orbit/investigator/view-as.ts"]);
+    expect(naming("loadMyResearch")).toEqual(["src/components/orbit/investigator/me-pages.tsx", "src/lib/orbit/investigator/research.ts", "src/lib/orbit/investigator/view-as.ts"]);
   });
 
   it("“outside my work” is read and cleared from the person's own pages only", () => {
@@ -87,7 +84,7 @@ describe("who can reach a private answer", () => {
 
   it("an investigator's search is sent in a request's body, and “I’m interested” is the only thing it can write to the office", () => {
     // The words never go into an address: no router, no search parameters, no link carrying them. Nor into the browser's own storage.
-    for (const path of ["src/components/orbit/investigator/search-screen.tsx", "src/components/orbit/investigator/me-opportunities-screen.tsx"]) {
+    for (const path of ["src/components/orbit/investigator/me-opportunities-screen.tsx"]) {
       expect(sources.find((f) => f.path === path)!.text, path).not.toMatch(/useRouter|useSearchParams|\?q=|encodeURIComponent|history\.|localStorage|sessionStorage/);
     }
     expect(naming("recordSearchInterest")).toEqual(["src/app/actions/orbit-investigator-actions.ts", "src/lib/orbit/investigator/interest.ts"]);
@@ -136,8 +133,9 @@ describe("who can reach a private answer", () => {
     expect(account).not.toMatch(/\.(insert|update|upsert|delete)\(/);
   });
 
-  it("the redesigned view is built in one place, for an account and for a personal link, and adds no reader", () => {
-    expect(naming("investigatorV2On")).toEqual(["src/app/(orbit-as)/layout.tsx", "src/app/(orbit-as)/orbit/as/[[...page]]/page.tsx", "src/app/(orbit-me)/layout.tsx", "src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/app/actions/orbit-talk-actions.ts", "src/lib/orbit/investigator/redesign-on.ts", "src/lib/orbit/talk/load.ts"]);
+  it("the view is built in one place, for an account and for a personal link, and adds no reader", () => {
+    // The older screens and the setting that chose between them are gone.
+    expect(sources.filter((f) => !isTest(f.path) && /INVESTIGATOR_V2|investigator\/(pursuits|research|record|search|decision)-screen"/.test(f.text)).map((f) => f.path)).toEqual([]);
     expect(naming(" mePage(")).toEqual(["src/app/(orbit-as)/orbit/as/[[...page]]/page.tsx", "src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/components/orbit/investigator/link-page.tsx", "src/components/orbit/investigator/me-pages.tsx"]);
     // On a personal link the token is checked before anything is read, and the person is the one that link was made for.
     const linked = sources.find((f) => f.path === "src/components/orbit/investigator/link-page.tsx")!.text;
@@ -168,7 +166,7 @@ describe("who can reach a private answer", () => {
       expect(calls[0], loader).toContain("own: false");
     }
     expect(text).not.toMatch(/readOwn|readOutside|\.(insert|update|upsert|delete)\(/);
-    // The redesigned pages know someone looking by the token, and then read only through this file (step 10's follow-up).
+    // The pages know someone looking by the token, and then read only through this file (step 10's follow-up).
     const pages = sources.find((f) => f.path === "src/components/orbit/investigator/me-pages.tsx")!.text;
     expect(pages).toContain("const looking = isViewAs(token);");
     expect(pages).toContain("isViewAs(token) ? NO_PLAN : opened ? readOwnPlan(");
@@ -206,7 +204,7 @@ describe("who can reach a private answer", () => {
     const text = (path: string) => sources.find((f) => f.path === path)!.text;
     const page = text("src/components/orbit/investigator/me-pages.tsx");
     expect(page).toContain("loadMeRecord(opened.admin, opened.link, context.today)");
-    expect(page).toContain("loadMyResearch(opened.admin, opened.link, context.today, { tables: false })");
+    expect(page).toContain("loadMyResearch(opened.admin, opened.link, context.today)");
     // Who the person is connected with is not asked for, and nothing is written.
     expect(text("src/lib/orbit/investigator/me-research-load.ts")).toContain("readAtlasRecord(admin, link.investigatorId, { alone: true })");
     expect(text("src/lib/orbit/investigator/me-research-load.ts")).not.toMatch(/@\/lib\/fit|\.(insert|update|upsert|delete)\(/);
@@ -217,7 +215,7 @@ describe("who can reach a private answer", () => {
 
   it("My record writes through the two correction actions alone, reads one person's own record, and never touches a fit", () => {
     const text = (path: string) => sources.find((f) => f.path === path)!.text;
-    expect(naming("loadRecordFacts").filter((p) => /\(orbit-me\)|me-/.test(p))).toEqual(["src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/components/orbit/investigator/me-pages.tsx"]);
+    expect(naming("loadRecordFacts").filter((p) => /\(orbit-me\)|me-/.test(p))).toEqual(["src/components/orbit/investigator/me-pages.tsx"]);
     expect(text("src/components/orbit/investigator/me-pages.tsx")).toContain("loadRecordFacts(opened.admin, opened.link, context.today)");
     expect(text("src/lib/orbit/record/load.ts")).toContain("readAtlasRecord(admin, link.investigatorId, { alone: true })");
     const screen = text("src/components/orbit/investigator/me-record-screen.tsx");

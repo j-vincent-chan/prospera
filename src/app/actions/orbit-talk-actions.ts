@@ -30,7 +30,6 @@ import { isoToday } from "@/lib/funding-opportunities/receipt-cycles";
 import { orbitAction, type FixturesResult } from "@/lib/orbit/fixtures/action";
 import { loadInvestigatorFacts } from "@/lib/orbit/investigator/load";
 import { placeOf } from "@/lib/orbit/investigator/me-pursuits";
-import { investigatorV2On, redesignedFor } from "@/lib/orbit/investigator/redesign-on";
 import { peopleWithPages } from "@/lib/orbit/links/account";
 import { openPages } from "@/lib/orbit/links/open";
 import { OWN_ACCOUNT } from "@/lib/orbit/links/paths";
@@ -55,13 +54,12 @@ const person = z.union([z.literal(OWN_ACCOUNT), link, uuid]);
 async function writerOf(who: z.infer<typeof person>): Promise<Writer | null> {
   const byLink = TOKEN_SHAPE.test(who);
   if (byLink || who === OWN_ACCOUNT) {
-    const opened = redesignedFor(who) ? await openPages(who) : null;
+    const opened = await openPages(who);
     if (!opened) return null;
     const { data } = await opened.admin.from("investigators").select("full_name").eq("id", opened.link.investigatorId).maybeSingle();
     const name = (data as { full_name: string } | null)?.full_name ?? null;
     return { admin: opened.admin, whose: { teamId: opened.link.teamId, investigatorId: opened.link.investigatorId }, side: "investigator", authorId: null, author: name && byLink ? fromLink(name) : name };
   }
-  if (!investigatorV2On()) return null;
   const guard = await requireOrbit("member");
   if (!guard.ok) return null;
   return { admin: guard.admin, whose: { teamId: guard.actor.teamId, investigatorId: who }, side: "office", authorId: guard.actor.userId, author: guard.actor.fullName ?? null };

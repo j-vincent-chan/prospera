@@ -5,7 +5,7 @@
  * leave behind, filters that come off, comparing, and answering in a row.
  * Everyone here is invented.
  */
-import { act, isValidElement, type ReactElement } from "react";
+import { act, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -48,7 +48,6 @@ const open = (page: string[]) => OwnPages({ params: { page }, searchParams: {} }
 beforeEach(() => {
   vi.stubEnv("ORBIT_FIXTURES", "1");
   vi.stubEnv("ORBIT_FIXTURES_INTERFACE", "orbit");
-  vi.stubEnv("ORBIT_INVESTIGATOR_V2", "me");
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -91,11 +90,8 @@ async function search(host: Element, words: string) {
 }
 
 describe("the addresses", () => {
-  it("the old Search address leads here, and with the setting off nothing has moved", async () => {
+  it("the old Search address leads here", async () => {
     await expect(open(["search"])).rejects.toThrow("REDIRECT /orbit/me/opportunities");
-    vi.stubEnv("ORBIT_INVESTIGATOR_V2", "0");
-    expect(isValidElement(await open(["search"]))).toBe(true);
-    await expect(open(["opportunities"])).rejects.toThrow("NOT_FOUND");
   });
 });
 

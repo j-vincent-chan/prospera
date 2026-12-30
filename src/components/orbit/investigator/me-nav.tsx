@@ -12,13 +12,13 @@ import { isViewAs, linkPath, opportunitiesPath, OWN_ACCOUNT, RECORD_PAGE, VIEW_A
 import { ORBIT_ROOT } from "@/lib/orbit/paths";
 
 /**
- * The redesigned Investigator view's navigation (investigator plan, step 1):
+ * The Investigator view's navigation (investigator plan, step 1):
  * the strategists' header and phone bar, with the investigator's own pages.
  * Search is the header's button, where a strategist's is. It is a link to
  * the field on Opportunities: the words are typed there and never go into an
  * address.
  */
-const LABEL: Record<Exclude<InvestigatorNavKey, "search"> | "opportunities", string> = { "for-you": "Today", opportunities: "Opportunities", pursuits: "Pursuits", research: "My research", record: "My record" };
+const LABEL: Record<InvestigatorNavKey | "opportunities", string> = { "for-you": "Today", opportunities: "Opportunities", pursuits: "Pursuits", research: "My research", record: "My record" };
 
 /** One opportunity sits under Opportunities, wherever it was opened from. */
 function useLinks(record: boolean): NavLink[] {

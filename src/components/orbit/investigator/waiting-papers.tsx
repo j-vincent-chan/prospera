@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { answerWaitingPaperAction, undoWaitingPaperAction } from "@/app/actions/orbit-investigator-actions";
-import { sectionTitle } from "@/components/orbit/investigator/investigator-nav";
+import { sectionTitle } from "@/components/orbit/investigator/page-parts";
 import { button } from "@/components/orbit/opportunity/styles";
 import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
 import type { WaitingAnswer, WaitingList } from "@/lib/orbit/investigator/waiting";

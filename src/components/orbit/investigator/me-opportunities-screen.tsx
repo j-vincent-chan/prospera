@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { addDirectionAction, interestedAction, searchListAction } from "@/app/actions/orbit-investigator-actions";
 import { useLooking, useMeKey } from "@/components/orbit/investigator/me-key";
-import { Choices } from "@/components/orbit/investigator/decision-screen";
+import { Choices } from "@/components/orbit/investigator/choices";
 import { SaveButton, TakeBack } from "@/components/orbit/investigator/me-plan";
 import { SEARCH_FIELD } from "@/components/orbit/investigator/me-nav";
 import { OrbitPanel } from "@/components/orbit/orbit-panel";

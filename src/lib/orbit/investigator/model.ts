@@ -163,11 +163,8 @@ export type CardPlan = {
 export type InvestigatorPage = {
   name: string;
   office: string;
-  overline: string;
   cards: Card[];
   empty: string | null;
-  /** How many still wait for an answer. */
-  waiting: number;
 };
 
 const firstOf = (name: string): string => name.trim().split(/\s+/)[0] || name;
@@ -342,10 +339,8 @@ export function buildInvestigatorPage(facts: InvestigatorFacts): InvestigatorPag
   return {
     name: facts.person.name,
     office: facts.office,
-    overline: `For you · ${countOf(cards.length, "opportunity", "opportunities")}`,
     cards,
     empty: cards.length ? null : `Nothing is waiting for you. When ${facts.office} sends you an opportunity, or Prospera finds one close to your work, it shows here.`,
-    waiting: cards.filter((c) => !c.answer).length,
   };
 }
 

@@ -1,9 +1,8 @@
 /**
- * My record in the redesigned Investigator view (investigator plan, step 7).
- * Pure.
+ * My record in the Investigator view (investigator plan, step 7). Pure.
  *
  * What can be corrected, what each correction changes and where a change
- * stands are the older page's own (`record/model.ts`). This adds two things:
+ * stands are worked out in `record/model.ts`. This adds two things:
  *
  *   - each change beside the record it is on, so that it can be undone there;
  *   - what Today's funding shows from the list as it stands, and what it

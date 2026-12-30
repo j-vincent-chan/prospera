@@ -136,7 +136,7 @@ export function searchMyOpportunities(query: string, input: Omit<SearchInput, "c
   const isLimited = (id: string) => limited.has(id) || Boolean(byId.get(id)?.limited);
   const narrow = (notices: CatalogNotice[]) => narrowAndOrder(notices, (n) => factsOf(n, isLimited(n.id), timeOf(n, byId.get(n.id)?.limited?.internalDue ?? null, seen)), input.quick, input.order);
 
-  const { result, filters } = runOpenSearch(query, { index, limited, today: facts.today, cards: facts.cards, office: facts.office, home: input.home }, narrow);
+  const { result, filters } = runOpenSearch(query, { index, limited, today: facts.today, cards: facts.cards, office: facts.office }, narrow);
   const rows = result.rows.map((r): OppRow => {
     const row = rowOf(index.byId.get(r.id)!.notice, byId.get(r.id) ?? null, cards.get(r.id) ?? null, isLimited(r.id), seen);
     // Without a card to open, the search's sentence stands: how it relates to them, or why it cannot be applied to now.

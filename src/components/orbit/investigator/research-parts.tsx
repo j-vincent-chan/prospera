@@ -1,13 +1,13 @@
 "use client";
 
 /**
- * Two parts of My research that the older page and the redesigned one share:
+ * Two parts of My research:
  * where the person says they are headed, and what was learned from their
  * answers. Each write says who can see the result before it is pressed.
  */
 import { useState, type FormEvent } from "react";
 import { addDirectionAction, clearLearnedAction, removeDirectionAction, shareDirectionAction } from "@/app/actions/orbit-investigator-actions";
-import { sectionTitle } from "@/components/orbit/investigator/investigator-nav";
+import { sectionTitle } from "@/components/orbit/investigator/page-parts";
 import { button, field, quiet } from "@/components/orbit/opportunity/styles";
 import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
 import { DIRECTION_MAX } from "@/lib/orbit/investigator/direction-limits";

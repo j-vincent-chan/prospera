@@ -9,7 +9,7 @@ import { OrbitViewSwitch } from "@/components/orbit/orbit-view-switch";
 import { VIEW_AS_HREF } from "@/lib/orbit/links/paths";
 import { cn } from "@/lib/utils/cn";
 
-/** The frame around the list of everyone who can be looked at, and around the older pages. */
+/** The frame around the list of everyone who can be looked at. */
 export function ViewAsFrame({ fontVariables, children }: { fontVariables: string; children: ReactNode }) {
   return (
     <div data-interface={ORBIT_INTERFACE} className={cn(fontVariables, "flex min-h-screen flex-col bg-orbit-ground")}>

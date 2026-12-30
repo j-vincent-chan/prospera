@@ -11,7 +11,6 @@
 import { FIXTURE_NOTICES, FIXTURE_PEOPLE, FIXTURE_TEAM, FIXTURE_TODAY, FIXTURE_VIEWER, type FixturePersonKey } from "@/lib/orbit/fixtures/data";
 import { fixtureCatalog } from "@/lib/orbit/fixtures/catalog";
 import { fixturePageFacts } from "@/lib/orbit/fixtures/opportunity";
-import { fixturePublications } from "@/lib/orbit/fixtures/people";
 import { fixtureStoredDetails } from "@/lib/orbit/fixtures/raise";
 import { fixtureCorrections } from "@/lib/orbit/fixtures/record";
 import { fixtureResearch } from "@/lib/orbit/fixtures/research";
@@ -26,7 +25,6 @@ import { NO_PLAN, savedIds, type MePlan, type NoticeNote } from "@/lib/orbit/inv
 import { searchMyOpportunities, type OppSearch, type SavedNotice } from "@/lib/orbit/investigator/opportunities";
 import { NO_DETAIL, type NoticeDetail } from "@/lib/orbit/investigator/opportunity";
 import { officeWord } from "@/lib/orbit/investigator/opportunity-load";
-import { searchOpen, type SearchResult } from "@/lib/orbit/investigator/search";
 import { buildCatalogIndex, type CatalogIndex } from "@/lib/orbit/opportunities/catalog";
 import type { Answer, CardFacts, InvestigatorFacts } from "@/lib/orbit/investigator/model";
 import { citedKind } from "@/lib/orbit/opportunity/model";
@@ -153,15 +151,8 @@ export function fixtureNoticeDetail(id: string): NoticeDetail {
 let index: CatalogIndex | null = null;
 const fixtureIndex = (): CatalogIndex => (index ??= buildCatalogIndex(fixtureCatalog().notices));
 
-/** The invented catalog, searched as the investigator's page searches. Null for any token but the fixtures one. */
-export function fixtureSearch(token: string, query: string, home?: string): SearchResult | null {
-  if (token !== FIXTURE_LINK_TOKEN) return null;
-  const facts = fixtureInvestigatorFacts();
-  return searchOpen(query, { index: fixtureIndex(), today: FIXTURE_TODAY, limited: new Set(Array.from(fixtureCatalog().limited.keys())), cards: facts.cards, office: facts.office, home });
-}
-
-/** The same invented catalog, searched as the redesigned Opportunities page searches. */
-export const fixtureListSearch = (query: string, how: { quick: readonly Quick[]; order: Order; calendar: HolidayCalendar }): OppSearch => searchMyOpportunities(query, { index: fixtureIndex(), limited: new Set(Array.from(fixtureCatalog().limited.keys())), facts: fixtureInvestigatorFacts(), home: "Today", saved: new Set<string>(), ...how });
+/** The invented catalog, searched as the Opportunities page searches. */
+export const fixtureListSearch = (query: string, how: { quick: readonly Quick[]; order: Order; calendar: HolidayCalendar }): OppSearch => searchMyOpportunities(query, { index: fixtureIndex(), limited: new Set(Array.from(fixtureCatalog().limited.keys())), facts: fixtureInvestigatorFacts(), saved: new Set<string>(), ...how });
 
 /**
  * The invented "My research". `learned` is a looking aid: fixtures mode
@@ -172,9 +163,6 @@ export function fixtureResearchFacts(opts: { learned?: boolean } = {}): Research
   const facts = fixtureInvestigatorFacts({ learned: opts.learned });
   return {
     facts,
-    publications: fixturePublications("maya"),
-    awards: 5,
-    trials: 1,
     directions: [{ id: "00000000-0000-4000-8000-000000000951", body: "Spatial methods for mapping islets", shared: true, createdAt: "2026-12-19T18:00:00Z" }],
     learnedElsewhere: [],
     waiting: [

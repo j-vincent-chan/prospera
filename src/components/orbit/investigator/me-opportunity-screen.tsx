@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { answerCheckAction } from "@/app/actions/orbit-investigator-actions";
 import { useLooking, useMeKey } from "@/components/orbit/investigator/me-key";
-import { Choices } from "@/components/orbit/investigator/decision-screen";
+import { Choices } from "@/components/orbit/investigator/choices";
 import { LeavePutOff, SaveButton, TakeBack } from "@/components/orbit/investigator/me-plan";
 import { ARCS, DatesSection, FactStrip, heading, WantsSection } from "@/components/orbit/opportunity/notice-view";
 import { button, overline, primary, quiet } from "@/components/orbit/opportunity/styles";

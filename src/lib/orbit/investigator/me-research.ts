@@ -1,5 +1,5 @@
 /**
- * My research in the redesigned Investigator view (investigator plan, step
+ * My research in the Investigator view (investigator plan, step
  * 6): the person's own record, read against their own opportunities. Pure.
  *
  *   - The career line, the themes and the papers are built by the same

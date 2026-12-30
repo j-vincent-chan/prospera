@@ -5,7 +5,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { OrbitContext } from "@/lib/orbit/context";
 import { fixtureTalk, fixtureTalkKnown } from "@/lib/orbit/fixtures/talk";
-import { investigatorV2On } from "@/lib/orbit/investigator/redesign-on";
 import { peopleWithPages } from "@/lib/orbit/links/account";
 import { NO_TALK, officeTalks, type OfficeTalk, type Talk } from "@/lib/orbit/talk/model";
 import { readTalk } from "@/lib/orbit/talk/store";
@@ -36,12 +35,8 @@ export type OfficeDesk = {
 };
 const EMPTY: OfficeDesk = { state: "none", talks: [], reachable: new Set(), talk: NO_TALK };
 
-/**
- * The office's conversations. Nothing is asked of the database while the
- * redesigned Investigator view is off: nobody could write or read one.
- */
+/** The office's conversations. */
 export async function loadOfficeDesk(context: OrbitContext, look?: string | string[]): Promise<OfficeDesk> {
-  if (!investigatorV2On()) return EMPTY;
   const known = { office: context.team.name, today: context.today };
   if (context.fixtures) {
     const talk = fixtureTalk(look);
