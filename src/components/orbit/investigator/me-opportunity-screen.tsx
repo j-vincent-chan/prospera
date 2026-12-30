@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { answerCheckAction } from "@/app/actions/orbit-investigator-actions";
-import { useMeKey } from "@/components/orbit/investigator/me-key";
+import { useLooking, useMeKey } from "@/components/orbit/investigator/me-key";
 import { Choices } from "@/components/orbit/investigator/decision-screen";
 import { LeavePutOff, SaveButton, TakeBack } from "@/components/orbit/investigator/me-plan";
 import { ARCS, DatesSection, FactStrip, heading, WantsSection } from "@/components/orbit/opportunity/notice-view";
@@ -153,7 +153,8 @@ function Records({ cited, asks }: { cited: MeOpportunity["cited"]; /** What the 
 
 function AnswerPanel({ card, token, picked, still = false }: { card: Card; token: string; picked: Answer | null; /** Something stands under it, so it does not follow the page. */ still?: boolean }) {
   // An answer chosen in the brief opens the choices, also over an earlier answer.
-  const [open, setOpen] = useState(!card.answer || Boolean(picked && picked !== card.answer.value));
+  const looking = useLooking();
+  const [open, setOpen] = useState(!card.answer || Boolean(!looking && picked && picked !== card.answer.value));
   return (
     <aside id="me-answer" aria-labelledby="me-answer-heading" className={cn("scroll-mt-4 rounded-[12px] border border-orbit-line p-[clamp(18px,1.6vw,22px)]", still ? null : "self-start min-[1101px]:sticky min-[1101px]:top-5")}>
       <h2 id="me-answer-heading" className="mb-3 text-[17px] font-semibold text-orbit-ink">
@@ -169,7 +170,7 @@ function AnswerPanel({ card, token, picked, still = false }: { card: Card; token
           </p>
           {card.answer?.reason ? <p className="mt-1 text-[14.5px] text-orbit-text">Your reason: “{card.answer.reason}”</p> : null}
           {card.plan?.backSaid ? <p className="mt-1 text-[14.5px] text-orbit-text">{card.plan.backSaid}</p> : null}
-          {card.answer ? (
+          {card.answer && !looking ? (
             <button type="button" onClick={() => setOpen(true)} className={cn(button, "mt-3 w-full")}>
               Change my answer
             </button>

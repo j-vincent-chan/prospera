@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 import { addTaskAction, removeTaskAction, sendMessageAction, settleMessageAction, tickTaskAction } from "@/app/actions/orbit-talk-actions";
 import { button, field, lines as linesField, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
 import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
+import { isViewAs } from "@/lib/orbit/links/paths";
 import type { TalkView } from "@/lib/orbit/talk/model";
 import { MESSAGE_MAX, TASK_MAX } from "@/lib/orbit/talk/words";
 import { cn } from "@/lib/utils/cn";
@@ -38,6 +39,8 @@ export function WriteBox({ person, opportunityId, title, to, seen, waiting, clas
   const [body, setBody] = useState("");
   const id = useId();
   const over = body.trim().length > MESSAGE_MAX;
+  // Someone looking at the person's pages reads the conversation there, and writes from the office's own.
+  if (isViewAs(person)) return null;
   return (
     <form
       className={cn("flex flex-col gap-2", className)}
@@ -74,7 +77,8 @@ export function SharedTasks({ person, opportunityId, view, shared, canAdd, headi
   const { pending, write } = useOrbitWrite();
   const [body, setBody] = useState("");
   const id = useId();
-  if (!canAdd && !view.tasks.length) return null;
+  const looking = isViewAs(person);
+  if ((!canAdd || looking) && !view.tasks.length) return null;
   return (
     <section aria-labelledby={`${id}-h`} className="flex flex-col">
       <Heading id={`${id}-h`} className={cn(overline, "text-orbit-muted")}>
@@ -86,13 +90,13 @@ export function SharedTasks({ person, opportunityId, view, shared, canAdd, headi
           {view.tasks.map((t) => (
             <li key={t.id} className="flex items-start gap-3 border-t border-orbit-rule py-1.5">
               <label className="flex min-h-[44px] min-w-0 flex-1 cursor-pointer items-start gap-3 py-2">
-                <input type="checkbox" checked={t.done} disabled={pending} onChange={() => write(() => tickTaskAction({ person, taskId: t.id, done: !t.done }), () => null)} className="mt-0.5 size-5 flex-none accent-orbit-mint" />
+                <input type="checkbox" checked={t.done} disabled={pending || looking} onChange={() => write(() => tickTaskAction({ person, taskId: t.id, done: !t.done }), () => null)} className="mt-0.5 size-5 flex-none accent-orbit-mint" />
                 <span className="min-w-0">
                   <span className={cn("block break-words text-[15px]", t.done ? "text-orbit-text line-through" : "text-orbit-ink")}>{t.text}</span>
                   <span className="block text-[13px] text-orbit-muted">{t.by}</span>
                 </span>
               </label>
-              {t.canRemove ? (
+              {t.canRemove && !looking ? (
                 <button type="button" className={quiet} disabled={pending} onClick={() => write(() => removeTaskAction({ person, taskId: t.id }), () => ({ message: "Removed from the checklist." }))}>
                   Remove<span className="sr-only">: {t.text}</span>
                 </button>
@@ -101,7 +105,7 @@ export function SharedTasks({ person, opportunityId, view, shared, canAdd, headi
           ))}
         </ul>
       ) : null}
-      {canAdd ? (
+      {canAdd && !looking ? (
         <form
           className="mt-3 flex flex-wrap items-end gap-2.5"
           onSubmit={(e) => {

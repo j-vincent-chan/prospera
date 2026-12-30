@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useMeKey } from "@/components/orbit/investigator/me-key";
+import { useLooking, useMeKey } from "@/components/orbit/investigator/me-key";
 import { button, overline } from "@/components/orbit/opportunity/styles";
 import { OrbitPanel } from "@/components/orbit/orbit-panel";
 import { OWN_ACCOUNT } from "@/lib/orbit/links/paths";
@@ -51,7 +51,8 @@ const CORRECTIONS: (typeof PARTS)[number] = {
 };
 
 export function WhoSeesPanel({ open, onClose, record }: { open: boolean; onClose: () => void; /** "My record" is on. */ record: boolean }) {
-  const byLink = useMeKey() !== OWN_ACCOUNT;
+  const looking = useLooking();
+  const byLink = useMeKey() !== OWN_ACCOUNT && !looking;
   const parts = record ? [...PARTS.slice(0, 2), CORRECTIONS, ...PARTS.slice(2)] : PARTS;
   return (
     <OrbitPanel open={open} onClose={onClose} label="Who sees what">

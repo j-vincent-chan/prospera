@@ -53,6 +53,8 @@ export function Choices({ card, token, picked, onDone, stacked = false }: { card
     );
   };
 
+  if (isViewAs(token)) return <p className="m-0 text-[15px] leading-normal text-orbit-text">There is no answer that the office can see. Only they can give one.</p>;
+
   return (
     <div>
       {picked && choice === picked && picked !== card.answer?.value ? (

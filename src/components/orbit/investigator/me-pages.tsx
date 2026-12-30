@@ -21,15 +21,16 @@ import { isAnswer } from "@/lib/orbit/investigator/model";
 import { buildMeOpportunities } from "@/lib/orbit/investigator/opportunities";
 import { buildMeOpportunity, NO_DETAIL } from "@/lib/orbit/investigator/opportunity";
 import { loadNoticeDetail, routingFor } from "@/lib/orbit/investigator/opportunity-load";
-import { calendarOf, dueBack, savedIds, withPlan } from "@/lib/orbit/investigator/plan";
+import { calendarOf, dueBack, NO_PLAN, savedIds, withPlan } from "@/lib/orbit/investigator/plan";
 import { readOwnPlan } from "@/lib/orbit/investigator/plan-store";
 import { loadMyResearch } from "@/lib/orbit/investigator/research";
 import { buildMeFunding, buildMeTime } from "@/lib/orbit/investigator/time";
 import type { TimeOpen } from "@/lib/orbit/investigator/time-layout";
 import { loadMeGrants } from "@/lib/orbit/investigator/time-load";
 import { buildMeToday } from "@/lib/orbit/investigator/today";
+import { loadFactsAs, loadResearchAs, researchWithoutPrivate, withoutPrivate } from "@/lib/orbit/investigator/view-as";
 import type { OpenedPerson } from "@/lib/orbit/links/account";
-import { FROM_LIST, FROM_PURSUITS, opportunitiesPath, OPPORTUNITY_PAGES, opportunityPath, PURSUIT_PARAM, RECORD_PAGE } from "@/lib/orbit/links/paths";
+import { FROM_LIST, FROM_PURSUITS, isViewAs, opportunitiesPath, OPPORTUNITY_PAGES, opportunityPath, PURSUIT_PARAM, RECORD_PAGE } from "@/lib/orbit/links/paths";
 import type { GrantsAnswer } from "@/lib/orbit/people/atlas-source";
 import { loadRecordFacts } from "@/lib/orbit/record/load";
 import { recordOn } from "@/lib/orbit/record/on";
@@ -41,11 +42,17 @@ import type { HolidayCalendar } from "@/lib/team/types";
 /**
  * The redesigned Investigator view's pages (investigator plan). One builder
  * for both ways in: an account that is also an investigator (`/orbit/me`)
- * and a personal link (`/i/<token>`). What differs is only how the person is
+ * and a personal link (`/i/<token>`), and for the few accounts that may look
+ * at someone else's (`/orbit/as/<id>`). What differs is only how the person is
  * known, and that is settled before this is called: `opened` holds the
  * person and the office, from the account's stored row or from the link.
  *
  * It only reads, and opening a page records nothing.
+ *
+ * Someone looking is known by the token, never by a flag that could be left
+ * out. What the person keeps private is then not read at all
+ * (`investigator/view-as.ts`): no plan, no private answer, no direction they
+ * have not shared.
  */
 export type MeVisit = {
   /** `OWN_ACCOUNT`, or the link's token: whose pages every address and press on the page is for. */
@@ -66,8 +73,13 @@ async function TimeWithGrants({ time, grants, calendar }: { time: TimeOpen; gran
   return <MeTimeChart time={time} funding={buildMeFunding(await grants, time.today, calendar)} fix={recordOn()} weeks={weeksOf(time)} />;
 }
 
+/** What the person plans for themselves. Someone looking is given none. */
+const planFor = ({ token, opened, context }: MeVisit, look: string | string[] | undefined) => (isViewAs(token) ? NO_PLAN : opened ? readOwnPlan(opened.admin, opened.link.investigatorId, context.today) : fixturePlan(look));
+
 /** The page at one address under the person's own, or null where there is none. */
-export async function mePage({ token, opened, context }: MeVisit, parts: readonly string[], searchParams: MeQuery): Promise<ReactElement | null> {
+export async function mePage(visit: MeVisit, parts: readonly string[], searchParams: MeQuery): Promise<ReactElement | null> {
+  const { token, opened, context } = visit;
+  const looking = isViewAs(token);
   const [name, one] = parts;
   if (parts.length > 2 || (parts.length === 2 && name !== OPPORTUNITY_PAGES)) return null;
   // Fixtures mode refuses every write, so `?changes=1` is how a person's own corrections are looked at there, on every page they reach.
@@ -80,8 +92,8 @@ export async function mePage({ token, opened, context }: MeVisit, parts: readonl
   }
 
   if (name === "research") {
-    const [facts, answer] = opened ? await Promise.all([loadMyResearch(opened.admin, opened.link, context.today, { tables: false }), loadMeRecord(opened.admin, opened.link, context.today)]) : [fixtureResearchFacts({ learned: searchParams?.learned === "1" }), fixtureMeRecord(searchParams?.record, searchParams?.papers, changes)];
-    return facts ? <MeResearchScreen token={token} page={buildMeResearch({ facts, answer, token })} record={recordOn()} /> : null;
+    const [facts, answer] = opened ? await Promise.all([looking ? loadResearchAs(opened.admin, opened.link, context.today, { tables: false }) : loadMyResearch(opened.admin, opened.link, context.today, { tables: false }), loadMeRecord(opened.admin, opened.link, context.today)]) : [fixtureResearchFacts({ learned: searchParams?.learned === "1" }), fixtureMeRecord(searchParams?.record, searchParams?.papers, changes)];
+    return facts ? <MeResearchScreen token={token} page={buildMeResearch({ facts: looking ? researchWithoutPrivate(facts) : facts, answer, token })} record={recordOn()} /> : null;
   }
 
   // Search is part of Opportunities.
@@ -90,8 +102,8 @@ export async function mePage({ token, opened, context }: MeVisit, parts: readonl
   if (name === "pursuits") {
     const talking = talkFor(opened, searchParams?.talk);
     // `kept`: also what they answered on notices that have closed since. No other page asks for those.
-    const plan = opened ? await readOwnPlan(opened.admin, opened.link.investigatorId, context.today) : fixturePlan(searchParams?.plan);
-    const read = opened ? await loadInvestigatorFacts(opened.admin, opened.link, context.today, { kept: true, back: dueBack(plan, context.today) }) : fixturePursuitFacts();
+    const plan = await planFor(visit, searchParams?.plan);
+    const read = looking ? (opened ? await loadFactsAs(opened.admin, opened.link, context.today, { kept: true }) : withoutPrivate(fixturePursuitFacts())) : opened ? await loadInvestigatorFacts(opened.admin, opened.link, context.today, { kept: true, back: dueBack(plan, context.today) }) : fixturePursuitFacts();
     if (!read) return null;
     const facts = withPlan(read, plan);
     const p = searchParams?.[PURSUIT_PARAM];
@@ -108,8 +120,8 @@ export async function mePage({ token, opened, context }: MeVisit, parts: readonl
   const answered = typeof searchParams?.answered === "string" && isAnswer(searchParams.answered) ? searchParams.answered : null;
   const detail = one && opened ? loadNoticeDetail(opened.admin, opened.link.teamId, one).catch(() => NO_DETAIL) : null;
   // Read first: what they asked to have back by today is one of the cards.
-  const plan = opened ? await readOwnPlan(opened.admin, opened.link.investigatorId, context.today) : fixturePlan(searchParams?.plan);
-  const read = opened ? await loadInvestigatorFacts(opened.admin, opened.link, context.today, { back: dueBack(plan, context.today) }) : fixturePlanned(fixtureInvestigatorFacts({ answered }), plan);
+  const plan = await planFor(visit, searchParams?.plan);
+  const read = looking ? (opened ? await loadFactsAs(opened.admin, opened.link, context.today) : withoutPrivate(fixtureInvestigatorFacts({ answered }))) : opened ? await loadInvestigatorFacts(opened.admin, opened.link, context.today, { back: dueBack(plan, context.today) }) : fixturePlanned(fixtureInvestigatorFacts({ answered }), plan);
   if (!read) return null;
   const facts = withPlan(read, plan);
   const calendar = calendarOf(context.calendar, plan);

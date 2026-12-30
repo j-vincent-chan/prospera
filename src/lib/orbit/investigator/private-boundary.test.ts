@@ -137,8 +137,8 @@ describe("who can reach a private answer", () => {
   });
 
   it("the redesigned view is built in one place, for an account and for a personal link, and adds no reader", () => {
-    expect(naming("investigatorV2On")).toEqual(["src/app/(orbit-me)/layout.tsx", "src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/app/actions/orbit-talk-actions.ts", "src/lib/orbit/investigator/redesign-on.ts", "src/lib/orbit/talk/load.ts"]);
-    expect(naming(" mePage(")).toEqual(["src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/components/orbit/investigator/link-page.tsx", "src/components/orbit/investigator/me-pages.tsx"]);
+    expect(naming("investigatorV2On")).toEqual(["src/app/(orbit-as)/layout.tsx", "src/app/(orbit-as)/orbit/as/[[...page]]/page.tsx", "src/app/(orbit-me)/layout.tsx", "src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/app/actions/orbit-talk-actions.ts", "src/lib/orbit/investigator/redesign-on.ts", "src/lib/orbit/talk/load.ts"]);
+    expect(naming(" mePage(")).toEqual(["src/app/(orbit-as)/orbit/as/[[...page]]/page.tsx", "src/app/(orbit-me)/orbit/me/[[...page]]/page.tsx", "src/components/orbit/investigator/link-page.tsx", "src/components/orbit/investigator/me-pages.tsx"]);
     // On a personal link the token is checked before anything is read, and the person is the one that link was made for.
     const linked = sources.find((f) => f.path === "src/components/orbit/investigator/link-page.tsx")!.text;
     expect(linked.indexOf("openInvestigatorPage(token)")).toBeGreaterThan(0);
@@ -168,6 +168,13 @@ describe("who can reach a private answer", () => {
       expect(calls[0], loader).toContain("own: false");
     }
     expect(text).not.toMatch(/readOwn|readOutside|\.(insert|update|upsert|delete)\(/);
+    // The redesigned pages know someone looking by the token, and then read only through this file (step 10's follow-up).
+    const pages = sources.find((f) => f.path === "src/components/orbit/investigator/me-pages.tsx")!.text;
+    expect(pages).toContain("const looking = isViewAs(token);");
+    expect(pages).toContain("isViewAs(token) ? NO_PLAN : opened ? readOwnPlan(");
+    expect(pages.match(/readOwnPlan\(/g)).toHaveLength(1);
+    for (const [loader, instead] of [["loadInvestigatorFacts", "loadFactsAs"], ["loadMyResearch", "loadResearchAs"]] as const) for (const line of pages.split("\n").filter((l) => l.includes(`${loader}(`))) expect(line.indexOf(`${instead}(`), line).toBeGreaterThan(-1);
+    for (const line of pages.split("\n").filter((l) => l.includes("loadInvestigatorFacts("))) expect(line.trimStart().startsWith("const read = looking ?"), line).toBe(true);
     expect(naming("investigator_viewers")).toEqual(["src/lib/orbit/investigator/view-as.ts"]);
     expect(naming("openViewAs")).toEqual(["src/app/(orbit-as)/orbit/as/[[...page]]/page.tsx", "src/lib/orbit/investigator/view-as.ts"]);
   });
@@ -178,7 +185,7 @@ describe("who can reach a private answer", () => {
   });
 
   it("what they answered on closed notices is read for Pursuits alone, and never the office's own notes", () => {
-    expect(naming("kept: true")).toEqual(["src/app/actions/orbit-talk-actions.ts", "src/components/orbit/investigator/me-pages.tsx", "src/lib/orbit/investigator/load.ts"]);
+    expect(naming("kept: true")).toEqual(["src/app/actions/orbit-talk-actions.ts", "src/components/orbit/investigator/me-pages.tsx", "src/lib/orbit/investigator/load.ts", "src/lib/orbit/investigator/view-as.ts"]);
     expect(naming("buildMePursuits")).toEqual(["src/components/orbit/investigator/me-pages.tsx", "src/components/orbit/investigator/me-pursuits-screen.tsx", "src/lib/orbit/investigator/me-pursuits.ts"]);
     for (const f of sources.filter((x) => !isTest(x.path) && /^src\/(lib|components)\/orbit\/investigator\//.test(x.path))) expect(f.text, f.path).not.toMatch(/next_step|pursuit_note|pursuit_outcome/);
     for (const path of ["src/lib/orbit/investigator/me-pursuits.ts", "src/components/orbit/investigator/me-pursuits-screen.tsx"]) expect(sources.find((f) => f.path === path)!.text, path).not.toMatch(/supabase|@\/lib\/fit|orbit\/tiers|opportunity\/load"|\.from\(|Action\(/);

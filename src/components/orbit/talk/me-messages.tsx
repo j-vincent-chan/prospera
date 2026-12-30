@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMeKey } from "@/components/orbit/investigator/me-key";
+import { useLooking, useMeKey } from "@/components/orbit/investigator/me-key";
 import { Thread, WriteBox } from "@/components/orbit/talk/conversation";
 import { fold, foldSummary, overline, quiet } from "@/components/orbit/opportunity/styles";
 import { opportunityPath } from "@/lib/orbit/links/paths";
@@ -82,6 +82,8 @@ export function EarlierMessages({ rows }: { rows: readonly MeTalkRow[] }) {
 /** Under the answer on an opportunity's page. */
 export function OpportunityMessages({ id, title, talk }: { id: string; title: string; talk: MeTalk }) {
   const token = useMeKey();
+  const looking = useLooking();
+  if (looking && !talk.view.lines.length) return null;
   return (
     <section aria-labelledby="me-write" className="rounded-[12px] border border-orbit-line p-[clamp(18px,1.6vw,22px)]">
       <h2 id="me-write" className="mb-3 text-[17px] font-semibold text-orbit-ink">

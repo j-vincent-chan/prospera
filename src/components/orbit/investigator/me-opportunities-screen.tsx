@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { addDirectionAction, interestedAction, searchListAction } from "@/app/actions/orbit-investigator-actions";
-import { useMeKey } from "@/components/orbit/investigator/me-key";
+import { useLooking, useMeKey } from "@/components/orbit/investigator/me-key";
 import { Choices } from "@/components/orbit/investigator/decision-screen";
 import { SaveButton, TakeBack } from "@/components/orbit/investigator/me-plan";
 import { SEARCH_FIELD } from "@/components/orbit/investigator/me-nav";
@@ -89,6 +89,7 @@ function TimeBar({ row }: { row: OppRow }) {
 function Opened({ row, office, token, said, saved, onSaved, onAnswered, onSaid }: { row: OppRow; office: string; token: string; /** They pressed "I'm interested" here. */ said: boolean; /** Null where saving is not kept. */ saved: boolean | null; onSaved: (saved: boolean) => void; onAnswered: () => void; onSaid: () => void }) {
   const { pending, write } = useOrbitWrite();
   const [changing, setChanging] = useState(false);
+  const looking = useLooking();
   const { card } = row;
   const notice = row.noticeUrl ? (
     <a href={row.noticeUrl} target="_blank" rel="noopener noreferrer" className={quiet}>
@@ -164,9 +165,9 @@ function Opened({ row, office, token, said, saved, onSaved, onAnswered, onSaid }
             {card.answer.reason ? <p className="mt-1 text-[14.5px] text-orbit-text">Your reason: “{card.answer.reason}”</p> : null}
             {card.plan?.backSaid ? <p className="mt-1 text-[14.5px] text-orbit-text">{card.plan.backSaid}</p> : null}
             <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
-              <button type="button" className={button} onClick={() => setChanging(true)}>
+              {looking ? null : <button type="button" className={button} onClick={() => setChanging(true)}>
                 Change my answer
-              </button>
+              </button>}
               <TakeBack card={card} onDone={onAnswered} />
             </div>
           </>
@@ -246,6 +247,7 @@ function Compare({ rows, open, onClose }: { rows: readonly OppRow[]; open: boole
 
 export function MeOpportunitiesScreen({ token, page, calendar }: { token: string; page: MeOpportunities; calendar: TeamCalendar }) {
   const { pending, write } = useOrbitWrite();
+  const looking = useLooking();
   const [query, setQuery] = useState("");
   const [result, setResult] = useState<OppSearch | null>(null);
   const [searching, setSearching] = useState(false);
@@ -332,6 +334,8 @@ export function MeOpportunitiesScreen({ token, page, calendar }: { token: string
         <h1 className="max-w-[1100px] text-balance font-orbit-serif text-orbit-h1 font-[450] text-orbit-ink">What fits your work, and your time.</h1>
       </header>
 
+      {/* A search is the person's own, and nobody else runs one for them. */}
+      {looking ? null : <>
       <form role="search" onSubmit={submit} className="flex flex-wrap items-stretch gap-2.5">
         <label htmlFor={SEARCH_FIELD} className="sr-only">
           Search everything open or forecast, by topic, sponsor, kind of award, amount or month
@@ -366,6 +370,7 @@ export function MeOpportunitiesScreen({ token, page, calendar }: { token: string
         )}
         <span className="text-[13px]">What you search for is not kept, and {page.office} does not see it.</span>
       </div>
+      </>}
       {problem ? (
         <p role="alert" className="pt-2 text-[15px] text-orbit-red">
           {problem}

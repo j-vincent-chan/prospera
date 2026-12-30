@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Choices } from "@/components/orbit/investigator/decision-screen";
+import { useLooking } from "@/components/orbit/investigator/me-key";
 import { LeavePutOff, TakeBack } from "@/components/orbit/investigator/me-plan";
 import { button, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
 import { ME_GROUP_WORD, ME_GROUPS, meLead, type MeGroup } from "@/lib/orbit/investigator/me-words";
@@ -40,6 +41,7 @@ type Rows = Record<MeGroup, MeRow[]>;
 
 /** `chart` is the person's time and money, which the server may still be finishing when the list is already here. */
 export function MeTodayScreen({ token, page, chart = null, talks = [], talkUnread = false }: { token: string; page: MeToday; chart?: ReactNode; /** Every conversation with the office. */ talks?: readonly MeTalkRow[]; /** The conversations could not be read. */ talkUnread?: boolean }) {
+  const looking = useLooking();
   const [group, setGroup] = useState<MeGroup>(() => ME_GROUPS.find((g) => page.rows[g].length) ?? "waiting");
   const [answering, setAnswering] = useState<string | null>(null);
   const [done, setDone] = useState<ReadonlySet<string>>(() => new Set());
@@ -160,10 +162,10 @@ export function MeTodayScreen({ token, page, chart = null, talks = [], talkUnrea
             {card.answer && !card.plan?.due ? "Open it" : "See if it is worth it"}
             <span className="sr-only">: {card.title}</span>
           </Link>
-          <button type="button" aria-expanded={open} onClick={() => setAnswering(open ? null : r.id)} className={cn(button, stacked)}>
+          {looking ? null : <button type="button" aria-expanded={open} onClick={() => setAnswering(open ? null : r.id)} className={cn(button, stacked)}>
             {open ? "Close my answer" : card.answer ? "Change my answer" : "Answer"}
             <span className="sr-only">: {card.title}</span>
-          </button>
+          </button>}
           {group === "back" ? <LeavePutOff card={card} onDone={() => finish(r.id)} className={stacked} /> : null}
           {group === "answered" ? <TakeBack card={card} /> : null}
         </div>
