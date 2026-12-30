@@ -35,7 +35,7 @@ beforeEach(() => {
 it("names the three pages, with the list's total and the open actions, and marks the one that is open", async () => {
   const host = await mount(<TodayTabs current="all" community="immunox" all={9} open={3} />);
   expect(links(host).map((a) => [text(a), a.getAttribute("href"), a.getAttribute("aria-current")])).toEqual([
-    ["Morning brief", "/orbit?community=immunox", null],
+    ["Priorities", "/orbit?community=immunox", null],
     ["Entire list 9 things need someone", "/orbit/all?community=immunox", "page"],
     ["Activity 3 open actions", "/orbit/activity?community=immunox", null],
   ]);
