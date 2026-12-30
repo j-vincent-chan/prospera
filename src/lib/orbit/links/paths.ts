@@ -34,17 +34,22 @@ export type InvestigatorNavKey = InvestigatorPageKey | typeof RECORD_PAGE;
 /** Pure. */
 export const investigatorPath = (token: string, page: InvestigatorNavKey = "for-you"): string => (page === "for-you" ? linkPath(token) : `${linkPath(token)}/${page}`);
 
-/** One opportunity's own page in the redesigned Investigator view, with an answer chosen on it where a link carries one. It is chosen, never sent. */
+/**
+ * The redesigned view's other addresses. Each takes whose pages they are
+ * first: a person on a personal link stays on that link, and one signed in
+ * stays on `/orbit/me`.
+ */
 export const OPPORTUNITY_PAGES = "opportunities" as const;
-export const ownOpportunityPath = (id: string, answer?: string | null): string => `${OWN_PAGES_HREF}/${OPPORTUNITY_PAGES}/${encodeURIComponent(id)}${answer ? `?a=${answer}` : ""}`;
-/** The redesigned view's Opportunities: matches and search on one page. */
-export const OWN_OPPORTUNITIES_HREF = `${OWN_PAGES_HREF}/${OPPORTUNITY_PAGES}`;
+/** Opportunities: matches and search on one page. */
+export const opportunitiesPath = (token: string): string => `${linkPath(token)}/${OPPORTUNITY_PAGES}`;
+/** One opportunity's own page, with an answer chosen on it where a link carries one. It is chosen, never sent. */
+export const opportunityPath = (token: string, id: string, answer?: string | null): string => `${opportunitiesPath(token)}/${encodeURIComponent(id)}${answer ? `?a=${answer}` : ""}`;
 /** An opportunity opened from that list, so its way back leads there. */
 export const FROM_LIST = "list" as const;
-export const ownOpportunityFromList = (id: string): string => `${ownOpportunityPath(id)}?from=${FROM_LIST}`;
+export const opportunityFromList = (token: string, id: string): string => `${opportunityPath(token, id)}?from=${FROM_LIST}`;
 /** Pursuits, open on one of them. */
 export const PURSUIT_PARAM = "p";
-export const ownPursuitPath = (id: string): string => `${OWN_PAGES_HREF}/pursuits?${PURSUIT_PARAM}=${encodeURIComponent(id)}`;
-/** The redesigned opportunity page, opened from Pursuits. */
+export const pursuitPath = (token: string, id: string): string => `${investigatorPath(token, "pursuits")}?${PURSUIT_PARAM}=${encodeURIComponent(id)}`;
+/** The opportunity page, opened from Pursuits. */
 export const FROM_PURSUITS = "pursuits" as const;
-export const ownOpportunityFromPursuits = (id: string): string => `${ownOpportunityPath(id)}?from=${FROM_PURSUITS}`;
+export const opportunityFromPursuits = (token: string, id: string): string => `${opportunityPath(token, id)}?from=${FROM_PURSUITS}`;

@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { useMeKey } from "@/components/orbit/investigator/me-key";
 import { Thread, WriteBox } from "@/components/orbit/talk/conversation";
 import { fold, foldSummary, overline, quiet } from "@/components/orbit/opportunity/styles";
-import { OWN_ACCOUNT, ownOpportunityPath } from "@/lib/orbit/links/paths";
+import { opportunityPath } from "@/lib/orbit/links/paths";
 import type { MeTalk, MeTalkRow } from "@/lib/orbit/talk/model";
 import { cn } from "@/lib/utils/cn";
 
@@ -11,6 +12,7 @@ import { cn } from "@/lib/utils/cn";
 const EMAIL = "Answers sent by ordinary email do not show here.";
 
 function Row({ t, open }: { t: MeTalkRow; open: boolean }) {
+  const token = useMeKey();
   const last = t.view.lines[t.view.lines.length - 1];
   return (
     <details open={open} data-talk={t.id} className={fold}>
@@ -25,10 +27,10 @@ function Row({ t, open }: { t: MeTalkRow; open: boolean }) {
       </summary>
       <div className="flex max-w-[760px] flex-col gap-4 pb-6 pt-2">
         <Thread view={t.view} />
-        <WriteBox person={OWN_ACCOUNT} opportunityId={t.id} title={t.title} to={t.to} seen={t.seen} waiting={t.view.waiting} />
+        <WriteBox person={token} opportunityId={t.id} title={t.title} to={t.to} seen={t.seen} waiting={t.view.waiting} />
         {t.onPages ? (
           <p>
-            <Link href={ownOpportunityPath(t.id)} prefetch={false} className={quiet}>
+            <Link href={opportunityPath(token, t.id)} prefetch={false} className={quiet}>
               Open the opportunity<span className="sr-only">: {t.title}</span>
             </Link>
           </p>
@@ -79,13 +81,14 @@ export function EarlierMessages({ rows }: { rows: readonly MeTalkRow[] }) {
 
 /** Under the answer on an opportunity's page. */
 export function OpportunityMessages({ id, title, talk }: { id: string; title: string; talk: MeTalk }) {
+  const token = useMeKey();
   return (
     <section aria-labelledby="me-write" className="rounded-[12px] border border-orbit-line p-[clamp(18px,1.6vw,22px)]">
       <h2 id="me-write" className="mb-3 text-[17px] font-semibold text-orbit-ink">
         {talk.view.lines.length ? "Messages" : "Ask a question"}
       </h2>
       <Thread view={talk.view} className="mb-4" />
-      <WriteBox person={OWN_ACCOUNT} opportunityId={id} title={title} to={talk.to} seen={`${talk.seen} ${EMAIL}`} waiting={talk.view.waiting} />
+      <WriteBox person={token} opportunityId={id} title={title} to={talk.to} seen={`${talk.seen} ${EMAIL}`} waiting={talk.view.waiting} />
     </section>
   );
 }

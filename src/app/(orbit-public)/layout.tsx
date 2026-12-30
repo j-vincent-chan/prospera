@@ -1,9 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { OrbitLogo } from "@/components/orbit/orbit-shell";
-import { ORBIT_INTERFACE, OrbitSurfaceProvider } from "@/components/orbit/orbit-surface";
-import { OrbitToastProvider } from "@/components/orbit/orbit-toast";
-import { cn } from "@/lib/utils/cn";
+import { LinkFrame } from "@/components/orbit/investigator/link-frame";
+import { linksV2On } from "@/lib/orbit/investigator/redesign-on";
 import { orbitFontVariables } from "../(orbit)/orbit/fonts";
 import "../(orbit)/orbit/orbit.css";
 
@@ -19,21 +17,7 @@ export const metadata: Metadata = { title: "Prospera", robots: { index: false, f
 export const dynamic = "force-dynamic";
 
 export default function OrbitPublicLayout({ children }: { children: ReactNode }) {
-  return (
-    <div data-interface={ORBIT_INTERFACE} className={cn(orbitFontVariables, "flex min-h-screen flex-col bg-orbit-ground")}>
-      <OrbitSurfaceProvider fontVariables={orbitFontVariables}>
-        <OrbitToastProvider>
-          <header className="border-b border-orbit-rule px-orbit-pad">
-            <div className="mx-auto flex min-h-[clamp(58px,5.4vw,76px)] max-w-[1380px] items-center">
-              <OrbitLogo />
-              <span className="sr-only">Prospera</span>
-            </div>
-          </header>
-          <main id="orbit-main" className="mx-auto w-full max-w-[1380px] flex-1 px-orbit-pad pb-16 pt-[clamp(20px,3vw,36px)]">
-            {children}
-          </main>
-        </OrbitToastProvider>
-      </OrbitSurfaceProvider>
-    </div>
-  );
+  // The redesigned pages have a frame of their own, chosen where the token is known (`i/[token]/layout.tsx`).
+  if (linksV2On()) return children;
+  return <LinkFrame fontVariables={orbitFontVariables}>{children}</LinkFrame>;
 }

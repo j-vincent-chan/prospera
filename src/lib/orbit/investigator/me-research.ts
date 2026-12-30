@@ -19,7 +19,7 @@ import type { FingerprintPerson } from "@/lib/orbit/atlas/geometry";
 import { countOf, shortDate } from "@/lib/orbit/dates";
 import { MAX_CARDS, orderCards } from "@/lib/orbit/investigator/model";
 import { buildResearch as buildOwn, type ResearchFacts, type ResearchPage } from "@/lib/orbit/investigator/research";
-import { ownOpportunityPath } from "@/lib/orbit/links/paths";
+import { opportunityPath, OWN_ACCOUNT } from "@/lib/orbit/links/paths";
 import { buildCareer, type CareerView } from "@/lib/orbit/people/career";
 import { buildPapers, supportsByPaper, type ListedNotice, type PapersView, type Support } from "@/lib/orbit/people/papers";
 import { withProfileColors } from "@/lib/orbit/people/profile-colors";
@@ -69,7 +69,7 @@ export function litWords(cited: number, drawn: number): string {
 }
 
 /** Pure. */
-export function buildMeResearch(input: { facts: ResearchFacts; answer: RecordAnswer }): MeResearch {
+export function buildMeResearch(input: { facts: ResearchFacts; answer: RecordAnswer; /** Whose pages its links lead to. */ token?: string }): MeResearch {
   const { facts } = input.facts;
   const { directions, learned, waiting, cadence, office } = buildOwn(input.facts);
   const own = { directions, learned, waiting, cadence, office };
@@ -88,7 +88,7 @@ export function buildMeResearch(input: { facts: ResearchFacts; answer: RecordAns
   const view = buildResearch({ id: "me", name: facts.person.name, today: facts.today, record: withProfileColors(input.answer.record) });
   // The cards of their own page, in its order, that a record of theirs is cited for.
   const cards = orderCards(facts.cards).slice(0, MAX_CARDS).filter((c) => c.cited.length > 0);
-  const listed: ListedNotice[] = cards.map((c) => ({ opportunityId: c.opportunityId, title: c.notice.title, href: ownOpportunityPath(c.opportunityId), pmids: c.numbers?.pmids ?? [], awards: c.numbers?.awards ?? [], trials: c.numbers?.trials ?? [] }));
+  const listed: ListedNotice[] = cards.map((c) => ({ opportunityId: c.opportunityId, title: c.notice.title, href: opportunityPath(input.token ?? OWN_ACCOUNT, c.opportunityId), pmids: c.numbers?.pmids ?? [], awards: c.numbers?.awards ?? [], trials: c.numbers?.trials ?? [] }));
   const career = buildCareer({ research: view, listed, offered: cards.map((c) => c.opportunityId), firstName: facts.person.name, today: facts.today, you: true });
 
   const all = buildPapers({ research: view, listed, firstName: "You" });
@@ -114,7 +114,7 @@ export function buildMeResearch(input: { facts: ResearchFacts; answer: RecordAns
   const grants = view.grants.rows?.length ?? 0;
   const trials = view.trials.rows?.length ?? 0;
   const held = [counted.length ? countOf(counted.length, "paper") : null, grants ? countOf(grants, "grant") : null, trials ? countOf(trials, "study", "studies") : null].filter((s): s is string => s != null);
-  const against = career.mode === "drawing" ? cards.map((c): MeAgainst => ({ id: c.opportunityId, title: c.notice.title, href: ownOpportunityPath(c.opportunityId), said: litWords(c.cited.length, career.lit[c.opportunityId]?.length ?? 0) })) : [];
+  const against = career.mode === "drawing" ? cards.map((c): MeAgainst => ({ id: c.opportunityId, title: c.notice.title, href: opportunityPath(input.token ?? OWN_ACCOUNT, c.opportunityId), said: litWords(c.cited.length, career.lit[c.opportunityId]?.length ?? 0) })) : [];
   return {
     office,
     lead: held.length ? `${list(held)}.${against.length ? " Read them against an opportunity to see what connected you with it." : ""}` : "No paper, grant or study of yours is on file.",

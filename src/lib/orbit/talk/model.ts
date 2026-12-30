@@ -11,7 +11,7 @@
 import { shortDate } from "@/lib/orbit/dates";
 import { cardFor, type CardFacts, type InvestigatorFacts } from "@/lib/orbit/investigator/model";
 import { placeOf } from "@/lib/orbit/investigator/me-pursuits";
-import { firstNameOf, keyOf } from "@/lib/orbit/talk/words";
+import { firstNameOf, fromLink, keyOf } from "@/lib/orbit/talk/words";
 
 export type Side = "investigator" | "office";
 export type MessageFact = { id: string; investigatorId: string; opportunityId: string; side: Side; author: string | null; to: string | null; body: string; at: string; settledAt: string | null };
@@ -36,14 +36,14 @@ export function talkView(talk: Talk, about: About, side: Side, names: { person: 
   const messages = talk.messages.filter(isAbout(about)).sort(byTime);
   const last = messages[messages.length - 1];
   // On the office's side a colleague is named, not called "you": the page does not know who is looking.
-  const who = (x: { side: Side; author: string | null }): string => (x.side === "investigator" ? (side === "investigator" ? "You" : names.person) : (x.author?.trim() || names.office));
+  const who = (x: { side: Side; author: string | null }): string => (x.side === "investigator" ? (side === "investigator" ? "You" : x.author?.trim() || names.person) : (x.author?.trim() || names.office));
   return {
     lines: messages.map((m) => ({ id: m.id, who: who(m), on: shortDate(m.at.slice(0, 10), today), text: m.body, mine: m.side === side })),
     tasks: talk.tasks.filter(isAbout(about)).sort((a, b) => Number(Boolean(a.doneAt)) - Number(Boolean(b.doneAt)) || byTime(a, b)).map((t) => ({
       id: t.id,
       text: t.body,
       done: Boolean(t.doneAt),
-      by: t.doneAt ? `Done ${shortDate(t.doneAt.slice(0, 10), today)}${t.doneBy ? `, by ${side === "investigator" && t.doneBy === names.person ? "you" : t.doneBy}` : ""}` : `Added by ${t.side === "investigator" && side === "investigator" ? "you" : who(t)}`,
+      by: t.doneAt ? `Done ${shortDate(t.doneAt.slice(0, 10), today)}${t.doneBy ? `, by ${side === "investigator" && (t.doneBy === names.person || t.doneBy === fromLink(names.person)) ? "you" : t.doneBy}` : ""}` : `Added by ${t.side === "investigator" && side === "investigator" ? "you" : who(t)}`,
       canRemove: t.side === side,
     })),
     waiting: last && last.side !== side && !last.settledAt ? last.id : null,

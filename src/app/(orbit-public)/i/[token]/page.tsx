@@ -1,15 +1,17 @@
 import type { Metadata } from "next";
 import { DecisionScreen, type DecisionStart } from "@/components/orbit/investigator/decision-screen";
+import { linkPage } from "@/components/orbit/investigator/link-page";
 import { InvalidLink } from "@/components/orbit/investigator/investigator-nav";
 import { isoToday } from "@/lib/funding-opportunities/receipt-cycles";
 import { FIXTURE_LINK_TOKEN, fixtureInvestigatorFacts } from "@/lib/orbit/fixtures/investigator";
 import { FIXTURES_BANNER, orbitFixtures } from "@/lib/orbit/fixtures/mode";
 import { loadInvestigatorFacts } from "@/lib/orbit/investigator/load";
 import { buildInvestigatorPage, isAnswer, type InvestigatorFacts } from "@/lib/orbit/investigator/model";
+import { linksV2On } from "@/lib/orbit/investigator/redesign-on";
 import { openLink } from "@/lib/orbit/links/open";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "For you · Prospera", robots: { index: false, follow: false, nocache: true }, referrer: "no-referrer" };
+export const generateMetadata = (): Metadata => ({ title: linksV2On() ? "Today · Prospera" : "For you · Prospera", robots: { index: false, follow: false, nocache: true }, referrer: "no-referrer" });
 
 /**
  * /i/<token>: an investigator's own page (spec section 10, plan PR 8).
@@ -27,6 +29,7 @@ export const metadata: Metadata = { title: "For you · Prospera", robots: { inde
  * only what is shown.
  */
 export default async function InvestigatorPage({ params, searchParams }: { params: { token: string }; searchParams?: Record<string, string | string[] | undefined> }) {
+  if (linksV2On()) return linkPage(params.token, [], searchParams);
   const fixtures = orbitFixtures();
   let facts: InvestigatorFacts | null = null;
   if (fixtures) {

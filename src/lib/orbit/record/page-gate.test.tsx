@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const world = vi.hoisted(() => ({ on: false, opened: 0 }));
+vi.mock("react", async (original) => ({ ...(await original<typeof import("react")>()), cache: (fn: unknown) => fn }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/orbit/record/on", () => ({ recordOn: () => world.on, recordSendOn: () => false }));
 vi.mock("@/lib/orbit/investigator/open-page", () => ({ openInvestigatorPage: async () => ((world.opened += 1), { fixtures: true, today: "2026-12-21" }) }));

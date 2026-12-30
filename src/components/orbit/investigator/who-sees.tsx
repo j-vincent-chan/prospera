@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { useMeKey } from "@/components/orbit/investigator/me-key";
 import { button, overline } from "@/components/orbit/opportunity/styles";
 import { OrbitPanel } from "@/components/orbit/orbit-panel";
+import { OWN_ACCOUNT } from "@/lib/orbit/links/paths";
 import { cn } from "@/lib/utils/cn";
 
 /**
@@ -49,12 +51,14 @@ const CORRECTIONS: (typeof PARTS)[number] = {
 };
 
 export function WhoSeesPanel({ open, onClose, record }: { open: boolean; onClose: () => void; /** "My record" is on. */ record: boolean }) {
+  const byLink = useMeKey() !== OWN_ACCOUNT;
   const parts = record ? [...PARTS.slice(0, 2), CORRECTIONS, ...PARTS.slice(2)] : PARTS;
   return (
     <OrbitPanel open={open} onClose={onClose} label="Who sees what">
       <p className={cn(overline, "text-orbit-blue")}>Privacy</p>
       <h2 className="font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">Who sees what</h2>
       <p className="text-orbit-text">Opening a page tells no one. Something is shared only when you press a button that says so.</p>
+      {byLink ? <p className="text-orbit-text">You opened these pages from a personal link. Anyone who has the link can see them, answer and write as you until it runs out or is withdrawn, so do not pass it on.</p> : null}
       {parts.map((p) => (
         <section key={p.heading} className="border-t border-orbit-rule pt-4">
           <h3 className={cn(overline, p.tone)}>{p.heading}</h3>

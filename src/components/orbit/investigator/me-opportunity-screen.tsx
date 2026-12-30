@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { answerCheckAction } from "@/app/actions/orbit-investigator-actions";
+import { useMeKey } from "@/components/orbit/investigator/me-key";
 import { Choices } from "@/components/orbit/investigator/decision-screen";
 import { LeavePutOff, SaveButton, TakeBack } from "@/components/orbit/investigator/me-plan";
 import { ARCS, DatesSection, FactStrip, heading, WantsSection } from "@/components/orbit/opportunity/notice-view";
@@ -13,7 +14,7 @@ import { OpportunityMessages } from "@/components/orbit/talk/me-messages";
 import type { MeTalk } from "@/lib/orbit/talk/model";
 import type { Answer, Card } from "@/lib/orbit/investigator/model";
 import type { MeCheck, MeCheckStatus, MeOpportunity } from "@/lib/orbit/investigator/opportunity";
-import { type FROM_LIST, type FROM_PURSUITS, OWN_ACCOUNT, investigatorPath, OWN_OPPORTUNITIES_HREF, OWN_PAGES_HREF } from "@/lib/orbit/links/paths";
+import { type FROM_LIST, type FROM_PURSUITS, investigatorPath, linkPath, opportunitiesPath } from "@/lib/orbit/links/paths";
 import { cn } from "@/lib/utils/cn";
 
 /**
@@ -79,12 +80,13 @@ const wordOf = (c: MeCheck): string => (c.ask?.mine ? `You said ${c.ask.mine}` :
 
 /** Yes and no, for the person alone. Pressing the one that is on takes it away. */
 function Ask({ id, check }: { id: string; check: MeCheck & { ask: NonNullable<MeCheck["ask"]> } }) {
+  const token = useMeKey();
   const { pending, write } = useOrbitWrite();
   const { code, mine } = check.ask;
   return (
     <div role="group" aria-label={`Your answer: ${check.label}`} className="mt-3 flex flex-wrap gap-2">
       {CHECK_ANSWERS.map((a) => (
-        <button key={a} type="button" aria-pressed={mine === a} disabled={pending} onClick={() => write(() => answerCheckAction({ token: OWN_ACCOUNT, opportunityId: id, code, answer: mine === a ? null : a }), () => null)} className={cn(button, "min-w-[84px]", mine === a && "bg-orbit-raised ring-2 ring-orbit-ink")}>
+        <button key={a} type="button" aria-pressed={mine === a} disabled={pending} onClick={() => write(() => answerCheckAction({ token, opportunityId: id, code, answer: mine === a ? null : a }), () => null)} className={cn(button, "min-w-[84px]", mine === a && "bg-orbit-raised ring-2 ring-orbit-ink")}>
           {mine === a ? <span aria-hidden="true">✓</span> : null}
           {a === "yes" ? "Yes" : "No"}
         </button>
@@ -182,7 +184,7 @@ function AnswerPanel({ card, token, picked, still = false }: { card: Card; token
 }
 
 export function MeOpportunityScreen({ token, page, picked = null, from = null, talk = null }: { token: string; page: MeOpportunity; /** What they and the office wrote about it. Null where messages are not kept. */ talk?: MeTalk | null; picked?: Answer | null; /** The page it was opened from, where that was not Today. */ from?: typeof FROM_LIST | typeof FROM_PURSUITS | null }) {
-  const back = from === "list" ? { href: OWN_OPPORTUNITIES_HREF, word: "Opportunities" } : from === "pursuits" ? { href: investigatorPath(OWN_ACCOUNT, "pursuits"), word: "Pursuits" } : { href: OWN_PAGES_HREF, word: "Today" };
+  const back = from === "list" ? { href: opportunitiesPath(token), word: "Opportunities" } : from === "pursuits" ? { href: investigatorPath(token, "pursuits"), word: "Pursuits" } : { href: linkPath(token), word: "Today" };
   const { card } = page;
   return (
     <article aria-labelledby="me-title" className="flex flex-col pt-[clamp(10px,1.4vw,20px)]">
