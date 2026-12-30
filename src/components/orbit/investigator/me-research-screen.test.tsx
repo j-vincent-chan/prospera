@@ -11,9 +11,15 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 vi.mock("@/lib/orbit/record/load", () => ({ loadRecordFacts: async () => null }));
 vi.mock("react", async (original) => ({ ...(await original<typeof import("react")>()), cache: (fn: unknown) => fn }));
 vi.mock("@/app/actions/orbit-investigator-actions", () => ({ addDirectionAction: async () => ({ ok: true }), clearLearnedAction: async () => ({ ok: true }), removeDirectionAction: async () => ({ ok: true }), shareDirectionAction: async () => ({ ok: true }), setBriefCadenceAction: async () => ({ ok: true }) }));
-const world = vi.hoisted(() => ({ replaced: [] as string[], maps: [] as unknown[][] }));
+const world = vi.hoisted(() => ({ replaced: [] as string[], maps: [] as unknown[][], lists: [] as unknown[][] }));
 // The map is read on the server, by code a browser test cannot load. What it answers is tested with it (`connections/load.test.ts`).
 vi.mock("@/lib/orbit/connections/load", () => ({ loadOwnConnections: async (...asked: unknown[]) => (world.maps.push(asked), null) }));
+// The reader is the server's. The counting and the invented author lists are the real ones.
+vi.mock("@/lib/orbit/coauthors/load", async () => {
+  const { buildCoAuthors } = await vi.importActual<typeof import("@/lib/orbit/coauthors/model")>("@/lib/orbit/coauthors/model");
+  const { fixturePaperAuthors } = await vi.importActual<typeof import("@/lib/orbit/fixtures/coauthors")>("@/lib/orbit/fixtures/coauthors");
+  return { loadOwnCoAuthors: async (admin: unknown, input: Parameters<typeof buildCoAuthors>[0]) => (world.lists.push([admin, input.name, input.papers.length]), buildCoAuthors({ ...input, authors: fixturePaperAuthors(input.name, input.papers.map((p) => p.pmid)) })) };
+});
 vi.mock("@/app/actions/orbit-own-connections-actions", () => ({ loadOwnPairEvidenceAction: async () => ({ ok: false, error: "not asked here" }) }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: () => {}, replace: (to: string) => void world.replaced.push(to) }),
@@ -35,6 +41,7 @@ beforeEach(() => {
   vi.stubEnv("ORBIT_FIXTURES_INTERFACE", "orbit");
   world.replaced = [];
   world.maps = [];
+  world.lists = [];
   window.history.replaceState(null, "", "/");
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -123,10 +130,46 @@ describe("My research", () => {
     // Asked for with the section named, the map is read, for the person alone. Here it could not be, and the page says so.
     const again = await mount(await open({ tab: "connections" }));
     expect(world.maps).toHaveLength(1);
+    expect(again.querySelector('[data-coauthors="ready"]')).not.toBeNull();
+    await press(again.querySelector('[data-connections-view="map"]')!);
+    expect(again.querySelector("[data-coauthors]")).toBeNull();
     expect(again.querySelector('[data-map="unread"]')!.textContent).toContain("could not be read just now");
     // Someone with no record has no section to open, so nothing is read for them.
     await open({ tab: "connections", record: "none" });
     expect(world.maps).toHaveLength(1);
+  });
+
+  it("Connections opens on everyone they have written with, counted from their own papers", async () => {
+    const host = await mount(await open({ tab: "connections" }));
+    // Read once, in fixtures mode with no database, for the person the page is of.
+    expect(world.lists).toHaveLength(1);
+    expect(world.lists[0]!.slice(0, 2)).toEqual([null, "Maya Chen"]);
+    expect(Array.from(host.querySelectorAll("[data-connections-view]"), (b) => [b.textContent, b.getAttribute("aria-pressed")])).toEqual([["All co-authors", "true"], ["Within Prospera", "false"]]);
+    const list = host.querySelector('[data-coauthors="ready"]')!;
+    expect(list.textContent).toMatch(/\d+ people have written with you, across \d+ of your \d+ papers\./);
+    expect(list.textContent).toContain("not been read yet");
+    expect(list.textContent).toContain("Two people who share a name are counted as one");
+    const rows = () => Array.from(list.querySelectorAll("[data-coauthor]"));
+    expect(rows()).toHaveLength(25);
+    expect(rows()[0]!.textContent).toMatch(/papers together, \d{4} to \d{4}/);
+    expect(list.textContent).not.toContain("Chen M");
+    // Opening a name lists the papers, each a link to PubMed and to nowhere in Prospera.
+    await press(rows()[0]!.querySelector("button")!);
+    const links = Array.from(rows()[0]!.querySelectorAll("a"), (a) => a.getAttribute("href")!);
+    expect(links.length).toBeGreaterThan(0);
+    for (const href of links) expect(href).toMatch(/^https:\/\/pubmed\.ncbi\.nlm\.nih\.gov\/[^/]+\/$/);
+    expect(Array.from(list.querySelectorAll("a"), (a) => a.getAttribute("href")!).filter((h) => h.startsWith("/"))).toEqual([]);
+    // Finding a name.
+    const find = list.querySelector("input")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(find, "rios");
+      find.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(rows().map((r) => r.querySelector("button span")!.textContent)).toEqual(["Ríos P"]);
+    // Nothing is read for the list on any other section.
+    world.lists = [];
+    await open({ tab: "research" });
+    expect(world.lists).toEqual([]);
   });
 
   it("speaks to the person, and never as the office does", async () => {

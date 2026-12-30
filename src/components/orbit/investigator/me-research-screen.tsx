@@ -14,6 +14,7 @@ import { PersonFunding } from "@/components/orbit/people/person-funding";
 import { body, h2 as title, small as note, SupportsLine } from "@/components/orbit/people/profile-parts";
 import { PersonBackground, PersonDirection } from "@/components/orbit/people/profile-sections";
 import { glyph } from "@/lib/orbit/atlas/geometry";
+import type { CoAuthorsView } from "@/lib/orbit/coauthors/model";
 import type { PersonConnections } from "@/lib/orbit/connections/load";
 import type { MeFact, MeResearch } from "@/lib/orbit/investigator/me-research";
 import { ME_TAB_PARAM, ME_TABS, type MeTab } from "@/lib/orbit/investigator/me-tabs";
@@ -153,7 +154,7 @@ function Career({ page, record, recordHref }: { page: MeResearch; record: Rec; r
  * `record` is true where "My record" is a page here (`record/on.ts`); the line about a wrong record then links to it.
  * `connections` is what the map is drawn from: undefined until the page is asked for with that section open, and null where it could not be read.
  */
-export function MeResearchScreen({ token, page, record = false, tab: first = "overview", connections }: { token: string; page: MeResearch; record?: boolean; tab?: MeTab; connections?: PersonConnections | null }) {
+export function MeResearchScreen({ token, page, record = false, tab: first = "overview", connections, coAuthors }: { token: string; page: MeResearch; record?: boolean; tab?: MeTab; coAuthors?: CoAuthorsView; connections?: PersonConnections | null }) {
   const router = useRouter();
   const after = () => router.refresh();
   const [tab, setTab] = useState<MeTab>(first);
@@ -307,7 +308,7 @@ export function MeResearchScreen({ token, page, record = false, tab: first = "ov
           </Suspense>
         ) : null}
         {tab === "funding" ? <PersonFunding funding={r.funding} firstName="You" you /> : null}
-        {tab === "connections" ? <OwnConnections token={token} fingerprint={r.fingerprint} map={connections} /> : null}
+        {tab === "connections" ? <OwnConnections token={token} fingerprint={r.fingerprint} map={connections} coAuthors={coAuthors} papers={r.papers.rows} /> : null}
       </div>
     </div>
   );

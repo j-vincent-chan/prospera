@@ -1,0 +1,177 @@
+/**
+ * Everyone a person has written with, counted from the author lists of
+ * their own accepted papers (owner's request, 2026-12-30). Pure.
+ *
+ * The Connections map joins only the investigators Atlas holds. This counts
+ * every name on the person's papers, wherever that co-author works.
+ *
+ *   - **A name is what PubMed prints**: a family name and initials. Nothing
+ *     here knows who the person behind a name is. Two people who share a
+ *     name are counted as one, and one person printed two ways is counted
+ *     as two. The page says so.
+ *   - **Only the person's counted papers** are read: the ones Atlas accepts
+ *     as theirs. A paper whose author list has not been read is left out and
+ *     counted as missing, never guessed.
+ *   - **A paper with more than `BIG_PAPER` authors is left out.** A
+ *     consortium paper would put hundreds of names on the list who have
+ *     never worked with the person.
+ *   - The person is taken off their own list by family name and first
+ *     initial, and so is the same family name printed another way where it
+ *     is on most of their papers.
+ *
+ * No fit, no score, nothing about opportunities.
+ */
+
+/** The authors of one paper, in its order. `count` is how many the paper lists, whatever was kept. */
+export type PaperAuthors = { authors: readonly string[]; count: number };
+
+/** What is read of one of the person's own papers. */
+export type OwnPaper = { pmid: string; year: number | null; led: boolean };
+
+export type CoAuthorRow = {
+  /** The name without case or accents: one row for each. */
+  key: string;
+  /** As PubMed prints it: "Duarte I". */
+  name: string;
+  papers: number;
+  /** "2014 to 2026" · "2021" · null where no paper together has a year. */
+  years: string | null;
+  /** Papers together since `since`. */
+  recent: number;
+  /** Papers together on which this co-author is the first or the last author listed. */
+  theyLed: number;
+  /** Papers together that the person led. */
+  youLed: number;
+  /** The papers together, newest first, at most `ROW_PAPERS`. */
+  pmids: string[];
+  pmidsMore: number;
+};
+
+export type CoAuthorsView = {
+  /** "none": the person has no counted paper. "unread": no author list has been read for any of them. */
+  state: "ready" | "none" | "unread";
+  /** "412 people have written with you, across 81 of your 86 papers." */
+  line: string;
+  /** What was left out, each as a sentence. */
+  notes: string[];
+  /** The first year counted as recent. */
+  since: number;
+  /** The most frequent first, at most `MAX_ROWS`. */
+  rows: CoAuthorRow[];
+  /** How many more co-authors there are than rows. */
+  more: number;
+};
+
+export const BIG_PAPER = 50;
+export const MAX_ROWS = 300;
+export const ROW_PAPERS = 40;
+const RECENT_YEARS = 2;
+
+export const CO_AUTHOR_CAUTION = "Names are as PubMed prints them: a family name and initials. Two people who share a name are counted as one, and one person printed two ways is counted as two.";
+
+const plain = (s: string): string => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9 '-]/g, " ").replace(/\s+/g, " ").trim();
+const n = (v: number): string => v.toLocaleString("en-US");
+const count = (v: number, one: string, many = `${one}s`): string => `${n(v)} ${v === 1 ? one : many}`;
+
+/** "Duarte I" → the family name ("duarte") and the initials ("i"). The initials are the last word where it is one to four letters. */
+export function nameParts(printed: string): { family: string; initials: string } {
+  const words = plain(printed).split(" ").filter(Boolean);
+  const last = words[words.length - 1] ?? "";
+  if (words.length > 1 && /^[a-z]{1,4}$/.test(last) && /^[A-Z]{1,4}$/.test(printed.trim().split(/\s+/).pop() ?? "")) return { family: words.slice(0, -1).join(" "), initials: last };
+  return { family: words.join(" "), initials: "" };
+}
+
+/** Whose list it is: "Maya Chen" and "Chen, Maya" both give the family name "chen" and the first initial "m". */
+export function selfOf(name: string): { family: string; initial: string } {
+  const [before, after] = name.split(",").map((s) => s.trim());
+  const given = after ? after : (before ?? "").split(/\s+/).slice(0, -1).join(" ");
+  const family = after ? (before ?? "") : ((before ?? "").split(/\s+/).pop() ?? "");
+  return { family: plain(family), initial: plain(given).charAt(0) };
+}
+
+/** Whether a printed name is the person themself: the same family name (or one that ends with it, "van der Berg"), and the same first initial. */
+export function isSelf(printed: string, self: { family: string; initial: string }): boolean {
+  if (!self.family) return false;
+  const { family, initials } = nameParts(printed);
+  const same = family === self.family || family.endsWith(` ${self.family}`) || family.endsWith(`-${self.family}`);
+  return same && (!self.initial || !initials || initials.charAt(0) === self.initial);
+}
+
+/** Pure. */
+export function buildCoAuthors(input: { /** The person's name, to take them off their own list. */ name: string; today: string; papers: readonly OwnPaper[]; /** By PubMed number. Null: the lists could not be read at all. */ authors: ReadonlyMap<string, PaperAuthors> | null }): CoAuthorsView {
+  const since = Number(input.today.slice(0, 4)) - RECENT_YEARS;
+  const papers = input.papers;
+  const empty = (state: CoAuthorsView["state"], line: string): CoAuthorsView => ({ state, line, notes: [], since, rows: [], more: 0 });
+  if (!papers.length) return empty("none", "No paper of yours is on file, so there are no co-authors to count.");
+  if (!input.authors) return empty("unread", "The author lists of your papers could not be read just now. Please try again in a little while.");
+
+  const self = selfOf(input.name);
+  type Tally = { name: string; rows: Array<{ pmid: string; year: number | null }>; theyLed: number; youLed: number };
+  const tally = new Map<string, Tally>();
+  let read = 0;
+  let missing = 0;
+  let big = 0;
+  for (const paper of papers) {
+    const listed = input.authors.get(paper.pmid);
+    if (!listed) {
+      missing += 1;
+      continue;
+    }
+    if (listed.count > BIG_PAPER || listed.authors.length > BIG_PAPER) {
+      big += 1;
+      continue;
+    }
+    read += 1;
+    const whole = listed.authors.length === listed.count;
+    const seen = new Set<string>();
+    listed.authors.forEach((printed, at) => {
+      const name = printed.replace(/\s+/g, " ").trim();
+      const key = plain(name);
+      if (!key || seen.has(key) || isSelf(name, self)) return;
+      seen.add(key);
+      const t = tally.get(key) ?? { name, rows: [], theyLed: 0, youLed: 0 };
+      t.rows.push({ pmid: paper.pmid, year: paper.year });
+      if (whole && (at === 0 || at === listed.authors.length - 1)) t.theyLed += 1;
+      if (paper.led) t.youLed += 1;
+      tally.set(key, t);
+    });
+  }
+  if (!read && !big) return empty("unread", "The author lists of your papers have not been read yet, so your co-authors cannot be counted.");
+
+  // The person printed another way ("Chen MK" for someone who goes by a middle name): the same family name on most of their own papers.
+  if (read >= 5) for (const [key, t] of tally) if (nameParts(t.name).family === self.family && t.rows.length > read * 0.6) tally.delete(key);
+
+  const all = Array.from(tally.entries(), ([key, t]): CoAuthorRow => {
+    const rows = [...t.rows].sort((a, b) => (b.year ?? 0) - (a.year ?? 0) || b.pmid.localeCompare(a.pmid));
+    const years = rows.flatMap((r) => (r.year ? [r.year] : []));
+    const [from, to] = [Math.min(...years), Math.max(...years)];
+    return {
+      key,
+      name: t.name,
+      papers: rows.length,
+      years: years.length ? (from === to ? String(from) : `${from} to ${to}`) : null,
+      recent: rows.filter((r) => (r.year ?? 0) >= since).length,
+      theyLed: t.theyLed,
+      youLed: t.youLed,
+      pmids: rows.slice(0, ROW_PAPERS).map((r) => r.pmid),
+      pmidsMore: Math.max(0, rows.length - ROW_PAPERS),
+    };
+  }).sort((a, b) => b.papers - a.papers || b.recent - a.recent || a.name.localeCompare(b.name));
+
+  const notes: string[] = [];
+  if (missing) notes.push(`${count(missing, "paper is", "papers are")} not counted: ${missing === 1 ? "its author list has" : "their author lists have"} not been read yet.`);
+  if (big) notes.push(`${count(big, "paper", "papers")} with more than ${BIG_PAPER} authors ${big === 1 ? "is" : "are"} left out, so that a large study group does not fill the list.`);
+  const line = all.length
+    ? `${count(all.length, "person has", "people have")} written with you, across ${read === papers.length ? `your ${count(read, "paper")}` : `${n(read)} of your ${count(papers.length, "paper")}`}.`
+    : `No co-author is listed on ${read === 1 ? "the one paper" : `the ${n(read)} papers`} that could be read.`;
+  return { state: "ready", line, notes, since, rows: all.slice(0, MAX_ROWS), more: Math.max(0, all.length - MAX_ROWS) };
+}
+
+/** Pure. What PubMed's summary of a paper says of its authors, in the shape that is kept. Names past `KEEP` are not kept: such a paper is never counted. */
+export const KEEP = 200;
+export function authorsFromSummary(record: unknown): { authors: string[]; collectives: string[]; count: number } {
+  const listed = Array.isArray((record as { authors?: unknown } | null)?.authors) ? ((record as { authors: unknown[] }).authors as Array<{ name?: unknown; authtype?: unknown } | null>) : [];
+  const names = (type: string) => listed.flatMap((a) => (typeof a?.name === "string" && a.name.trim() && (a.authtype ?? "Author") === type ? [a.name.replace(/\s+/g, " ").trim().slice(0, 120)] : []));
+  const people = names("Author");
+  return { authors: people.length > KEEP ? [] : people, collectives: names("CollectiveName").slice(0, 20), count: people.length };
+}

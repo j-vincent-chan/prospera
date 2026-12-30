@@ -1,11 +1,13 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { loadOwnPairEvidenceAction } from "@/app/actions/orbit-own-connections-actions";
 import { LazyPersonMap } from "@/components/orbit/connections/lazy";
 import type { PairReader } from "@/components/orbit/connections/use-connections";
+import { OwnCoAuthors, type CoAuthorPaper } from "@/components/orbit/investigator/me-coauthors";
 import { body, small as note } from "@/components/orbit/people/profile-parts";
 import type { FingerprintPerson } from "@/lib/orbit/atlas/geometry";
+import type { CoAuthorsView } from "@/lib/orbit/coauthors/model";
 import type { PersonConnections } from "@/lib/orbit/connections/load";
 import { cn } from "@/lib/utils/cn";
 
@@ -13,30 +15,50 @@ const MAP_READING = "Reading your connections…";
 const MAP_UNREAD = "Your connections could not be read just now, so the map is not drawn. Please try again in a little while.";
 const MAP_UNPLACED = "You are not on the map yet, so there are no connections to show.";
 
+const VIEWS = [
+  ["all", "All co-authors"],
+  ["map", "Within Prospera"],
+] as const;
+
 /**
- * Their own Connections map, as the office's profile of them draws it.
- * Nobody else's page in Prospera can be opened from it. Opening a pair asks
- * the server for the papers the two share, which is the one thing this asks
- * for after the page has loaded, and a read.
+ * Connections on a person's own page, two ways. "All co-authors" counts
+ * everyone on their papers, wherever they work. "Within Prospera" is the
+ * map the office's profile of them draws, which joins only the
+ * investigators Prospera holds. Nobody else's page can be opened from
+ * either. Opening a pair on the map asks the server for the papers the two
+ * share, which is the one thing this asks for after the page has loaded,
+ * and a read.
  */
-export function OwnConnections({ token, fingerprint, map }: { token: string; fingerprint: FingerprintPerson; map: PersonConnections | null | undefined }) {
+export function OwnConnections({ token, fingerprint, map, coAuthors, papers }: { token: string; fingerprint: FingerprintPerson; map: PersonConnections | null | undefined; coAuthors: CoAuthorsView | undefined; papers: readonly CoAuthorPaper[] }) {
+  const [view, setView] = useState<(typeof VIEWS)[number][0]>("all");
   const read = useCallback<PairReader>((first, second) => loadOwnPairEvidenceAction({ token, first, second }), [token]);
-  if (map === undefined)
+  if (map === undefined || coAuthors === undefined)
     return (
       <p role="status" data-map="reading" className={body}>
         {MAP_READING}
       </p>
     );
-  if (map === null || map.ego === null)
-    return (
-      <p data-map={map === null ? "unread" : "unplaced"} className={cn(body, "max-w-[76ch]")}>
-        {map === null ? MAP_UNREAD : MAP_UNPLACED}
-      </p>
-    );
   return (
-    <div className="flex flex-col gap-5">
-      <p className={cn(note, "max-w-[80ch]")}>The people you have published with, and people whose work is close to yours, drawn from the same papers as the rest of this page. Select someone to see what joins you.</p>
-      <LazyPersonMap pack={map.pack} scope={map.scope} ego={map.ego} fingerprint={fingerprint} read={read} />
+    <div className="flex flex-col gap-6">
+      <div role="group" aria-label="Which connections to show" className="flex flex-wrap gap-x-6 border-b border-orbit-line">
+        {VIEWS.map(([id, word]) => (
+          <button key={id} type="button" data-connections-view={id} aria-pressed={view === id} onClick={() => setView(id)} className={cn("-mb-px inline-flex min-h-[44px] items-center border-b-2 text-[15px]", view === id ? "border-orbit-blue font-semibold text-white" : "border-transparent text-orbit-muted hover:text-orbit-ink")}>
+            {word}
+          </button>
+        ))}
+      </div>
+      {view === "all" ? (
+        <OwnCoAuthors view={coAuthors} papers={papers} />
+      ) : map === null || map.ego === null ? (
+        <p data-map={map === null ? "unread" : "unplaced"} className={cn(body, "max-w-[76ch]")}>
+          {map === null ? MAP_UNREAD : MAP_UNPLACED}
+        </p>
+      ) : (
+        <div className="flex flex-col gap-5">
+          <p className={cn(note, "max-w-[80ch]")}>Only investigators in the communities Prospera holds: the ones you have published with, and the ones whose work is close to yours. Select someone to see what joins you.</p>
+          <LazyPersonMap pack={map.pack} scope={map.scope} ego={map.ego} fingerprint={fingerprint} read={read} />
+        </div>
+      )}
     </div>
   );
 }
