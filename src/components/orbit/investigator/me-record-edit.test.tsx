@@ -119,8 +119,8 @@ describe("Grants", () => {
     expect(host.textContent).toMatch(/Changes cannot be saved just now/);
   });
 
-  it("its old address, My record, leads here", async () => {
-    await expect(page("record")).rejects.toThrow("REDIRECT /orbit/me/grants");
+  it("My record has no address any more", async () => {
+    await expect(page("record")).rejects.toThrow("NOT_FOUND");
   });
 });
 

@@ -245,7 +245,7 @@ function Compare({ rows, open, onClose }: { rows: readonly OppRow[]; open: boole
   );
 }
 
-export function MeOpportunitiesScreen({ token, page, calendar, embedded = false }: { /** Set under New Opportunities, which has the page's heading. */ embedded?: boolean; token: string; page: MeOpportunities; calendar: TeamCalendar }) {
+export function MeOpportunitiesScreen({ token, page, calendar }: { token: string; page: MeOpportunities; calendar: TeamCalendar }) {
   const { pending, write } = useOrbitWrite();
   const looking = useLooking();
   const [query, setQuery] = useState("");
@@ -329,14 +329,8 @@ export function MeOpportunitiesScreen({ token, page, calendar, embedded = false 
 
   return (
     <div className="flex flex-col">
-      {embedded ? (
-        <h2 className="pb-5 pt-7 font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">What fits your work, and your time.</h2>
-      ) : (
-        <header className="flex flex-col gap-2.5 pb-6 pt-[clamp(18px,2.4vw,34px)]">
-          <p className={cn(overline, "text-orbit-blue")}>Opportunities</p>
-          <h1 className="max-w-[1100px] text-balance font-orbit-serif text-orbit-h1 font-[450] text-orbit-ink">What fits your work, and your time.</h1>
-        </header>
-      )}
+      {/* The page's own heading is New Opportunities': this is one of its three lists. */}
+      <h2 className="pb-5 pt-7 font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">What fits your work, and your time.</h2>
 
       {/* A search is the person's own, and nobody else runs one for them. */}
       {looking ? null : <>

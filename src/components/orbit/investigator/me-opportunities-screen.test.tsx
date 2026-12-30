@@ -95,10 +95,9 @@ async function search(host: Element, words: string) {
 }
 
 describe("the addresses", () => {
-  it("the old Search address leads here", async () => {
-    await expect(open(["search"])).rejects.toThrow("REDIRECT /orbit/me?view=all");
-    // So does the list's own address, from when it was a page.
-    await expect(open(["opportunities"])).rejects.toThrow("REDIRECT /orbit/me?view=all");
+  it("the old addresses of Search and of the list open nothing: both are a list of New Opportunities", async () => {
+    await expect(open(["search"])).rejects.toThrow("NOT_FOUND");
+    await expect(open(["opportunities"])).rejects.toThrow("NOT_FOUND");
   });
 });
 

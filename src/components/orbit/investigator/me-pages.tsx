@@ -17,7 +17,7 @@ import { loadInvestigatorFacts, loadSavedNotices } from "@/lib/orbit/investigato
 import { buildMePursuits } from "@/lib/orbit/investigator/me-pursuits";
 import { buildMeRecord, type MeRecord } from "@/lib/orbit/investigator/me-record";
 import { buildMeResearch } from "@/lib/orbit/investigator/me-research";
-import { isMeTab, ME_TAB_PARAM, meTabOf, type MeTab } from "@/lib/orbit/investigator/me-tabs";
+import { isMeTab, type MeTab } from "@/lib/orbit/investigator/me-tabs";
 import { loadMeRecord } from "@/lib/orbit/investigator/me-research-load";
 import { isAnswer } from "@/lib/orbit/investigator/model";
 import { buildMeOpportunities } from "@/lib/orbit/investigator/opportunities";
@@ -33,7 +33,7 @@ import { loadMeGrants } from "@/lib/orbit/investigator/time-load";
 import { buildMeToday } from "@/lib/orbit/investigator/today";
 import { loadFactsAs, loadResearchAs, researchWithoutPrivate, withoutPrivate } from "@/lib/orbit/investigator/view-as";
 import type { OpenedPerson } from "@/lib/orbit/links/account";
-import { FROM_LIST, FROM_PURSUITS, investigatorPath, isViewAs, meViewOf, opportunitiesPath, OPPORTUNITY_PAGES, opportunityPath, PURSUIT_PARAM, pursuitPath, pursuitsPath, RECORD_PAGE, VIEW_PARAM } from "@/lib/orbit/links/paths";
+import { FROM_LIST, FROM_PURSUITS, isViewAs, meViewOf, OPPORTUNITY_PAGES, opportunityPath, PURSUIT_PARAM, VIEW_PARAM } from "@/lib/orbit/links/paths";
 import type { GrantsAnswer } from "@/lib/orbit/people/atlas-source";
 import { loadRecordFacts } from "@/lib/orbit/record/load";
 import { recordOn } from "@/lib/orbit/record/on";
@@ -104,14 +104,8 @@ export async function mePage(visit: MeVisit, parts: readonly string[], searchPar
   // Fixtures mode refuses every write, so `?changes=1` is how a person's own corrections are looked at there, on every page they reach.
   const changes = searchParams?.changes === "1";
 
-  // My record was a page of its own. Its records are corrected where they are listed now, and it opened on the grants.
-  if (name === RECORD_PAGE) redirect(investigatorPath(token, "grants"));
-
   if (isMeTab(name)) {
     if (parts.length > 1) return null;
-    // Addresses from when the sections were tabs of one page.
-    const old = name === "research" ? meTabOf(searchParams?.[ME_TAB_PARAM]) : null;
-    if (old && old !== "research") redirect(investigatorPath(token, old));
     const tab = name;
     // The section's own records can be corrected in place, where correcting is on: papers under Research, grants under Grants, studies under Clinical Trials.
     const kind = recordOn() ? EDITED[tab] : undefined;
@@ -128,17 +122,8 @@ export async function mePage(visit: MeVisit, parts: readonly string[], searchPar
     return <MeResearchScreen token={token} page={page} record={recordOn()} tab={tab} connections={connections} coAuthors={coAuthors} editing={editing} />;
   }
 
-  // Search is part of Opportunities.
-  if (name === "search") redirect(opportunitiesPath(token));
-
-  // The list and Pursuits are lists of New Opportunities now. Their old addresses lead there.
-  if (name === "pursuits") {
-    const p = searchParams?.[PURSUIT_PARAM];
-    redirect(typeof p === "string" ? pursuitPath(token, p) : pursuitsPath(token));
-  }
-  if (name === OPPORTUNITY_PAGES && !one) redirect(opportunitiesPath(token));
-
-  if (name && name !== OPPORTUNITY_PAGES) return null;
+  // Besides the sections there is New Opportunities, at the root, and one opportunity's own page. Nothing else has an address.
+  if (name && (name !== OPPORTUNITY_PAGES || !one)) return null;
   const chosen = typeof searchParams?.a === "string" && isAnswer(searchParams.a) ? searchParams.a : null;
   // Fixtures mode refuses every write, so `?answered=` is how an answered card is looked at there.
   const answered = typeof searchParams?.answered === "string" && isAnswer(searchParams.answered) ? searchParams.answered : null;
@@ -178,7 +163,7 @@ export async function mePage(visit: MeVisit, parts: readonly string[], searchPar
   // What they bookmarked, as the catalog has it now. Null where bookmarks are not kept for them.
   const saved = view === "today" || plan.state !== "ready" || plan.noBookmarks ? null : opened ? await loadSavedNotices(opened.admin, savedIds(plan), context.today) : fixtureSaved(plan);
   const listed = view === "today" ? null : buildMeOpportunities(facts, calendar, saved);
-  if (view === "all") list = <MeOpportunitiesScreen embedded token={token} page={listed!} calendar={context.calendar} />;
+  if (view === "all") list = <MeOpportunitiesScreen token={token} page={listed!} calendar={context.calendar} />;
   if (view === "pursuing") {
     // `kept`: also what they answered on notices that have closed since. No other list asks for those.
     const kept = looking ? (opened ? await loadFactsAs(opened.admin, opened.link, context.today, { kept: true }) : withoutPrivate(fixturePursuitFacts())) : opened ? await loadInvestigatorFacts(opened.admin, opened.link, context.today, { kept: true, back: dueBack(plan, context.today) }) : fixturePursuitFacts();
@@ -187,7 +172,7 @@ export async function mePage(visit: MeVisit, parts: readonly string[], searchPar
     const p = searchParams?.[PURSUIT_PARAM];
     const page = buildMePursuits(all, calendar);
     const talks = Object.fromEntries(page.pursuits.flatMap((x): Array<[string, MeTalk]> => { const t = meTalkOf(talk, me, all, x.id); return t ? [[x.id, t]] : []; }));
-    list = <MePursuitsScreen embedded page={page} talks={talks} start={typeof p === "string" ? p : null} bookmarked={listed!.saved?.map((r) => ({ id: r.id, title: r.title, line: [r.source, r.date].filter(Boolean).join(" · "), hasPage: r.card != null, noticeUrl: r.noticeUrl })) ?? null} />;
+    list = <MePursuitsScreen page={page} talks={talks} start={typeof p === "string" ? p : null} bookmarked={listed!.saved?.map((r) => ({ id: r.id, title: r.title, line: [r.source, r.date].filter(Boolean).join(" · "), hasPage: r.card != null, noticeUrl: r.noticeUrl })) ?? null} />;
   }
   return (
     <MeTodayScreen token={token} page={today} chart={chart} talkUnread={talk.state === "unread"} talks={meTalkRows(talk, me, facts, titles)} view={view}>
