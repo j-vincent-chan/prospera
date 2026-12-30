@@ -8,7 +8,8 @@
  *   - A heading belongs to the field with the longest branch above it, in
  *     whichever part of the tree that is. Where two are as long, to both.
  *   - A theme belongs to the field most of its headings point to. Its name
- *     counts twice. One heading alone is not enough.
+ *     counts twice, and settles a tie of three. One subject alone is not
+ *     enough.
  *   - A person is in a field when their themes there hold `FIELD_PAPERS`
  *     papers from the last `FIELD_YEARS` years.
  *
@@ -66,13 +67,15 @@ export function fieldsOfTheme(theme: Pick<AtlasTheme, "name" | "subjects">, inde
   const count = (heading: string, n: number) => {
     for (const key of fieldsOfHeading(index.get(foldMeshName(heading)) ?? [])) votes.set(key, (votes.get(key) ?? 0) + n);
   };
+  const named = fieldsOfHeading(index.get(foldMeshName(theme.name)) ?? []);
   count(theme.name, 2);
   for (const s of Array.from(new Set(theme.subjects))) if (s !== theme.name) count(s, 1);
   const top = (among: Array<[FieldKey, number]>): FieldKey[] => {
     const most = Math.max(0, ...among.map(([, n]) => n));
     const keys = most >= FIELD_VOTES ? among.filter(([, n]) => n === most).map(([key]) => key) : [];
-    // Three or more that tie say only that the theme is mixed.
-    return keys.length > 2 ? [] : keys.sort((a, b) => ORDER.get(a)! - ORDER.get(b)!);
+    // Where three or more tie, the theme's own name decides. If it cannot, the theme is only mixed.
+    const kept = keys.length > 2 ? keys.filter((key) => named.includes(key)) : keys;
+    return kept.length > 2 ? [] : kept.sort((a, b) => ORDER.get(a)! - ORDER.get(b)!);
   };
   const all = Array.from(votes);
   const own = top(all.filter(([key]) => !GENERAL.has(key)));

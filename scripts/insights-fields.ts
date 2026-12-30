@@ -92,9 +92,9 @@ async function main() {
   const names = communities.map(([, name]) => name);
   console.log(`\nPeople in each field, in all and by community. A person can be in several.\n`);
   names.forEach((name, i) => console.log(`  [${i + 1}] ${name}`));
-  console.log(`\n  ${"Field".padEnd(38)}${"All".padStart(5)}${names.map((_, i) => `[${i + 1}]`.padStart(6)).join("")}`);
+  console.log(`\n  ${"Field".padEnd(48)}${"All".padStart(5)}${names.map((_, i) => `[${i + 1}]`.padStart(6)).join("")}`);
   const NOTE = { nobody: "nobody", thin: `thin (${THIN_BENCH} or fewer)`, full: `${QUIET_PEOPLE} or more`, between: "" };
-  for (const r of t.rows) console.log(`  ${r.name.padEnd(38)}${String(r.people).padStart(5)}${r.by.map((n) => String(n).padStart(6)).join("")}   ${NOTE[r.size]}`);
+  for (const r of t.rows) console.log(`  ${r.name.padEnd(48)}${String(r.people).padStart(5)}${r.by.map((n) => String(n).padStart(6)).join("")}   ${NOTE[r.size]}`);
 
   const own = themes.filter((x) => x.is_primary && !x.is_other);
   const homeless = own.filter((x) => !fieldsOfTheme(x, index).length);

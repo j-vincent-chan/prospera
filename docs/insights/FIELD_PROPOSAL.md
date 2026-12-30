@@ -80,7 +80,7 @@ This is a **first draft for you to mark up**, not a finding:
 | Gut, liver and microbiome | Bone, joint and muscle | Pregnancy and child health |
 | Genes, cells and development | Data science and imaging | Population health and health systems |
 
-**Changed when 7a was built.** A nineteenth field, "Immune cells and signals", was added. Without it, people who study T cells, B cells or inflammation with no single disease had no field. Lungs, skin, eyes and mental health still have none: the count will show whether they are needed. The working list is `src/lib/orbit/insights/field-list.ts`.
+**The list as it stands: 22 fields.** The draft above changed once people were counted. Immunology without a single disease had no field, so "T and B cells" and "Innate immunity and inflammation" were added. "Population health and health systems" became "Health systems, costs and policy" and "Tobacco, health behavior and social conditions". "Mental health and substance use" was added. The working list is `src/lib/orbit/insights/field-list.ts`.
 
 Two answers sit beside the list: **"Any field"**, for a notice that leaves the science open, and **"Outside these fields"**. The catalog holds every federal notice, so many will be outside.
 

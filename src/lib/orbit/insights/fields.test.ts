@@ -20,7 +20,13 @@ const HEADINGS = [
   { name: "Dementia", tree_numbers: ["C10.228.140.380", "F03.615.400"] },
   { name: "HIV Infections", tree_numbers: ["C01.221.250.875", "C01.925.782.815.616.400", "C20.673.480"] },
   { name: "Liver Transplantation", tree_numbers: ["E02.095.147.725.490", "E04.936.450.490", "E04.936.580.490"] },
-  { name: "Depression", tree_numbers: ["F01.145.126.350"] },
+  { name: "Depression", tree_numbers: ["F01.145.126.350", "F01.470.282"] },
+  { name: "Killer Cells, Natural", tree_numbers: ["A11.118.637.555.567.537", "A15.382.490.555.567.537"] },
+  { name: "Neutrophils", tree_numbers: ["A11.118.637.415.583", "A11.627.340.583", "A15.382.490.315.583"] },
+  { name: "Smoking", tree_numbers: ["F01.145.805"] },
+  { name: "Medicaid", tree_numbers: ["N03.219.521.346.506.564.655", "N03.706.615.693"] },
+  { name: "Immunity", tree_numbers: ["G12.450"] },
+  { name: "Qualitative Research", tree_numbers: ["H01.770.644.241.850"] },
 ];
 const INDEX = headingIndex(HEADINGS);
 const TODAY = "2026-12-21";
@@ -43,12 +49,15 @@ function person(themes: AtlasTheme[], years: number[][], paper: Partial<AtlasPap
 }
 
 describe("the list", () => {
-  it("names each field and each branch once", () => {
+  it("names each field once, and shares a branch between two fields at most", () => {
     const list: readonly Field[] = FIELDS;
-    const branches = list.flatMap((f) => f.branches.map(([tree]) => tree));
+    const holders = (tree: string) => list.filter((f) => f.branches.some(([t]) => t === tree)).length;
     expect(new Set(list.map((f) => f.key)).size).toBe(list.length);
     expect(new Set(list.map((f) => f.name)).size).toBe(list.length);
-    expect(new Set(branches).size).toBe(branches.length);
+    for (const f of list) {
+      expect(new Set(f.branches.map(([t]) => t)).size, f.name).toBe(f.branches.length);
+      for (const [tree] of f.branches) expect(holders(tree), tree).toBeLessThanOrEqual(2);
+    }
   });
 
   it("notices a branch that has moved or been renamed", () => {
@@ -68,7 +77,13 @@ describe("a heading", () => {
     expect(of("Liver Neoplasms")).toEqual(["cancer"]);
     expect(of("Liver Transplantation")).toEqual(["transplantation"]);
     expect(of("Hepatitis C")).toEqual(["infection"]);
-    expect(of("T-Lymphocytes")).toEqual(["immune_cells"]);
+    expect(of("T-Lymphocytes")).toEqual(["t_b_cells"]);
+    expect(of("Natural Killer Cells")).toEqual(["innate"]);
+    expect(of("Neutrophils")).toEqual(["innate"]);
+    expect(of("Depression")).toEqual(["mental_health"]);
+    expect(of("Smoking")).toEqual(["health_behavior"]);
+    expect(of("Medicaid")).toEqual(["health_systems"]);
+    expect(of("Immunity")).toEqual(["t_b_cells", "innate"]);
     expect(of("Regulatory T-Lymphocytes")).toEqual(["autoimmunity"]);
     expect(of("Insulin-Secreting Cells")).toEqual(["type1_islets"]);
     expect(of("Asthma")).toEqual(["allergy"]);
@@ -78,7 +93,7 @@ describe("a heading", () => {
 
   it("is found by its own name as well as Atlas's, and belongs nowhere when no branch holds it", () => {
     expect(INDEX.get("diabetes mellitus, type 1")).toEqual(INDEX.get("type 1 diabetes mellitus"));
-    expect(of("Depression")).toEqual([]);
+    expect(of("Qualitative Research")).toEqual([]);
     expect(of("Not a heading")).toEqual([]);
   });
 });
@@ -95,11 +110,13 @@ describe("a theme", () => {
   });
 
   it("is not placed by one subject alone, or when three fields tie", () => {
-    expect(fieldsOfTheme(theme("Depression", ["Dementia"]), INDEX)).toEqual([]);
+    expect(fieldsOfTheme(theme("Qualitative Research", ["Dementia"]), INDEX)).toEqual([]);
     expect(fieldsOfTheme(theme("Asthma", ["Dementia", "Dementia", "Type 1 Diabetes Mellitus", "Insulin-Secreting Cells", "Hepatitis C", "Hepatitis C"]), INDEX)).toEqual(["allergy", "type1_islets"]);
-    expect(fieldsOfTheme(theme("Depression", ["Type 1 Diabetes Mellitus", "Insulin-Secreting Cells", "T-Lymphocytes", "Regulatory T-Lymphocytes", "Systemic Lupus Erythematosus", "Asthma"]), INDEX)).toEqual(["autoimmunity", "type1_islets"]);
+    expect(fieldsOfTheme(theme("Qualitative Research", ["Type 1 Diabetes Mellitus", "Insulin-Secreting Cells", "T-Lymphocytes", "Regulatory T-Lymphocytes", "Systemic Lupus Erythematosus", "Asthma"]), INDEX)).toEqual(["autoimmunity", "type1_islets"]);
+    // Its own name settles a tie of three.
+    expect(fieldsOfTheme(theme("Asthma", ["T-Lymphocytes", "Immunity", "Neutrophils"]), INDEX)).toEqual(["allergy"]);
     const cancer = headingIndex([...HEADINGS, { name: "Sarcoma", tree_numbers: ["C04.557.450"] }, { name: "Glioma", tree_numbers: ["C04.557.465"] }]);
-    expect(fieldsOfTheme(theme("Depression", ["Sarcoma", "Glioma", "Type 1 Diabetes Mellitus", "Insulin-Secreting Cells", "Regulatory T-Lymphocytes", "Systemic Lupus Erythematosus"]), cancer)).toEqual([]);
+    expect(fieldsOfTheme(theme("Qualitative Research", ["Sarcoma", "Glioma", "Type 1 Diabetes Mellitus", "Insulin-Secreting Cells", "Regulatory T-Lymphocytes", "Systemic Lupus Erythematosus"]), cancer)).toEqual([]);
   });
 });
 
@@ -129,7 +146,7 @@ describe("a person", () => {
     const years = [[2024, 2025, 2026]];
     expect(fieldsOfPerson(person([], []), TODAY, INDEX).why).toBe("no_themes");
     expect(fieldsOfPerson(person([theme("Other topics", [], 0, { is_other: true })], years), TODAY, INDEX).why).toBe("no_themes");
-    expect(fieldsOfPerson(person([theme("Depression", [])], years), TODAY, INDEX).why).toBe("no_field");
+    expect(fieldsOfPerson(person([theme("Qualitative Research", [])], years), TODAY, INDEX).why).toBe("no_field");
     expect(fieldsOfPerson(person([{ ...t1, is_primary: false }], years), TODAY, INDEX).why).toBe("no_themes");
     expect(fieldsOfPerson(person([{ ...t1, person_id: "q" }], years), TODAY, INDEX).why).toBe("no_themes");
   });
