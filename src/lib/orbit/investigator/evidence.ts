@@ -37,42 +37,93 @@ export const MAX_POINTS = 4;
 /** The office's own labels for a grade. A reading is written without them; a reason that has one all the same is left out. */
 const GRADE_WORDS = /\b(close fit|worth checking|possible lead|ruled out|strong fit|moderate fit|exploratory|poor fit)\b/i;
 
+/** The person's part in a record, as the stored line has it (lower case), in plain words. */
 const ROLE: Record<string, string> = {
   first: "First author",
+  "first author": "First author",
   last: "Senior author",
+  "last author": "Senior author",
+  "senior author": "Senior author",
   middle: "Co-author",
+  "co-author": "Co-author",
+  corresponding: "Corresponding author",
+  "corresponding author": "Corresponding author",
   "sole author": "Sole author",
   "consortium member": "Consortium member",
   "contact pi": "Lead investigator",
   pi: "Lead investigator",
+  "pi (not contact)": "One of the principal investigators",
+  "not contact pi": "One of the principal investigators",
+  "component contact pi": "Leads a project within the award",
   principal_investigator: "Principal investigator",
+  study_chair: "Study chair",
+  study_director: "Study director",
 };
 
 const YEARS = /^\d{4}(\s*[–-]\s*(\d{4}|present))?$/i;
-const NUMBER = /^(PMID\s*\d+|NCT\d{6,}|[A-Z0-9]{1,3}\d{2}[A-Z]{2}\d{5,6}\S*)$/i;
+const DATE = /^(\d{4})-\d{2}(-\d{2})?$/;
+const PMID = /^PMID\s*\d+$/i;
+const TRIAL = /^NCT\d+$/i;
+const AWARD = "[A-Z0-9]{1,4}\\d[A-Z]{2}\\d{5,6}\\S*";
+/** A paper's, a study's or an award's own number. An award that was renewed is stored as its numbers in a row, "R01XX900001 → R01XX900002". */
+const NUMBER = new RegExp(`^(PMID\\s*\\d+|NCT\\d{6,}|${AWARD}(\\s*(→|->|,|;)\\s*${AWARD})*)$`, "i");
+
+/** "2023", "2021–2025" as they are, and the year of a whole date ("2023-05-14"). Null for anything else. */
+const whenOf = (part: string): string | null => (YEARS.test(part) ? part : (part.match(DATE)?.[1] ?? null));
+
+/** "Contact PI, PI (not contact)" → the parts in plain words. Nothing where the line says the part is not known. */
+function roleOf(stored: string): string | null {
+  const words = stored.split(",").map((r) => r.trim().toLowerCase()).filter((r) => r && r !== "unknown").map((r) => ROLE[r] ?? r.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()));
+  return Array.from(new Set(words)).join(", ") || null;
+}
 
 /**
- * Pure. One cited record, from the line stored with the assessment:
- * "2015 | Title. | first | PMID 1" for a paper, "2021–2025 | Title | R01AI016071 | contact PI"
- * for an award, "NCT01 | Title | principal_investigator" for a study. A line
- * in no such form is shown whole, as its own title.
+ * Pure. One cited record, from the line stored with the assessment. The
+ * line is read by where each part stands, which is how it is written:
+ *
+ *   a paper   "2015 | Title. | first | PMID 1"  (the date may be a whole one, "2015-03-09")
+ *   an award  "2021–2025 | Title | R01AI016071 | contact PI"
+ *   a study   "NCT01 | Title | principal_investigator"
+ *
+ * A title may hold a bar of its own: whatever stands between the fixed
+ * parts is the title. A line in none of these forms is read by what each
+ * part looks like, and one with no bar is shown whole, as its own title.
  */
 export function recordOf(id: string, line: string): OwnEvidenceRecord {
-  const parts = line.split("|").map((s) => s.trim()).filter(Boolean);
+  const placed = line.split("|").map((s) => s.trim());
+  const parts = placed.filter(Boolean);
   const paper = /^P\d/i.test(id) || /\bPMID\b/i.test(line);
   const trial = !paper && (/^T\d/i.test(id) || /\bNCT\d{6,}/.test(line));
   const kindWord = paper ? "Paper" : trial ? "Trial" : /^G\d/i.test(id) || parts.length > 2 ? "Award" : "Record";
   if (parts.length < 2) return { title: line.trim(), meta: null, kindWord };
-  const years = parts.find((p) => YEARS.test(p)) ?? null;
+
+  const n = placed.length;
+  const between = (from: number, to: number): string => placed.slice(from, to).filter(Boolean).join(" | ");
+  const made = (title: string, years: string | null, role: string | null, number: string | null): OwnEvidenceRecord | null => {
+    if (!title) return null;
+    // A paper's own number says nothing to its author; an award's or a study's is how they know it.
+    const shownNumber = number && !/^PMID/i.test(number) ? number : null;
+    return { title, meta: [years, role ? roleOf(role) : null, shownNumber].filter(Boolean).join(" · ") || null, kindWord };
+  };
+  const first = placed[0] ?? "";
+  const last = placed[n - 1] ?? "";
+  const when = whenOf(first);
+  const byPlace =
+    n >= 4 && PMID.test(last) && (when || !first)
+      ? made(between(1, n - 2), when, placed[n - 2] ?? null, last)
+      : n >= 3 && TRIAL.test(first)
+        ? made(between(1, n - 1), null, last, first)
+        : n >= 4 && when
+          ? made(between(1, n - 2), when, last, placed[n - 2] || null)
+          : null;
+  if (byPlace) return byPlace;
+
+  const years = parts.find((p) => whenOf(p) != null) ?? null;
   const number = parts.find((p) => NUMBER.test(p)) ?? null;
   const role = parts.find((p) => p !== years && p !== number && (ROLE[p.toLowerCase()] != null || (p.length <= 28 && !/\s\S+\s\S+\s/.test(p) && /^[a-z_ ]+$/.test(p)))) ?? null;
   const rest = parts.filter((p) => p !== years && p !== number && p !== role);
-  const title = rest.sort((a, b) => b.length - a.length)[0] ?? line.trim();
-  const roleWord = role ? (ROLE[role.toLowerCase()] ?? role.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())) : null;
-  // A paper's own number says nothing to its author; an award's or a study's is how they know it.
-  const shownNumber = number && !/^PMID/i.test(number) ? number : null;
-  const meta = [years, roleWord, shownNumber].filter(Boolean).join(" · ") || null;
-  return { title, meta, kindWord };
+  const title = [...rest].sort((a, b) => b.length - a.length)[0] ?? line.trim();
+  return made(title, years ? whenOf(years) : null, role, number) ?? { title: line.trim(), meta: null, kindWord };
 }
 
 /**
