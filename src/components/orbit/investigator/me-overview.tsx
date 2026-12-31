@@ -2,32 +2,33 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BriefCadence } from "@/components/orbit/investigator/brief-cadence";
 import { MePhoto } from "@/components/orbit/investigator/me-photo";
-import { DirectionsPart, LearnedPart } from "@/components/orbit/investigator/research-parts";
-import { WaitingPapers } from "@/components/orbit/investigator/waiting-papers";
-import { button, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
-import { CareerDrawing, CareerList, type CareerWords } from "@/components/orbit/people/career-drawing";
-import { body, h2 as title, small as note } from "@/components/orbit/people/profile-parts";
-import { PersonBackground, PersonDirection } from "@/components/orbit/people/profile-sections";
+import { eyebrow, fine, head, OverviewInterests, OverviewQuestion, para, pillMain, pillQuiet, textLink } from "@/components/orbit/investigator/overview-parts";
+import { OverviewTimeline, SHAPE, type TimelineUnsure } from "@/components/orbit/investigator/overview-timeline";
+import { LearnedPart } from "@/components/orbit/investigator/research-parts";
+import { body, small as note } from "@/components/orbit/people/profile-parts";
+import { PersonBackground } from "@/components/orbit/people/profile-sections";
+import type { Rgb } from "@/lib/orbit/atlas/geometry";
 import { AGAINST_PARAM, opportunityFromOverview, paperRecord, RECORD_PARAM, type OverviewRecord } from "@/lib/orbit/investigator/me-overview";
 import type { MeResearch } from "@/lib/orbit/investigator/me-research";
+import { MARK_SHAPES } from "@/lib/orbit/investigator/overview-timeline";
 import { investigatorPath, isViewAs } from "@/lib/orbit/links/paths";
 import type { PersonPhoto } from "@/lib/orbit/photos";
 import { cn } from "@/lib/utils/cn";
 
 /**
- * Overview in the Investigator view (owner's request, 2026-12-30). Its own
+ * Overview in the Investigator view (owner's design, 2026-12-30). Its own
  * job, which no other section has: it connects the person's work over time
  * to their opportunities, and asks what only they can answer.
  *
  * In reading order: who they are and where the record is from; one thing
  * worth their attention, with one action; their work on one line of time,
  * read against an opportunity, with the same records as a list beside it;
- * then funding in a sentence, the question only they can answer, how the
- * work has changed (counted from dated records) and what they want to
- * explore next (theirs to write, private unless shared).
+ * then funding in a sentence beside the question only they can answer; then
+ * how the work has changed (counted from dated records) beside what they
+ * want to explore next (theirs to write, private unless shared).
  *
  * Every record still lives in its own section, and each row here leads
  * there. The server decides every count and word (`buildMeOverview`).
@@ -38,15 +39,16 @@ import { cn } from "@/lib/utils/cn";
 type Rec = NonNullable<MeResearch["record"]>;
 export type OverviewStart = { against: string | null; rec: string | null };
 
-const WORDS: CareerWords = { led: "You led it.", cited: "It connected you with the chosen opportunity.", gold: "A grant of your own that ends within a year" };
 /** Where the page was when an opportunity was opened from it: read once on the way back, to put the page and the keyboard where they were. */
 const RETURN_KEY = "prospera:overview-return";
 const RETURN_MS = 30 * 60 * 1000;
 /** How many opportunities are offered before "Show more". */
-const OPPS_FIRST = 3;
+const OPPS_FIRST = 2;
 const sub = "font-orbit-serif text-[19px] font-[500] leading-[1.3] tracking-[-0.01em] text-orbit-ink";
-const eyebrow = cn(overline, "text-orbit-muted");
-const ext = "text-orbit-blue underline decoration-orbit-blue/40 underline-offset-4 hover:decoration-orbit-blue";
+const ext = "text-orbit-ink underline decoration-orbit-muted/70 underline-offset-4 hover:text-orbit-ink hover:decoration-orbit-ink";
+const col = "min-w-0 flex-[1_1_420px] border-t border-orbit-line pb-[30px] pt-[26px]";
+const HATCH = "repeating-linear-gradient(135deg, rgb(var(--orbit-ground)) 0 2px, transparent 2px 6px)";
+const rgbOf = (rgb: Rgb | null): string => (rgb ? `rgb(${rgb.join(",")})` : "rgb(var(--orbit-muted))");
 
 const fromAddress = (): OverviewStart | null => {
   if (typeof window === "undefined") return null;
@@ -55,25 +57,23 @@ const fromAddress = (): OverviewStart | null => {
 };
 const reducedMotion = (): boolean => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** The sign before a row: its number among the records behind the chosen opportunity, or a small shape for its kind, so the kind is never told by colour alone. */
-function Badge({ n, kind }: { n: number | null; kind: OverviewRecord["kind"] }) {
+/** The sign before a row: its number among the records behind the chosen opportunity, or the mark it has in the drawing, so the kind is never told by colour alone. */
+function Badge({ n, kind, theme }: { n: number | null; kind: OverviewRecord["kind"]; /** A paper's theme: its shape and colour in the drawing. */ theme: { shape: string; color: string } | null }) {
   if (n != null)
     return (
-      <span aria-hidden="true" className="mt-0.5 flex size-[24px] flex-none items-center justify-center rounded-full border border-orbit-ink font-orbit-mono text-[12px] font-semibold text-orbit-ink">
+      <span aria-hidden="true" className="block size-[22px] rounded-full bg-orbit-ink text-center text-[12.5px] font-bold leading-[22px] text-orbit-ground">
         {n}
       </span>
     );
-  return (
-    <span aria-hidden="true" className="mt-0.5 flex size-[24px] flex-none items-center justify-center">
-      <span className={cn("block", kind === "Paper" ? "h-[5px] w-4 rounded-[1px] bg-orbit-text" : kind === "Grant" ? "h-3 w-4 rounded-[2px] bg-orbit-blue/60" : kind === "Shared program" ? "h-3 w-4 rounded-[2px] border border-orbit-line" : "h-3 w-4 rounded-[2px] border border-orbit-mint/60 bg-orbit-mint/10")} />
-    </span>
-  );
+  if (kind === "Paper") return <span aria-hidden="true" className={cn("ml-[7px] mt-[5px] block size-[10px]", theme?.shape ?? SHAPE[0])} style={{ background: theme?.color ?? "rgb(var(--orbit-muted))" }} />;
+  if (kind === "Study") return <span aria-hidden="true" className="ml-[3px] mt-1.5 block h-[9px] w-[18px] rounded-full border-[1.5px] border-orbit-text" />;
+  return <span aria-hidden="true" className={cn("ml-[3px] mt-[7px] block h-2 w-[18px] rounded-[2px]", kind === "Grant" ? "bg-orbit-text" : "bg-orbit-muted")} style={kind === "Shared program" ? { backgroundImage: HATCH } : undefined} />;
 }
 
 export function MeOverviewScreen({ token, page, record, fix, photo, ring, start }: { token: string; page: MeResearch; record: Rec; /** Their record can be corrected in its sections. */ fix: boolean; photo: PersonPhoto | null; /** The drawing of their themes, where there is no photo. */ ring: string | null; /** What the address chose when the page was asked for. */ start: OverviewStart }) {
   const looking = isViewAs(token);
   const { overview, career, papers } = record;
-  const drawing = career.mode === "drawing" && career.axis != null;
+  const drawing = career.axis != null;
   const root = useRef<HTMLDivElement>(null);
   const returned = useRef<{ against?: string; y?: number; at?: number } | null | undefined>(undefined);
   const router = useRouter();
@@ -132,7 +132,7 @@ export function MeOverviewScreen({ token, page, record, fix, photo, ring, start 
   const pickOpp = (id: string) => {
     if (chosen.against === id) return clear(id);
     const o = overview.opps.find((x) => x.id === id)!;
-    choose({ against: id, rec: null }, `Showing only the ${o.keys.length === 1 ? "one record" : `${o.keys.length} records`} behind “${o.title}”. Everything else is dimmed.`);
+    choose({ against: id, rec: null }, `Showing only the ${o.keys.length === 1 ? "one record" : `${o.keys.length} records`} Prospera cited for “${o.title}”. Everything else is dimmed.`);
   };
   const clear = (back?: string) => {
     const was = back ?? chosen.against;
@@ -143,7 +143,7 @@ export function MeOverviewScreen({ token, page, record, fix, photo, ring, start 
     if (chosen.rec === key) return choose({ ...chosen, rec: null }, "");
     const r = recordOf(key);
     if (!r) return;
-    choose({ ...chosen, rec: key }, `${r.kind}: ${r.title}. ${r.date}.${r.role ? ` ${r.role}.` : ""} ${r.source}.`);
+    choose({ ...chosen, rec: key }, `${r.line}: ${r.title}. ${r.date}.${r.role ? ` ${r.role}.` : ""} ${r.source}.`);
   };
 
   // ---- Coming back to this page, the address holds what was chosen when it was left, and the page may have been kept from before that. So the address is read once the page is shown, and wins.
@@ -195,101 +195,73 @@ export function MeOverviewScreen({ token, page, record, fix, photo, ring, start 
     const next = rows[at + by];
     if (next) pickRec(next.key);
   };
-  const themeOf = (key: string): string | null => paperOf.get(key as `p:${string}`)?.theme ?? null;
+  const themeLook = useMemo(() => new Map(career.legend.map((l, i) => [l.k, { shape: SHAPE[i % MARK_SHAPES]!, color: rgbOf(l.rgb) }] as const)), [career.legend]);
+  const themeOf = (key: string) => {
+    const p = paperOf.get(key as `p:${string}`);
+    return p ? (themeLook.get(p.themeK) ?? null) : null;
+  };
+  // The bars written beside in the drawing: the grant of their own that ends first, and the shared program that does.
+  const labels = useMemo(() => {
+    const own = overview.funding.bars.find((b) => b.kind === "own");
+    const shared = overview.funding.bars.find((b) => b.kind === "shared");
+    return Object.fromEntries([own, shared].flatMap((b) => (b ? [[`g:${b.key}`, b.mark] as const] : [])));
+  }, [overview.funding.bars]);
+  const unsure = useMemo<TimelineUnsure[]>(() => (looking ? [] : page.own.waiting.rows.flatMap((w) => (w.year != null ? [{ id: w.id, title: w.title, year: w.year }] : []))), [looking, page.own.waiting.rows]);
+  const order = useMemo(() => opp?.keys ?? [], [opp]);
 
   const lead = overview.lead;
   const leadOpp = lead.action.do === "show" ? lead.action.id : null;
   const showing = leadOpp != null && chosen.against === leadOpp;
+  const toQuestion = () => {
+    toSection("waiting-heading");
+    requestAnimationFrame(() => document.getElementById("waiting-heading")?.focus({ preventScroll: true }));
+  };
   const leadAct = () => {
     if (lead.action.do === "show") {
       if (!showing) pickOpp(lead.action.id);
       toSection("me-career");
-    } else if (lead.action.do === "ask") {
-      toSection("waiting-heading");
-      requestAnimationFrame(() => document.getElementById("waiting-heading")?.focus({ preventScroll: true }));
-    }
+    } else if (lead.action.do === "ask") toQuestion();
   };
 
-  const name = (
-    <>
-      {page.name}
-      {record.who.degrees ? <small className="pl-2.5 text-[0.58em] font-normal tracking-normal text-orbit-muted">{record.who.degrees}</small> : null}
-    </>
-  );
   const fixWhere: Array<[string, string]> = [["Research", investigatorPath(token, "research")], ["Grants", investigatorPath(token, "grants")], ["Trials", investigatorPath(token, "trials")]];
-  const waitingShown = page.own.waiting.rows.length > 0;
-
-  const changed = (narrow: boolean): ReactNode =>
-    record.direction ? (
-      <PersonDirection direction={record.direction} heading="How my work has changed" narrow={narrow} />
-    ) : (
-      <section aria-labelledby="me-changed" data-direction="none" className="flex flex-col gap-2">
-        <h2 id="me-changed" className={title}>
-          How my work has changed
-        </h2>
-        <p className={cn(body, "max-w-[60ch]")}>There are too few dated papers on file to compare the last few years with the years before. This fills in as your record does.</p>
-      </section>
-    );
-  const explore = <DirectionsPart token={token} page={page.own} after={refresh} className="min-w-0" title={title} />;
-  const fundingNote = (
-    <section aria-labelledby="me-funding" data-funding-note={overview.funding.state} className="flex min-w-0 flex-col gap-3">
-      <p className={eyebrow}>From your grants</p>
-      <h2 id="me-funding" className={title}>
-        {overview.funding.own}
-      </h2>
-      {overview.funding.shared ? <p className={body}>{overview.funding.shared}</p> : null}
-      {overview.funding.bars.length ? (
-        <ul aria-label="Grants still running, from today to the day each ends" className="flex flex-col gap-2 pt-1">
-          {overview.funding.bars.map((b) => (
-            <li key={b.key} data-funding-bar={b.kind} className="grid grid-cols-[minmax(96px,auto)_minmax(0,1fr)] items-center gap-x-3 text-[14px]">
-              <span className="font-semibold text-orbit-ink">{b.label}</span>
-              <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5">
-                <span aria-hidden="true" className={cn("block h-3 flex-none rounded-[2px]", b.kind === "own" ? "bg-orbit-blue/60" : "border border-orbit-line")} style={{ width: `${(b.width * 50).toFixed(1)}%`, ...(b.kind === "shared" ? { backgroundImage: "repeating-linear-gradient(135deg, rgb(var(--orbit-line)) 0 2px, transparent 2px 6px)" } : {}) }} />
-                <span className="whitespace-nowrap text-orbit-text">{b.ends}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      <p className={note}>The full timeline, renewals and every award are in Grants.</p>
-      <Link href={overview.funding.open.href} prefetch={false} data-fk="open-grant" className={cn(quiet, "self-start")}>
-        {overview.funding.open.label} <span aria-hidden="true">→</span>
-      </Link>
-    </section>
-  );
+  const funding = overview.funding;
+  const change = overview.change;
 
   return (
     <div ref={root} className="flex flex-col" data-record="ready" data-overview>
       {/* Who they are, and where the record is from. Compact: the page is about their work. */}
-      <header className="flex flex-wrap items-center gap-x-5 gap-y-3 pb-1 pt-[clamp(16px,2vw,26px)]">
+      <header className="flex flex-wrap items-center gap-x-[18px] gap-y-3 pt-4">
         {/* The photo is theirs to change with one press, as it has been (owner's request, 2026-12-30). */}
-        <div data-header="overview" className="flex min-w-0 flex-[1_1_300px] items-center gap-x-4">
-        <MePhoto token={token} photo={photo} ring={ring} size={56} edit={!looking} />
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <h1 className="font-orbit-serif text-[clamp(23px,2.6vw,29px)] font-[450] leading-[1.2] tracking-[-0.015em] text-orbit-ink">{name}</h1>
-          {record.who.roleLine || record.who.profileUrl ? (
-            <p className="text-[14.5px] text-orbit-text">
-              {record.who.roleLine}
-              {record.who.roleLine && record.who.profileUrl ? " · " : null}
-              {record.who.profileUrl ? (
-                <a href={record.who.profileUrl} target="_blank" rel="noopener noreferrer" className="text-orbit-blue hover:underline hover:underline-offset-4">
-                  UCSF profile<span className="sr-only"> (opens in a new tab)</span>
-                </a>
-              ) : null}
-            </p>
-          ) : null}
+        <div data-header="overview" className="flex min-w-0 flex-[999_1_260px] items-center gap-x-[18px]">
+          <MePhoto token={token} photo={photo} ring={ring} size={46} edit={!looking} />
+          <div className="min-w-0 flex-1">
+            <h1 className="m-0 font-orbit-serif text-[23px] font-[500] leading-[1.2] tracking-[-0.01em] text-orbit-ink">
+              {page.name}
+              {record.who.degrees ? `, ${record.who.degrees}` : ""}
+            </h1>
+            {record.who.roleLine || record.who.profileUrl ? (
+              <p className="mb-0 mt-0.5 text-[14px] text-orbit-text">
+                {record.who.roleLine}
+                {record.who.roleLine && record.who.profileUrl ? " · " : null}
+                {record.who.profileUrl ? (
+                  <a href={record.who.profileUrl} target="_blank" rel="noopener noreferrer" className={ext}>
+                    UCSF profile<span className="sr-only"> (opens in a new tab)</span>
+                  </a>
+                ) : null}
+              </p>
+            ) : null}
+          </div>
         </div>
-        </div>
-        <p data-source className="max-w-[560px] flex-[1_1_420px] text-[13px] leading-[1.45] text-orbit-muted min-[901px]:text-right">
-          From Atlas, the research record {page.office} also sees: papers from PubMed, grants from NIH RePORTER, studies from ClinicalTrials.gov.{page.asOf ? ` Updated ${page.asOf}.` : ""}
+        <p data-source className="m-0 max-w-[420px] flex-[1_1_300px] text-[13px] leading-[1.45] text-orbit-muted min-[761px]:text-right">
+          Your record is gathered by Atlas from PubMed, NIH RePORTER and ClinicalTrials.gov.{page.asOf ? ` Updated ${page.asOf}.` : ""}
         </p>
-        <button type="button" aria-expanded={settings} aria-controls="me-settings" data-fk="settings" onClick={() => setSettings((v) => !v)} className={cn(button, "text-[14px]")}>
+        <button type="button" aria-expanded={settings} aria-controls="me-settings" data-fk="settings" onClick={() => setSettings((v) => !v)} className={pillQuiet}>
           {looking ? "Profile" : "Profile and settings"}
         </button>
       </header>
 
       {settings ? (
-        <section id="me-settings" aria-label={looking ? "Profile" : "Profile and settings"} data-settings className="mt-4 grid gap-x-12 gap-y-9 rounded-[12px] border border-orbit-line bg-orbit-raised/40 p-[clamp(16px,2.4vw,28px)] min-[1001px]:grid-cols-2">
+        <section id="me-settings" aria-label={looking ? "Profile" : "Profile and settings"} data-settings className="mt-[18px] grid gap-x-12 gap-y-9 rounded-[12px] border border-orbit-line/80 bg-orbit-panel/60 p-[clamp(16px,2.4vw,24px)] motion-safe:animate-orbit-in min-[1001px]:grid-cols-2">
           <div className="flex min-w-0 flex-col gap-5">
             {record.who.brief ? (
               <div data-brief className="flex flex-col gap-1">
@@ -313,128 +285,127 @@ export function MeOverviewScreen({ token, page, record, fix, photo, ring, start 
       ) : null}
 
       {/* One thing worth their attention, and one action. */}
-      <section aria-labelledby="me-lead" data-lead={lead.rule} className="flex max-w-[1010px] flex-col gap-2.5 pb-[clamp(18px,2vw,24px)] pt-[clamp(16px,1.8vw,22px)]">
-        <p className={cn(overline, "text-orbit-muted")}>{lead.eyebrow}</p>
-        <h2 id="me-lead" className="text-balance font-orbit-serif text-[clamp(25px,2vw+8px,36px)] font-normal leading-[1.14] tracking-[-0.02em] text-orbit-ink">
+      <section aria-labelledby="me-lead" data-lead={lead.rule} className="max-w-[1010px] py-[clamp(24px,2.2vw,30px)]">
+        <p className={eyebrow}>{lead.eyebrow}</p>
+        <h2 id="me-lead" className="m-0 mt-2.5 text-balance font-orbit-serif text-[clamp(27px,2.4vw+6px,40px)] font-normal leading-[1.14] tracking-[-0.02em] text-orbit-ink">
           {lead.text}
         </h2>
-        {lead.sub ? <p className="max-w-[76ch] text-pretty text-[16px] leading-[1.5] text-orbit-text">{lead.sub}</p> : null}
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-1.5">
+        {lead.sub ? <p className="mb-0 mt-3 max-w-[720px] text-pretty text-[16px] leading-[1.5] text-orbit-text">{lead.sub}</p> : null}
+        <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2">
           {lead.action.do === "open" ? (
-            <Link href={lead.action.href} prefetch={false} data-fk="lead-act" className={primary}>
+            <Link href={lead.action.href} prefetch={false} data-fk="lead-act" className={pillMain}>
               {lead.action.label}
             </Link>
           ) : (
-            <button type="button" data-fk="lead-act" aria-pressed={lead.action.do === "show" ? showing : undefined} onClick={leadAct} className={primary}>
-              {showing ? <span aria-hidden="true">✓</span> : null}
+            <button type="button" data-fk="lead-act" aria-pressed={lead.action.do === "show" ? showing : undefined} onClick={leadAct} className={pillMain}>
               {showing ? (opp && opp.keys.length === 1 ? "Showing the record" : `Showing the ${opp?.keys.length ?? ""} records`) : lead.action.label}
             </button>
           )}
           {lead.second ? (
-            <Link href={lead.second.href} prefetch={false} data-fk="lead-2" onClick={leadOpp ? () => leaving(leadOpp) : undefined} className={quiet}>
-              {lead.second.label} <span aria-hidden="true">→</span>
+            <Link href={lead.second.href} prefetch={false} data-fk="lead-2" onClick={leadOpp && lead.second.href.includes("/opportunities/") ? () => leaving(leadOpp) : undefined} className={textLink}>
+              {lead.second.label}&nbsp;<span aria-hidden="true">→</span>
             </Link>
           ) : null}
         </div>
       </section>
 
       {/* Their work on one line of time, read against an opportunity. */}
-      <section aria-labelledby="me-career" data-career={career.mode} data-lit={opp?.id} className="flex scroll-mt-4 flex-col gap-4 border-t border-orbit-line pt-[clamp(18px,2.2vw,26px)]">
-        <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
-          <h2 id="me-career" className="font-orbit-serif text-[25px] font-[500] leading-[1.25] tracking-[-0.012em] text-orbit-ink">
+      <section aria-labelledby="me-career" data-career={drawing ? "drawing" : "none"} data-lit={opp?.id} className="scroll-mt-4 border-t border-orbit-line pt-[18px]">
+        <div className="flex flex-wrap items-baseline gap-x-[22px] gap-y-1">
+          <h2 id="me-career" className="m-0 font-orbit-serif text-[25px] font-[500] leading-[1.25] tracking-[-0.01em] text-orbit-ink">
             Your work over time
           </h2>
-          <p className="text-[14px] text-orbit-muted">{drawing ? (overview.opps.length ? "Choose an opportunity to light up the records that connected you with it, or select any mark to see what it is." : "Papers, grants and studies on one line of time. Select any mark to see what it is.") : career.sentence}</p>
+          <p className="m-0 text-[14px] text-orbit-muted">{drawing ? "Papers, grants and studies on one line of time. Select any mark to see what it is." : career.sentence}</p>
         </div>
 
         {drawing ? (
-          <div className="grid gap-x-12 gap-y-8 min-[1101px]:grid-cols-[minmax(0,1fr)_minmax(320px,400px)]">
-            <div className="flex min-w-0 flex-col gap-3">
+          <div className="mt-4 flex flex-wrap items-start gap-x-11 gap-y-7">
+            <div className="min-w-0 flex-[999_1_560px]">
               {overview.opps.length ? (
-                <div role="group" aria-label="Show the records behind an open opportunity" className="flex flex-col gap-2.5">
-                  <ul className="flex flex-wrap gap-2.5">
-                    {(allOpps ? overview.opps : overview.opps.slice(0, OPPS_FIRST)).map((o) => {
-                      const on = o.id === chosen.against;
-                      return (
-                        <li key={o.id} className="flex min-w-0 flex-[1_1_260px] min-[701px]:max-w-[420px]">
-                          <button type="button" aria-pressed={on} data-opp={o.id} data-fk={`opp-${o.id}`} onClick={() => pickOpp(o.id)} title={o.title} className={cn("flex min-h-[44px] w-full flex-col items-start gap-0.5 rounded-[10px] border px-4 py-2.5 text-left", on ? "border-orbit-ink bg-orbit-raised shadow-[inset_0_0_0_1px_rgb(var(--orbit-ink))]" : "border-orbit-line hover:bg-orbit-raised")}>
-                            <span className="line-clamp-1 font-orbit-serif text-[17.5px] leading-[1.3] text-orbit-ink">{o.title}</span>
-                            <span className="line-clamp-1 text-[13.5px] text-orbit-text">{o.meta}</span>
-                            <span className="text-[13.5px] font-semibold text-orbit-ink">
-                              {on ? <span aria-hidden="true">✓ </span> : null}
-                              {on ? `Showing ${o.hint}` : o.hint}
-                            </span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
+                <div role="group" aria-label="Show the records behind an open opportunity" className="flex flex-wrap gap-2.5">
+                  <p className="m-0 flex-[0_0_100%] text-[14px] text-orbit-text">Choose an open opportunity to see which of your records Prospera cited for it.</p>
+                  {(allOpps ? overview.opps : overview.opps.slice(0, OPPS_FIRST)).map((o) => {
+                    const on = o.id === chosen.against;
+                    return (
+                      <button key={o.id} type="button" aria-pressed={on} data-opp={o.id} data-fk={`opp-${o.id}`} onClick={() => pickOpp(o.id)} title={o.title} className={cn("flex min-w-0 max-w-[560px] flex-[1_1_300px] flex-col gap-[3px] rounded-[12px] border px-4 py-3 text-left motion-safe:transition-colors", on ? "border-orbit-ink bg-orbit-raised" : "border-orbit-line/80 bg-orbit-panel/60 hover:border-orbit-muted")}>
+                        <span className="line-clamp-2 font-orbit-serif text-[19px] leading-[1.25] text-orbit-ink">{o.title}</span>
+                        <span className="text-[13.5px] text-orbit-text">{o.meta}</span>
+                        <span className="text-[13.5px] font-semibold text-orbit-ink">{on ? (o.keys.length === 1 ? "Showing the record behind it" : `Showing the ${o.keys.length} records behind it`) : o.hint}</span>
+                      </button>
+                    );
+                  })}
                   {overview.opps.length > OPPS_FIRST && !allOpps ? (
-                    <button type="button" data-more-opps onClick={() => setMore(true)} className={cn(quiet, "self-start")}>
+                    <button type="button" data-more-opps onClick={() => setMore(true)} className={cn(textLink, "flex-[0_0_100%] text-[14px]")}>
                       {`Show ${overview.opps.length - OPPS_FIRST} more`}
                     </button>
                   ) : null}
                 </div>
               ) : (
-                <p data-no-opps className="max-w-[80ch] text-[14px] text-orbit-text">
-                  No open opportunity is connected with your records right now. When one is, you can choose it here to see which papers, grants and studies stand behind it.
+                <p data-no-opps className="m-0 max-w-[760px] text-[14px] text-orbit-text">
+                  No open notice draws on your records right now. When one does, it appears here with the records behind it.
                 </p>
               )}
 
               {opp ? (
-                <div data-selection className="flex flex-wrap items-center gap-x-5 gap-y-0.5 rounded-[12px] border border-orbit-line bg-orbit-raised/50 px-4 py-2">
-                  <p className="flex-[999_1_320px] py-1.5 text-[15px] text-orbit-text">
-                    Showing only the <strong className="font-semibold text-orbit-ink">{opp.keys.length === 1 ? "one record" : `${opp.keys.length} records`}</strong> that connected you with “{opp.title}”. Everything else is dimmed.
+                <div data-selection className="mt-3 flex flex-wrap items-center gap-x-[22px] gap-y-0.5 rounded-[12px] border border-orbit-line/80 bg-orbit-panel/60 px-4 py-2 motion-safe:animate-orbit-in">
+                  <p className="m-0 flex-[999_1_320px] py-1.5 text-[15px] text-orbit-ink">
+                    Showing only the <strong className="font-semibold">{opp.keys.length === 1 ? "one record" : `${opp.keys.length} records`}</strong> Prospera cited for “{opp.title}”. Everything else is dimmed.
                   </p>
-                  <Link href={opportunityFromOverview(token, opp.id, chosen.rec)} prefetch={false} data-fk="open-opp" onClick={() => leaving(opp.id)} className={quiet}>
-                    Open the opportunity <span aria-hidden="true">→</span>
+                  <Link href={opportunityFromOverview(token, opp.id, chosen.rec)} prefetch={false} data-fk="open-opp" onClick={() => leaving(opp.id)} className={textLink}>
+                    Open the opportunity&nbsp;<span aria-hidden="true">→</span>
                   </Link>
-                  <button type="button" data-fk="clear" onClick={() => clear()} className={cn(button, "text-[14px]")}>
+                  <button type="button" data-fk="clear" onClick={() => clear()} className={pillQuiet}>
                     Clear selection
                   </button>
                 </div>
               ) : null}
 
-              <CareerDrawing career={career} papers={papers} lit={lit} said={null} words={WORDS} picked={chosen.rec} onPick={pickRec} hint="Select a dash or a bar to see what it is. Arrow keys move between them." />
-
-              {[...career.notes, ...overview.gaps].map((n) => (
-                <p key={n} data-career-note className={note}>
-                  {n}
-                </p>
-              ))}
+              <div className="mt-[18px]">
+                <OverviewTimeline career={career} papers={papers} lit={lit} order={order} picked={chosen.rec} onPick={pickRec} labels={labels} lanes={overview.lanes} checked={page.asOf} unsure={unsure} onUnsure={toQuestion} />
+              </div>
+              {career.notes
+                .filter((n) => !/not loaded yet/.test(n))
+                .map((n) => (
+                  <p key={n} data-career-note className={cn(fine, "mt-2")}>
+                    {n}
+                  </p>
+                ))}
             </div>
 
-            <aside aria-labelledby="me-records" data-records={opp ? "cited" : "current"} className="flex min-w-0 flex-col">
-              <h3 id="me-records" className={cn(overline, "text-orbit-text")}>
-                {opp ? "Behind this opportunity" : "Current and recent"}
+            <aside aria-labelledby="me-records" data-records={opp ? "cited" : "current"} className="min-w-0 flex-[1_1_340px] pt-0.5">
+              <h3 id="me-records" className={cn(eyebrow, "text-orbit-text")}>
+                {opp ? (opp.keys.length === 1 ? "The record behind this opportunity" : `The ${opp.keys.length} records behind this opportunity`) : "Recent and open records"}
               </h3>
-              <p className="pt-1 text-[13.5px] text-orbit-muted">{opp ? "Found by PubMed, NIH or registry number when the match was made. Select one to see what it is." : "What is running now, and the newest papers you led. Select one to find it in the drawing."}</p>
-              <ol className="mt-2.5 border-t border-orbit-rule">
+              <p className="mb-0 mt-1 text-[13.5px] text-orbit-muted">{opp ? "Found by PubMed, NIH or registry number when the match was made. Open each one to see its date, your role and where it came from." : "Open one to see its date, your role and where it came from."}</p>
+              <ol className="m-0 mt-2.5 list-none border-t border-orbit-rule p-0">
                 {rows.map((r) => {
                   const open = r.key === chosen.rec;
                   const n = opp ? opp.keys.indexOf(r.key) : -1;
-                  const theme = themeOf(r.key);
+                  const aside = !base.includes(r.key) ? (opp ? "Selected on the timeline, not cited here · " : "Selected on the timeline · ") : "";
                   return (
                     <li key={r.key} data-row={r.key} className="border-b border-orbit-rule">
-                      <button type="button" aria-expanded={open} data-fk={`row-${r.key}`} onClick={() => pickRec(r.key)} className={cn("flex min-h-[52px] w-full items-start gap-3 px-1 py-2.5 text-left hover:bg-orbit-raised", open ? "bg-orbit-raised/60" : "")}>
-                        <Badge n={n >= 0 ? n + 1 : null} kind={r.kind} />
-                        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                          <span className="text-[13px] text-orbit-muted">{[r.kind, theme].filter(Boolean).join(" · ")}</span>
+                      <button type="button" aria-expanded={open} data-fk={`row-${r.key}`} onClick={() => pickRec(r.key)} className="grid min-h-[58px] w-full grid-cols-[24px_minmax(0,1fr)_16px] items-start gap-3 px-1 py-2.5 text-left hover:bg-orbit-panel/60">
+                        <Badge n={n >= 0 ? n + 1 : null} kind={r.kind} theme={themeOf(r.key)} />
+                        <span className="flex min-w-0 flex-col gap-0.5">
+                          <span className="text-[13px] text-orbit-muted">
+                            {aside}
+                            {r.line}
+                          </span>
                           <span className="text-[15.5px] leading-[1.35] text-orbit-ink">{r.title}</span>
                         </span>
-                        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className={cn("mt-1.5 flex-none text-orbit-muted motion-safe:transition-transform", open ? "rotate-180" : "")}>
+                        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className={cn("mt-[5px] text-orbit-ink motion-safe:transition-transform", open ? "rotate-180" : "")}>
                           <path d="M3 5l4 4 4-4" />
                         </svg>
                       </button>
                       {open ? (
-                        <div data-row-detail className="flex flex-col gap-2 pb-3.5 pl-[40px] pr-1">
-                          <dl className="grid grid-cols-[84px_minmax(0,1fr)] gap-x-3 gap-y-1 text-[14px]">
+                        <div data-row-detail className="pb-3.5 pl-10 pr-1 motion-safe:animate-orbit-in">
+                          <dl className="m-0 grid grid-cols-[78px_minmax(0,1fr)] gap-x-3 gap-y-[5px] text-[14px]">
                             <dt className="text-orbit-muted">Date</dt>
-                            <dd className="text-orbit-text">{r.date}</dd>
-                            <dt className="text-orbit-muted">Your part</dt>
-                            <dd className="text-orbit-text">{r.role ?? "Not on record"}</dd>
+                            <dd className="m-0 text-orbit-ink">{r.date}</dd>
+                            <dt className="text-orbit-muted">Your role</dt>
+                            <dd className="m-0 text-orbit-ink">{r.role ?? "Not on record"}</dd>
                             <dt className="text-orbit-muted">Source</dt>
-                            <dd className="text-orbit-text">
+                            <dd className="m-0 text-orbit-ink">
                               {r.href ? (
                                 <a href={r.href} target="_blank" rel="noopener noreferrer" className={ext}>
                                   {r.source}
@@ -445,19 +416,19 @@ export function MeOverviewScreen({ token, page, record, fix, photo, ring, start 
                               )}
                             </dd>
                           </dl>
-                          <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5">
-                            <Link href={`${investigatorPath(token, r.tab)}${r.anchor ? `#${r.anchor}` : ""}`} prefetch={false} data-fk={`where-${r.key}`} className={cn(quiet, "mr-auto px-0")}>
+                          <div className="mt-1.5 flex flex-wrap items-center gap-x-3.5 gap-y-0.5">
+                            <Link href={`${investigatorPath(token, r.tab)}${r.anchor ? `#${r.anchor}` : ""}`} prefetch={false} data-fk={`where-${r.key}`} className={cn(textLink, "flex-[999_1_180px] text-[14.5px]")}>
                               <span>
-                                {r.where} <span aria-hidden="true">→</span>
+                                {r.where}&nbsp;<span aria-hidden="true">→</span>
                               </span>
                             </Link>
                             {rows.length > 1 ? (
                               <span className="inline-flex items-center gap-2 text-[13px] text-orbit-text">
-                                <button type="button" aria-label="Previous record" disabled={at <= 0} onClick={() => step(-1)} className={cn(button, "w-[44px] px-0")}>
+                                <button type="button" aria-label="Previous record" disabled={at <= 0} onClick={() => step(-1)} className={cn(pillQuiet, "w-[44px] px-0")}>
                                   ‹
                                 </button>
                                 <span>{`${at + 1} of ${rows.length}`}</span>
-                                <button type="button" aria-label="Next record" disabled={at >= rows.length - 1} onClick={() => step(1)} className={cn(button, "w-[44px] px-0")}>
+                                <button type="button" aria-label="Next record" disabled={at >= rows.length - 1} onClick={() => step(1)} className={cn(pillQuiet, "w-[44px] px-0")}>
                                   ›
                                 </button>
                               </span>
@@ -469,18 +440,14 @@ export function MeOverviewScreen({ token, page, record, fix, photo, ring, start 
                   );
                 })}
               </ol>
-              {!rows.length ? <p className="pt-3 text-[14px] text-orbit-muted">Nothing to list yet.</p> : null}
+              {!rows.length ? <p className="mb-0 mt-3 text-[14px] text-orbit-muted">Nothing to list yet.</p> : null}
+              <p className={cn(fine, "mt-2.5")}>The complete lists are in Research, Grants and Trials.</p>
             </aside>
           </div>
         ) : (
-          <div className="flex flex-col gap-3">
-            {career.list.items.length ? <CareerList list={career.list} alone rest="under Research" /> : null}
-            {[...career.notes, ...overview.gaps].map((n) => (
-              <p key={n} data-career-note className={note}>
-                {n}
-              </p>
-            ))}
-          </div>
+          <p data-career-note className="mb-0 mt-3 max-w-[760px] text-[14px] text-orbit-text">
+            Nothing on your record has a date yet, so there is no line of time to draw. This fills in as your record does.
+          </p>
         )}
         <p role="status" aria-live="polite" data-said className="sr-only">
           {said}
@@ -488,37 +455,92 @@ export function MeOverviewScreen({ token, page, record, fix, photo, ring, start 
       </section>
 
       {/* Funding in a sentence, and the question only they can answer. */}
-      <div className="mt-[clamp(28px,3.6vw,44px)] grid gap-x-14 gap-y-10 border-t border-orbit-rule pt-[clamp(22px,3vw,36px)] min-[1001px]:grid-cols-2">
-        {fundingNote}
-        {waitingShown ? (
-          <div className="flex min-w-0 flex-col gap-3">
-            <p className={eyebrow}>Only you can answer</p>
-            <WaitingPapers token={token} list={page.own.waiting} office={page.office} fromAtlas className="" title={title} />
-          </div>
-        ) : (
-          explore
-        )}
+      <div className="mt-11 flex flex-wrap gap-x-14">
+        <section aria-labelledby="me-funding" data-funding-note={funding.state} className={col}>
+          <p className={eyebrow}>From the Grants lane</p>
+          <h2 id="me-funding" className={head}>
+            {funding.own}
+          </h2>
+          {funding.shared ? <p className={para}>{funding.shared}</p> : null}
+          {funding.bars.length ? (
+            <div className="mt-[18px] flex max-w-[560px] flex-col gap-3">
+              <ul aria-label="Grants still running, from today to the day each ends" className="m-0 flex list-none flex-col gap-3 p-0">
+                {funding.bars.map((b) => (
+                  <li key={b.key} data-funding-bar={b.kind} className="flex flex-col gap-[5px]">
+                    <div className="flex flex-wrap justify-between gap-x-3 text-[13.5px] text-orbit-ink">
+                      <span>
+                        <strong className="font-semibold">{b.tag}</strong> · {b.name}
+                      </span>
+                      <span className="text-orbit-text">{b.ends}</span>
+                    </div>
+                    <div aria-hidden="true" className="relative h-[10px] rounded-[3px] bg-orbit-raised">
+                      <div className={cn("absolute inset-y-0 left-0 rounded-[3px]", b.kind === "own" ? "bg-orbit-text" : "bg-orbit-muted")} style={{ width: `${(b.width * 100).toFixed(1)}%`, ...(b.kind === "shared" ? { backgroundImage: HATCH } : {}) }} />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              {funding.until ? (
+                <div aria-hidden="true" className="flex justify-between text-[12px] text-orbit-muted">
+                  <span>Today</span>
+                  <span>{funding.until}</span>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+          <Link href={funding.open.href} prefetch={false} data-fk="open-grant" className={cn(textLink, "mt-2")}>
+            {funding.open.label}&nbsp;<span aria-hidden="true">→</span>
+          </Link>
+          <p className={fine}>Renewal timing and the full funding picture are in Grants.</p>
+        </section>
+
+        <div className={col}>
+          <OverviewQuestion token={token} list={page.own.waiting} office={page.office} looking={looking} fix={fix} />
+        </div>
       </div>
 
       {/* What the dated records show, apart from what they say they want next. */}
-      {waitingShown ? (
-        <div className="mt-[clamp(28px,3.6vw,44px)] grid gap-x-14 gap-y-10 border-t border-orbit-rule pt-[clamp(22px,3vw,36px)] min-[1001px]:grid-cols-2">
-          <div className="min-w-0">{changed(true)}</div>
-          {explore}
-        </div>
-      ) : (
-        <div className="mt-[clamp(28px,3.6vw,44px)] border-t border-orbit-rule pt-[clamp(22px,3vw,36px)]">{changed(false)}</div>
-      )}
+      <div className="flex flex-wrap gap-x-14">
+        <section aria-labelledby="me-changed" data-change={change.periods.length ? "periods" : "none"} className={col}>
+          <p className={eyebrow}>From your dated records</p>
+          <h2 id="me-changed" className={head}>
+            How my work has changed
+          </h2>
+          <p className="mb-0 mt-2.5 max-w-[560px] text-pretty font-orbit-serif text-[19px] leading-[1.4] text-orbit-ink">{change.head}</p>
+          {change.periods.length ? (
+            <ul aria-label="Your papers by theme, in the early, middle and recent years" className="m-0 mt-[18px] flex max-w-[560px] list-none flex-col gap-3.5 p-0">
+              {change.periods.map((pd) => (
+                <li key={pd.label} data-period={pd.label} className="grid grid-cols-[74px_minmax(0,1fr)] items-center gap-x-3.5 gap-y-1">
+                  <span className="text-[13.5px] tabular-nums text-orbit-ink">{pd.label}</span>
+                  <div aria-hidden="true" className="flex h-3 gap-0.5">
+                    {pd.segs.length ? pd.segs.map((sg) => <span key={sg.k} className="rounded-[2px]" style={{ flex: `${sg.n} 1 0`, background: themeLook.get(sg.k)?.color ?? "rgb(var(--orbit-muted))" }} />) : <span className="flex-1 rounded-[2px] bg-orbit-raised" />}
+                  </div>
+                  <span />
+                  <span className="text-[13.5px] text-orbit-text">{pd.note}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <p className={cn(fine, "mt-4 max-w-[560px]")}>Worked out from the dates and themes of the papers on your record{page.asOf ? `, updated ${page.asOf}` : ""}. Nothing here is written by staff.</p>
+          <Link href={investigatorPath(token, "research")} prefetch={false} data-fk="to-themes" className={textLink}>
+            See your themes in Research&nbsp;<span aria-hidden="true">→</span>
+          </Link>
+        </section>
 
-      <p data-record-note className={cn(note, "mt-[clamp(28px,3.6vw,44px)] max-w-[100ch] border-t border-orbit-rule pt-4")}>
-        Papers are counted only where it has been checked that they are yours. {page.office} sees the same record.{" "}
+        <div className={col}>
+          <OverviewInterests token={token} page={page.own} after={refresh} />
+        </div>
+      </div>
+
+      <div className="border-t border-orbit-rule pb-2 pt-[18px]">
+      <p data-record-note className={cn(fine, "max-w-[100ch]")}>
+        Where your record comes from: papers from PubMed, grants from NIH RePORTER and studies from ClinicalTrials.gov, gathered by Atlas. Papers are counted only where it has been checked that they are yours, and {page.office} sees the same record.{" "}
         {fix ? (
           <span data-fix-where>
             If something is wrong, fix it where it is listed:{" "}
             {fixWhere.map(([word, href], i) => (
               <span key={href}>
                 {i ? (i === fixWhere.length - 1 ? " or " : ", ") : null}
-                <Link href={href} prefetch={false} className="text-orbit-blue underline underline-offset-4">
+                <Link href={href} prefetch={false} className={ext}>
                   {word}
                 </Link>
               </span>
@@ -529,6 +551,7 @@ export function MeOverviewScreen({ token, page, record, fix, photo, ring, start 
           <>If something is wrong, tell {page.office}.</>
         )}
       </p>
+      </div>
     </div>
   );
 }

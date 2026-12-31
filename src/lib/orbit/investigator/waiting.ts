@@ -24,7 +24,7 @@ const UNDO_MS = 60 * 60 * 1000;
 
 export type WaitingPaper = { id: string; pmid: string; title: string | null; journal: string | null; publishedOn: string | null; authors: readonly string[] };
 export type WaitingAnswer = "mine" | "not_mine";
-export type WaitingList = { rows: Array<{ id: string; title: string; authors: string | null; line: string; href: string }>; more: number };
+export type WaitingList = { rows: Array<{ id: string; title: string; authors: string | null; line: string; href: string; /** The year it was published, where one is on record. */ year?: number | null }>; more: number };
 
 /** Newest first. Never rejects: a list that cannot be read is a list with nothing to ask. */
 export async function readWaiting(admin: SupabaseClient, investigatorId: string): Promise<WaitingPaper[]> {
@@ -75,6 +75,7 @@ export function buildWaiting(papers: readonly WaitingPaper[], personName: string
       authors: authorLine(p.authors, personName),
       line: [p.journal?.trim(), p.publishedOn?.slice(0, 4)].filter(Boolean).join(" · "),
       href: `https://pubmed.ncbi.nlm.nih.gov/${encodeURIComponent(p.pmid)}/`,
+      year: /^\d{4}/.test(p.publishedOn ?? "") ? Number(p.publishedOn!.slice(0, 4)) : null,
     })),
     more: Math.max(0, papers.length - WAITING_SHOWN),
   };

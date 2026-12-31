@@ -28,17 +28,25 @@ describe("what Overview leads with", () => {
     const o = overview();
     const first = o.opps[0]!;
     expect(o.lead.rule).toBe("opportunity");
-    expect(o.lead.text).toMatch(/^An open opportunity draws on (one|two|three|four|five|\d+) of your records/);
+    expect(o.lead.text).toMatch(/^An open NIDDK R01 draws on (one|two|three|four|five|\d+) of your records/);
     expect(o.lead.sub).toContain(`“${first.title}”`);
     expect(o.lead.action).toEqual({ do: "show", id: first.id, label: `Show the ${first.keys.length} records behind this opportunity` });
-    expect(o.lead.second).toEqual({ href: opportunityFromOverview("me", first.id), label: "Open the opportunity" });
+    // The sentence names their own grant, so the second way on is that grant.
+    expect(o.lead.second).toEqual({ href: `/orbit/me/grants#${awardAnchor("fixture-award-maya")}`, label: "Open your R01 in Grants" });
   });
 
   it("sets the due date against their own grant only where there is one such grant ending after it", () => {
     // The invented R01 ends August 31, 2027, and the notice is due in February.
-    expect(overview().lead.text).toBe("An open opportunity draws on three of your records, and it is due six months before your own R01 ends.");
+    expect(overview().lead.text).toBe("An open NIDDK R01 draws on three of your records, and it is due six months before your own R01 ends.");
     const noGrants = overview(fixtureResearchFacts(), { ...record(), grants: [] });
     expect(noGrants.lead.text).toMatch(/of your records, and it is due [A-Z][a-z]{2} \d+\.$/);
+    expect(noGrants.lead.second).toEqual({ href: opportunityFromOverview("me", noGrants.opps[0]!.id), label: "Open the opportunity" });
+    // A funder with a long name and no kind of award is not squeezed into the sentence.
+    const facts = fixtureResearchFacts();
+    const long = { ...facts, facts: { ...facts.facts, cards: facts.facts.cards.map((c, i) => (i ? c : { ...c, notice: { ...c.notice, ics: [], code: null, funder: "A foundation with a very long name indeed" } })) } };
+    expect(overview(long).lead.text).toMatch(/^An open opportunity draws on/);
+    const short = { ...facts, facts: { ...facts.facts, cards: facts.facts.cards.map((c, i) => (i ? c : { ...c, notice: { ...c.notice, ics: [], code: null, funder: "USDA" } })) } };
+    expect(overview(short).lead.text).toMatch(/^An open USDA opportunity draws on/);
   });
 
   it("then a paper only they can settle, then a grant of their own ending within a year, then nothing", () => {
@@ -72,11 +80,15 @@ describe("what Overview leads with", () => {
     expect(few.career.mode).toBe("list");
     expect(few.overview.lead.rule).toBe("missing");
     expect(few.overview.lead.text).toBe("Prospera has two of your papers so far, and your grants have not been loaded yet.");
-    expect(few.overview.lead.action).toEqual({ do: "open", href: "/orbit/me/grants", label: "Add a missing grant in Grants" });
+    expect(few.overview.lead.sub).toMatch(/^That is missing information, not a judgement of your work\./);
+    expect(few.overview.lead.action).toEqual({ do: "open", href: "/orbit/me/research", label: "Check the 2 papers in Research" });
+    expect(few.overview.lead.second).toEqual({ href: "/orbit/me/grants", label: "Add a missing grant in Grants" });
     expect(few.overview.funding.state).toBe("missing");
     expect(few.overview.funding.own).toMatch(/not loaded yet.*That is missing, not zero\.$/);
-    // Studies were read and there are none: said as none.
-    expect(few.overview.gaps).toEqual(["No study is on record for you in ClinicalTrials.gov. It was read, so this is none, not missing."]);
+    // Grants were never read, and studies were read and there are none: each lane says which.
+    expect(few.overview.lanes).toEqual({ grants: "missing", studies: "none" });
+    expect(few.overview.change.periods).toEqual([]);
+    expect(few.overview.change.head).toBe("Two dated papers are too few to describe a change. This fills in as your record grows.");
   });
 });
 
@@ -84,12 +96,13 @@ describe("the records behind an opportunity", () => {
   it("are the marks its stored answer cites, papers first, each with its date, their part and its source", () => {
     const r = page().record!;
     const o = r.overview.opps[0]!;
-    expect(o.hint).toBe(`${o.keys.length} of your records`);
+    expect(o.hint).toBe(`Show the ${o.keys.length} records behind it`);
     expect([...o.keys].sort()).toEqual([...r.career.lit[o.id]!].sort());
     const kinds = o.keys.map((k) => k[0]);
     expect(kinds).toEqual([...kinds].sort((a, b) => "pgt".indexOf(a!) - "pgt".indexOf(b!)));
     const grant = r.overview.bars[o.keys.find((k) => k.startsWith("g:"))!]!;
     expect(grant).toMatchObject({ kind: "Grant", tab: "grants", where: "Open this R01 in Grants", anchor: awardAnchor("fixture-award-maya") });
+    expect(grant.line).toMatch(/^Your grant · R01/);
     expect(grant.date).toMatch(/to August 2027$/);
     expect(grant.source).toMatch(/^NIH RePORTER R01/);
   });
@@ -98,10 +111,10 @@ describe("the records behind an opportunity", () => {
     const r = page().record!;
     for (const lane of r.career.lanes) for (const bar of lane.bars) expect(r.overview.bars[bar.key], bar.key).toBeTruthy();
     const paper = r.papers.rows[0]!;
-    expect(paperRecord(paper)).toMatchObject({ key: `p:${paper.pmid}`, kind: "Paper", title: paper.title, role: paper.part, source: `PubMed ${paper.pmid}`, tab: "research" });
+    expect(paperRecord(paper)).toMatchObject({ key: `p:${paper.pmid}`, kind: "Paper", line: `Paper · ${paper.year} · ${paper.theme}`, title: paper.title, role: paper.part, source: `PubMed ${paper.pmid}`, tab: "research" });
     const rec = record();
-    expect(awardRecord(rec.grants!.find((g) => /^P30/.test(g.number ?? ""))!).kind).toBe("Shared program");
-    expect(trialRecord(rec.trials![0]!, FIXTURE_TODAY)).toMatchObject({ kind: "Study", tab: "trials" });
+    expect(awardRecord(rec.grants!.find((g) => /^P30/.test(g.number ?? ""))!)).toMatchObject({ kind: "Shared program", line: expect.stringMatching(/^Shared grant · P30/) });
+    expect(trialRecord(rec.trials![0]!, FIXTURE_TODAY)).toMatchObject({ kind: "Study", tab: "trials", line: expect.stringMatching(/^Study · /) });
   });
 
   it("before anything is chosen the list holds what is running now, then the newest papers they led", () => {
@@ -126,7 +139,9 @@ describe("funding in a sentence", () => {
     expect(f.state).toBe("ready");
     expect(f.own).toBe(r.funding.sentence);
     expect(f.shared).toBe(r.funding.shared);
-    expect(f.bars.map((b) => [b.kind, b.label, b.ends])).toEqual([["own", "Yours: R01", "ends Aug 2027"], ["shared", "Shared: P30", "runs to May 2030"]]);
+    expect(f.bars.map((b) => [b.kind, b.tag, b.ends, b.mark])).toEqual([["own", "Yours", "ends Aug 2027", "Your R01 ends Aug 2027"], ["shared", "Shared", "runs to May 2030", "Shared P30 runs to May 2030"]]);
+    expect(f.bars.map((b) => b.name)).toEqual([expect.stringMatching(/^R01/), expect.stringMatching(/^P30/)]);
+    expect(f.until).toBe("May 2030");
     // On one scale: the shared program is the longest, and their own grant is shorter.
     expect(f.bars[1]!.width).toBe(1);
     expect(f.bars[0]!.width).toBeLessThan(0.5);
@@ -137,7 +152,8 @@ describe("funding in a sentence", () => {
     const o = overview(fixtureResearchFacts(), { ...record(), grants: [] });
     expect(o.funding.state).toBe("none");
     expect(o.funding.bars).toEqual([]);
-    expect(o.gaps[0]).toBe("No grant is on record for you in NIH RePORTER. It was read, so this is none, not missing.");
+    expect(o.funding.until).toBeNull();
+    expect(o.lanes.grants).toBe("none");
   });
 });
 
