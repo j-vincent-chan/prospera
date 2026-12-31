@@ -12,10 +12,10 @@ import { OVERVIEW, sentencesOf } from "@/lib/orbit/people/research-overview";
 import { WRITEUP_FINDINGS, WRITEUP_QUESTIONS, writeupKey, type ThemeWriteup, type WrittenFinding, type WrittenQuestion } from "@/lib/orbit/people/theme-writeups";
 
 /** The version of the instructions below. Change it whenever `INSTRUCTIONS` or a check changes. */
-export const WRITEUP_PROTOCOL = "theme-writeup.1";
+export const WRITEUP_PROTOCOL = "theme-writeup.2";
 
 /** The version of the instructions for the Research overview (`research-overview.ts`), asked for in the same chat. Change it whenever `OVERVIEW_INSTRUCTIONS` or a check on the overview changes. The themes' instructions and the request's code do not change with it, so a reply written before the overview was asked for still answers its request. */
-export const OVERVIEW_PROTOCOL = "research-overview.1";
+export const OVERVIEW_PROTOCOL = "research-overview.2";
 
 /** How many abstracts a theme's request carries at most, and how much of each. */
 export const WRITEUP_ABSTRACTS = 10;
@@ -23,10 +23,13 @@ export const WRITEUP_ABSTRACT_CHARS = 2400;
 /** How many of a theme's titles a request lists at most, the ones the person led first. */
 export const WRITEUP_TITLES = 80;
 
-/** Words a profile must not use about anyone's work unless a person chose them. */
-const PRAISE = /\b(novel|groundbreaking|ground-breaking|pioneer(?:ing|ed|s)?|landmark|seminal|world-leading|world-class|cutting-edge|breakthrough|revolution(?:ary|ized|ised)|first-ever|renowned|leading expert|state-of-the-art)\b/i;
-/** A sentence is about the work, never about a person. "The group" is left alone: in a study it is the treated group, the control group. */
-const PERSON = /\b(the (?:investigators?|researchers?|scientists?|authors?|lab|laboratory|pi)|this (?:investigator|researcher|scientist|lab|laboratory)|(?:his|her|their) (?:lab|laboratory|team|work|research)|dr\.?\s|professor)\b/i;
+/** Words a profile must not use about anyone's work unless a person chose them. "Breakthrough infections" is the medical term and is left alone. */
+const PRAISE = /\b(novel|groundbreaking|ground-breaking|pioneer(?:ing|ed|s)?|landmark|seminal|world-leading|world-class|cutting-edge|breakthrough(?!\s+(?:[a-z-]+\s+){0,2}(?:infections?|cases?|disease|bleeding|pain|seizures?))|revolution(?:ary|ized|ised)|first-ever|renowned|leading expert|state-of-the-art)\b/i;
+/**
+ * A sentence is about the work, never about a person. "The group" is left alone: in a study it is the treated group, the control group.
+ * So is "the laboratory" as a place ("grown in the laboratory", "the laboratory reference test"); it counts only where it acts ("the lab showed", "the lab's"), and not after "in" ("experiments in the laboratory found").
+ */
+const PERSON = /\b(the (?:investigators?|researchers?|scientists?|authors?|pi)|(?<!\bin )the (?:lab|laboratory)(?:['’]s|\s+(?:has|had|have|found|finds|showed|shows|demonstrated|developed|develops|reported|reports|studies|studied|investigates|investigated|focuses|focused|works|worked|aims|discovered|identified|led|leads))|this (?:investigator|researcher|scientist|lab|laboratory)|(?:his|her|their) (?:lab|laboratory|team|work|research)|dr\.?\s|professor)\b/i;
 
 /** One paper of a theme, as a request carries it. */
 export type RequestPaper = { id: string; year: number | null; journal: string | null; led: boolean; title: string; /** Given only for a paper the person led. */ abstract?: string };
@@ -76,6 +79,35 @@ const clean = (s: string): string => s.replace(/\s+/g, " ").trim();
 const words = (s: string): number => (clean(s) ? clean(s).split(" ").length : 0);
 const same = (a: string, b: string): boolean => clean(a).toLowerCase() === clean(b).toLowerCase();
 const numbers = (s: string): string[] => s.match(/\d+(?:[.,]\d+)*/g)?.map((n) => n.replace(/,/g, "")) ?? [];
+const UNITS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
+const TENS = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+/** Everyday names that carry a figure and count nothing: an abstract says "SARS-CoV-2" or "pyridoxine" where a plain sentence says "COVID-19" or "vitamin B6". */
+const NAMED_FIGURE = /\bcovid-19\b|\bvitamin [a-k]-?\d{1,2}\b/gi;
+const SPELLED = new RegExp(`\\b(?:${[...UNITS, ...TENS, "hundred", "thousand"].join("|")})(?:(?:[ -]+and)?[ -]+(?:${[...UNITS, ...TENS, "hundred", "thousand"].join("|")}))*\\b`, "gi");
+/** "One-hundred twenty-seven" is 127, "One thousand thirty-nine" is 1039, "five" is 5. */
+function spelled(run: string): number {
+  let total = 0, current = 0;
+  for (const word of run.toLowerCase().split(/[ -]+/)) {
+    if (word === "hundred") current = (current || 1) * 100;
+    else if (word === "thousand") {
+      total += (current || 1) * 1000;
+      current = 0;
+    }
+    else if (TENS.includes(word)) current += (TENS.indexOf(word) + 2) * 10;
+    else if (UNITS.includes(word)) current += UNITS.indexOf(word);
+  }
+  return total + current;
+}
+/**
+ * Every number a paper's own text gives, as digits: the figures as written, a figure whose thousands are set apart by spaces
+ * ("12 096" is 12096), and a number spelled out ("Twenty-eight patients" is 28). A sentence may write any of these as a figure.
+ */
+function sourceNumbers(s: string): Set<string> {
+  const out = new Set(numbers(s));
+  for (const m of s.match(/\b\d{1,3}(?:[ \u00a0\u2009\u202f]\d{3})+\b/g) ?? []) out.add(m.replace(/\D/g, ""));
+  for (const m of s.match(SPELLED) ?? []) out.add(String(spelled(m)));
+  return out;
+}
 
 /** One theme's papers as a request carries them: the person's own first, then the newest. */
 export type ThemeInput = { theme: string; subjects: readonly string[]; methods: readonly string[]; /** The papers Atlas marks as typical of the theme. */ typical?: readonly string[]; papers: ReadonlyArray<{ pmid: string; year: number | null; journal: string | null; led: boolean; title: string; abstract?: string | null }> };
@@ -192,8 +224,8 @@ export function acceptWriteups(req: WriteupRequest, raw: string, avoid: readonly
       const fault = sentenceFault(text, WRITEUP_FINDINGS.words, avoid) ?? (matters ? sentenceFault(matters, WRITEUP_FINDINGS.mattersWords, avoid) : null);
       if (fault) return fail(`${at}: ${fault}`);
       if (text.endsWith("?")) return fail(`${at}: a question`);
-      const source = new Set(numbers(`${paper.title} ${paper.abstract} ${paper.year ?? ""}`));
-      const stray = numbers(`${text} ${matters ?? ""}`).find((n) => !source.has(n));
+      const source = sourceNumbers(`${paper.title} ${paper.abstract} ${paper.year ?? ""}`);
+      const stray = numbers(`${text} ${matters ?? ""}`.replace(NAMED_FIGURE, " ")).find((n) => !source.has(n));
       if (stray) return fail(`${at}: the number ${stray} is not in the abstract`);
       findings.push({ text, matters, pmid });
     }
