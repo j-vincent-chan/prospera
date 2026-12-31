@@ -181,7 +181,9 @@ describe("who can reach a private answer", () => {
     expect(named(/loadOwnEvidenceFor\b/)).toEqual(["src/components/orbit/investigator/me-pages.tsx", "src/lib/orbit/investigator/evidence-load.ts"]);
     expect(text("src/components/orbit/investigator/me-pages.tsx")).toContain("page.cited.length ? await loadOwnEvidenceFor(opened, one)");
     // The screen draws what it is handed: a head, a sentence, the notice's words and their records.
-    expect(code(text("src/components/orbit/investigator/me-opportunity-screen.tsx"))).not.toMatch(/caveat|ask_first|stronger|weaker|ReadingView|reading-view|@\/lib\/fit/);
+    for (const path of ["src/components/orbit/investigator/me-opportunity-screen.tsx", "src/components/orbit/investigator/me-evidence-panel.tsx"]) expect(code(text(path)), path).not.toMatch(/caveat|ask_first|stronger|weaker|ReadingView|reading-view|opportunity\/evidence-panel"|orbit\/tiers|TIER_|@\/lib\/fit/);
+    // The screen the reasons open in writes nothing and asks the server for nothing.
+    expect(code(text("src/components/orbit/investigator/me-evidence-panel.tsx"))).not.toMatch(/Action\(|fetch\(|href=/);
   });
 
   it("someone else looking never asks for a private answer, and who may look is written by hand", () => {
