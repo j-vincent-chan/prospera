@@ -242,14 +242,14 @@ export function MeOverviewScreen({ token, page, record, fix, photo, ring, start 
       <header className="flex flex-wrap items-center gap-x-[18px] gap-y-3 pt-4">
         {/* The photo is theirs to change with one press, as it has been (owner's request, 2026-12-30). */}
         <div data-header="overview" className="flex min-w-0 flex-[999_1_260px] items-center gap-x-[18px]">
-          <MePhoto token={token} photo={photo} ring={ring} size={46} edit={!looking} />
+          <MePhoto token={token} photo={photo} ring={ring} size={58} edit={!looking} />
           <div className="min-w-0 flex-1">
-            <h1 className="m-0 font-orbit-serif text-[23px] font-[500] leading-[1.2] tracking-[-0.01em] text-orbit-ink">
+            <h1 className="m-0 font-orbit-serif text-[clamp(26px,3vw,31px)] font-[500] leading-[1.2] tracking-[-0.01em] text-orbit-ink">
               {page.name}
               {record.who.degrees ? `, ${record.who.degrees}` : ""}
             </h1>
             {record.who.roleLine || record.who.profileUrl ? (
-              <p className="mb-0 mt-0.5 text-[14px] text-orbit-text">
+              <p className="mb-0 mt-1 text-[16px] leading-[1.4] text-orbit-text">
                 {record.who.roleLine}
                 {record.who.roleLine && record.who.profileUrl ? " · " : null}
                 {record.who.profileUrl ? (
