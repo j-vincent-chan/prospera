@@ -13,7 +13,7 @@
  *       overview on file, and how many of the papers have an abstract to
  *       write findings from.
  *
- *   npx tsx scripts/theme-writeups.ts prompts <folder> [--limit N] [--investigator <id>[,<id>…]] [--all]
+ *   npx tsx scripts/theme-writeups.ts prompts <folder> [--limit N] [--investigator <id>[,<id>…]] [--all] [--overview-only]
  *       READ ONLY on the database. Writes one request for each person who
  *       has a named theme without a write-up, or no Research overview, into
  *       <folder>/prompts/, the
@@ -25,6 +25,9 @@
  *       names, subjects, and published titles and abstracts. The person is
  *       not named in it, though a published title or abstract can carry a
  *       surname.
+ *       --overview-only writes a request for each person with no overview
+ *       on file and asks for the overview alone, nothing about each theme:
+ *       for when the themes' write-ups are already written.
  *       Where a paper the person led has no abstract on file, PubMed is
  *       asked for it by the paper's number, and nothing else is sent. Those
  *       abstracts go into the request and nowhere else: nothing is written
@@ -199,12 +202,13 @@ async function prompts(folder: string) {
   const only = arg("investigator")?.split(",").map((s) => s.trim()).filter(Boolean);
   const all = process.argv.includes("--all");
   const pubmed = !process.argv.includes("--no-pubmed");
+  const overviewOnly = process.argv.includes("--overview-only");
   const have = all ? null : await written(db);
   const haveOverview = all ? null : await overviews(db);
   mkdirSync(`${folder}/prompts`, { recursive: true });
   mkdirSync(`${folder}/requests`, { recursive: true });
   mkdirSync(`${folder}/answers`, { recursive: true });
-  const manifest: Array<{ id: string; investigator_id: string; request: string; themes: string[]; overview: boolean }> = [];
+  const manifest: Array<{ id: string; investigator_id: string; request: string; themes: string[]; overview: boolean; alone?: boolean }> = [];
   for (const person of await people(db)) {
     if (manifest.length >= limit) break;
     if (only && !only.includes(person.id)) continue;
@@ -212,14 +216,15 @@ async function prompts(folder: string) {
     if (!asked) continue;
     // An overview is written from every named theme, so a person without one is asked about all of theirs.
     const overview = !haveOverview?.has(person.id);
+    if (overviewOnly && !overview) continue;
     const themes = have && !overview ? asked.themes.filter((t) => !have.has(`${person.id} ${writeupKey(t.theme)}`)) : asked.themes;
     const req = writeupRequest(themes);
     if (!req) continue;
-    const text = writeupPrompt(req, { overview });
+    const text = writeupPrompt(req, { overview: overviewOnly ? "only" : overview });
     const id = `person-${String(manifest.length + 1).padStart(3, "0")}`;
     writeFileSync(`${folder}/prompts/${id}.txt`, text);
     writeFileSync(`${folder}/requests/${id}.json`, JSON.stringify(req));
-    manifest.push({ id, investigator_id: person.id, request: req.request, themes: req.themes.map((t) => t.theme), overview });
+    manifest.push({ id, investigator_id: person.id, request: req.request, themes: req.themes.map((t) => t.theme), overview, ...(overviewOnly ? { alone: true } : {}) });
   }
   writeFileSync(`${folder}/manifest.json`, JSON.stringify(manifest, null, 1));
   console.log(`${manifest.length} requests written to ${folder}/prompts (${manifest.reduce((n, m) => n + m.themes.length, 0)} themes, ${manifest.filter((m) => m.overview).length} with an overview asked for). Put each reply in ${folder}/answers/<id>.json as { "raw": "...", "label": "<model>" } or <id>.txt.`);
@@ -228,7 +233,7 @@ async function prompts(folder: string) {
 async function accept(folder: string) {
   const apply = process.argv.includes("--apply");
   const db = client();
-  const manifest = JSON.parse(readFileSync(`${folder}/manifest.json`, "utf8")) as Array<{ id: string; investigator_id: string; request: string; overview?: boolean }>;
+  const manifest = JSON.parse(readFileSync(`${folder}/manifest.json`, "utf8")) as Array<{ id: string; investigator_id: string; request: string; overview?: boolean; alone?: boolean }>;
   const names = new Map((await people(db)).map((p) => [p.id, p.names] as const));
   let saved = 0, passed = 0, failed = 0, missing = 0, overviewsPassed = 0, overviewsFailed = 0, overviewsSaved = 0;
   for (const m of manifest) {
@@ -245,10 +250,12 @@ async function accept(folder: string) {
       // A name the request's own titles and abstracts carry (a surname that is also a word, or a named method) cannot be held against the reply.
       const asked = JSON.stringify(req).toLowerCase();
       const avoid = (names.get(m.investigator_id) ?? []).filter((n) => !new RegExp(`\\b${n.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(asked));
-      verdicts = acceptWriteups(req, answer.raw, avoid);
+      // A chat asked for the overview alone wrote nothing about each theme, so there is nothing of theirs to check.
+      verdicts = m.alone ? [] : acceptWriteups(req, answer.raw, avoid);
       overview = m.overview ? acceptOverview(req, answer.raw, avoid) : null;
     } catch (e) {
-      failed += req.themes.length;
+      if (m.alone) overviewsFailed++;
+      else failed += req.themes.length;
       console.log(`${m.id}: turned away whole. ${(e as Error).message}`);
       continue;
     }
@@ -282,7 +289,7 @@ async function accept(folder: string) {
 }
 
 const [command, folder] = process.argv.slice(2);
-const run = command === "plan" ? plan() : command === "prompts" && folder ? prompts(folder) : command === "accept" && folder ? accept(folder) : Promise.reject(Error("Usage: theme-writeups.ts plan | prompts <folder> [--limit N] [--investigator <id>] [--all] | accept <folder> [--apply]"));
+const run = command === "plan" ? plan() : command === "prompts" && folder ? prompts(folder) : command === "accept" && folder ? accept(folder) : Promise.reject(Error("Usage: theme-writeups.ts plan | prompts <folder> [--limit N] [--investigator <id>] [--all] [--overview-only] | accept <folder> [--apply]"));
 run.catch((e) => {
   console.error(e instanceof Error ? e.message : e);
   process.exit(1);
