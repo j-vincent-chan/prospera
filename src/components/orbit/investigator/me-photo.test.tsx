@@ -92,7 +92,10 @@ describe("the picture beside the person's name", () => {
     const box = header(host).querySelector("[data-photo]")!;
     expect(box.getAttribute("data-photo")).toBe("ring");
     expect(box.querySelector("img")).toBeNull();
-    expect(box.querySelector("[data-glyph]")).not.toBeNull();
+    // The same ringed drawing the office sees for them, at the size of the picture it stands in for.
+    const glyph = box.querySelector<HTMLElement>("[data-glyph]")!;
+    expect(glyph).not.toBeNull();
+    expect([glyph.style.width, glyph.style.height]).toEqual(["72px", "72px"]);
     expect(box.querySelector("button")!.getAttribute("aria-label")).toBe("Add a photo of yourself");
   });
 

@@ -146,7 +146,11 @@ describe("My research", () => {
   it("Overview leads with one thing and one action, then their work over time, funding, their question and their own words", async () => {
     const host = await mount(await open());
     expect(host.querySelector('[role="tab"]')).toBeNull();
-    expect(host.querySelector('[data-header="overview"] h1')!.textContent).toContain("Maya Chen");
+    // The name is as large as the office sees it on the person's page, with the degrees small beside it.
+    const name = host.querySelector('[data-header="overview"] h1')!;
+    expect(name.textContent).toContain("Maya Chen");
+    expect(name.className).toContain("text-orbit-h1");
+    expect(name.querySelector("small")!.textContent).toBe("PhD");
     // Where the record is from is no longer said beside the name; it waits in the panel the button opens.
     expect(host.querySelector("[data-source]")).toBeNull();
     expect(host.querySelector('[data-header="overview"]')!.nextElementSibling!.getAttribute("data-fk")).toBe("settings");
@@ -189,8 +193,12 @@ describe("My research", () => {
     const host = await mount(await open());
     const button = host.querySelector<HTMLButtonElement>('[data-fk="settings"]')!;
     expect([button.textContent, button.getAttribute("aria-expanded"), host.querySelector("[data-settings]")]).toEqual(["Background and settings", "false", null]);
+    // It sits at the right edge, and its arrow points down until the panel is open.
+    expect(button.className).toContain("ml-auto");
+    expect(button.querySelector("[data-arrow]")!.getAttribute("data-arrow")).toBe("down");
     await press(button);
     expect(button.getAttribute("aria-expanded")).toBe("true");
+    expect(button.querySelector("[data-arrow]")!.getAttribute("data-arrow")).toBe("up");
     const panel = host.querySelector("[data-settings]")!;
     for (const h of ["About your work", "Background", "Photo", "How often the brief comes", "What Prospera learned from your answers"]) expect(panel.textContent, h).toContain(h);
     expect(panel.querySelector("[data-source]")!.textContent).toMatch(/^Your record is gathered by Atlas from PubMed, NIH RePORTER and ClinicalTrials\.gov\. Updated/);

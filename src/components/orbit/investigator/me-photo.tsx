@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { removeOwnPhotoAction, uploadOwnPhotoAction } from "@/app/actions/orbit-own-photo-actions";
 import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
+import { AtlasGlyph } from "@/components/orbit/person-avatar";
 import { PHOTO_MAX_BYTES, PHOTO_TYPES, type PersonPhoto } from "@/lib/orbit/photos";
 import { cn } from "@/lib/utils/cn";
 
@@ -17,6 +18,10 @@ const ACCEPT = Object.keys(PHOTO_TYPES).join(",");
  * office), their UCSF Profiles photo, the drawing of their themes. Taking an
  * uploaded photo away puts them back to the next of those. A Profiles photo
  * cannot be taken away here, only covered by an upload.
+ *
+ * The drawing is the same one the office sees for them: their themes as
+ * slices of a circle, cut into rings like a fingerprint (owner's request,
+ * 2026-12-31).
  *
  * A photo that does not load gives way to the drawing, so a broken address
  * never shows as a broken picture.
@@ -43,8 +48,10 @@ export function MePhoto({ token, photo, ring, size, edit = false, className }: {
     // A photo is on UCSF Profiles or behind a signed address: neither goes through the image optimizer.
     // eslint-disable-next-line @next/next/no-img-element
     <img src={shown} alt="" width={size} height={size} decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(shown)} className="size-full rounded-full object-cover" />
+  ) : ring ? (
+    <AtlasGlyph glyph={ring} size={size} className="block" />
   ) : (
-    <span aria-hidden="true" data-glyph className="block size-full rounded-full" style={{ background: ring ?? undefined }} />
+    <span aria-hidden="true" data-glyph className="block size-full rounded-full" />
   );
   const frame = { width: size, height: size };
 
