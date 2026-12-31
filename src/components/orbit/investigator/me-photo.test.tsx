@@ -19,6 +19,7 @@ vi.mock("@/app/actions/orbit-own-photo-actions", () => ({
 }));
 vi.mock("@/lib/orbit/connections/load", () => ({ loadOwnConnections: async () => null }));
 vi.mock("@/lib/orbit/coauthors/load", () => ({ loadOwnCoAuthors: async () => undefined }));
+vi.mock("@/lib/orbit/investigator/grant-themes-load", () => ({ loadOwnPaperGrants: async () => null }));
 vi.mock("@/app/actions/orbit-own-connections-actions", () => ({ loadOwnPairEvidenceAction: async () => ({ ok: false, error: "not asked here" }) }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: () => {}, replace: () => {} }),

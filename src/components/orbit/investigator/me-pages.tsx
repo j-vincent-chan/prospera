@@ -8,6 +8,7 @@ import { MeResearchScreen } from "@/components/orbit/investigator/me-research-sc
 import { MeTimeChart } from "@/components/orbit/investigator/me-time-chart";
 import { MeTodayScreen } from "@/components/orbit/investigator/me-today-screen";
 import { loadOwnCoAuthors } from "@/lib/orbit/coauthors/load";
+import { loadOwnPaperGrants } from "@/lib/orbit/investigator/grant-themes-load";
 import { loadOwnConnections } from "@/lib/orbit/connections/load";
 import type { PersonPhoto } from "@/lib/orbit/photos";
 import { loadPagePhotos, loadPhotos } from "@/lib/orbit/photos-load";
@@ -131,7 +132,9 @@ export async function mePage(visit: MeVisit, parts: readonly string[], searchPar
     const editing = kind && source && answer.state === "ready" ? onlyKind(buildMeRecord(source, context.calendar), kind) : null;
     // The map is read only where the page is asked for with its section open, and only for someone who has a record to stand at its centre.
     const connections = tab === "collaborators" && answer.state === "ready" ? await loadOwnConnections(opened?.admin ?? null, opened?.link.investigatorId ?? FIXTURE_ME).catch(() => null) : undefined;
-    const page = buildMeResearch({ facts: looking ? researchWithoutPrivate(facts) : facts, answer, token, fix: recordOn() });
+    // Overview colours each grant by the theme of the papers that acknowledge it, so it alone reads which grants their papers name.
+    const acknowledged = tab === "overview" && answer.state === "ready" ? await loadOwnPaperGrants(opened?.admin ?? null, answer.record.papers.map((p) => p.pmid)).catch(() => null) : null;
+    const page = buildMeResearch({ facts: looking ? researchWithoutPrivate(facts) : facts, answer, token, fix: recordOn(), acknowledged });
     const text = (key: string): string | null => { const v = searchParams?.[key]; return typeof v === "string" ? v : null; };
     // Their co-authors are counted from the same papers the page lists, and read with the map.
     const coAuthors = connections !== undefined && page.record ? await loadOwnCoAuthors(opened?.admin ?? null, { name: page.name, today: context.today, papers: page.record.papers.rows.filter((p) => !p.note).map((p) => ({ pmid: p.pmid, year: p.year, led: p.led, theme: p.themeK })) }) : undefined;

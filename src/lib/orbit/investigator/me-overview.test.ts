@@ -10,6 +10,7 @@ vi.mock("react", async (original) => ({ ...(await original<typeof import("react"
 
 import { FIXTURE_PEOPLE, FIXTURE_TODAY } from "@/lib/orbit/fixtures/data";
 import { fixtureMeRecord, fixtureResearchFacts } from "@/lib/orbit/fixtures/investigator";
+import { fixturePaperGrants } from "@/lib/orbit/fixtures/paper-grants";
 import { fixtureResearch } from "@/lib/orbit/fixtures/research";
 import { awardAnchor, awardRecord, opportunityFromOverview, overviewPath, paperRecord, trialRecord } from "@/lib/orbit/investigator/me-overview";
 import { buildMeResearch } from "@/lib/orbit/investigator/me-research";
@@ -22,6 +23,34 @@ const quietFacts = (over: Partial<ResearchFacts> = {}): ResearchFacts => ({ ...f
 const page = (facts: ResearchFacts = fixtureResearchFacts(), rec: ResearchRecord = record(), fix = false) => buildMeResearch({ facts, answer: { state: "ready", record: rec }, token: "me", fix });
 const overview = (...a: Parameters<typeof page>) => page(...a).record!.overview;
 const answeredAll = (facts: ResearchFacts): ResearchFacts => ({ ...facts, facts: { ...facts.facts, cards: facts.facts.cards.map((c) => (c.invitation ? { ...c, invitation: { ...c.invitation, answer: "interested" as const } } : { ...c, own: { answer: "not_now" as const, reason: null, answeredAt: `${FIXTURE_TODAY}T12:00:00Z` } })) } });
+
+describe("a grant's theme", () => {
+  const read = (acknowledged: ReadonlyMap<string, readonly string[]> | null) => buildMeResearch({ facts: fixtureResearchFacts(), answer: { state: "ready", record: record() }, token: "me", acknowledged }).record!;
+
+  it("is the leading theme among the papers that acknowledge it, said in words on the grant's row", () => {
+    const rec = read(fixturePaperGrants(record().papers.map((p) => p.pmid)));
+    const theme = rec.overview.grantThemes["fixture-award-maya"]!;
+    expect(theme.name).toBe(rec.career.legend[0]!.name);
+    expect(theme.n).toBeGreaterThan(theme.of / 2);
+    expect(rec.overview.bars["g:fixture-award-maya"]!.theme).toBe(`${theme.name} · ${theme.n} of your ${theme.of} papers that acknowledge this grant`);
+    // A shared program pays for many people's work: it takes no theme, and its row says nothing of one.
+    const shared = Object.values(rec.overview.bars).find((b) => b.kind === "Shared program")!;
+    expect(rec.overview.grantThemes[shared.key.slice(2)]).toBeUndefined();
+    expect(shared.theme).toBeUndefined();
+  });
+
+  it("is not said, and no grant is coloured, until the papers' grants have been read", () => {
+    for (const unread of [null, undefined]) {
+      const rec = buildMeResearch({ facts: fixtureResearchFacts(), answer: { state: "ready", record: record() }, token: "me", ...(unread === null ? { acknowledged: null } : {}) }).record!;
+      expect(rec.overview.grantThemes).toEqual({});
+      expect(rec.overview.bars["g:fixture-award-maya"]!.theme).toBeUndefined();
+    }
+    // Read, and no paper names the grant: it stays plain, and its row says why.
+    const none = read(new Map());
+    expect(none.overview.grantThemes).toEqual({});
+    expect(none.overview.bars["g:fixture-award-maya"]!.theme).toBe("None yet · no paper on your record acknowledges this grant");
+  });
+});
 
 describe("what Overview leads with", () => {
   it("an unanswered opportunity that rests on their records comes first, with how many and one action", () => {

@@ -44,7 +44,7 @@ function Future({ x }: { x: number }) {
   return <span aria-hidden="true" className="pointer-events-none absolute -bottom-2 -top-3 right-0 border-l border-dashed border-orbit-line bg-orbit-blue/[0.05]" style={{ left: pct(x) }} />;
 }
 
-export function OverviewTimeline({ career, papers, lit, order, picked, onPick, labels, lanes: state, checked, unsure, onUnsure }: { career: CareerView; /** A mark's title and the person's part in it are read from here. */ papers: PapersView; /** The marks a chosen opportunity cites. Everything else is dimmed. */ lit: ReadonlySet<string> | null; /** The same marks in the order the list numbers them. */ order: readonly string[]; picked: string | null; onPick: (key: string) => void; /** The bars written beside, by key: "Your R01 ends Aug 2027". */ labels: Readonly<Record<string, string>>; lanes: { grants: "ready" | "none" | "missing"; studies: "ready" | "none" | "missing" }; /** When the record was last gathered: "Dec 28". */ checked: string | null; /** Papers that wait for the person's own answer, drawn over their year. */ unsure: readonly TimelineUnsure[]; onUnsure: () => void }) {
+export function OverviewTimeline({ career, papers, lit, order, picked, onPick, labels, tints, lanes: state, checked, unsure, onUnsure }: { career: CareerView; /** A grant of their own drawn in its theme's colour, by the bar's key: the leading theme among the papers that acknowledge it. A grant with none is drawn plain. */ tints: Readonly<Record<string, { color: string; name: string }>>; /** A mark's title and the person's part in it are read from here. */ papers: PapersView; /** The marks a chosen opportunity cites. Everything else is dimmed. */ lit: ReadonlySet<string> | null; /** The same marks in the order the list numbers them. */ order: readonly string[]; picked: string | null; onPick: (key: string) => void; /** The bars written beside, by key: "Your R01 ends Aug 2027". */ labels: Readonly<Record<string, string>>; lanes: { grants: "ready" | "none" | "missing"; studies: "ready" | "none" | "missing" }; /** When the record was last gathered: "Dec 28". */ checked: string | null; /** Papers that wait for the person's own answer, drawn over their year. */ unsure: readonly TimelineUnsure[]; onUnsure: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [current, setCurrent] = useState(0);
   const axis = career.axis;
@@ -168,9 +168,10 @@ export function OverviewTimeline({ career, papers, lit, order, picked, onPick, l
     const cited = lit?.has(b.key) ?? false;
     const num = numberOf.get(b.key);
     const look = b.kind === "own" ? "bg-orbit-text" : b.kind === "shared" ? "bg-orbit-muted" : "rounded-full border-[1.5px] border-orbit-text bg-transparent";
-    const style: CSSProperties = { left: pct(b.x0), width: `max(6px, ${pct(b.x1 - b.x0)})`, top: b.row * ROW + (b.kind === "study" ? 3 : 4), ...(b.kind === "shared" ? { backgroundImage: HATCH } : {}) };
+    const tint = b.kind === "own" ? tints[b.key] : undefined;
+    const style: CSSProperties = { left: pct(b.x0), width: `max(6px, ${pct(b.x1 - b.x0)})`, top: b.row * ROW + (b.kind === "study" ? 3 : 4), ...(b.kind === "shared" ? { backgroundImage: HATCH } : {}), ...(tint ? { background: tint.color } : {}) };
     return (
-      <button key={b.key} type="button" data-i={i} data-mark={b.key} data-bar={b.kind} data-cited={cited || undefined} data-picked={chosen || undefined} aria-pressed={chosen} tabIndex={i === at ? 0 : -1} title={`${b.title} · ${b.meta}`} aria-label={`${b.title}. ${b.kind === "own" ? "Your grant" : b.kind === "shared" ? "Shared grant" : "Study"}. ${b.meta}.${cite(b.key)}`} onClick={() => onPick(b.key)} className={cn(mark, "h-[10px] min-w-[6px] rounded-[3px] after:absolute after:inset-x-0 after:-inset-y-[5px] after:content-['']", look, stateOf(b.key))} style={style}>
+      <button key={b.key} type="button" data-i={i} data-mark={b.key} data-bar={b.kind} data-theme={tint?.name} data-cited={cited || undefined} data-picked={chosen || undefined} aria-pressed={chosen} tabIndex={i === at ? 0 : -1} title={`${b.title} · ${b.meta}${tint ? ` · ${tint.name}` : ""}`} aria-label={`${b.title}. ${b.kind === "own" ? "Your grant" : b.kind === "shared" ? "Shared grant" : "Study"}${tint ? `, mostly on ${tint.name}` : ""}. ${b.meta}.${cite(b.key)}`} onClick={() => onPick(b.key)} className={cn(mark, "h-[10px] min-w-[6px] rounded-[3px] after:absolute after:inset-x-0 after:-inset-y-[5px] after:content-['']", look, stateOf(b.key))} style={style}>
         {num ? (
           <span aria-hidden="true" className={cn(badge, "-left-[7px] bottom-full bg-orbit-ink text-orbit-ground")}>
             {num}
@@ -289,6 +290,11 @@ export function OverviewTimeline({ career, papers, lit, order, picked, onPick, l
           </li>
         ) : null}
       </ul>
+      {Object.keys(tints).length ? (
+        <p data-grant-tint-note className="mt-2 max-w-[86ch] text-[13px] leading-[1.45] text-orbit-muted">
+          A grant of yours is drawn in the colour of the leading theme among the papers that acknowledge it. A grant drawn plain has no leading theme yet.
+        </p>
+      ) : null}
       {drawn.grants.more || drawn.studies.more ? (
         <p data-career-more className="mt-2 text-[13px] text-orbit-muted">
           {[drawn.grants.more ? `${drawn.grants.more} more ${drawn.grants.more === 1 ? "grant is" : "grants are"} listed in Grants` : null, drawn.studies.more ? `${drawn.studies.more} more ${drawn.studies.more === 1 ? "study is" : "studies are"} listed in Trials` : null].filter(Boolean).join(", and ")}
