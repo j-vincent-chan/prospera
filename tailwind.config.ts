@@ -147,12 +147,15 @@ const config: Config = {
         },
         // Orbit's own: something opening in place, and a row that was just saved. Both are off under reduced motion (`orbit.css`).
         "orbit-in": { "0%": { opacity: "0" }, "100%": { opacity: "1" } },
+        // A chapter that takes the place of another: it fades in and rises a little.
+        "orbit-rise": { "0%": { opacity: "0", transform: "translateY(12px)" }, "100%": { opacity: "1", transform: "none" } },
         "orbit-saved": { "0%": { backgroundColor: "rgb(var(--orbit-raised))" } },
       },
       animation: {
         skeleton: "skeleton-shimmer 1.4s linear infinite",
         progress: "progress-slide 1.2s ease-in-out infinite",
         "orbit-in": "orbit-in 180ms ease-out",
+        "orbit-rise": "orbit-rise 420ms cubic-bezier(0.2, 0.7, 0.2, 1)",
         "orbit-saved": "orbit-saved 1.6s ease-out",
       },
     },

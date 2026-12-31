@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { AtlasCanvas } from "@/components/orbit/people/atlas-canvas";
 import type { EngineInput } from "@/components/orbit/people/atlas-engine";
 import { Papers, profilePaperWords, type PaperWords } from "@/components/orbit/people/paper-list";
 import { body, h2, small } from "@/components/orbit/people/profile-parts";
+import { ThemeChapter, type ChapterWords } from "@/components/orbit/people/theme-chapter";
 import { fingerprintLabels, fingerprintReadout, geo, hexOf } from "@/lib/orbit/atlas/geometry";
 import type { RowEdit } from "@/components/orbit/people/row-edit";
 import type { PapersView } from "@/lib/orbit/people/papers";
@@ -17,8 +18,9 @@ import { cn } from "@/lib/utils/cn";
  *
  * One theme can be selected, from the list or from the fingerprint. It is
  * one choice, kept here: the fingerprint draws that theme alone, its row in
- * the list is marked, and the papers below show only it. The fingerprint
- * itself is drawn exactly as before.
+ * the list is marked, its chapter opens under the list (`theme-chapter.tsx`)
+ * and the papers below show only it. The fingerprint itself is drawn exactly
+ * as before.
  *
  * Nothing here is written for the page. A paper says "Supports" only where
  * the stored answer for a notice in the person's list cites it by PubMed
@@ -28,11 +30,22 @@ export function PersonResearch({ research, papers, firstName, own, edit }: { /**
   const [theme, setTheme] = useState<number | null>(null);
   const toggle = (k: number) => setTheme((t) => (t === k ? null : k));
   const words = useMemo(() => own ?? profilePaperWords(firstName), [own, firstName]);
+  const chapterWords = useMemo<ChapterWords>(() => (own ? { led: "you led", list: "your list", supports: own.supports } : { led: `${firstName} led`, list: `${firstName}’s list`, supports: words.supports }), [own, firstName, words.supports]);
+  const row = theme != null ? research.research.rows.find((x) => x.k === theme) : undefined;
+  const chapter = theme != null ? research.research.chapters.find((c) => c.k === theme) : undefined;
+  // Asked for from a chapter: every paper of its theme in the list below, and the list brought into view.
+  const [all, setAll] = useState(0);
+  const seeAll = useCallback(() => {
+    setAll((n) => n + 1);
+    const still = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.getElementById("profile-papers")?.scrollIntoView?.({ behavior: still ? "auto" : "smooth", block: "start" });
+  }, []);
   return (
     <div className="flex flex-col gap-[clamp(32px,4.4vw,56px)]">
       <Themes research={research} theme={theme} toggle={toggle} you={own != null} />
+      {row && chapter ? <ThemeChapter row={row} chapter={chapter} rows={research.research.rows} papers={papers} words={chapterWords} onTheme={setTheme} onAll={seeAll} /> : null}
       <div id="profile-papers" className="scroll-mt-6">
-        <Papers themes={research.research.rows} papers={papers} words={words} theme={theme} setTheme={setTheme} edit={edit} />
+        <Papers themes={research.research.rows} papers={papers} words={words} theme={theme} setTheme={setTheme} edit={edit} all={all} />
       </div>
     </div>
   );
@@ -48,7 +61,7 @@ function Themes({ research, theme, toggle, you }: { research: Pick<ResearchView,
   const drawn = theme != null && r.rows.some((x) => x.k === theme) ? theme : null;
   const input = useMemo<EngineInput>(() => ({ mode: "print", person: research.fingerprint, theme: drawn, who }), [research.fingerprint, drawn, who]);
   const picked = drawn != null ? r.rows.find((x) => x.k === drawn) : null;
-  const readout = hover ?? (picked ? `${picked.name} is selected. The papers below show only this theme. Select it again to show every theme.` : "Point at the fingerprint to read a year. Select a theme to see its papers.");
+  const readout = hover ?? (picked ? `${picked.name} is selected. Its chapter is open below, and the papers show only this theme. Select it again to show every theme.` : "Point at the fingerprint to read a year. Select a theme to open its chapter and see its papers.");
 
   const heading = (
     <div className="flex max-w-[76ch] flex-col gap-2">
@@ -139,7 +152,7 @@ function Themes({ research, theme, toggle, you }: { research: Pick<ResearchView,
               <span>{r.years[r.years.length - 1]}</span>
             </p>
           ) : null}
-          <p className={small}>In each strip a cell is a year, left to right, and stronger colour means more accepted papers. Select a theme to see only its papers below.</p>
+          <p className={small}>In each strip a cell is a year, left to right, and stronger colour means more accepted papers. Select a theme to open its chapter and see only its papers below.</p>
         </div>
       </div>
     </section>

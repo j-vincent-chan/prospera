@@ -14,6 +14,7 @@
 import { sharedAward } from "@/lib/orbit/people/award-kind";
 import { geo, glyph, hexOf, type AtlasPaper, type AtlasTheme, type FingerprintPerson, type Rgb } from "@/lib/orbit/atlas/geometry";
 import { addDays, calendarDaysBetween } from "@/lib/orbit/dates";
+import { buildChapters, type ThemeChapter } from "@/lib/orbit/people/chapters";
 import { nextNewDate } from "@/lib/orbit/people/nih-dates";
 import { isPlace, placeLine, type ThemePlace } from "@/lib/orbit/people/places";
 
@@ -25,6 +26,10 @@ export type ResearchTheme = AtlasTheme & {
   summary: string | null;
   /** The places its papers are about, the most papers first (`people/places.ts`). */
   places?: readonly ThemePlace[];
+  /** The papers Atlas marks as typical of the theme, by PubMed number, in its order. */
+  typical?: readonly string[];
+  /** Atlas's plain description of a subject, by subject, where it wrote one. */
+  notes?: Readonly<Record<string, string>>;
 };
 
 export type ResearchPaper = AtlasPaper & {
@@ -92,6 +97,8 @@ export type ResearchRecord = {
   education: EducationRow[] | null;
   themes: ResearchTheme[];
   papers: ResearchPaper[];
+  /** Every subject heading of each paper, by PubMed number: all of them, where `tags` holds only those of the paper's own theme. A paper PubMed has not indexed has none. Read only to find the themes that share subjects (`chapters.ts`). */
+  headings?: Readonly<Record<string, readonly string[]>>;
   /** Null: not loaded yet, which is not the same as none. */
   grants: GrantRow[] | null;
   trials: TrialRow[] | null;
@@ -332,6 +339,8 @@ export type ResearchView = {
     sentence: string;
     years: number[];
     rows: ThemeRow[];
+    /** Each theme of `rows` as a chapter, in the same order (`chapters.ts`). */
+    chapters: ThemeChapter[];
     /** How many drawn papers the person led, and how many they did not. */
     who: { all: number; led: number; other: number };
     alt: string;
@@ -444,6 +453,7 @@ export function buildResearch(facts: ResearchFacts): ResearchView {
       sentence: researchSentence,
       years: G.years,
       rows,
+      chapters: buildChapters(record, rows.map((r) => r.k)),
       who: { all: G.live.length, led: drawnLed, other: G.live.length - drawnLed },
       alt: `Fingerprint of ${name}. Each theme is a slice of the circle and each ring a year, oldest at the centre. The themes list gives the same information in text.`,
     },

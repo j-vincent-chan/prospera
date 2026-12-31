@@ -32,6 +32,7 @@ import { ownFunding } from "@/lib/orbit/people/profile";
 import { withProfileColors } from "@/lib/orbit/people/profile-colors";
 import { groupToRaise } from "@/lib/orbit/people/raise";
 import { raiseFactsOf } from "@/lib/orbit/people/raise-facts";
+import { chapterPapers } from "@/lib/orbit/people/chapters";
 import { buildResearch } from "@/lib/orbit/people/research";
 
 function facts(key: string) {
@@ -109,7 +110,7 @@ describe("the Research section", () => {
     const inTheme = papers.rows.filter((r) => r.themeK === theme.k);
     expect(status(host)).toBe(`Showing ${Math.min(50, inTheme.length)} of ${inTheme.length} papers in ${theme.name}.`);
     expect(paperIds(host)).toEqual(inTheme.slice(0, 50).map((r) => r.pmid));
-    expect(text(host.querySelector("[data-readout]"))).toBe(`${theme.name} is selected. The papers below show only this theme. Select it again to show every theme.`);
+    expect(text(host.querySelector("[data-readout]"))).toBe(`${theme.name} is selected. Its chapter is open below, and the papers show only this theme. Select it again to show every theme.`);
 
     await click(listButton(host, theme.k));
     expect(pressed(host)).toEqual([]);
@@ -257,5 +258,133 @@ describe("the Research section", () => {
     const words = text(host);
     expect(words).not.toMatch(/\d\s?%|\bscore\b|probab/i);
     expect(words).not.toMatch(/\b(she|he|her|his|hers|him)\b/i);
+  });
+});
+
+describe("a theme opened as a chapter", () => {
+  const chapterOf = (host: ParentNode) => host.querySelector<HTMLElement>("[data-chapter]");
+  const cards = (host: ParentNode) => Array.from(host.querySelectorAll("[data-chapter-paper]")).map((c) => c.getAttribute("data-chapter-paper")!);
+  const lit = (host: ParentNode) => Array.from(host.querySelectorAll('[data-dot][data-lit="true"]')).map((d) => d.getAttribute("data-dot")!);
+
+  it("is not there until a theme is selected, then opens under the theme list and above the papers", async () => {
+    const { host, research, papers } = await show("maya");
+    expect(chapterOf(host)).toBeNull();
+    const row = research.research.rows[0]!;
+    const chapter = research.research.chapters.find((c) => c.k === row.k)!;
+    await click(listButton(host, row.k));
+    const section = chapterOf(host)!;
+    expect(section.getAttribute("data-chapter")).toBe(String(row.k));
+    expect(host.querySelector('ul[aria-label="Themes"]')!.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(section.compareDocumentPosition(host.querySelector("#profile-papers")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(text(section.querySelector("h3"))).toBe(row.name);
+    expect(text(section)).toContain(`${row.papers} papers, ${chapter.span}. Maya led ${row.led}.`);
+    // The paragraph is the record's own, and says where it came from.
+    expect(text(section.querySelector("[data-chapter-overview]"))).toBe(chapter.overview);
+    expect(text(section)).toContain("Atlas wrote this from the subjects of these papers.");
+    // One dot for each dated, counted paper of the theme, all lit while no sub-theme is chosen.
+    const mine = papers.rows.filter((r) => r.themeK === row.k && !r.note && r.year != null);
+    expect(section.querySelectorAll("[data-dot]").length).toBe(mine.length);
+    expect(lit(section).length).toBe(mine.length);
+    // The few papers it starts with are the rule's, in the rule's order.
+    expect(cards(section)).toEqual(chapterPapers(chapter, papers.rows, null).first.map((r) => r.pmid));
+    // It says nothing the record does not hold.
+    expect(text(section)).not.toMatch(/research questions|findings/i);
+  });
+
+  it("keeps every theme one press away, and closes", async () => {
+    const { host, research } = await show("maya");
+    const [first, second] = research.research.rows;
+    await click(listButton(host, first!.k));
+    const tabs = Array.from(host.querySelectorAll<HTMLElement>("[data-chapter-tab]"));
+    expect(tabs.map((t) => text(t))).toEqual(research.research.rows.map((r) => `${r.name}${r.papers}`));
+    expect(tabs.filter((t) => t.getAttribute("aria-pressed") === "true").map((t) => t.getAttribute("data-chapter-tab"))).toEqual([String(first!.k)]);
+    // The row is pinned while the chapter is read.
+    expect(tabs[0]!.parentElement!.className).toMatch(/\bsticky\b/);
+
+    await click(host.querySelector(`[data-chapter-tab="${second!.k}"]`));
+    expect(chapterOf(host)!.getAttribute("data-chapter")).toBe(String(second!.k));
+    // It is the one choice the list, the fingerprint and the papers share.
+    expect(pressed(host)).toEqual([second!.name]);
+    expect(canvas.input?.theme).toBe(second!.k);
+    expect(host.querySelector<HTMLSelectElement>('[data-filter="theme"]')!.value).toBe(String(second!.k));
+
+    await click(host.querySelector("[data-chapter-close]"));
+    expect(chapterOf(host)).toBeNull();
+    expect(pressed(host)).toEqual([]);
+  });
+
+  it("lights a sub-theme's papers in the picture and lists them, until the whole theme is asked for again", async () => {
+    const { host, research, papers } = await show("maya");
+    const chapter = research.research.chapters.find((c) => c.subjects.length > 0)!;
+    const row = research.research.rows.find((r) => r.k === chapter.k)!;
+    await click(listButton(host, row.k));
+    const section = chapterOf(host)!;
+    const pills = Array.from(section.querySelectorAll<HTMLElement>("[data-subtheme]"));
+    expect(pills.map((p) => text(p))).toEqual(chapter.subjects.map((s) => `${s.name}${s.papers}`));
+    expect(text(section.querySelector("[data-subtheme-readout]"))).toBe("Select a sub-theme to light its papers in the picture and list them below.");
+
+    await click(pills[0]);
+    const sub = chapter.subjects[0]!;
+    const tagged = papers.rows.filter((r) => r.themeK === row.k && !r.note && (chapter.tags[r.pmid] ?? []).includes(0));
+    expect(pills[0]!.getAttribute("aria-pressed")).toBe("true");
+    expect(text(section.querySelector("[data-subtheme-readout]"))).toBe(`${sub.note ? `${sub.note} ` : ""}${sub.papers} of the ${row.papers} papers in this theme. They are lit in the picture and listed below.`);
+    expect(lit(section).sort()).toEqual(tagged.filter((r) => r.year != null).map((r) => r.pmid).sort());
+    expect(Array.from(section.querySelectorAll("h4")).map(text)).toContain(`Papers on ${sub.name}`);
+    const shown = chapterPapers(chapter, papers.rows, 0);
+    expect(cards(section)).toEqual(shown.first.map((r) => r.pmid));
+    if (shown.all.length > shown.first.length) {
+      await click(section.querySelector("[data-chapter-more]"));
+      expect(cards(section)).toEqual(shown.all.map((r) => r.pmid));
+    }
+
+    await click(section.querySelector("[data-subtheme-clear]"));
+    expect(pills[0]!.getAttribute("aria-pressed")).toBe("false");
+    expect(cards(section)).toEqual(chapterPapers(chapter, papers.rows, null).first.map((r) => r.pmid));
+    // The sub-theme was the chapter's own: the list below showed the whole theme throughout.
+    expect(host.querySelector<HTMLSelectElement>('[data-filter="theme"]')!.value).toBe(String(row.k));
+  });
+
+  it("starts another theme with no sub-theme chosen", async () => {
+    const { host, research } = await show("maya");
+    const withSubs = research.research.chapters.filter((c) => c.subjects.length > 0);
+    await click(listButton(host, withSubs[0]!.k));
+    await click(chapterOf(host)!.querySelector("[data-subtheme]"));
+    await click(host.querySelector(`[data-chapter-tab="${withSubs[1]!.k}"]`));
+    expect(chapterOf(host)!.querySelectorAll('[data-subtheme][aria-pressed="true"]').length).toBe(0);
+    expect(Array.from(chapterOf(host)!.querySelectorAll("h4")).map(text)).toContain("Selected papers");
+  });
+
+  it("opens a related theme, and names what the two have in common", async () => {
+    const { host, research } = await show("maya");
+    const chapter = research.research.chapters.find((c) => c.related.length > 0)!;
+    await click(listButton(host, chapter.k));
+    const rel = chapter.related[0]!;
+    const link = chapterOf(host)!.querySelector<HTMLElement>(`[data-related="${rel.k}"]`)!;
+    expect(text(link)).toBe(`${research.research.rows.find((r) => r.k === rel.k)!.name}${rel.shared}`);
+    await click(link);
+    expect(chapterOf(host)!.getAttribute("data-chapter")).toBe(String(rel.k));
+  });
+
+  it("asks the list below for every paper of the theme", async () => {
+    const { host, research, papers } = await show("maya");
+    const row = research.research.rows[0]!;
+    const inTheme = papers.rows.filter((r) => r.themeK === row.k);
+    await click(listButton(host, row.k));
+    expect(setButton(host, "first")!.getAttribute("aria-pressed")).toBe("true");
+    const all = chapterOf(host)!.querySelector<HTMLElement>("[data-chapter-all]")!;
+    expect(text(all)).toBe(`See all ${inTheme.filter((r) => !r.note).length} in the list`);
+    await click(all);
+    expect(setButton(host, "all")!.getAttribute("aria-pressed")).toBe("true");
+    expect(status(host)).toBe(`Showing ${Math.min(50, inTheme.length)} of ${inTheme.length} papers in ${row.name}.`);
+  });
+
+  it("speaks to the person on their own page", async () => {
+    const f = facts("maya");
+    const own = { first: "Start here", led: "Papers you led", part: "Your part", supports: "Supports your case for", noneFirst: () => "" };
+    const host = await mount(<PersonResearch research={f.research} papers={f.papers} firstName="You" own={own} />);
+    const row = f.research.research.rows[0]!;
+    await click(listButton(host, row.k));
+    expect(text(chapterOf(host))).toContain(`You led ${row.led}.`);
+    expect(text(chapterOf(host))).not.toContain("You’s");
   });
 });
