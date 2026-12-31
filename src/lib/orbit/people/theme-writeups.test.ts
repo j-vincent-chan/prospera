@@ -103,6 +103,40 @@ describe("a reply, checked", () => {
     expect(verdict({ ...good, findings: [{ ...good.findings[0]!, text: "Islet repair was faster in the group that was treated than in the control group." }] })).toMatchObject({ ok: true });
   });
 
+  it("lets the laboratory be a place, and still turns it away as an actor", () => {
+    const withText = (text: string) => verdict({ ...good, findings: [{ ...good.findings[0]!, text }] });
+    expect(withText("Islet repair was faster in treated cells grown in the laboratory than in the control group.")).toMatchObject({ ok: true });
+    expect(withText("Islet repair matched the laboratory reference test in the treated group at 6 months.")).toMatchObject({ ok: true });
+    expect(withText("Experiments in mice and in the laboratory found that islet repair was faster in the treated group.")).toMatchObject({ ok: true });
+    expect(withText("The lab showed that islet repair was faster in the treated group.")).toMatchObject({ ok: false, why: expect.stringMatching(/speaks of a person/) });
+    expect(withText("Islet repair was faster in the treated group, according to the lab's earlier work.")).toMatchObject({ ok: false, why: expect.stringMatching(/speaks of a person/) });
+  });
+
+  it("lets breakthrough infections be named, and no other breakthrough", () => {
+    const withText = (text: string) => verdict({ ...good, findings: [{ ...good.findings[0]!, text }] });
+    expect(withText("Islet repair was linked to fewer breakthrough and repeat infections in the treated group.")).toMatchObject({ ok: true });
+    expect(withText("Islet repair in the treated group was a breakthrough for children with injury.")).toMatchObject({ ok: false, why: expect.stringMatching(/praise/) });
+  });
+
+  it("takes a number the abstract spells out or sets apart with spaces", () => {
+    const abstract = "Twenty-eight patients and five caregivers were interviewed. Four of the 33 carried a change. In all, 12 096 samples and 3 252 156 infants were screened, and one hundred and forty were followed. One-hundred twenty-seven pregnancies and one thousand thirty-nine patients were analyzed.".padEnd(260, " More invented detail.");
+    const req = writeupRequest([input({ papers: input().papers.map((p) => (p.pmid === "101" ? { ...p, abstract } : p)) })])!;
+    const withText = (text: string) => acceptWriteups(req, reply(req, [{ ...good, findings: [{ text, matters: null, paper: "101" }] }]))[0]!;
+    expect(withText("Interviews with 28 patients and 5 caregivers found that 4 of 33 carried a change.")).toMatchObject({ ok: true });
+    expect(withText("Screening of 12,096 samples and 3,252,156 infants found the change, and 140 were followed.")).toMatchObject({ ok: true });
+    expect(withText("In 127 pregnancies and 1,039 patients, repair was faster in the treated group.")).toMatchObject({ ok: true });
+    expect(withText("In 27 pregnancies, repair was faster in the treated group than in the control group.")).toMatchObject({ ok: false, why: expect.stringMatching(/number 27/) });
+    expect(withText("Interviews with 29 patients found that repair was faster in the treated group.")).toMatchObject({ ok: false, why: expect.stringMatching(/number 29/) });
+    expect(withText("In rats, 600 islets reversed the injury in the treated group at follow up.")).toMatchObject({ ok: false, why: expect.stringMatching(/number 600/) });
+  });
+
+  it("does not count the figure in an everyday name as a number", () => {
+    const withText = (text: string) => verdict({ ...good, findings: [{ ...good.findings[0]!, text }] });
+    expect(withText("Islet repair was faster in the treated group on food rich in vitamin B6.")).toMatchObject({ ok: true });
+    expect(withText("Islet repair in the treated group was not linked to the COVID-19 virus.")).toMatchObject({ ok: true });
+    expect(withText("Islet repair in the treated group was faster in 19 children with the virus.")).toMatchObject({ ok: false, why: expect.stringMatching(/number 19/) });
+  });
+
   it("turns away a sentence that names the person", () => {
     expect(verdict({ ...good, questions: [{ text: "How does Okafor explain islet repair after an injury?", papers: ["101"] }, ...good.questions.slice(1)] }, ["Ada Okafor", "Okafor"])).toMatchObject({ ok: false, why: expect.stringMatching(/names the person/) });
   });
