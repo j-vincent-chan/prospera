@@ -158,6 +158,27 @@ describe("who can reach a private answer", () => {
     expect(text("src/lib/orbit/investigator/opportunity-load.ts")).toContain('.from("limited_submission_checks").select("state")');
   });
 
+  it("of the office's reading of a match, the person is handed the reasons and nothing else", () => {
+    const text = (path: string) => sources.find((f) => f.path === path)!.text;
+    const rule = text("src/lib/orbit/investigator/evidence.ts");
+    const load = text("src/lib/orbit/investigator/evidence-load.ts");
+    const code = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+    // The rule imports nothing, and is given reasons: it never holds a whole reading.
+    expect(rule).not.toMatch(/^import /m);
+    expect(code(rule)).not.toMatch(/caveats|summary|ask_first|next_steps|stronger_|weaker_|\.answer\b|grade\b/);
+    // The reader takes `reasons` from a reading that passed the office's own check, reads only, and names nothing else of it.
+    expect(load).toContain("currentReading(stored.data, v, row.tier)");
+    expect(load).toContain("ownEvidence(reading.reasons,");
+    expect(code(load)).not.toMatch(/reading\.(?!reasons\b)\w+|caveats|ask_first|next_steps|stronger_|weaker_|\.(insert|update|upsert|delete|rpc)\(/);
+    // One place reads the readings for a person's own pages, and one page asks for them, only where their records are cited.
+    const named = (word: RegExp) => sources.filter((f) => f.path.startsWith("src/lib/orbit/investigator/") || f.path.startsWith("src/components/orbit/investigator/")).filter((f) => !/\.test\.tsx?$/.test(f.path) && word.test(f.text)).map((f) => f.path).sort();
+    expect(named(/fit_v3_readings/)).toEqual(["src/lib/orbit/investigator/evidence-load.ts"]);
+    expect(named(/loadOwnEvidenceFor\b/)).toEqual(["src/components/orbit/investigator/me-pages.tsx", "src/lib/orbit/investigator/evidence-load.ts"]);
+    expect(text("src/components/orbit/investigator/me-pages.tsx")).toContain("page.cited.length ? await loadOwnEvidenceFor(opened, one)");
+    // The screen draws what it is handed: a head, a sentence, the notice's words and their records.
+    expect(code(text("src/components/orbit/investigator/me-opportunity-screen.tsx"))).not.toMatch(/caveat|ask_first|stronger|weaker|ReadingView|reading-view|@\/lib\/fit/);
+  });
+
   it("someone else looking never asks for a private answer, and who may look is written by hand", () => {
     const text = sources.find((f) => f.path === "src/lib/orbit/investigator/view-as.ts")!.text;
     for (const loader of ["loadInvestigatorFacts", "loadMyResearch"]) {

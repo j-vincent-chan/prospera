@@ -19,6 +19,7 @@ vi.mock("@/lib/orbit/record/load", () => ({ loadRecordFacts: async () => null })
 vi.mock("@/lib/orbit/connections/load", () => ({ loadOwnConnections: async () => null }));
 vi.mock("@/lib/orbit/coauthors/load", () => ({ loadOwnCoAuthors: async () => null }));
 vi.mock("@/lib/orbit/investigator/grant-themes-load", () => ({ loadOwnPaperGrants: async () => null }));
+vi.mock("@/lib/orbit/investigator/evidence-load", () => ({ loadOwnEvidenceFor: async () => null }));
 vi.mock("react", async (original) => ({ ...(await original<typeof import("react")>()), cache: (fn: unknown) => fn }));
 vi.mock("@/app/actions/orbit-investigator-actions", () => ({}));
 vi.mock("@/app/actions/orbit-own-connections-actions", () => ({}));

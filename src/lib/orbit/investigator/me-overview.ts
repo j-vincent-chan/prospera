@@ -39,6 +39,7 @@ import { SOON_DAYS } from "@/lib/orbit/people/profile-rules";
 import type { GrantRow, TrialRow } from "@/lib/orbit/people/research";
 import { numberWord } from "@/lib/orbit/today-words";
 import { buildChange, type ChangeView } from "@/lib/orbit/investigator/overview-timeline";
+import { EVIDENCE_ANCHOR, EVIDENCE_PARAM } from "@/lib/orbit/investigator/evidence";
 import { buildGrantThemes, grantThemeWords, type GrantTheme } from "@/lib/orbit/investigator/grant-themes";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
@@ -67,6 +68,11 @@ export function opportunityFromOverview(token: string, id: string, record?: stri
   const q = new URLSearchParams({ from: FROM_OVERVIEW });
   if (record) q.set(RECORD_PARAM, record);
   return `${opportunityPath(token, id)}?${q}`;
+}
+
+/** The same page, opened on the reasons behind the match: the way back still keeps the selection. */
+export function evidenceFromOverview(token: string, id: string, record?: string | null): string {
+  return `${opportunityFromOverview(token, id, record)}&${EVIDENCE_PARAM}=1#${EVIDENCE_ANCHOR}`;
 }
 
 /** One record as the list beside the drawing reads it. The key is the mark's: "p:{PubMed number}", "g:{award key}", "t:{registry number}". */

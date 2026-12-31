@@ -14,6 +14,11 @@ const server = vi.hoisted(() => ({ sent: [] as unknown[], answer: { ok: true } a
 vi.mock("@/lib/orbit/connections/load", () => ({ loadOwnConnections: async () => null }));
 vi.mock("@/lib/orbit/coauthors/load", () => ({ loadOwnCoAuthors: async () => null }));
 vi.mock("@/lib/orbit/investigator/grant-themes-load", () => ({ loadOwnPaperGrants: async () => null }));
+// The reasons behind a match are read on the server; here the invented ones stand in, built by the same rule.
+vi.mock("@/lib/orbit/investigator/evidence-load", async () => {
+  const { fixtureOwnEvidence } = await import("@/lib/orbit/fixtures/own-evidence");
+  return { loadOwnEvidenceFor: async (_opened: unknown, id: string) => fixtureOwnEvidence(id) };
+});
 vi.mock("@/lib/orbit/record/load", () => ({ loadRecordFacts: async () => null }));
 // The page is run outside a server here, where React has no per-request cache.
 vi.mock("react", async (original) => ({ ...(await original<typeof import("react")>()), cache: (fn: unknown) => fn }));
@@ -109,6 +114,42 @@ describe("the address", () => {
   it("is a page only for this person's own opportunities", async () => {
     await expect(open(["opportunities", "00000000-0000-4000-8000-0000000000ff"])).rejects.toThrow("NOT_FOUND");
     expect(isValidElement(await open(["opportunities", sent]))).toBe(true);
+  });
+});
+
+describe("the evidence behind a match", () => {
+  const TOLERANCE = "00000000-0000-4000-8000-000000000101";
+
+  it("is closed until asked for, and gives the reasons with the notice's words and their own records", async () => {
+    const host = await mount((await open(["opportunities", TOLERANCE])) as ReactElement);
+    const box = host.querySelector("#me-evidence")!;
+    expect([box.getAttribute("data-evidence"), host.querySelector("[data-evidence-point]")]).toEqual(["closed", null]);
+    const read = box.querySelector<HTMLButtonElement>('[data-fk="evidence"]')!;
+    expect([read.textContent, read.getAttribute("aria-expanded")]).toEqual(["Read the evidence", "false"]);
+    await press(read);
+    expect([read.textContent, read.getAttribute("aria-expanded"), box.getAttribute("data-evidence")]).toEqual(["Hide the evidence", "true", "open"]);
+    const points = Array.from(host.querySelectorAll("[data-evidence-point]"));
+    expect(points.map((p) => p.querySelector("h3")!.textContent)).toEqual(["Uses the method and the tissue the notice names", "Already funded to study this question"]);
+    expect(points[0]!.querySelector("[data-evidence-quote]")!.textContent).toBe("“Use cell experiments or single-cell assays”");
+    expect(points[0]!.querySelectorAll("[data-evidence-record]").length).toBeGreaterThan(0);
+    // It was written for the office, and says so.
+    expect(host.querySelector("[data-evidence-note]")!.textContent).toMatch(/^Written for .+ from your public records when the match was made, so it speaks of you by name\./);
+  });
+
+  it("never shows the grade, what holds the match back, what would change it or what the office is advised to ask", async () => {
+    const host = await mount((await open(["opportunities", TOLERANCE], { evidence: "1" })) as ReactElement);
+    expect(host.querySelector("#me-evidence")!.getAttribute("data-evidence")).toBe("open");
+    expect(host.querySelectorAll("[data-evidence-point]")).toHaveLength(2);
+    expect(host.textContent).not.toMatch(/mouse models|human islet|clinical partner|access to human tissue|strong candidate|worth contacting|mechanistic proposal|close fit|worth checking|possible lead/i);
+  });
+
+  it("is not offered where no reading is on file, and says so when it was asked for", async () => {
+    const other = facts.cards.find((c) => c.cited.length > 0 && c.opportunityId !== TOLERANCE)!.opportunityId;
+    const quiet = await mount((await open(["opportunities", other])) as ReactElement);
+    expect(quiet.querySelector("#me-evidence")).toBeNull();
+    const asked = await mount((await open(["opportunities", other], { evidence: "1" })) as ReactElement);
+    expect([asked.querySelector("#me-evidence")!.getAttribute("data-evidence"), asked.querySelector('[data-fk="evidence"]')]).toEqual(["none", null]);
+    expect(asked.querySelector("#me-evidence")!.textContent).toMatch(/^No written reasons are on file for this one\./);
   });
 });
 

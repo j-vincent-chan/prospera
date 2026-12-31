@@ -8,6 +8,8 @@ import { MeResearchScreen } from "@/components/orbit/investigator/me-research-sc
 import { MeTimeChart } from "@/components/orbit/investigator/me-time-chart";
 import { MeTodayScreen } from "@/components/orbit/investigator/me-today-screen";
 import { loadOwnCoAuthors } from "@/lib/orbit/coauthors/load";
+import { EVIDENCE_PARAM } from "@/lib/orbit/investigator/evidence";
+import { loadOwnEvidenceFor } from "@/lib/orbit/investigator/evidence-load";
 import { loadOwnPaperGrants } from "@/lib/orbit/investigator/grant-themes-load";
 import { loadOwnConnections } from "@/lib/orbit/connections/load";
 import type { PersonPhoto } from "@/lib/orbit/photos";
@@ -169,7 +171,9 @@ export async function mePage(visit: MeVisit, parts: readonly string[], searchPar
     const page = buildMeOpportunity({ facts, id: one, detail: detail ? await detail : fixtureNoticeDetail(one), calendar, routing: routingFor(facts, one, context.routing) });
     if (!page) return null;
     const talk = meTalkOf(await talkFor(opened, searchParams?.talk), me, facts, one);
-    return <MeOpportunityScreen key={`${one}:${chosen ?? ""}`} token={token} page={page} picked={chosen} talk={talk} from={searchParams?.from === FROM_LIST ? FROM_LIST : searchParams?.from === FROM_PURSUITS ? FROM_PURSUITS : searchParams?.from === FROM_OVERVIEW ? FROM_OVERVIEW : null} record={typeof searchParams?.[RECORD_PARAM] === "string" ? (searchParams[RECORD_PARAM] as string) : null} />;
+    // The reasons behind the match, only where records of theirs are cited for it. A failed read leaves the page as it was.
+    const evidence = page.cited.length ? await loadOwnEvidenceFor(opened, one).catch(() => null) : null;
+    return <MeOpportunityScreen key={`${one}:${chosen ?? ""}`} token={token} page={page} picked={chosen} talk={talk} evidence={evidence} evidenceOpen={searchParams?.[EVIDENCE_PARAM] === "1"} office={facts.office} from={searchParams?.from === FROM_LIST ? FROM_LIST : searchParams?.from === FROM_PURSUITS ? FROM_PURSUITS : searchParams?.from === FROM_OVERVIEW ? FROM_OVERVIEW : null} record={typeof searchParams?.[RECORD_PARAM] === "string" ? (searchParams[RECORD_PARAM] as string) : null} />;
   }
 
   // An answer link from the brief, or a link from another page here: the opportunity has a page of its own. The answer is chosen there, and not sent.
