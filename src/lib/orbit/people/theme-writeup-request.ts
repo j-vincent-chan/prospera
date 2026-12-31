@@ -66,13 +66,25 @@ const SHAPE_REQUEST = '"request": "<the request code from the data>"';
 /** The themes' instructions alone: what a chat is given where no overview is asked for. */
 export const INSTRUCTIONS = [...THEME_INSTRUCTIONS, ...RULES, `{${SHAPE_REQUEST}, ${SHAPE_THEMES}}`].join("\n");
 
-/** The third section, asked once for the whole body of work (`research-overview.ts`). */
-export const OVERVIEW_INSTRUCTIONS = [
-  `3. Once, for the whole body of work and not for each theme, write "overview": ${OVERVIEW.least} or ${OVERVIEW.most} sentences, at most 80 words in all, in plain words.`,
+/** What the overview must be, asked the same way in either kind of chat. */
+const OVERVIEW_RULES = [
   "   - Say what the work as a whole is about, the main questions that drive it, and, where there is more than one theme, how the themes connect.",
   "   - Rest only on the theme names, subjects, titles and abstracts below. Use no number.",
   "   - Make the work the subject of each sentence (\"The work…\", \"These studies…\"). Do not mention any person, lab, group or team, and ask no question.",
   "",
+];
+const OVERVIEW_ASK = `write "overview": ${OVERVIEW.least} or ${OVERVIEW.most} sentences, at most 80 words in all, in plain words.`;
+
+/** The third section, asked once for the whole body of work (`research-overview.ts`). */
+export const OVERVIEW_INSTRUCTIONS = [`3. Once, for the whole body of work and not for each theme, ${OVERVIEW_ASK}`, ...OVERVIEW_RULES];
+
+/** The overview asked for alone, where the themes already have their write-ups: the same data, the same rules for the overview, and nothing asked about each theme. */
+export const OVERVIEW_ONLY_INSTRUCTIONS = [
+  "You are writing a short overview for the top of a research profile page. The reader works in a university research development office and is not a specialist in the field.",
+  "The data below is one body of research, as its themes. Each theme has a name, its subjects, its methods and a list of published papers. Every paper has an id, a year, a journal and a title. A paper marked \"led\": true was led by the person the profile is about (first, senior or only author); some of those also carry their abstract.",
+  "",
+  `For the whole body of work, ${OVERVIEW_ASK}`,
+  ...OVERVIEW_RULES,
 ];
 
 const clean = (s: string): string => s.replace(/\s+/g, " ").trim();
@@ -141,9 +153,14 @@ export function writeupRequest(themes: readonly ThemeInput[]): WriteupRequest | 
   return { request, themes: out };
 }
 
-/** The whole text a chat is given. With `overview`, the same chat is also asked for the person's Research overview: only where `req` holds every named theme of theirs. */
-export function writeupPrompt(req: WriteupRequest, opts: { overview?: boolean } = {}): string {
-  const instructions = opts.overview ? [...THEME_INSTRUCTIONS, ...OVERVIEW_INSTRUCTIONS, ...RULES, `{${SHAPE_REQUEST}, "overview": "...", ${SHAPE_THEMES}}`].join("\n") : INSTRUCTIONS;
+/** The whole text a chat is given. With `overview`, the same chat is also asked for the person's Research overview: only where `req` holds every named theme of theirs. With `overview: "only"`, the chat is asked for the overview and nothing else. */
+export function writeupPrompt(req: WriteupRequest, opts: { overview?: boolean | "only" } = {}): string {
+  const instructions =
+    opts.overview === "only"
+      ? [...OVERVIEW_ONLY_INSTRUCTIONS, ...RULES, `{${SHAPE_REQUEST}, "overview": "..."}`].join("\n")
+      : opts.overview
+        ? [...THEME_INSTRUCTIONS, ...OVERVIEW_INSTRUCTIONS, ...RULES, `{${SHAPE_REQUEST}, "overview": "...", ${SHAPE_THEMES}}`].join("\n")
+        : INSTRUCTIONS;
   return [instructions, "", "Data", JSON.stringify(req, null, 1)].join("\n");
 }
 
@@ -259,7 +276,8 @@ export function acceptOverview(req: WriteupRequest, raw: string, avoid: readonly
     if (fault) return fail(`sentence ${i + 1}: ${fault}`);
   }
   const source = new Set(numbers(req.themes.map((t) => [t.theme, ...t.subjects, ...t.methods, ...t.papers.map((p) => p.title)].join(" ")).join(" ")));
-  const stray = numbers(text).find((n) => !source.has(n));
+  // As with a finding: "COVID-19" and "vitamin B6" are names, where a title says "SARS-CoV-2" or "pyridoxine".
+  const stray = numbers(text.replace(NAMED_FIGURE, " ")).find((n) => !source.has(n));
   if (stray) return fail(`the number ${stray} is in no theme name, subject or title`);
   return { ok: true, overview: { text, themes: req.themes.map((t) => writeupKey(t.theme)) } };
 }

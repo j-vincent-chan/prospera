@@ -57,6 +57,20 @@ describe("asking for the overview", () => {
     expect(OVERVIEW_PROTOCOL).not.toBe(WRITEUP_PROTOCOL);
   });
 
+  it("can be asked for alone: the same data and the same rules for the overview, and nothing asked about each theme", () => {
+    const alone = writeupPrompt(req, { overview: "only" });
+    const both = writeupPrompt(req, { overview: true });
+    for (const line of OVERVIEW_INSTRUCTIONS.slice(1)) expect(alone).toContain(line);
+    expect(alone).toMatch(new RegExp(`For the whole body of work, write "overview": ${OVERVIEW.least} or ${OVERVIEW.most} sentences`));
+    expect(alone).not.toContain('"questions"');
+    expect(alone).not.toContain('"findings"');
+    expect(alone).toContain(`{"request": "<the request code from the data>", "overview": "..."}`);
+    expect(alone).toMatch(/Use no external sources or tools/);
+    expect(alone.slice(alone.indexOf("\nData\n"))).toBe(both.slice(both.indexOf("\nData\n")));
+    // Its reply carries no themes, and its overview is checked the same way.
+    expect(acceptOverview(req, JSON.stringify({ request: req.request, overview: GOOD }))).toEqual({ ok: true, overview: { text: GOOD, themes: ["islet repair", "tissue immunity"] } });
+  });
+
   it("asks for the work as the subject, for no person and for no number", () => {
     const text = OVERVIEW_INSTRUCTIONS.join("\n");
     expect(text).toMatch(new RegExp(`${OVERVIEW.least} or ${OVERVIEW.most} sentences`));
@@ -101,6 +115,14 @@ describe("checking an overview that came back", () => {
     const named = verdict("The work by Okafor asks how injured islets recover. These studies follow repair and stress in the same cohorts.", ["Okafor"]);
     expect(named.ok).toBe(false);
     expect(verdict("The work asks how injured islets recover across 3 invented cohorts. These studies follow repair and stress in the same cohorts.").ok).toBe(true);
+  });
+});
+
+describe("a name that carries a figure", () => {
+  it("is not a number: an overview may say COVID-19 where the titles say SARS-CoV-2, and a real number is still turned away", () => {
+    const named = "The work asks how injured islets recover after infection with the virus that causes COVID-19. These studies follow repair and stress in the same invented cohorts.";
+    expect(verdict(named).ok).toBe(true);
+    expect(verdict(named.replace("COVID-19", "COVID-19 in 19 people"))).toEqual({ ok: false, why: "the number 19 is in no theme name, subject or title" });
   });
 });
 
