@@ -57,6 +57,18 @@ export const SUPPORTS_SHOWN = 3;
 /** How long a notice's own title may run on a "Supports" line before it is cut at a word. */
 export const SUPPORT_TITLE_CHARS = 48;
 
+/** How many papers a theme's chapter shows before anything more is asked for. */
+export const CHAPTER_PAPERS = 6;
+
+/** Two themes are related when at least this many papers of one carry a subject of the other. */
+export const RELATED_MIN_PAPERS = 3;
+
+/** How many related themes a chapter names. */
+export const RELATED_SHOWN = 2;
+
+/** How many shared subjects are named for a related theme. */
+export const RELATED_NAMED = 2;
+
 // ---------------------------------------------------------------------------
 // Overview: the career line and where the work is heading (profile spec, section 9)
 // ---------------------------------------------------------------------------

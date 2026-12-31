@@ -59,7 +59,12 @@ export function recordFromAtlas(person: AtlasPersonCopy, asOf: AtlasAsOf): Resea
   const community = (person.themes.find((t) => t.is_primary) ?? person.themes[0])?.community ?? null;
   const set = [...firstSet(person.themes, community)].sort((a, b) => a.theme_index - b.theme_index);
   const place = new Map(set.map((t, i) => [t.theme_index, i]));
-  const named: ResearchTheme[] = set.map((t, i) => ({ name: t.name, rgb: t.color ? rgbFromHex(t.color) : themeRgb(i), other: t.is_other || undefined, subjects: t.subjects, methods: t.methods, summary: text(t.summary) }));
+  // Atlas's plain description of a subject, where it wrote one, for the sub-themes of a theme's chapter.
+  const described = new Map(firstSet(person.subjects, community).flatMap((s) => (text(s.description) ? [[s.subject, text(s.description)!] as const] : [])));
+  const named: ResearchTheme[] = set.map((t, i) => {
+    const notes = Object.fromEntries(t.subjects.flatMap((s) => (described.has(s) ? [[s, described.get(s)!] as const] : [])));
+    return { name: t.name, rgb: t.color ? rgbFromHex(t.color) : themeRgb(i), other: t.is_other || undefined, subjects: t.subjects, methods: t.methods, summary: text(t.summary), ...(t.key_pmids.length ? { typical: t.key_pmids } : {}), ...(Object.keys(notes).length ? { notes } : {}) };
+  });
   const themeOf = new Map(firstSet(person.paperThemes, community).map((t) => [t.pmid, t]));
 
   const papers: ResearchPaper[] = shownPapers(person.papers).map((p) => {
@@ -91,6 +96,7 @@ export function recordFromAtlas(person: AtlasPersonCopy, asOf: AtlasAsOf): Resea
     education: person.education.map((e) => ({ label: text(e.label), detail: text(e.detail), organization: text(e.organization), years: text(e.years), source: e.source })),
     themes,
     papers,
+    headings: Object.fromEntries(papers.flatMap((p) => (subjectsOf.get(p.pmid)?.length ? [[p.pmid, subjectsOf.get(p.pmid)!] as const] : []))),
     grants,
     trials,
   };

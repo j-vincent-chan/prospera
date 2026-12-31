@@ -32,12 +32,19 @@ export const profilePaperWords = (firstName: string): PaperWords => ({ first: "R
  * filters. The office's profile of a person (`person-research.tsx`) and the
  * person's own My research both show it.
  */
-export function Papers({ themes, papers, words, theme, setTheme, headClass = h2, edit }: { /** The person's own page: each paper can be corrected in place. */ edit?: RowEdit; /** The theme list, for each theme's colour. */ themes: ReadonlyArray<Pick<ResearchView["research"]["rows"][number], "k" | "rgb">>; papers: PapersView; words: PaperWords; theme: number | null; setTheme: (k: number | null) => void; headClass?: string }) {
+export function Papers({ themes, papers, words, theme, setTheme, headClass = h2, edit, all = 0 }: { /** The person's own page: each paper can be corrected in place. */ edit?: RowEdit; /** The theme list, for each theme's colour. */ themes: ReadonlyArray<Pick<ResearchView["research"]["rows"][number], "k" | "rgb">>; papers: PapersView; words: PaperWords; theme: number | null; setTheme: (k: number | null) => void; headClass?: string; /** Counts up each time every paper of the selected theme is asked for from outside the list (a theme's chapter). */ all?: number }) {
   const setWord: Record<PaperSet, string> = { first: words.first, led: "Led", all: "All" };
   const [set, setSet] = useState<PaperSet>(papers.first.length ? "first" : "all");
   const [q, setQ] = useState("");
   const [part, setPart] = useState("all");
   const [shown, setShown] = useState(PAPERS_STEP);
+  // Asked for from a chapter: every set, with nothing else narrowing the theme.
+  useEffect(() => {
+    if (!all) return;
+    setSet("all");
+    setQ("");
+    setPart("all");
+  }, [all]);
   // A new choice starts from the top of its list.
   useEffect(() => setShown(PAPERS_STEP), [set, q, part, theme]);
 

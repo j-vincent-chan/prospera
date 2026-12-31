@@ -43,6 +43,15 @@ const SUBJECT: Record<string, readonly [ci: number, subjects: readonly string[],
   "Tissue injury": [18, ["Inflammation", "Wound responses"], ["Mouse models"], "How tissues respond to damage, and what goes wrong in chronic inflammation."],
 };
 
+/** A plain line on some of the invented subjects, as Atlas writes one for some of the real ones. */
+const SUBJECT_NOTE: Record<string, string> = {
+  "Regulatory T cells": "T cells that calm an immune attack.",
+  "Barrier tissues": "The skin, the gut and the lungs: where the body meets the outside.",
+  "Risk scores": "A number that says how likely a child is to develop the disease.",
+  Regeneration: "Cells growing back after an injury.",
+  "Engineered cells": "Immune cells changed in the laboratory before they are given back.",
+};
+
 /** Where one invented person's papers are about, by theme. He follows cohorts of children in several countries; the others work at the bench. */
 const PLACES: Partial<Record<FixturePersonKey, Record<string, readonly ThemePlace[]>>> = {
   omar: {
@@ -199,12 +208,19 @@ export function fixtureResearch(id: string, opts: { papers?: number | null } = {
   const made = papersOf(who.key);
   const themes = made.themes;
   const papers = opts.papers == null ? made.papers : sized(who.key, made.papers, themes, opts.papers);
+  // What a theme's chapter reads: the papers Atlas would mark as typical of it, a plain line on some of its subjects, and headings that now and then cross into the person's next theme.
+  const chapters = themes.map((t, k) => {
+    const notes = Object.fromEntries(t.subjects.flatMap((s) => (SUBJECT_NOTE[s] ? [[s, SUBJECT_NOTE[s]!] as const] : [])));
+    return { ...t, typical: papers.filter((p) => p.k === k && p.led).slice(0, 2).map((p) => p.pmid), ...(Object.keys(notes).length ? { notes } : {}) };
+  });
+  const headings = Object.fromEntries(papers.map((p, i) => [p.pmid, [...p.tags, ...(p.k >= 0 && themes.length > 1 && i % 3 === 0 ? [themes[(p.k + 1) % themes.length]!.subjects[0]!] : [])]] as const));
   return {
     asOf: FIXTURE_ATLAS_AS_OF,
     profile: { degrees: who.degree, title, department, brief: BRIEF[who.key][0], briefSource: BRIEF[who.key][1], profileUrl: null },
     education: educationOf(who.key, who.degree),
-    themes,
+    themes: chapters,
     papers,
+    headings,
     grants,
     trials,
   };
