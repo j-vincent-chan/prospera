@@ -5,7 +5,7 @@ vi.mock("next/cache", () => ({ unstable_cache: <T,>(fn: T) => fn, revalidatePath
 vi.mock("@/lib/supabase/admin-service", () => ({ createServiceRoleClient: () => ({}) }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: () => ({}) }));
 
-import { choosePhoto, initialsOf, namesLine, profilesPhotoOf, sniffPhoto } from "@/lib/orbit/photos";
+import { choosePhoto, copyPathOf, initialsOf, namesLine, profilesPhotoOf, sniffPhoto } from "@/lib/orbit/photos";
 import { fixturePhoto, loadPagePhotos, loadPhotos } from "@/lib/orbit/photos-load";
 
 describe("which photo a person has", () => {
@@ -57,7 +57,7 @@ describe("the words beside a round picture", () => {
 });
 
 /** A stand-in database: uploaded photos, Profiles addresses, and a signer that can be made to fail. */
-function db(opts: { uploads?: Array<{ investigator_id: string; storage_path: string }> | { error: string }; profiles?: Array<{ investigator_id: string; photo_url: string | null }>; sign?: "fail" }) {
+function db(opts: { uploads?: Array<{ investigator_id: string; storage_path: string }> | { error: string }; profiles?: Array<{ investigator_id: string; photo_url: string | null; photo_path?: string | null }>; sign?: "fail" | string[] }) {
   const signedFor: string[][] = [];
   const client = {
     signedFor,
@@ -77,7 +77,9 @@ function db(opts: { uploads?: Array<{ investigator_id: string; storage_path: str
       from: () => ({
         createSignedUrls: async (paths: string[]) => {
           signedFor.push(paths);
-          return opts.sign === "fail" ? { data: null, error: { message: "no" } } : { data: paths.map((path) => ({ path, signedUrl: `https://files.example/${path}?token=t`, error: null })), error: null };
+          if (opts.sign === "fail") return { data: null, error: { message: "no" } };
+          // A list: the files whose address cannot be made, as when a file is gone.
+          return { data: paths.map((path) => (Array.isArray(opts.sign) && opts.sign.includes(path) ? { path, signedUrl: null, error: "Object not found" } : { path, signedUrl: `https://files.example/${path}?token=t`, error: null })), error: null };
         },
       }),
     },
@@ -102,6 +104,33 @@ describe("reading people's photos", () => {
   it("falls back to Profiles when an uploaded photo's address cannot be made", async () => {
     const d = db({ uploads: [{ investigator_id: "a", storage_path: "a/1.jpg" }], profiles: [{ investigator_id: "a", photo_url: "https://profiles.example/a" }], sign: "fail" });
     expect((await loadPhotos(d as never, ["a"])).get("a")).toEqual({ url: "https://profiles.example/a", source: "profiles" });
+  });
+
+  it("shows a Profiles photo from Prospera's own copy where there is one, and by the link where there is not", async () => {
+    const copy = `a/profiles-${"0".repeat(16)}.jpg`;
+    const d = db({ profiles: [{ investigator_id: "a", photo_url: "https://profiles.example/a", photo_path: copy }, { investigator_id: "b", photo_url: "https://profiles.example/b", photo_path: null }] });
+    expect(Object.fromEntries(await loadPhotos(d as never, ["a", "b"]))).toEqual({ a: { url: `https://files.example/${copy}?token=t`, source: "profiles" }, b: { url: "https://profiles.example/b", source: "profiles" } });
+    expect(d.signedFor).toEqual([[copy]]);
+  });
+
+  it("an uploaded photo still comes before the copy, and both addresses are made in one call", async () => {
+    const copy = `a/profiles-${"0".repeat(16)}.jpg`;
+    const d = db({ uploads: [{ investigator_id: "a", storage_path: "a/1.jpg" }], profiles: [{ investigator_id: "a", photo_url: "https://profiles.example/a", photo_path: copy }] });
+    expect((await loadPhotos(d as never, ["a"])).get("a")).toEqual({ url: "https://files.example/a/1.jpg?token=t", source: "upload" });
+    expect(d.signedFor).toEqual([["a/1.jpg", copy]]);
+  });
+
+  it("goes back to the link when the copy's address cannot be made, and never signs a path that is not the person's own copy", async () => {
+    const copy = `a/profiles-${"0".repeat(16)}.jpg`;
+    const gone = db({ profiles: [{ investigator_id: "a", photo_url: "https://profiles.example/a", photo_path: copy }], sign: [copy] });
+    expect((await loadPhotos(gone as never, ["a"])).get("a")).toEqual({ url: "https://profiles.example/a", source: "profiles" });
+    // Someone else's folder, an uploaded file's name, a path that climbs.
+    const odd = db({ profiles: [{ investigator_id: "a", photo_url: null, photo_path: `b/profiles-${"0".repeat(16)}.jpg` }, { investigator_id: "c", photo_url: null, photo_path: "c/1234567890abcdef.jpg" }, { investigator_id: "d", photo_url: null, photo_path: `d/../a/profiles-${"0".repeat(16)}.jpg` }] });
+    expect((await loadPhotos(odd as never, ["a", "c", "d"])).size).toBe(0);
+    expect(odd.signedFor).toEqual([]);
+    expect(copyPathOf(copy, "a")).toBe(copy);
+    expect(copyPathOf(copy, "")).toBeNull();
+    expect(copyPathOf(`a/profiles-${"0".repeat(16)}.gif`, "a")).toBeNull();
   });
 
   it("reads nothing for nobody", async () => {

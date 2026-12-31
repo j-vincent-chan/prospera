@@ -110,6 +110,17 @@ describe("a Profiles refresh", () => {
     expect(t.investigator_sources![0]!.meta).toMatchObject({ pmids: ["100", "200", "300"], claimed_pmids: ["100"] });
   });
 
+  it("keeps Prospera's own copy of the person's photo, which is recorded on the same record", async () => {
+    const t = tablesOf();
+    const copy = { photo_path: `${ME}/profiles-0123456789abcdef.jpg`, photo_copied_from: "https://researcherprofiles.org/p?NodeID=1", photo_copied_at: "2026-12-31T00:00:00.000Z" };
+    t.investigator_sources = [{ investigator_id: ME, source: "profiles", meta: { name: "Before", photo_url: "https://researcherprofiles.org/p?NodeID=1", ...copy } }];
+    fetchUcsfProfile.mockResolvedValue(profile([listed("100", true)]));
+    expect((await refreshProfilesSource(memoryDb(t), ME)).ok).toBe(true);
+    const meta = t.investigator_sources.find((r) => r.source === "profiles")!.meta as Record<string, unknown>;
+    expect(meta).toMatchObject(copy);
+    expect(meta.name).not.toBe("Before");
+  });
+
   it("leaves papers already verified, and papers someone rejected, exactly as they are", async () => {
     const t = tablesOf([
       { pmid: "300", identity_status: "verified", identity_method: "profiles" },
