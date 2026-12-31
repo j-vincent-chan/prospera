@@ -39,18 +39,18 @@ function YearBars({ card, from, to }: { card: DirectionCard; from: number; to: n
  * share of the papers moved most, and the papers the person led each year.
  * Only counts are said (`buildDirection`).
  */
-export function PersonDirection({ direction }: { direction: DirectionView }) {
+export function PersonDirection({ direction, heading = direction.heading, narrow = false }: { direction: DirectionView; /** The section's name, where the page has its own for it. */ heading?: string; /** In half the page's width: two charts to a row at most. */ narrow?: boolean }) {
   const id = useId();
   const cards = [...direction.themes, direction.led];
   return (
     <section aria-labelledby={id} data-direction className="flex flex-col gap-4">
       <div className="flex flex-col gap-1.5">
         <h2 id={id} className={h2}>
-          {direction.heading}
+          {heading}
         </h2>
         <p className={cn(body, "max-w-[80ch]")}>{direction.line}</p>
       </div>
-      <ul className="grid gap-x-8 gap-y-7 min-[701px]:grid-cols-2 min-[1100px]:grid-cols-4">
+      <ul className={cn("grid gap-x-8 gap-y-7 min-[701px]:grid-cols-2", narrow ? "" : "min-[1100px]:grid-cols-4")}>
         {cards.map((card) => (
           <li key={card.key} data-direction-card={card.key} data-word={card.word ?? undefined} className="flex flex-col gap-2">
             <h3 className="text-[16px] font-semibold leading-[1.35] text-orbit-ink">{card.head}</h3>

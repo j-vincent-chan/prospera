@@ -63,38 +63,118 @@ async function mount(child: ReactElement) {
   ));
   return host;
 }
-const choose = (el: HTMLSelectElement, value: string) =>
-  act(async () => {
-    el.value = value;
-    el.dispatchEvent(new Event("change", { bubbles: true }));
-  });
 const press = (el: Element) => act(async () => void el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
 
 describe("My research", () => {
-  it("lights up the records behind an opportunity, says how many, and leads to it", async () => {
+  it("Overview lights up the records behind an opportunity, says how many, and leads to it", async () => {
     const host = await mount(await open());
     expect(host.querySelectorAll("[data-cited]")).toHaveLength(0);
-    const select = host.querySelector<HTMLSelectElement>("[data-against]")!;
-    await choose(select, select.options[1]!.value);
-    expect(host.querySelectorAll("[data-cited]").length).toBeGreaterThan(0);
-    expect(host.querySelector("[data-against-said]")!.textContent).toMatch(/what connected you with this/);
-    expect(host.querySelector(`a[href="/orbit/me/opportunities/${select.value}"]`)).not.toBeNull();
-    await choose(select, "");
+    expect(host.querySelector("[data-selection]")).toBeNull();
+    const first = host.querySelector<HTMLButtonElement>("[data-opp]")!;
+    const id = first.getAttribute("data-opp")!;
+    await press(first);
+    expect(first.getAttribute("aria-pressed")).toBe("true");
+    const cited = Array.from(host.querySelectorAll("[data-cited]"), (m) => m.getAttribute("data-mark"));
+    expect(cited.length).toBeGreaterThan(0);
+    // The list beside the drawing holds the same records, and no others.
+    expect(Array.from(host.querySelectorAll("[data-row]"), (r) => r.getAttribute("data-row")).sort()).toEqual([...cited].sort());
+    expect(host.querySelector("[data-selection]")!.textContent).toMatch(new RegExp(`Showing only the ${cited.length} records that connected you with`));
+    expect(host.querySelector("[data-said]")!.textContent).toMatch(/Everything else is dimmed/);
+    expect(host.querySelector('[data-fk="open-opp"]')!.getAttribute("href")).toBe(`/orbit/me/opportunities/${id}?from=overview`);
+    // What is chosen is kept in the address, and nowhere else.
+    expect(window.location.search).toBe(`?against=${id}`);
+    await press(host.querySelector('[data-fk="clear"]')!);
     expect(host.querySelectorAll("[data-cited]")).toHaveLength(0);
+    expect(window.location.search).toBe("");
+    expect(host.querySelector("[data-records]")!.getAttribute("data-records")).toBe("current");
   });
 
-  it("Overview is the person, their career and their own words, and the sections are pages in the menu", async () => {
+  it("a mark and its row are one choice: selecting either shows the record's date, their part and its source", async () => {
+    const host = await mount(await open());
+    await press(host.querySelector("[data-opp]")!);
+    const id = host.querySelector("[data-opp]")!.getAttribute("data-opp")!;
+    const key = host.querySelector("[data-cited]")!.getAttribute("data-mark")!;
+    // A mark is a button here: selecting it chooses it, and does not leave the page for its source.
+    const mark = host.querySelector<HTMLElement>(`[data-mark="${key}"]`)!;
+    expect(mark.tagName).toBe("BUTTON");
+    await press(mark);
+    expect(host.querySelector(`[data-mark="${key}"]`)!.getAttribute("aria-pressed")).toBe("true");
+    const row = host.querySelector(`[data-row="${key}"]`)!;
+    expect(row.querySelector("button")!.getAttribute("aria-expanded")).toBe("true");
+    expect(Array.from(row.querySelectorAll("dt"), (d) => d.textContent)).toEqual(["Date", "Your part", "Source"]);
+    expect(row.querySelector("[data-row-detail] a[target=_blank]")!.textContent).toMatch(/PubMed|NIH RePORTER|ClinicalTrials\.gov/);
+    expect(new URLSearchParams(window.location.search).get("rec")).toBe(key);
+    expect(host.querySelector('[data-fk="open-opp"]')!.getAttribute("href")).toBe(`/orbit/me/opportunities/${id}?from=overview&rec=${encodeURIComponent(key)}`);
+    // From the list: the next record, and the mark follows.
+    await press(row.querySelector('[aria-label="Next record"]')!);
+    const next = host.querySelector("[data-picked]")!.getAttribute("data-mark")!;
+    expect(next).not.toBe(key);
+    expect(host.querySelector(`[data-row="${next}"] button`)!.getAttribute("aria-expanded")).toBe("true");
+    // A record that is not behind the opportunity can still be read: it is listed first, and nothing else changes.
+    const other = Array.from(host.querySelectorAll<HTMLElement>("[data-mark]")).find((m) => !m.hasAttribute("data-cited"))!;
+    await press(other);
+    expect(host.querySelector("[data-row]")!.getAttribute("data-row")).toBe(other.getAttribute("data-mark"));
+    expect(host.querySelectorAll("[data-cited]").length).toBeGreaterThan(0);
+  });
+
+  it("an address that names an opportunity and a record opens with both chosen, and the opportunity's way back is that address", async () => {
+    const plain = await mount(await open());
+    await press(plain.querySelector("[data-opp]")!);
+    const id = plain.querySelector("[data-opp]")!.getAttribute("data-opp")!;
+    const key = plain.querySelector("[data-cited]")!.getAttribute("data-mark")!;
+    window.history.replaceState(null, "", `/orbit/me/overview?against=${id}&rec=${encodeURIComponent(key)}`);
+    const host = await mount(await open({ against: id, rec: key }));
+    expect(host.querySelector("[data-opp]")!.getAttribute("aria-pressed")).toBe("true");
+    expect(host.querySelector("[data-picked]")!.getAttribute("data-mark")).toBe(key);
+    // What the address names and the page does not hold is ignored.
+    window.history.replaceState(null, "", "/orbit/me/overview?against=nothing&rec=p:nothing");
+    const stray = await mount(await open({ against: "nothing", rec: "p:nothing" }));
+    expect([stray.querySelector("[data-selection]"), stray.querySelector("[data-picked]")]).toEqual([null, null]);
+    const opportunity = await mount((await OwnPages({ params: { page: ["opportunities", id] }, searchParams: { from: "overview", rec: key } })) as ReactElement);
+    expect(Array.from(opportunity.querySelectorAll("a")).find((a) => a.textContent!.includes("Overview"))!.getAttribute("href")).toBe(`/orbit/me/overview?against=${id}&rec=${encodeURIComponent(key)}`);
+  });
+
+  it("Overview leads with one thing and one action, then their work over time, funding, their question and their own words", async () => {
     const host = await mount(await open());
     expect(host.querySelector('[role="tab"]')).toBeNull();
-    expect(host.querySelector("#me-panel")!.getAttribute("data-tab")).toBe("overview");
-    expect(host.querySelector('[data-header="full"] h1')!.textContent).toContain("Maya Chen");
-    for (const h of ["Is this yours?", "Your career so far", "Where your work is heading", "Background", "Where I’m headed", "How often the brief comes"]) expect(host.textContent, h).toContain(h);
+    expect(host.querySelector('[data-header="overview"] h1')!.textContent).toContain("Maya Chen");
+    expect(host.querySelector("[data-source]")!.textContent).toMatch(/From Atlas.*PubMed.*NIH RePORTER.*ClinicalTrials\.gov.*Updated/);
+    expect(host.querySelector("[data-lead]")!.getAttribute("data-lead")).toBe("opportunity");
+    const act = host.querySelector<HTMLButtonElement>('[data-fk="lead-act"]')!;
+    expect(act.textContent).toMatch(/^Show the \d+ records behind this opportunity$/);
+    await press(act);
+    expect(act.getAttribute("aria-pressed")).toBe("true");
+    expect(host.querySelectorAll("[data-cited]").length).toBeGreaterThan(0);
+    const order = ["Your work over time", "From your grants", "Is this yours?", "How my work has changed", "What I want to explore next"].map((h) => host.textContent!.indexOf(h));
+    expect(order.every((at) => at >= 0)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    // Their own grant apart from the shared program, and the way to that grant on Grants.
+    expect(Array.from(host.querySelectorAll("[data-funding-bar]"), (b) => b.getAttribute("data-funding-bar"))).toEqual(["own", "shared"]);
+    expect(host.querySelector('[data-fk="open-grant"]')!.getAttribute("href")).toMatch(/^\/orbit\/me\/grants#award-/);
+    // No totals, and nothing written for the office.
+    expect(host.querySelector("[data-fact]")).toBeNull();
     expect(host.textContent).not.toMatch(/Prospera’s reading|Why now|Ask first|What to raise/);
   });
 
-  it("a key fact leads to the page it was counted from", async () => {
+  it("background, photo, the brief and what was learned are one press away, and closed until asked for", async () => {
     const host = await mount(await open());
-    expect(Array.from(host.querySelectorAll("[data-fact]"), (a) => [a.getAttribute("data-fact"), a.getAttribute("href")])).toEqual([["papers", "/orbit/me/research"], ["led", "/orbit/me/research"], ["awards", "/orbit/me/grants"], ["runs", "/orbit/me/grants"], ["studies", "/orbit/me/trials"]]);
+    const button = host.querySelector<HTMLButtonElement>('[data-fk="settings"]')!;
+    expect([button.textContent, button.getAttribute("aria-expanded"), host.querySelector("[data-settings]")]).toEqual(["Profile and settings", "false", null]);
+    await press(button);
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    const panel = host.querySelector("[data-settings]")!;
+    for (const h of ["About your work", "Background", "Photo", "How often the brief comes", "What Prospera learned from your answers"]) expect(panel.textContent, h).toContain(h);
+    // The photo itself is changed where it is, beside their name.
+    expect(host.querySelector('[data-header="overview"] button[aria-label="Change your photo"], [data-header="overview"] button[aria-label="Add a photo of yourself"]')).not.toBeNull();
+  });
+
+  it("with too few records to draw, Overview lists them and says what is missing", async () => {
+    const host = await mount(await open({ record: "few" }));
+    expect(host.querySelector("[data-career]")!.getAttribute("data-career")).toBe("list");
+    expect(host.querySelector("[data-opp]")).toBeNull();
+    expect(host.querySelector("[data-funding-note]")!.getAttribute("data-funding-note")).toBe("missing");
+    expect(host.textContent).toMatch(/That is missing, not zero\./);
+    expect(host.textContent).toMatch(/No study is on record for you in ClinicalTrials\.gov/);
   });
 
   it("Grants and Trials are pages of their own, each with its half of the record", async () => {
@@ -245,6 +325,6 @@ describe("My research", () => {
     const host = await mount(await open({ record }));
     expect(host.textContent).toContain(said);
     expect(host.querySelector("[data-career]")).toBeNull();
-    for (const h of ["Where I’m headed", "What Prospera learned from your answers", "How often the brief comes"]) expect(host.textContent).toContain(h);
+    for (const h of ["What I want to explore next", "What Prospera learned from your answers", "How often the brief comes"]) expect(host.textContent).toContain(h);
   });
 });

@@ -168,7 +168,7 @@ const outside = { target: "_blank", rel: "noopener noreferrer" } as const;
  * award or a trial says "Supports" only where the stored answer for a notice
  * in the person's list cites it by number.
  */
-export function PersonFunding({ funding, firstName, you = false, show = "all", edit, after }: { /** The person's own page: each award or study can be corrected in place. */ edit?: { awards?: RowEdit; trials?: RowEdit }; /** Set after each table, inside its section. */ after?: { awards?: ReactNode; trials?: ReactNode }; funding: FundingView; firstName: string; /** The Investigator view sets grants and trials on pages of their own. */ show?: "all" | "grants" | "trials"; /** The page is the person's own: the words speak to them, and `firstName` is not used. */ you?: boolean }) {
+export function PersonFunding({ funding, firstName, you = false, show = "all", edit, after, anchor }: { /** The address of an award's own row on the page, where another page links to one. */ anchor?: (key: string) => string; /** The person's own page: each award or study can be corrected in place. */ edit?: { awards?: RowEdit; trials?: RowEdit }; /** Set after each table, inside its section. */ after?: { awards?: ReactNode; trials?: ReactNode }; funding: FundingView; firstName: string; /** The Investigator view sets grants and trials on pages of their own. */ show?: "all" | "grants" | "trials"; /** The page is the person's own: the words speak to them, and `firstName` is not used. */ you?: boolean }) {
   const { chart, notes, awards, trials } = funding;
   const part = you ? "Your part" : "Their part";
   const lead = you ? "Helped find" : "Supports";
@@ -217,7 +217,7 @@ export function PersonFunding({ funding, firstName, you = false, show = "all", e
             <tbody role="rowgroup" className="max-[900px]:block">
               {awards.rows.map((r) => (
                 <Fragment key={r.key}>
-                <tr role="row" data-award={r.key} className="max-[900px]:block max-[900px]:border-b max-[900px]:border-orbit-rule max-[900px]:py-2.5">
+                <tr role="row" id={anchor?.(r.key)} data-award={r.key} className="scroll-mt-24 max-[900px]:block max-[900px]:border-b max-[900px]:border-orbit-rule max-[900px]:py-2.5">
                   <td role="cell" className={cn(td, "min-[901px]:w-[48%]")}>
                     <span className="flex flex-col gap-0.5">
                       {r.href ? (

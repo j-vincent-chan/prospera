@@ -20,6 +20,9 @@ const rgbOf = (rgb: Rgb | null): string => (rgb ? `rgb(${rgb.join(",")})` : "rgb
 const pct = (v: number): string => `${(v * 100).toFixed(3)}%`;
 
 /** How a bar of each lane is drawn. The lane's name beside it says what it is, so the look is never the only sign. */
+/** The mark that is chosen: a heavier outline than a cited one, so it is told apart without colour. */
+const PICKED = "z-20 outline outline-[3px] outline-offset-2 outline-orbit-ink";
+
 const BAR_LOOK: Record<CareerLaneId, string> = {
   own: "bg-orbit-blue/30 text-orbit-ink",
   programs: "border border-orbit-line text-orbit-text",
@@ -114,7 +117,7 @@ export type CareerWords = {
  * `lit`, the marks named are outlined and everything else is dimmed; with
  * `theme`, the papers of the other themes are dimmed.
  */
-export function CareerDrawing({ career, papers, lit, theme = null, said, words, about }: { career: CareerView; /** A dash's title and the person's part in it are read from here. */ papers: PapersView; lit: ReadonlySet<string> | null; theme?: number | null; /** What is said about the marks that are lit. */ said: string | null; words: CareerWords; /** More to say about the mark that is shown. */ about?: (key: string) => ReactNode }) {
+export function CareerDrawing({ career, papers, lit, theme = null, said, words, about, picked = null, onPick, hint = "Point at a dash or a bar to read it. Select it to open its source." }: { career: CareerView; /** A dash's title and the person's part in it are read from here. */ papers: PapersView; lit: ReadonlySet<string> | null; theme?: number | null; /** What is said about the marks that are lit. */ said: string | null; words: CareerWords; /** More to say about the mark that is shown. */ about?: (key: string) => ReactNode; /** With `onPick`, selecting a mark chooses it and does not open its source: the page shows what it is, and offers the source there. `picked` is the one chosen. */ picked?: string | null; onPick?: (key: string) => void; /** What is said under the drawing while no mark is shown. */ hint?: string }) {
   const box = useRef<HTMLDivElement>(null);
   const touch = useRef(false);
   const [shown, setShown] = useState<number | null>(null);
@@ -144,6 +147,19 @@ export function CareerDrawing({ career, papers, lit, theme = null, said, words, 
     el.scrollLeft = Math.max(0, axis.today.x * el.scrollWidth - el.clientWidth * 0.7);
   }, [axis]);
 
+  // A mark chosen from outside the drawing (the list beside it) is the one read out here, and is brought into view where the drawing scrolls sideways.
+  useEffect(() => {
+    const i = picked != null ? indexOf.get(picked) : undefined;
+    if (i == null) return;
+    setCurrent(i);
+    setShown(i);
+    const el = box.current;
+    const mark = el?.querySelector<HTMLElement>(`[data-i="${i}"]`);
+    if (!el || !mark || el.scrollWidth <= el.clientWidth) return;
+    const left = mark.getBoundingClientRect().left - el.getBoundingClientRect().left + el.scrollLeft;
+    if (left < el.scrollLeft + 24 || left > el.scrollLeft + el.clientWidth - 24) el.scrollLeft = Math.max(0, left - el.clientWidth / 2);
+  }, [picked, indexOf]);
+
   const markAt = (target: EventTarget | null): number | null => {
     const el = target instanceof Element ? target.closest("[data-i]") : null;
     const i = el ? Number(el.getAttribute("data-i")) : NaN;
@@ -167,6 +183,12 @@ export function CareerDrawing({ career, papers, lit, theme = null, said, words, 
   // By touch there is no pointing: the first tap on a mark shows its title, and the second opens it.
   const onClick = (e: MouseEvent) => {
     const i = markAt(e.target);
+    if (i != null && onPick) {
+      setCurrent(i);
+      setShown(i);
+      onPick(marks[i]!.key);
+      return;
+    }
     if (i == null || !touch.current || shown === i) return;
     e.preventDefault();
     setCurrent(i);
@@ -215,9 +237,15 @@ export function CareerDrawing({ career, papers, lit, theme = null, said, words, 
         background: themeColor.get(d.themeK) ?? rgbOf(null),
         opacity: lit ? (cited ? 1 : 0.14) : theme != null && d.themeK !== theme ? 0.14 : d.led ? 1 : 0.42,
       };
-      return <a key={d.key} href={m.href ?? undefined} target="_blank" rel="noopener noreferrer" data-i={i} data-mark={d.key} data-led={d.led || undefined} data-cited={cited || undefined} tabIndex={i === at ? 0 : -1} aria-label={`${m.title}. ${m.meta}.${d.led ? ` ${words.led}` : ""}${cited ? ` ${words.cited}` : ""} Opens in a new tab.`} className={cn("absolute block min-w-[2px] rounded-[1px] focus-visible:z-20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-orbit-ink", cited ? "z-10 outline outline-1 outline-offset-1 outline-orbit-ink" : "")} style={style} />;
+      const chosen = picked === d.key;
+      if (chosen) Object.assign(style, { opacity: 1, height: Math.max(5, size.height) });
+      const label = `${m.title}. ${m.meta}.${d.led ? ` ${words.led}` : ""}${cited ? ` ${words.cited}` : ""}`;
+      const look = cn("absolute block min-w-[2px] rounded-[1px] focus-visible:z-20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-orbit-ink", chosen ? PICKED : cited ? "z-10 outline outline-1 outline-offset-1 outline-orbit-ink" : "");
+      // Where selecting a mark chooses it, the mark is a button, and what is chosen is said as pressed.
+      if (onPick) return <button key={d.key} type="button" data-i={i} data-mark={d.key} data-led={d.led || undefined} data-cited={cited || undefined} data-picked={chosen || undefined} aria-pressed={chosen} tabIndex={i === at ? 0 : -1} aria-label={label} className={cn(look, "cursor-pointer p-0")} style={style} />;
+      return <a key={d.key} href={m.href ?? undefined} target="_blank" rel="noopener noreferrer" data-i={i} data-mark={d.key} data-led={d.led || undefined} data-cited={cited || undefined} tabIndex={i === at ? 0 : -1} aria-label={`${label} Opens in a new tab.`} className={look} style={style} />;
     });
-  }, [axis, career.papers.dashes, indexOf, marks, lit, n, size.pitch, size.height, themeColor, at, words.led, words.cited, theme]);
+  }, [axis, career.papers.dashes, indexOf, marks, lit, n, size.pitch, size.height, themeColor, at, words.led, words.cited, theme, picked, onPick]);
 
   const shownMark = shown != null ? (marks[shown] ?? null) : null;
 
@@ -261,8 +289,9 @@ export function CareerDrawing({ career, papers, lit, theme = null, said, words, 
                     {l.bars.map((b) => {
                       const i = indexOf.get(b.key)!;
                       const cited = lit?.has(b.key) ?? false;
-                      const style: CSSProperties = { left: pct(b.x0 ?? 0), width: `max(6px, ${pct((b.x1 ?? 0) - (b.x0 ?? 0))})`, top: b.at * ROW + 4, height: ROW - 6, opacity: lit && !cited ? 0.22 : 1 };
-                      const look = cn("absolute block overflow-hidden rounded-[4px] [container-type:inline-size] focus-visible:z-20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-orbit-ink", b.gold ? "bg-orbit-gold font-semibold text-orbit-ground" : BAR_LOOK[l.lane.id], cited ? "z-10 outline outline-2 outline-offset-1 outline-orbit-ink" : "");
+                      const chosen = picked === b.key;
+                      const style: CSSProperties = { left: pct(b.x0 ?? 0), width: `max(6px, ${pct((b.x1 ?? 0) - (b.x0 ?? 0))})`, top: b.at * ROW + 4, height: ROW - 6, opacity: lit && !cited && !chosen ? 0.22 : 1 };
+                      const look = cn("absolute block overflow-hidden rounded-[4px] [container-type:inline-size] focus-visible:z-20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-orbit-ink", b.gold ? "bg-orbit-gold font-semibold text-orbit-ground" : BAR_LOOK[l.lane.id], chosen ? PICKED : cited ? "z-10 outline outline-2 outline-offset-1 outline-orbit-ink" : "");
                       const text = (
                         // The label is cut to fit its bar, and left off a bar too short to hold a word. The title shows under the drawing either way.
                         <span aria-hidden="true" className="block truncate px-2 text-[13px] leading-[24px] [@container(max-width:52px)]:hidden">
@@ -270,6 +299,12 @@ export function CareerDrawing({ career, papers, lit, theme = null, said, words, 
                         </span>
                       );
                       const label = `${b.title}. ${b.meta}.${b.gold ? " Ends within a year." : ""}${cited ? ` ${words.cited}` : ""}`;
+                      if (onPick)
+                        return (
+                          <button key={b.key} type="button" data-i={i} data-mark={b.key} data-gold={b.gold || undefined} data-cited={cited || undefined} data-picked={chosen || undefined} aria-pressed={chosen} tabIndex={i === at ? 0 : -1} aria-label={label} className={cn(look, "cursor-pointer p-0 text-left")} style={style}>
+                            {text}
+                          </button>
+                        );
                       return b.href ? (
                         <a key={b.key} href={b.href} target="_blank" rel="noopener noreferrer" data-i={i} data-mark={b.key} data-gold={b.gold || undefined} data-cited={cited || undefined} tabIndex={i === at ? 0 : -1} aria-label={`${label} Opens in a new tab.`} className={look} style={style}>
                           {text}
@@ -287,7 +322,7 @@ export function CareerDrawing({ career, papers, lit, theme = null, said, words, 
 
               <div className={lane} aria-hidden="true">
                 <span className="max-[999px]:hidden" />
-                <div className="relative h-7 border-t border-orbit-rule">
+                <div className="relative h-7 overflow-hidden border-t border-orbit-rule">
                   {axis.ticks
                     .filter((y) => (y - axis.first) / n < 0.96)
                     .map((y) => (
@@ -313,7 +348,7 @@ export function CareerDrawing({ career, papers, lit, theme = null, said, words, 
                 {about?.(shownMark.key)}
               </>
             ) : (
-              <span className="text-orbit-muted">Point at a dash or a bar to read it. Select it to open its source.</span>
+              <span className="text-orbit-muted">{hint}</span>
             )}
           </p>
 

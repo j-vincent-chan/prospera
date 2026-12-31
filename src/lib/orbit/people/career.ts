@@ -226,6 +226,20 @@ function trialSpan(t: TrialRow, today: string): Span | null {
 
 const spanWords = (s: Span): string => (yearOf(s.start) === yearOf(s.end) ? String(yearOf(s.start)) : `${yearOf(s.start)} to ${yearOf(s.end)}`);
 
+/** Pure. The years an award ran, in words: "2023 to August 2027", or "No dates on record". */
+export function awardWhen(g: GrantRow): string {
+  const span = grantSpan(g);
+  const ends = isDay(g.end) ? monthYear(g.end) : null;
+  const from = span ? yearOf(span.start) : null;
+  return from != null && ends ? `${from} to ${ends}` : span ? spanWords(span) : "No dates on record";
+}
+
+/** Pure. The years a study ran, in words: "2021 to 2026", or "No dates on record". */
+export function trialWhen(t: TrialRow, today: string): string {
+  const span = trialSpan(t, today);
+  return span ? spanWords(span) : "No dates on record";
+}
+
 // ---------------------------------------------------------------------------
 // The view
 // ---------------------------------------------------------------------------
@@ -276,9 +290,7 @@ export function buildCareer(input: { research: Pick<ResearchView, "papers" | "re
     const shared = sharedAward(g);
     const span = grantSpan(g);
     const types = awardTypesOf(g.number).join("/");
-    const ends = isDay(g.end) ? monthYear(g.end) : null;
-    const from = span ? yearOf(span.start) : null;
-    const when = from != null && ends ? `${from} to ${ends}` : span ? spanWords(span) : "No dates on record";
+    const when = awardWhen(g);
     raw.push({
       lane: shared ? "programs" : "own",
       key: `g:${g.key}`,
@@ -300,7 +312,7 @@ export function buildCareer(input: { research: Pick<ResearchView, "papers" | "re
       key: `t:${t.nct}`,
       label: t.title,
       title: t.title,
-      meta: [t.nct, span ? spanWords(span) : "No dates on record", trialStatusWord(t.status), t.role].filter(Boolean).join(" · "),
+      meta: [t.nct, trialWhen(t, today), trialStatusWord(t.status), t.role].filter(Boolean).join(" · "),
       href: /^NCT\d+$/i.test(t.nct) ? `https://clinicaltrials.gov/study/${t.nct}` : null,
       span,
       running: t.status != null && ACTIVE_TRIAL.has(t.status),

@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils/cn";
 const rule = "border-t border-orbit-rule";
 
 /** "Where I'm headed": the person's directions, who can see each, and a form to add one. */
-export function DirectionsPart({ token, page, after, className = "mt-12", title = sectionTitle }: { token: string; page: Pick<ResearchPage, "directions" | "office">; after: () => void; className?: string; title?: string }) {
+export function DirectionsPart({ token, page, after, className = "mt-12", title = sectionTitle, heading = "What I want to explore next" }: { token: string; page: Pick<ResearchPage, "directions" | "office">; after: () => void; className?: string; title?: string; /** The section's name on the page. */ heading?: string }) {
   const { pending, write } = useOrbitWrite();
   const [body, setBody] = useState("");
   const [shared, setShared] = useState(false);
@@ -42,7 +42,7 @@ export function DirectionsPart({ token, page, after, className = "mt-12", title 
   return (
     <section aria-labelledby="headed-heading" className={className}>
       <h2 id="headed-heading" className={title}>
-        Where I’m headed
+        {heading}
       </h2>
       <p className="mb-0 mt-1.5 max-w-[760px] text-[14.5px] leading-normal text-orbit-text">
         Your record looks back. This looks forward, in your own words. It never changes how your record is read, and Prospera does not match on it yet: it shows you what is open for each one when you come here.
@@ -76,7 +76,7 @@ export function DirectionsPart({ token, page, after, className = "mt-12", title 
               ))}
             </ul>
           ) : (
-            <p className={cn(rule, "mb-0 mt-3 pt-3 text-[15px] text-orbit-text")}>{looking ? "No direction is shared with the office. Any they keep private are not shown here." : "Nothing yet."}</p>
+            <p className={cn(rule, "mb-0 mt-3 pt-3 text-[15px] text-orbit-text")}>{looking ? "Nothing is shared with the office. Anything they keep private is not shown here." : "Nothing yet."}</p>
           )}
 
           {looking ? null : d.full ? (
@@ -84,7 +84,7 @@ export function DirectionsPart({ token, page, after, className = "mt-12", title 
           ) : (
             <form onSubmit={add} className="mt-4 max-w-[640px]">
               <label htmlFor="direction-body" className="mb-1.5 block text-[15px] text-orbit-ink">
-                Add a direction
+                Add an interest
               </label>
               <input id="direction-body" type="text" value={body} maxLength={DIRECTION_MAX} onChange={(e) => setBody(e.target.value)} autoComplete="off" placeholder="A method, a question, a kind of funding" className={cn(field, "w-full")} />
               <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1">
@@ -93,7 +93,7 @@ export function DirectionsPart({ token, page, after, className = "mt-12", title 
                   Share it with {page.office}
                 </label>
                 <button type="submit" disabled={pending || !body.trim()} className={button}>
-                  Add to Where I’m headed
+                  {shared ? "Add and share" : "Add privately"}
                 </button>
               </div>
               <p className="mb-0 mt-1 text-[13.5px] text-orbit-muted">Private unless you choose to share it.</p>

@@ -28,7 +28,7 @@ import { fixtureStoredDetails } from "@/lib/orbit/fixtures/raise";
 import { fixtureCorrections } from "@/lib/orbit/fixtures/record";
 import { fixtureResearch } from "@/lib/orbit/fixtures/research";
 import { buildInvestigatorPage } from "@/lib/orbit/investigator/model";
-import { buildMeResearch, litWords, type RecordAnswer } from "@/lib/orbit/investigator/me-research";
+import { buildMeResearch, type RecordAnswer } from "@/lib/orbit/investigator/me-research";
 import { isMeTab, ME_TABS } from "@/lib/orbit/investigator/me-tabs";
 import { loadMeRecord } from "@/lib/orbit/investigator/me-research-load";
 import { opportunityPath } from "@/lib/orbit/links/paths";
@@ -85,20 +85,6 @@ describe("the same counts as the office's profile", () => {
     expect(r.background).toEqual({ education: theirs.view.summary.education, worksOn: theirs.view.summary.worksOn });
   });
 
-  it("the key facts are counted from the same record, and each opens the section it came from", () => {
-    const r = mine(maya()).record!;
-    const theirs = office(maya());
-    const counted = theirs.papers.rows.filter((p) => !p.note);
-    const fact = (id: string) => r.facts.find((f) => f.id === id)!;
-    expect([fact("papers").value, fact("led").value]).toEqual([String(counted.length), String(counted.filter((p) => p.led).length)]);
-    expect([fact("awards").value, fact("studies").value]).toEqual([String(theirs.view.grants.rows!.length), String(theirs.view.trials.rows!.length)]);
-    // The one grant of their own ends within a year, so the month is gold, as its bar is.
-    expect([fact("runs").value, fact("runs").gold]).toEqual(["Aug 2027", true]);
-    expect(r.facts.map((f) => f.tab)).toEqual(["research", "research", "grants", "grants", "trials"]);
-    const few = buildMeResearch({ facts: fixtureResearchFacts(), answer: fixtureMeRecord("few") }).record!;
-    expect(few.facts.find((f) => f.id === "awards")!.value).toBe("Not loaded yet");
-  });
-
   it("has the profile's sections without Opportunities, and an address names one", () => {
     expect(ME_TABS).toEqual([["overview", "Overview"], ["research", "Research"], ["grants", "Grants"], ["trials", "Trials"], ["collaborators", "Collaborators"]]);
     expect(["grants", "opportunities", undefined, "record"].map((v) => isMeTab(v))).toEqual([true, false, false, false]);
@@ -109,11 +95,11 @@ describe("read against an opportunity", () => {
   it("lights the records the office's profile lights for the same notice", () => {
     const r = mine(maya()).record!;
     const theirs = office(maya()).career.lit;
-    expect(r.against.length).toBeGreaterThan(1);
-    for (const a of r.against) {
-      expect(r.career.lit[a.id]!.length, a.title).toBeGreaterThan(0);
-      expect(r.career.lit[a.id], a.title).toEqual(theirs[a.id]);
-      expect(a.href).toBe(opportunityPath("me", a.id));
+    expect(r.overview.opps.length).toBeGreaterThan(1);
+    for (const o of r.overview.opps) {
+      expect(o.keys.length, o.title).toBeGreaterThan(0);
+      expect([...o.keys].sort(), o.title).toEqual([...theirs[o.id]!].sort());
+      expect(o.href).toBe(opportunityPath("me", o.id));
     }
   });
 
@@ -122,16 +108,8 @@ describe("read against an opportunity", () => {
     facts.facts.cards[0]!.cited = [];
     const r = buildMeResearch({ facts, answer: fixtureMeRecord() }).record!;
     const onPage = facts.facts.cards.map((c) => c.opportunityId);
-    expect(r.against.every((a) => onPage.includes(a.id))).toBe(true);
-    expect(r.against.map((a) => a.id)).not.toContain(onPage[0]);
-  });
-
-  it("says how many light up, and does not say all where some are not drawn", () => {
-    expect(litWords(3, 3)).toBe("Three records light up. They are what connected you with this.");
-    expect(litWords(1, 1)).toBe("One record lights up. It is what connected you with this.");
-    expect(litWords(3, 2)).toBe("3 records connected you with this. Two are in the drawing.");
-    expect(litWords(1, 0)).toBe("The record that connected you with this is not in the drawing.");
-    expect(litWords(2, 0)).toBe("The 2 records that connected you with this are not in the drawing.");
+    expect(r.overview.opps.every((o) => onPage.includes(o.id))).toBe(true);
+    expect(r.overview.opps.map((o) => o.id)).not.toContain(onPage[0]);
   });
 });
 
@@ -175,7 +153,7 @@ describe("someone with little or nothing on record", () => {
   it("too few to draw is a list, with nothing to read it against, and grants not loaded are not called none", () => {
     const me = buildMeResearch({ facts: fixtureResearchFacts(), answer: fixtureMeRecord("few") });
     expect(me.record!.career.mode).toBe("list");
-    expect(me.record!.against).toEqual([]);
+    expect(me.record!.overview.opps).toEqual([]);
     expect(me.lead).toBe("2 papers.");
     expect(me.record!.career.notes.join(" ")).toContain("not loaded yet for you");
   });
