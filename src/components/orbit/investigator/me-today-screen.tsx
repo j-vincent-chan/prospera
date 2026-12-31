@@ -11,7 +11,7 @@ import type { Card } from "@/lib/orbit/investigator/model";
 import type { MeRow, MeToday } from "@/lib/orbit/investigator/today";
 import { EarlierMessages, WaitingMessages } from "@/components/orbit/talk/me-messages";
 import type { MeTalkRow } from "@/lib/orbit/talk/model";
-import { linkPath, opportunitiesPath, opportunityPath, pursuitPath, pursuitsPath, type MeView } from "@/lib/orbit/links/paths";
+import { investigatorPath, opportunitiesPath, opportunityPath, pursuitPath, pursuitsPath, type MeView } from "@/lib/orbit/links/paths";
 import { keepPlaces } from "@/lib/orbit/today-settle";
 import { headlineOf } from "@/lib/orbit/today-words";
 import { cn } from "@/lib/utils/cn";
@@ -197,7 +197,7 @@ export function MeTodayScreen({ token, page, chart = null, talks = [], talkUnrea
       <nav aria-label="Lists" data-views className="mt-8 flex flex-wrap gap-x-7 border-b border-orbit-line">
         {(
           [
-            ["today", linkPath(token), "Needs you"],
+            ["today", investigatorPath(token, "for-you"), "Needs you"],
             ["all", opportunitiesPath(token), "All opportunities"],
             ["pursuing", pursuitsPath(token), "Pursuing"],
           ] as const

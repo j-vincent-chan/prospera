@@ -27,6 +27,7 @@ import LinkLayout from "@/app/(orbit-public)/i/[token]/layout";
 import Today from "@/app/(orbit-public)/i/[token]/page";
 import Overview from "@/app/(orbit-public)/i/[token]/overview/page";
 import Opportunity from "@/app/(orbit-public)/i/[token]/opportunities/[id]/page";
+import Opportunities from "@/app/(orbit-public)/i/[token]/opportunities/page";
 import { FIXTURE_LINK_TOKEN as TOKEN } from "@/lib/orbit/fixtures/investigator";
 
 const NOTICE = "00000000-0000-4000-8000-000000000101";
@@ -44,10 +45,10 @@ async function draw(path: string, page: Promise<ReactElement>, token = TOKEN): P
 }
 const p = { token: TOKEN };
 const PAGES: Array<[string, string, () => Promise<ReactElement>]> = [
-  ["Today", BASE, () => Today({ params: p, searchParams: { talk: "1", plan: "1" } })],
-  ["All opportunities", BASE, () => Today({ params: p, searchParams: { plan: "1", view: "all" } })],
+  ["Today", `${BASE}/opportunities`, () => Opportunities({ params: p, searchParams: { talk: "1", plan: "1" } })],
+  ["All opportunities", `${BASE}/opportunities`, () => Opportunities({ params: p, searchParams: { plan: "1", view: "all" } })],
   ["one opportunity", `${BASE}/opportunities/${NOTICE}`, () => Opportunity({ params: { ...p, id: NOTICE }, searchParams: { talk: "1" } })],
-  ["Pursuing", BASE, () => Today({ params: p, searchParams: { talk: "1", view: "pursuing" } })],
+  ["Pursuing", `${BASE}/opportunities`, () => Opportunities({ params: p, searchParams: { talk: "1", view: "pursuing" } })],
   ["Overview", `${BASE}/overview`, () => Overview({ params: p })],
 ];
 
@@ -63,7 +64,14 @@ describe("behind a personal link", () => {
   });
 
   it("an answer link from the brief leads to the opportunity with the answer chosen", async () => {
-    await expect(Today({ params: p, searchParams: { o: NOTICE, a: "interested" } })).rejects.toThrow(`REDIRECT ${BASE}/opportunities/${NOTICE}?a=interested`);
+    // The link in the email is the person's own address. It leads to Opportunities, and from there to the opportunity.
+    await expect(Today({ params: p, searchParams: { o: NOTICE, a: "interested" } })).rejects.toThrow(`REDIRECT ${BASE}/opportunities?o=${NOTICE}&a=interested`);
+    await expect(Opportunities({ params: p, searchParams: { o: NOTICE, a: "interested" } })).rejects.toThrow(`REDIRECT ${BASE}/opportunities/${NOTICE}?a=interested`);
+  });
+
+  it("the link itself opens on Overview, and one to a list from when Opportunities was there still finds it", async () => {
+    await expect(Today({ params: p })).rejects.toThrow(`REDIRECT ${BASE}/overview`);
+    await expect(Today({ params: p, searchParams: { view: "pursuing", p: "x" } })).rejects.toThrow(`REDIRECT ${BASE}/opportunities?view=pursuing&p=x`);
   });
 
   it("a link that opens nothing, and a page that is not theirs, say the same", async () => {

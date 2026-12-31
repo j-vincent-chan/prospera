@@ -39,9 +39,17 @@ const found = facts.cards.find((c) => !c.invitation)!.opportunityId;
 const open = (page: string[] | undefined, searchParams: Record<string, string> = {}) => OwnPages({ params: { page }, searchParams });
 /** Follows the brief's link the way a browser does. */
 async function follow(searchParams: Record<string, string>): Promise<ReactElement> {
-  const to = await open(undefined, searchParams).then(() => "", (e: Error) => e.message.replace("REDIRECT ", ""));
-  const url = new URL(to, "https://example.org");
-  return (await open(url.pathname.replace("/orbit/me/", "").split("/"), Object.fromEntries(url.searchParams))) as ReactElement;
+  let page: string[] | undefined;
+  let query = searchParams;
+  // The person's own address leads to Opportunities, and Opportunities to the opportunity's own page.
+  for (let hop = 0; hop < 3; hop += 1) {
+    const to = await open(page, query).then((made) => made as ReactElement, (e: Error) => e.message.replace("REDIRECT ", ""));
+    if (typeof to !== "string") return to;
+    const url = new URL(to, "https://example.org");
+    page = url.pathname.replace("/orbit/me/", "").split("/");
+    query = Object.fromEntries(url.searchParams);
+  }
+  throw new Error("The link never arrived.");
 }
 
 beforeEach(() => {
@@ -92,7 +100,7 @@ describe("an answer link from the brief", () => {
   });
 
   it("naming something that is not this person's opens Today", async () => {
-    expect(isValidElement(await open(undefined, { o: "00000000-0000-4000-8000-0000000000ff", a: "interested" }))).toBe(true);
+    expect(isValidElement(await follow({ o: "00000000-0000-4000-8000-0000000000ff", a: "interested" }))).toBe(true);
   });
 });
 
@@ -106,10 +114,10 @@ describe("the address", () => {
 describe("the way back", () => {
   it("leads to where it was opened from", async () => {
     const back = async (searchParams: Record<string, string>) => (await mount((await open(["opportunities", sent], searchParams)) as ReactElement)).querySelector("article a")!;
-    expect((await back({})).getAttribute("href")).toBe("/orbit/me");
-    expect((await back({ from: "list" })).getAttribute("href")).toBe("/orbit/me?view=all");
-    expect((await back({ from: "pursuits" })).getAttribute("href")).toBe("/orbit/me?view=pursuing");
-    expect((await back({ from: "https://example.org" })).getAttribute("href")).toBe("/orbit/me");
+    expect((await back({})).getAttribute("href")).toBe("/orbit/me/opportunities");
+    expect((await back({ from: "list" })).getAttribute("href")).toBe("/orbit/me/opportunities?view=all");
+    expect((await back({ from: "pursuits" })).getAttribute("href")).toBe("/orbit/me/opportunities?view=pursuing");
+    expect((await back({ from: "https://example.org" })).getAttribute("href")).toBe("/orbit/me/opportunities");
   });
 });
 

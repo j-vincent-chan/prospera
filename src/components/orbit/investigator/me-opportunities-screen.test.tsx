@@ -57,7 +57,7 @@ afterEach(() => vi.unstubAllEnvs());
 async function mount() {
   // The list is the second of Opportunities' three.
   // The chart above the lists is streamed in by the server, which a browser test cannot do. It has tests of its own.
-  const child = cloneElement((await open([], { view: "all" })) as ReactElement, { chart: null });
+  const child = cloneElement((await open(["opportunities"], { view: "all" })) as ReactElement, { chart: null });
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const host = document.createElement("div");
   document.body.appendChild(host);
@@ -95,9 +95,11 @@ async function search(host: Element, words: string) {
 }
 
 describe("the addresses", () => {
-  it("the old addresses of Search and of the list open nothing: both are a list of Opportunities", async () => {
+  it("Search has no address of its own, and the person's own address opens on Overview", async () => {
     await expect(open(["search"])).rejects.toThrow("NOT_FOUND");
-    await expect(open(["opportunities"])).rejects.toThrow("NOT_FOUND");
+    // The person's own address opens on Overview. One that names a list leads to it.
+    await expect(open([])).rejects.toThrow("REDIRECT /orbit/me/overview");
+    await expect(open([], { view: "all" })).rejects.toThrow("REDIRECT /orbit/me/opportunities?view=all");
   });
 });
 

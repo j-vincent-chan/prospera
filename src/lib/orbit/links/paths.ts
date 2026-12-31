@@ -26,10 +26,14 @@ export const viewAsId = (token: string): string | null => (isViewAs(token) ? tok
 /** The address a token opens, or the signed-in person's own pages, or the pages of the person being looked at. */
 export const linkPath = (token: string): string => (token === OWN_ACCOUNT ? OWN_PAGES_HREF : isViewAs(token) ? `/orbit/${token}` : `/i/${token}`);
 
-/** The investigator's pages. "for-you" is Today, at the link's own address. */
+/**
+ * The investigator's pages. "for-you" is Opportunities. The link's own
+ * address opens on Overview (owner's request, 2026-12-30), so Opportunities
+ * has an address of its own, the one its single opportunities sit under.
+ */
 export type InvestigatorNavKey = "for-you" | "overview" | "research" | "grants" | "trials" | "collaborators";
-/** Pure. */
-export const investigatorPath = (token: string, page: InvestigatorNavKey = "for-you"): string => (page === "for-you" ? linkPath(token) : `${linkPath(token)}/${page}`);
+/** Pure. Overview where no page is named: it is where the pages open. */
+export const investigatorPath = (token: string, page: InvestigatorNavKey = "overview"): string => `${linkPath(token)}/${page === "for-you" ? "opportunities" : page}`;
 
 /**
  * The other addresses. Each takes whose pages they are
@@ -48,9 +52,9 @@ export type MeView = (typeof ME_VIEWS)[number];
 /** Pure. The list an address names, or the first. */
 export const meViewOf = (value: string | string[] | undefined): MeView => ME_VIEWS.find((v) => v === value) ?? "today";
 /** Every match, with search. */
-export const opportunitiesPath = (token: string): string => `${linkPath(token)}?${VIEW_PARAM}=all`;
+export const opportunitiesPath = (token: string): string => `${investigatorPath(token, "for-you")}?${VIEW_PARAM}=all`;
 /** What they are pursuing. */
-export const pursuitsPath = (token: string): string => `${linkPath(token)}?${VIEW_PARAM}=pursuing`;
+export const pursuitsPath = (token: string): string => `${investigatorPath(token, "for-you")}?${VIEW_PARAM}=pursuing`;
 /** One opportunity's own page, with an answer chosen on it where a link carries one. It is chosen, never sent. */
 export const opportunityPath = (token: string, id: string, answer?: string | null): string => `${linkPath(token)}/${OPPORTUNITY_PAGES}/${encodeURIComponent(id)}${answer ? `?a=${answer}` : ""}`;
 /** An opportunity opened from that list, so its way back leads there. */

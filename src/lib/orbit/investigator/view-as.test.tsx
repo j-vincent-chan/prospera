@@ -96,7 +96,7 @@ describe("nothing can be changed", () => {
   const token = viewAsToken(MAYA);
 
   it("their address stays with the person", () => {
-    expect(investigatorPath(token)).toBe(`/orbit/as/${MAYA}`);
+    expect(investigatorPath(token)).toBe(`/orbit/as/${MAYA}/overview`);
   });
 
 

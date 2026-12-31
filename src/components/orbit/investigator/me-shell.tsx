@@ -10,7 +10,7 @@ import { OrbitToastProvider } from "@/components/orbit/orbit-toast";
 import { OrbitViewSwitch } from "@/components/orbit/orbit-view-switch";
 import { quiet } from "@/components/orbit/opportunity/styles";
 import { FIXTURES_BANNER } from "@/lib/orbit/fixtures/mode";
-import { isViewAs, linkPath, OWN_ACCOUNT, VIEW_AS_HREF } from "@/lib/orbit/links/paths";
+import { investigatorPath, isViewAs, OWN_ACCOUNT, VIEW_AS_HREF } from "@/lib/orbit/links/paths";
 import { cn } from "@/lib/utils/cn";
 
 /**
@@ -37,9 +37,9 @@ export function MeShell({ fontVariables, fixtures, record, token = OWN_ACCOUNT, 
           ) : null}
           <header className="border-b border-orbit-rule px-orbit-pad">
             <div className="mx-auto flex min-h-[clamp(58px,5.4vw,76px)] max-w-[1380px] items-center gap-x-1.5 min-[901px]:gap-x-[clamp(16px,2.2vw,34px)]">
-              <Link href={linkPath(token)} className="inline-flex min-h-[44px] shrink-0 items-center">
+              <Link href={investigatorPath(token)} className="inline-flex min-h-[44px] shrink-0 items-center">
                 <OrbitLogo />
-                <span className="sr-only">{looking ? "Prospera, their Opportunities" : "Prospera, your Opportunities"}</span>
+                <span className="sr-only">{looking ? "Prospera, their Overview" : "Prospera, your Overview"}</span>
               </Link>
               <Suspense fallback={null}>
                 <MeTopNav />

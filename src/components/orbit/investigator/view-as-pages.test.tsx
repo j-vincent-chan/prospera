@@ -64,7 +64,7 @@ afterEach(() => vi.unstubAllEnvs());
 async function draw(id: string, rest: string[] = [], searchParams: Record<string, string> = {}): Promise<string> {
   // "view=all" names one of Opportunities' lists, which is in the address's query and not its path.
   const view = rest[0]?.startsWith("view=") ? rest[0].slice(5) : null;
-  const parts = view ? [] : rest;
+  const parts = view ? ["opportunities"] : rest;
   world.path = `/orbit/as/${[id, ...parts].join("/")}`;
   return renderToString((await Page({ params: { page: [id, ...parts] }, searchParams: view ? { ...searchParams, view } : searchParams })) as ReactElement).replace(/<!-- -->/g, "");
 }
@@ -88,7 +88,7 @@ describe("every page, in the invented world", () => {
   });
   const ask = { talk: "1", plan: "1", changes: "1", learned: "1" };
 
-  it.each([["Today", []], ["All opportunities", ["view=all"]], ["one opportunity", ["opportunities", FIXTURE_NOTICE]], ["Pursuing", ["view=pursuing"]], ["Overview", ["overview"]], ["Grants", ["grants"]], ["Trials", ["trials"]]] as Array<[string, string[]]>)("%s is read only and stays with the person", async (_n, rest) => {
+  it.each([["Today", ["opportunities"]], ["All opportunities", ["view=all"]], ["one opportunity", ["opportunities", FIXTURE_NOTICE]], ["Pursuing", ["view=pursuing"]], ["Overview", ["overview"]], ["Grants", ["grants"]], ["Trials", ["trials"]]] as Array<[string, string[]]>)("%s is read only and stays with the person", async (_n, rest) => {
     const html = await draw(FIXTURE_MAYA, rest, ask);
     readOnly(html, FIXTURE_MAYA);
     expect(html).not.toContain("There is nothing at this address");
@@ -98,6 +98,10 @@ describe("every page, in the invented world", () => {
     // Someone looking sees the person's changes to their record, and can make or undo none.
     expect(html).not.toMatch(/data-fix=|Add a missing|>Undo</);
     if (rest[0] === "grants") expect(html).toMatch(/data-record-made="fixture-change-1"/);
+  });
+
+  it("opens on the person's Overview", async () => {
+    await expect(draw(FIXTURE_MAYA)).rejects.toThrow(`REDIRECT /orbit/as/${FIXTURE_MAYA}/overview`);
   });
 
   it("My record has no address there any more", async () => {
@@ -118,7 +122,7 @@ describe("what is read, and shown, with things the person keeps private on file"
   };
 
   it("is the same page as with nothing private on file", async () => {
-    for (const rest of [[], ["view=all"], ["opportunities", FOUND], ["opportunities", SENT], ["view=pursuing"], ["overview"], ["research"]]) {
+    for (const rest of [["opportunities"], ["view=all"], ["opportunities", FOUND], ["opportunities", SENT], ["view=pursuing"], ["overview"], ["research"]]) {
       live();
       const before = await draw(MAYA, rest);
       live(PRIVATE);
