@@ -35,7 +35,7 @@ import { MePursuitsScreen } from "@/components/orbit/investigator/me-pursuits-sc
 
 /** Pursuing is the third of Opportunities' three lists. */
 // The chart above the lists is streamed in by the server, which a browser test cannot do. It has tests of its own.
-const open = async (searchParams: Record<string, string> = {}) => cloneElement((await OwnPages({ params: { page: [] }, searchParams: { view: "pursuing", ...searchParams } })) as ReactElement, { chart: null });
+const open = async (searchParams: Record<string, string> = {}) => cloneElement((await OwnPages({ params: { page: ["opportunities"] }, searchParams: { view: "pursuing", ...searchParams } })) as ReactElement, { chart: null });
 beforeEach(() => {
   vi.stubEnv("ORBIT_FIXTURES", "1");
   vi.stubEnv("ORBIT_FIXTURES_INTERFACE", "orbit");
@@ -82,7 +82,7 @@ describe("Pursuits", () => {
   it("says so when there is nothing yet", async () => {
     const host = await mount(<MePursuitsScreen page={{ office: "Research Development", pursuits: [], later: [], backs: false }} />);
     expect(host.textContent).toContain("Nothing yet.");
-    expect(host.querySelector("a")!.getAttribute("href")).toBe("/orbit/me?view=all");
+    expect(host.querySelector("a")!.getAttribute("href")).toBe("/orbit/me/opportunities?view=all");
   });
 
   it("lists what they bookmarked to pursue, says the office sees it, and takes a bookmark off", async () => {

@@ -35,7 +35,7 @@ import { loadMeGrants } from "@/lib/orbit/investigator/time-load";
 import { buildMeToday } from "@/lib/orbit/investigator/today";
 import { loadFactsAs, loadResearchAs, researchWithoutPrivate, withoutPrivate } from "@/lib/orbit/investigator/view-as";
 import type { OpenedPerson } from "@/lib/orbit/links/account";
-import { FROM_LIST, FROM_PURSUITS, isViewAs, meViewOf, OPPORTUNITY_PAGES, opportunityPath, PURSUIT_PARAM, VIEW_PARAM } from "@/lib/orbit/links/paths";
+import { FROM_LIST, FROM_PURSUITS, investigatorPath, isViewAs, meViewOf, OPPORTUNITY_PAGES, opportunityPath, PURSUIT_PARAM, VIEW_PARAM } from "@/lib/orbit/links/paths";
 import type { GrantsAnswer } from "@/lib/orbit/people/atlas-source";
 import { loadRecordFacts } from "@/lib/orbit/record/load";
 import { recordOn } from "@/lib/orbit/record/on";
@@ -136,8 +136,17 @@ export async function mePage(visit: MeVisit, parts: readonly string[], searchPar
     return <MeResearchScreen token={token} page={page} record={recordOn()} tab={tab} connections={connections} coAuthors={coAuthors} editing={editing} photo={await picture} />;
   }
 
-  // Besides the sections there is Opportunities, at the root, and one opportunity's own page. Nothing else has an address.
-  if (name && (name !== OPPORTUNITY_PAGES || !one)) return null;
+  // The person's own address opens on Overview (owner's request, 2026-12-30). An answer link from the brief, and a link to one of Opportunities' lists from when that page was here, lead to Opportunities with what they asked for.
+  if (!name) {
+    const kept = new URLSearchParams();
+    for (const key of ["o", "a", VIEW_PARAM, PURSUIT_PARAM]) {
+      const value = searchParams?.[key];
+      if (typeof value === "string") kept.set(key, value);
+    }
+    redirect(kept.has("o") || kept.has(VIEW_PARAM) ? `${investigatorPath(token, "for-you")}?${kept}` : investigatorPath(token));
+  }
+  // Besides the sections there is Opportunities, and one opportunity's own page under it. Nothing else has an address.
+  if (name !== OPPORTUNITY_PAGES) return null;
   const chosen = typeof searchParams?.a === "string" && isAnswer(searchParams.a) ? searchParams.a : null;
   // Fixtures mode refuses every write, so `?answered=` is how an answered card is looked at there.
   const answered = typeof searchParams?.answered === "string" && isAnswer(searchParams.answered) ? searchParams.answered : null;

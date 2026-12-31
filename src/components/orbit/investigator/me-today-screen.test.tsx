@@ -9,7 +9,7 @@ import { act, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
-const server = vi.hoisted(() => ({ sent: [] as unknown[], marks: [] as unknown[], answer: { ok: true } as unknown, path: "/orbit/me" }));
+const server = vi.hoisted(() => ({ sent: [] as unknown[], marks: [] as unknown[], answer: { ok: true } as unknown, path: "/orbit/me/opportunities" }));
 vi.mock("@/app/actions/orbit-investigator-actions", () => ({ answerCardAction: async (input: unknown) => (server.sent.push(input), server.answer), notMyLinkAction: async () => ({ ok: true }), saveNoticeAction: async (input: unknown) => (server.marks.push(input), { ok: true }) }));
 vi.mock("@/app/actions/orbit-talk-actions", () => ({ sendMessageAction: async () => ({ ok: true }), settleMessageAction: async () => ({ ok: true }), addTaskAction: async () => ({ ok: true }), tickTaskAction: async () => ({ ok: true }), removeTaskAction: async () => ({ ok: true }) }));
 vi.mock("@/app/actions/auth", () => ({ signOut: async () => {} }));
@@ -43,7 +43,7 @@ async function mount(child: ReactElement, record = false) {
     server.sent.length = 0;
     server.marks.length = 0;
     server.answer = { ok: true };
-    server.path = "/orbit/me";
+    server.path = "/orbit/me/opportunities";
   });
   const show = (c: ReactElement) => act(async () => root.render(shell(c, record)));
   await show(child);
@@ -156,11 +156,11 @@ describe("the frame", () => {
   it("has the pages, the way back and what is private, and no My record", async () => {
     const { host } = await mount(<MeTodayScreen token={OWN_ACCOUNT} page={built()} />);
     const nav = host.querySelector('nav[aria-label="Primary"]')!;
-    expect(Array.from(nav.querySelectorAll("a")).map((a) => [a.textContent, a.getAttribute("href"), a.getAttribute("aria-current")])).toEqual([["Overview", "/orbit/me/overview", null], ["Research", "/orbit/me/research", null], ["Grants", "/orbit/me/grants", null], ["Trials", "/orbit/me/trials", null], ["Collaborators", "/orbit/me/collaborators", null], ["Opportunities", "/orbit/me", "page"]]);
+    expect(Array.from(nav.querySelectorAll("a")).map((a) => [a.textContent, a.getAttribute("href"), a.getAttribute("aria-current")])).toEqual([["Overview", "/orbit/me/overview", null], ["Research", "/orbit/me/research", null], ["Grants", "/orbit/me/grants", null], ["Trials", "/orbit/me/trials", null], ["Collaborators", "/orbit/me/collaborators", null], ["Opportunities", "/orbit/me/opportunities", "page"]]);
     // The phone bar has the same six, three under a shorter word that is still read out in full.
     expect(Array.from(host.querySelectorAll('nav[aria-label="Primary, phone"] a')).map((a) => [a.textContent, a.getAttribute("aria-label")])).toEqual([["Overview", null], ["Research", null], ["Grants", null], ["Trials", null], ["People", "Collaborators"], ["Opportunities", null]]);
     // One page, three lists, each an address of its own.
-    expect(Array.from(host.querySelectorAll("[data-views] a")).map((a) => [a.textContent, a.getAttribute("href"), a.getAttribute("aria-current")])).toEqual([["Needs you", "/orbit/me", "page"], ["All opportunities", "/orbit/me?view=all", null], ["Pursuing", "/orbit/me?view=pursuing", null]]);
+    expect(Array.from(host.querySelectorAll("[data-views] a")).map((a) => [a.textContent, a.getAttribute("href"), a.getAttribute("aria-current")])).toEqual([["Needs you", "/orbit/me/opportunities", "page"], ["All opportunities", "/orbit/me/opportunities?view=all", null], ["Pursuing", "/orbit/me/opportunities?view=pursuing", null]]);
     await press(button(host, "More"));
     expect(Array.from(host.querySelectorAll('nav[aria-label="More of Prospera"] a')).map((a) => a.getAttribute("href"))).toEqual(["/orbit"]);
     await press(button(host.querySelector('nav[aria-label="More of Prospera"]')!, "Who sees what"));

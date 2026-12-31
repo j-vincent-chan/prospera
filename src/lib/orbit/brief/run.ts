@@ -26,6 +26,7 @@ import { readCovered, readSettings, readTeamBrief, recordBrief, type StoredSetti
 import { loadInvestigatorFacts } from "@/lib/orbit/investigator/load";
 import type { CardFacts, InvestigatorFacts } from "@/lib/orbit/investigator/model";
 import { createLink, revokeLink } from "@/lib/orbit/links/store";
+import { investigatorPath } from "@/lib/orbit/links/paths";
 import { linkPath } from "@/lib/orbit/links/token";
 import { siteUrl } from "@/lib/team/urls";
 
@@ -122,7 +123,7 @@ export async function sendBriefs(admin: SupabaseClient, input: { teamId: string;
     const link = await createLink(admin, { teamId, investigatorId: l.person.id, createdBy: s.approvedBy, now });
     if (!link.ok) { result.failed += 1; continue; }
     const waitingElsewhere = Math.max(0, facts.cards.filter((c) => (c.invitation ? !c.invitation.answer : !c.own)).length - picked.length);
-    const email = buildBriefEmail(facts, picked, { pageUrl: `${siteUrl()}${linkPath(link.token)}`, cadence: s.cadence, waitingElsewhere });
+    const email = buildBriefEmail(facts, picked, { pageUrl: `${siteUrl()}${linkPath(link.token)}`, openUrl: `${siteUrl()}${investigatorPath(link.token, "for-you")}`, cadence: s.cadence, waitingElsewhere });
     const res = await sendTransactionalTextEmail({ to, subject: email.subject, text: briefText(email), html: renderBriefEmail(email, CID_ASSETS), replyTo: office?.reply_to_email ?? null, fromName: office ? `Prospera at ${office.name}` : "Prospera", attachments: attachments.length ? attachments : undefined });
     // Used up: what went, and what the dry run showed and a private answer kept out. Neither comes back in a later brief.
     const coveredIds = Array.from(new Set([...picked.map((c) => c.opportunityId), ...l.picked.map((c) => c.opportunityId)]));

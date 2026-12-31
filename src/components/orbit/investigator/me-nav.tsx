@@ -8,7 +8,7 @@ import { NotMePanel, type MePerson } from "@/components/orbit/investigator/not-m
 import { WhoSeesPanel } from "@/components/orbit/investigator/who-sees";
 import { OrbitMoreMenu } from "@/components/orbit/orbit-more-menu";
 import { TabBarLinks, TopNavLinks, type NavLink } from "@/components/orbit/orbit-nav";
-import { isViewAs, linkPath, opportunitiesPath, OPPORTUNITY_PAGES, OWN_ACCOUNT, VIEW_AS_HREF, type InvestigatorNavKey } from "@/lib/orbit/links/paths";
+import { investigatorPath, isViewAs, opportunitiesPath, OWN_ACCOUNT, VIEW_AS_HREF, type InvestigatorNavKey } from "@/lib/orbit/links/paths";
 import { ME_TABS } from "@/lib/orbit/investigator/me-tabs";
 import { ORBIT_ROOT } from "@/lib/orbit/paths";
 
@@ -30,10 +30,9 @@ function useLinks(): NavLink[] {
   const path = (usePathname() ?? "").replace(/\/$/, "");
   const keys = [...ME_TABS.map(([id]) => id), "for-you"] as Array<keyof typeof LABEL>;
   // One opportunity's own page is reached from Opportunities, and sits under it.
-  const under = [`${linkPath(token)}/${OPPORTUNITY_PAGES}`];
   return keys.map((id) => {
-    const href = id === "for-you" ? linkPath(token) : `${linkPath(token)}/${id}`;
-    return { id, label: LABEL[id], short: SHORT[id], href, current: path === href || (id === "for-you" && under.some((u) => path === u || path.startsWith(`${u}/`))) };
+    const href = investigatorPath(token, id as InvestigatorNavKey);
+    return { id, label: LABEL[id], short: SHORT[id], href, current: path === href || (id === "for-you" && path.startsWith(`${href}/`)) };
   });
 }
 

@@ -138,7 +138,7 @@ function whyOf(c: CardFacts): string | null {
  * dry run passes a stand-in, because a real address exists only once a link
  * is made for a real send.
  */
-export function buildBriefEmail(facts: InvestigatorFacts, picked: readonly CardFacts[], opts: { pageUrl: string; cadence: Cadence; waitingElsewhere: number }): BriefEmail {
+export function buildBriefEmail(facts: InvestigatorFacts, picked: readonly CardFacts[], opts: { pageUrl: string; /** Where "Open your page" leads: the list this email is drawn from. The person's own address where none is given. */ openUrl?: string; cadence: Cadence; waitingElsewhere: number }): BriefEmail {
   const first = firstOf(facts.person.name);
   const n = picked.length;
   const noun = n === 1 ? "opportunity" : "opportunities";
@@ -167,7 +167,7 @@ export function buildBriefEmail(facts: InvestigatorFacts, picked: readonly CardF
     items,
     more: opts.waitingElsewhere > 0 ? `${countOf(opts.waitingElsewhere, "more is", "more are")} on your page.` : null,
     footer: `${often}Change how often, or stop it, under Overview on your page. Choosing an answer opens your page with that answer picked. Nothing is sent until you press Send there.`,
-    pageUrl: opts.pageUrl,
+    pageUrl: opts.openUrl ?? opts.pageUrl,
   };
 }
 

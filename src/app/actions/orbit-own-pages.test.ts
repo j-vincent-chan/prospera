@@ -85,7 +85,7 @@ describe("what it may do there", () => {
 
 describe("the word in the token's place", () => {
   it("leads to the signed-in pages, and is not a token: /i/me opens nothing", async () => {
-    expect([investigatorPath(OWN_ACCOUNT), investigatorPath(OWN_ACCOUNT, "research")]).toEqual(["/orbit/me", "/orbit/me/research"]);
+    expect([investigatorPath(OWN_ACCOUNT), investigatorPath(OWN_ACCOUNT, "research")]).toEqual(["/orbit/me/overview", "/orbit/me/research"]);
     expect(await openLink(OWN_ACCOUNT)).toBeNull();
   });
 });

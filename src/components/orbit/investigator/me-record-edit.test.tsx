@@ -98,7 +98,7 @@ describe("Grants", () => {
     expect(host.querySelector("[data-record-fix]")).toBeNull();
     expect(host.querySelector("[data-edit-under]")).toBeNull();
     expect(Array.from(host.querySelectorAll("[data-funding-line]")).map((l) => l.getAttribute("data-funding-line"))).toEqual(["renewal", "grant:fixture-award-maya", "grant:fixture-award-maya-2022"]);
-    expect(host.querySelector('[data-record-funding] a[href="/orbit/me"]')!.textContent).toBe("See it on Opportunities");
+    expect(host.querySelector('[data-record-funding] a[href="/orbit/me/opportunities"]')!.textContent).toBe("See it on Opportunities");
     // The studies are corrected on their own page.
     expect(host.querySelector("[data-trial]")).toBeNull();
     expect(host.querySelector('[data-record-edit="grant"]')).not.toBeNull();

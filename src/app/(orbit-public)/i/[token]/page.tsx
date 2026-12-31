@@ -3,7 +3,7 @@ import { linkPage } from "@/components/orbit/investigator/link-page";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
-export const metadata: Metadata = { title: "Opportunities · Prospera", robots: { index: false, follow: false, nocache: true }, referrer: "no-referrer" };
+export const metadata: Metadata = { title: "Prospera", robots: { index: false, follow: false, nocache: true }, referrer: "no-referrer" };
 
 /**
  * /i/<token>: an investigator's own page (spec section 10, plan PR 8).
