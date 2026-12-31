@@ -14,6 +14,7 @@ import { OpportunityMessages } from "@/components/orbit/talk/me-messages";
 import type { MeTalk } from "@/lib/orbit/talk/model";
 import type { Answer, Card } from "@/lib/orbit/investigator/model";
 import type { MeCheck, MeCheckStatus, MeOpportunity } from "@/lib/orbit/investigator/opportunity";
+import { type FROM_OVERVIEW, overviewPath } from "@/lib/orbit/investigator/me-overview";
 import { type FROM_LIST, type FROM_PURSUITS, investigatorPath, opportunitiesPath, pursuitsPath } from "@/lib/orbit/links/paths";
 import { cn } from "@/lib/utils/cn";
 
@@ -184,8 +185,8 @@ function AnswerPanel({ card, token, picked, still = false }: { card: Card; token
   );
 }
 
-export function MeOpportunityScreen({ token, page, picked = null, from = null, talk = null }: { token: string; page: MeOpportunity; /** What they and the office wrote about it. Null where messages are not kept. */ talk?: MeTalk | null; picked?: Answer | null; /** The page it was opened from, where that was not Today. */ from?: typeof FROM_LIST | typeof FROM_PURSUITS | null }) {
-  const back = from === "list" ? { href: opportunitiesPath(token), word: "All opportunities" } : from === "pursuits" ? { href: pursuitsPath(token), word: "Pursuing" } : { href: investigatorPath(token, "for-you"), word: "Opportunities" };
+export function MeOpportunityScreen({ token, page, picked = null, from = null, talk = null, record = null }: { /** Opened from Overview with this record chosen: the way back keeps it chosen. */ record?: string | null; token: string; page: MeOpportunity; /** What they and the office wrote about it. Null where messages are not kept. */ talk?: MeTalk | null; picked?: Answer | null; /** The page it was opened from, where that was not Today. */ from?: typeof FROM_LIST | typeof FROM_PURSUITS | typeof FROM_OVERVIEW | null }) {
+  const back = from === "overview" ? { href: overviewPath(token, page.card.id, record), word: "Overview" } : from === "list" ? { href: opportunitiesPath(token), word: "All opportunities" } : from === "pursuits" ? { href: pursuitsPath(token), word: "Pursuing" } : { href: investigatorPath(token, "for-you"), word: "Opportunities" };
   const { card } = page;
   return (
     <article aria-labelledby="me-title" className="flex flex-col pt-[clamp(10px,1.4vw,20px)]">

@@ -18,6 +18,7 @@ import { FIXTURE_ME, fixtureTalk, fixtureTalkKnown } from "@/lib/orbit/fixtures/
 import { loadInvestigatorFacts, loadSavedNotices } from "@/lib/orbit/investigator/load";
 import { buildMePursuits } from "@/lib/orbit/investigator/me-pursuits";
 import { buildMeRecord, type MeRecord } from "@/lib/orbit/investigator/me-record";
+import { AGAINST_PARAM, FROM_OVERVIEW, RECORD_PARAM } from "@/lib/orbit/investigator/me-overview";
 import { buildMeResearch } from "@/lib/orbit/investigator/me-research";
 import { isMeTab, type MeTab } from "@/lib/orbit/investigator/me-tabs";
 import { loadMeRecord } from "@/lib/orbit/investigator/me-research-load";
@@ -130,10 +131,11 @@ export async function mePage(visit: MeVisit, parts: readonly string[], searchPar
     const editing = kind && source && answer.state === "ready" ? onlyKind(buildMeRecord(source, context.calendar), kind) : null;
     // The map is read only where the page is asked for with its section open, and only for someone who has a record to stand at its centre.
     const connections = tab === "collaborators" && answer.state === "ready" ? await loadOwnConnections(opened?.admin ?? null, opened?.link.investigatorId ?? FIXTURE_ME).catch(() => null) : undefined;
-    const page = buildMeResearch({ facts: looking ? researchWithoutPrivate(facts) : facts, answer, token });
+    const page = buildMeResearch({ facts: looking ? researchWithoutPrivate(facts) : facts, answer, token, fix: recordOn() });
+    const text = (key: string): string | null => { const v = searchParams?.[key]; return typeof v === "string" ? v : null; };
     // Their co-authors are counted from the same papers the page lists, and read with the map.
     const coAuthors = connections !== undefined && page.record ? await loadOwnCoAuthors(opened?.admin ?? null, { name: page.name, today: context.today, papers: page.record.papers.rows.filter((p) => !p.note).map((p) => ({ pmid: p.pmid, year: p.year, led: p.led, theme: p.themeK })) }) : undefined;
-    return <MeResearchScreen token={token} page={page} record={recordOn()} tab={tab} connections={connections} coAuthors={coAuthors} editing={editing} photo={await picture} />;
+    return <MeResearchScreen token={token} page={page} record={recordOn()} tab={tab} connections={connections} coAuthors={coAuthors} editing={editing} photo={await picture} start={{ against: text(AGAINST_PARAM), rec: text(RECORD_PARAM) }} />;
   }
 
   // The person's own address opens on Overview (owner's request, 2026-12-30). An answer link from the brief, and a link to one of Opportunities' lists from when that page was here, lead to Opportunities with what they asked for.
@@ -164,7 +166,7 @@ export async function mePage(visit: MeVisit, parts: readonly string[], searchPar
     const page = buildMeOpportunity({ facts, id: one, detail: detail ? await detail : fixtureNoticeDetail(one), calendar, routing: routingFor(facts, one, context.routing) });
     if (!page) return null;
     const talk = meTalkOf(await talkFor(opened, searchParams?.talk), me, facts, one);
-    return <MeOpportunityScreen key={`${one}:${chosen ?? ""}`} token={token} page={page} picked={chosen} talk={talk} from={searchParams?.from === FROM_LIST ? FROM_LIST : searchParams?.from === FROM_PURSUITS ? FROM_PURSUITS : null} />;
+    return <MeOpportunityScreen key={`${one}:${chosen ?? ""}`} token={token} page={page} picked={chosen} talk={talk} from={searchParams?.from === FROM_LIST ? FROM_LIST : searchParams?.from === FROM_PURSUITS ? FROM_PURSUITS : searchParams?.from === FROM_OVERVIEW ? FROM_OVERVIEW : null} record={typeof searchParams?.[RECORD_PARAM] === "string" ? (searchParams[RECORD_PARAM] as string) : null} />;
   }
 
   // An answer link from the brief, or a link from another page here: the opportunity has a page of its own. The answer is chosen there, and not sent.
