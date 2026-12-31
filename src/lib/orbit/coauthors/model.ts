@@ -9,6 +9,11 @@
  *     here knows who the person behind a name is. Two people who share a
  *     name are counted as one, and one person printed two ways is counted
  *     as two. The page says so.
+ *   - **A first name only changes how a row is written.** PubMed's full
+ *     record of a paper usually gives one. It is shown where the papers
+ *     that give one agree on it, and never where they differ: two first
+ *     names under one family name and initials are two people, and the row
+ *     then keeps the initials rather than name one of them.
  *   - **Only the person's counted papers** are read: the ones Atlas accepts
  *     as theirs. A paper whose author list has not been read is left out and
  *     counted as missing, never guessed.
@@ -23,8 +28,13 @@
  */
 import { buildCoAuthorMap, type CoAuthorMap } from "@/lib/orbit/coauthors/map";
 
-/** The authors of one paper, in its order. `count` is how many the paper lists, whatever was kept. */
-export type PaperAuthors = { authors: readonly string[]; count: number };
+/**
+ * The authors of one paper, in its order. `count` is how many the paper
+ * lists, whatever was kept. `full` is the same people by their full name,
+ * one for each of `authors` and "" where PubMed gives initials only. Left
+ * out or null: the paper's full record has not been read.
+ */
+export type PaperAuthors = { authors: readonly string[]; count: number; full?: readonly string[] | null };
 
 /** What is read of one of the person's own papers. */
 export type OwnPaper = { pmid: string; year: number | null; led: boolean; /** The theme of the person's work it is in, for the map. Left out or negative: none. */ theme?: number | null };
@@ -32,8 +42,10 @@ export type OwnPaper = { pmid: string; year: number | null; led: boolean; /** Th
 export type CoAuthorRow = {
   /** The name without case or accents: one row for each. */
   key: string;
-  /** As PubMed prints it: "Duarte I". */
+  /** The name the page writes: with the first name where the papers agree on one ("Inês Duarte"), and as PubMed prints it where they do not. */
   name: string;
+  /** As PubMed prints it: "Duarte I". It is what tells one row from another. */
+  printed: string;
   papers: number;
   /** "2014 to 2026" · "2021" · null where no paper together has a year. */
   years: string | null;
@@ -70,7 +82,7 @@ export const MAX_ROWS = 300;
 export const ROW_PAPERS = 40;
 const RECENT_YEARS = 2;
 
-export const CO_AUTHOR_CAUTION = "Names are as PubMed prints them: a family name and initials. Two people who share a name are counted as one, and one person printed two ways is counted as two.";
+export const CO_AUTHOR_CAUTION = "People are told apart by the family name and initials PubMed prints: two people who share those are counted as one, and one person printed two ways is counted as two. A first name is shown where the papers that give one agree on it.";
 
 /** "12 papers together, 2014 to 2026 · 3 since 2024". */
 export function togetherLine(row: Pick<CoAuthorRow, "papers" | "years" | "recent">, since: number): string {
@@ -114,7 +126,7 @@ export function buildCoAuthors(input: { /** The person's name, to take them off 
   if (!input.authors) return empty("unread", "The author lists of your papers could not be read just now. Please try again in a little while.");
 
   const self = selfOf(input.name);
-  type Tally = { name: string; rows: Array<{ pmid: string; year: number | null }>; theyLed: number; youLed: number; themes: Map<number, number> };
+  type Tally = { name: string; rows: Array<{ pmid: string; year: number | null }>; theyLed: number; youLed: number; themes: Map<number, number>; /** Each full name the papers give, and on how many. */ full: Map<string, number> };
   const tally = new Map<string, Tally>();
   /** The co-authors on each paper that was read, for the map's lines. */
   const together: string[][] = [];
@@ -133,14 +145,17 @@ export function buildCoAuthors(input: { /** The person's name, to take them off 
     }
     read += 1;
     const whole = listed.authors.length === listed.count;
+    const full = listed.full && listed.full.length === listed.authors.length ? listed.full : null;
     const seen = new Set<string>();
     listed.authors.forEach((printed, at) => {
       const name = printed.replace(/\s+/g, " ").trim();
       const key = plain(name);
       if (!key || seen.has(key) || isSelf(name, self)) return;
       seen.add(key);
-      const t = tally.get(key) ?? { name, rows: [], theyLed: 0, youLed: 0, themes: new Map<number, number>() };
+      const t = tally.get(key) ?? { name, rows: [], theyLed: 0, youLed: 0, themes: new Map<number, number>(), full: new Map<string, number>() };
       t.rows.push({ pmid: paper.pmid, year: paper.year });
+      const given = (full?.[at] ?? "").replace(/\s+/g, " ").trim();
+      if (given) t.full.set(given, (t.full.get(given) ?? 0) + 1);
       if (paper.theme != null && paper.theme >= 0) t.themes.set(paper.theme, (t.themes.get(paper.theme) ?? 0) + 1);
       if (whole && (at === 0 || at === listed.authors.length - 1)) t.theyLed += 1;
       if (paper.led) t.youLed += 1;
@@ -167,7 +182,8 @@ export function buildCoAuthors(input: { /** The person's name, to take them off 
     const [from, to] = [Math.min(...years), Math.max(...years)];
     return {
       key,
-      name: t.name,
+      name: agreedFullName(t.full) ?? t.name,
+      printed: t.name,
       papers: rows.length,
       years: years.length ? (from === to ? String(from) : `${from} to ${to}`) : null,
       recent: rows.filter((r) => (r.year ?? 0) >= since).length,
@@ -176,7 +192,7 @@ export function buildCoAuthors(input: { /** The person's name, to take them off 
       pmids: rows.slice(0, ROW_PAPERS).map((r) => r.pmid),
       pmidsMore: Math.max(0, rows.length - ROW_PAPERS),
     };
-  }).sort((a, b) => b.papers - a.papers || b.recent - a.recent || a.name.localeCompare(b.name));
+  }).sort((a, b) => b.papers - a.papers || b.recent - a.recent || a.printed.localeCompare(b.printed));
 
   const notes: string[] = [];
   if (missing) notes.push(`${count(missing, "paper is", "papers are")} not counted: ${missing === 1 ? "its author list has" : "their author lists have"} not been read yet.`);
@@ -184,7 +200,7 @@ export function buildCoAuthors(input: { /** The person's name, to take them off 
   const line = all.length
     ? `${count(all.length, "person has", "people have")} written with you, across ${read === papers.length ? `your ${count(read, "paper")}` : `${n(read)} of your ${count(papers.length, "paper")}`}.`
     : `No co-author is listed on ${read === 1 ? "the one paper" : `the ${n(read)} papers`} that could be read.`;
-  const map = buildCoAuthorMap({ people: all.map((r) => ({ key: r.key, name: r.name, papers: r.papers, themes: tally.get(r.key)!.themes })), papers: together });
+  const map = buildCoAuthorMap({ people: all.map((r) => ({ key: r.key, name: r.name, printed: r.printed, papers: r.papers, themes: tally.get(r.key)!.themes })), papers: together });
   return { state: "ready", line, notes, since, rows: all.slice(0, MAX_ROWS), more: Math.max(0, all.length - MAX_ROWS), map };
 }
 
@@ -195,4 +211,49 @@ export function authorsFromSummary(record: unknown): { authors: string[]; collec
   const names = (type: string) => listed.flatMap((a) => (typeof a?.name === "string" && a.name.trim() && (a.authtype ?? "Author") === type ? [a.name.replace(/\s+/g, " ").trim().slice(0, 120)] : []));
   const people = names("Author");
   return { authors: people.length > KEEP ? [] : people, collectives: names("CollectiveName").slice(0, 20), count: people.length };
+}
+
+/** A first name written out, not initials: some word of it has two letters or more and is not all capitals ("Maya", "J Michael", "Wei-Ting"; not "M", "MK", "J-P"). */
+const writtenOut = (given: string): boolean => given.split(/\s+/).some((w) => w.replace(/[^\p{L}]/gu, "").length > 1 && w !== w.toUpperCase());
+
+/**
+ * Pure. The full names of a paper's authors, one for each name that was
+ * kept from PubMed's summary and in the same order, from the authors of its
+ * full record. "" where the record gives initials only, or where the two do
+ * not line up: a full name is put beside a kept name only where the family
+ * name and the first initial are the same, so a name is never moved onto
+ * someone else.
+ */
+export function alignFullNames(authors: readonly string[], record: ReadonlyArray<{ lastName: string; foreName: string }>): string[] {
+  let at = 0;
+  return authors.map((printed) => {
+    const want = plain(printed);
+    const { initials } = nameParts(printed);
+    // The two lists are the same people in the same order. A few places of slack cover an entry one of them leaves out.
+    for (let j = at; j < Math.min(record.length, at + 4); j += 1) {
+      const family = plain(record[j]!.lastName);
+      if (!family || !(want === family || want.startsWith(`${family} `))) continue;
+      at = j + 1;
+      const given = record[j]!.foreName.replace(/\b(\p{Lu})\./gu, "$1").replace(/\s+/g, " ").trim();
+      if (!writtenOut(given) || (initials && plain(given).charAt(0) !== initials.charAt(0))) return "";
+      return `${given} ${record[j]!.lastName.replace(/\s+/g, " ").trim()}`.slice(0, 160);
+    }
+    return "";
+  });
+}
+
+/**
+ * Pure. The full name to write for one co-author, from each full name their
+ * papers give and on how many: the one given most often. Null where no
+ * paper gives one, or where the papers give different first names, which is
+ * two people under one family name and initials.
+ */
+export function agreedFullName(forms: ReadonlyMap<string, number>): string | null {
+  const first = (form: string): string => plain(form).split(" ")[0] ?? "";
+  const all = Array.from(forms.keys());
+  if (!all.length) return null;
+  // "J Michael" and "John Michael" agree; "Ming" and "Mei" do not.
+  const agree = (a: string, b: string): boolean => a === b || (a.length === 1 && b.startsWith(a)) || (b.length === 1 && a.startsWith(b));
+  if (!all.every((f) => agree(first(f), first(all[0]!)))) return null;
+  return all.sort((a, b) => forms.get(b)! - forms.get(a)! || b.length - a.length || a.localeCompare(b))[0]!;
 }

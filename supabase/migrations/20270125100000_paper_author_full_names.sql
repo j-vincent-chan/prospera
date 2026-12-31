@@ -1,0 +1,22 @@
+-- Orbit, My research: co-authors by their full name (owner's request,
+-- 2026-12-30).
+--
+-- `paper_authors.authors` holds each author as PubMed's summary prints
+-- them: a family name and initials ("Chen M"). PubMed's full record of the
+-- same paper usually gives the first name too, on papers from 2002 on.
+--
+--   full_names   one entry for each entry of `authors`, in the same order:
+--                the name with its first name ("Maya Chen"), or '' where
+--                PubMed gives initials only. NULL: the full record of this
+--                paper has not been read yet.
+--
+-- People are still told apart by `authors`: this column only changes how a
+-- name is written on the page. Filled by `npm run backfill-paper-authors`,
+-- which asks PubMed by paper number and sends nothing else.
+--
+-- The app works without this: until it is applied and filled, names stay
+-- as they are now.
+--
+-- Undo: ALTER TABLE public.paper_authors DROP COLUMN full_names;
+
+ALTER TABLE public.paper_authors ADD COLUMN IF NOT EXISTS full_names TEXT[];
