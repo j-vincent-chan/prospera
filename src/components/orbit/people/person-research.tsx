@@ -30,7 +30,7 @@ export function PersonResearch({ research, papers, firstName, own, edit }: { /**
   const [theme, setTheme] = useState<number | null>(null);
   const toggle = (k: number) => setTheme((t) => (t === k ? null : k));
   const words = useMemo(() => own ?? profilePaperWords(firstName), [own, firstName]);
-  const chapterWords = useMemo<ChapterWords>(() => (own ? { led: "you led", list: "your list", supports: own.supports } : { led: `${firstName} led`, list: `${firstName}’s list`, supports: words.supports }), [own, firstName, words.supports]);
+  const chapterWords = useMemo<ChapterWords>(() => (own ? { led: "you led", list: "your list", supports: own.supports, unreviewed: "You have not reviewed them." } : { led: `${firstName} led`, list: `${firstName}’s list`, supports: words.supports, unreviewed: `${firstName} has not reviewed them.` }), [own, firstName, words.supports]);
   const row = theme != null ? research.research.rows.find((x) => x.k === theme) : undefined;
   const chapter = theme != null ? research.research.chapters.find((c) => c.k === theme) : undefined;
   // Asked for from a chapter: every paper of its theme in the list below, and the list brought into view.

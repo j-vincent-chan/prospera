@@ -7,10 +7,11 @@ import { hexOf } from "@/lib/orbit/atlas/geometry";
 import { chapterPapers, dishOf, DISH_SIZE, type ChapterPapers, type ThemeChapter as Chapter } from "@/lib/orbit/people/chapters";
 import type { PaperRow, PapersView } from "@/lib/orbit/people/papers";
 import type { ThemeRow } from "@/lib/orbit/people/research";
+import { shortDate } from "@/lib/orbit/dates";
 import { cn } from "@/lib/utils/cn";
 
 /** The words that name the person, or speak to them on their own page. */
-export type ChapterWords = { /** "Maya led", "you led". */ led: string; /** "Maya’s list", "your list". */ list: string; supports: string };
+export type ChapterWords = { /** "Maya led", "you led". */ led: string; /** "Maya’s list", "your list". */ list: string; supports: string; /** "Maya has not reviewed them.", "You have not reviewed them." */ unreviewed: string };
 
 const GROUP_PART = "Named in the study group";
 const h3 = "font-orbit-serif text-[19px] font-[500] leading-[1.3] tracking-[-0.012em] text-orbit-ink";
@@ -27,7 +28,10 @@ const cap = (s: string): string => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
  *   - The picture is the theme's dated papers, the oldest at the centre.
  *   - A sub-theme lights its papers in the picture and lists them.
  *
- * Everything said here is on the record (`lib/orbit/people/chapters.ts`).
+ * Everything said here is on the record (`lib/orbit/people/chapters.ts`),
+ * but for the research questions and the findings: the record holds neither,
+ * so those were written apart, each sentence names the papers it rests on,
+ * and the page says who wrote them (`lib/orbit/people/theme-writeups.ts`).
  * The chapter takes the theme's own colour.
  */
 export function ThemeChapter({ row, chapter, rows, papers, words, onTheme, onAll }: { row: ThemeRow; chapter: Chapter; /** Every theme, for the row at the top and the related themes. */ rows: readonly ThemeRow[]; papers: PapersView; words: ChapterWords; onTheme: (k: number | null) => void; /** Show every paper of this theme in the list below. */ onAll: () => void }) {
@@ -48,6 +52,8 @@ export function ThemeChapter({ row, chapter, rows, papers, words, onTheme, onAll
   const kinds = new Set(dish.dots.map((d) => d.kind));
   const lit = (pmid: string) => chosen == null || (chapter.tags[pmid] ?? []).includes(chosen);
   const cards = chosen != null && open ? shown.all : shown.first;
+  const written = chapter.written;
+  const wrote = written ? `${written.model}${written.on ? `, ${shortDate(written.on)}, ${written.on.slice(0, 4)}` : ""}` : "";
 
   const whyWords: Record<ChapterPapers["why"][number], string> = { behind: `the papers behind the notices in ${words.list}`, typical: "the papers Atlas marks as typical of this theme", led: `the newest ${words.led}` };
   const why = shown.why.map((w) => whyWords[w]).join(", then ");
@@ -167,6 +173,34 @@ export function ThemeChapter({ row, chapter, rows, papers, words, onTheme, onAll
           </div>
         </div>
 
+        {written?.questions.length ? (
+          <div data-chapter-questions className="flex flex-col gap-4">
+            <div className="flex max-w-[76ch] flex-col gap-1.5">
+              <h4 className={h3}>Key research questions</h4>
+              <p className={small}>
+                Written by {wrote}, from the titles and abstracts of this theme’s papers. {words.unreviewed}
+              </p>
+            </div>
+            <ol className="grid gap-x-[clamp(24px,4vw,48px)] gap-y-5 min-[901px]:grid-cols-3">
+              {written.questions.map((q, i) => (
+                <li key={q.text} className="flex flex-col gap-2 border-t border-orbit-rule pt-4">
+                  <span aria-hidden="true" className={cn("font-orbit-mono text-[13px]", tint)}>
+                    {String(i + 1).padStart(2, "0")}
+                  </span>
+                  <p className="font-orbit-serif text-[19px] leading-[1.35] tracking-[-0.012em] text-orbit-ink [text-wrap:pretty]">{q.text}</p>
+                  <p className={small}>
+                    Rests on{" "}
+                    {q.pmids.flatMap((id, n) => {
+                      const r = byId.get(id);
+                      return r ? [<span key={id}>{n ? ", " : ""}<Source row={r} /></span>] : [];
+                    })}
+                  </p>
+                </li>
+              ))}
+            </ol>
+          </div>
+        ) : null}
+
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
             <div className="flex max-w-[76ch] flex-col gap-1.5">
@@ -206,6 +240,37 @@ export function ThemeChapter({ row, chapter, rows, papers, words, onTheme, onAll
           )}
         </div>
 
+        {written?.findings.length ? (
+          <div data-chapter-findings className="flex flex-col gap-4">
+            <div className="flex max-w-[76ch] flex-col gap-1.5">
+              <h4 className={h3}>Key findings</h4>
+              <p className={small}>
+                Each is what one paper {words.led} reported. Written by {wrote}, from that paper’s abstract. {words.unreviewed}
+              </p>
+            </div>
+            <ul aria-label="Key findings" className="grid gap-4 min-[641px]:grid-cols-2 min-[1101px]:grid-cols-3">
+              {written.findings.flatMap((f) => {
+                const r = byId.get(f.pmid);
+                if (!r) return [];
+                return [
+                  <li key={f.pmid} data-chapter-finding={f.pmid} className="flex flex-col gap-2.5 rounded-[10px] border border-orbit-rule border-l-2 border-l-[rgb(var(--chapter))] bg-orbit-panel/60 px-5 pb-4 pt-4">
+                    <p className="font-orbit-serif text-[18px] leading-[1.35] tracking-[-0.01em] text-orbit-ink [text-wrap:pretty]">{f.text}</p>
+                    {f.matters ? (
+                      <p className="text-[14px] leading-[1.5] text-orbit-text">
+                        <span className="text-orbit-muted">Why it matters: </span>
+                        {f.matters}
+                      </p>
+                    ) : null}
+                    <p className={cn(small, "mt-auto pt-1")}>
+                      <Source row={r} />
+                    </p>
+                  </li>,
+                ];
+              })}
+            </ul>
+          </div>
+        ) : null}
+
         {chapter.related.length ? (
           <nav aria-label="Related themes" className="flex flex-col gap-3 border-t border-orbit-rule pt-6">
             <p className={partHead}>Related themes</p>
@@ -231,6 +296,17 @@ export function ThemeChapter({ row, chapter, rows, papers, words, onTheme, onAll
         ) : null}
       </div>
     </section>
+  );
+}
+
+/** A paper named as the source of a sentence: its journal and year, linked to PubMed where it has a number. */
+function Source({ row }: { row: PaperRow }) {
+  const label = [row.journal, row.year ?? "no year"].filter(Boolean).join(" · ");
+  if (!/^\d+$/.test(row.pmid)) return <span title={row.title}>{label}</span>;
+  return (
+    <a href={`https://pubmed.ncbi.nlm.nih.gov/${row.pmid}/`} target="_blank" rel="noopener noreferrer" title={row.title} aria-label={`${label}: ${row.title}`} className={cn("underline decoration-[rgb(var(--chapter)/0.5)] underline-offset-4 hover:decoration-[rgb(var(--chapter))]", tint)}>
+      {label}
+    </a>
   );
 }
 

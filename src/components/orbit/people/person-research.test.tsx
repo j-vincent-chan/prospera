@@ -287,8 +287,6 @@ describe("a theme opened as a chapter", () => {
     expect(lit(section).length).toBe(mine.length);
     // The few papers it starts with are the rule's, in the rule's order.
     expect(cards(section)).toEqual(chapterPapers(chapter, papers.rows, null).first.map((r) => r.pmid));
-    // It says nothing the record does not hold.
-    expect(text(section)).not.toMatch(/research questions|findings/i);
   });
 
   it("keeps every theme one press away, and closes", async () => {
@@ -378,6 +376,45 @@ describe("a theme opened as a chapter", () => {
     expect(status(host)).toBe(`Showing ${Math.min(50, inTheme.length)} of ${inTheme.length} papers in ${row.name}.`);
   });
 
+  it("shows the written questions and findings, each naming its papers, and says who wrote them", async () => {
+    const { host, research, papers } = await show("maya");
+    const chapter = research.research.chapters.find((c) => c.written && c.written.findings.length > 0)!;
+    const written = chapter.written!;
+    await click(listButton(host, chapter.k));
+    const section = chapterOf(host)!;
+    const questions = section.querySelector("[data-chapter-questions]")!;
+    expect(text(questions.querySelector("h4"))).toBe("Key research questions");
+    expect(Array.from(questions.querySelectorAll("ol > li")).map((li) => text(li.querySelector("p")))).toEqual(written.questions.map((q) => q.text));
+    // Who wrote them, from what, and that the person has not looked.
+    expect(text(questions)).toContain(`Written by ${written.model}, Dec 18, 2026, from the titles and abstracts of this theme’s papers. Maya has not reviewed them.`);
+    // Each question links the papers it rests on.
+    const title = (pmid: string) => papers.rows.find((r) => r.pmid === pmid)!.title;
+    expect(Array.from(questions.querySelectorAll("ol > li")).map((li) => Array.from(li.querySelectorAll("[title]")).map((a) => a.getAttribute("title")))).toEqual(written.questions.map((q) => q.pmids.map(title)));
+
+    const findings = section.querySelector("[data-chapter-findings]")!;
+    expect(text(findings)).toContain("Each is what one paper Maya led reported.");
+    expect(Array.from(findings.querySelectorAll("[data-chapter-finding]")).map((li) => li.getAttribute("data-chapter-finding"))).toEqual(written.findings.map((f) => f.pmid));
+    const first = findings.querySelector("[data-chapter-finding]")!;
+    expect(text(first)).toContain(written.findings[0]!.text);
+    expect(text(first)).toContain(`Why it matters: ${written.findings[0]!.matters}`);
+    // They sit where the brief puts them: questions before the papers, findings after.
+    const papersHead = Array.from(section.querySelectorAll("h4")).find((h) => text(h) === "Selected papers")!;
+    expect(questions.compareDocumentPosition(papersHead) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(papersHead.compareDocumentPosition(findings) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("shows neither section for a theme nothing was written for, and questions alone where the person led nothing", async () => {
+    const { host, research } = await show("maya");
+    const none = research.research.chapters.find((c) => !c.written)!;
+    await click(listButton(host, none.k));
+    expect(chapterOf(host)!.querySelector("[data-chapter-questions]")).toBeNull();
+    expect(chapterOf(host)!.querySelector("[data-chapter-findings]")).toBeNull();
+    const only = research.research.chapters.find((c) => c.written && !c.written.findings.length)!;
+    await click(host.querySelector(`[data-chapter-tab="${only.k}"]`));
+    expect(chapterOf(host)!.querySelector("[data-chapter-questions]")).not.toBeNull();
+    expect(chapterOf(host)!.querySelector("[data-chapter-findings]")).toBeNull();
+  });
+
   it("speaks to the person on their own page", async () => {
     const f = facts("maya");
     const own = { first: "Start here", led: "Papers you led", part: "Your part", supports: "Supports your case for", noneFirst: () => "" };
@@ -386,5 +423,7 @@ describe("a theme opened as a chapter", () => {
     await click(listButton(host, row.k));
     expect(text(chapterOf(host))).toContain(`You led ${row.led}.`);
     expect(text(chapterOf(host))).not.toContain("You’s");
+    expect(text(chapterOf(host))).toContain("You have not reviewed them.");
+    expect(text(chapterOf(host))).toContain("Each is what one paper you led reported.");
   });
 });

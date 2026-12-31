@@ -11,6 +11,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { RecordAnswer } from "@/lib/orbit/investigator/me-research";
 import type { PagePerson } from "@/lib/orbit/links/account";
 import { readAtlasRecord } from "@/lib/orbit/people/atlas-source";
+import { readThemeWriteups } from "@/lib/orbit/people/theme-writeups-load";
 import { recordOn } from "@/lib/orbit/record/on";
 import { applyCorrections } from "@/lib/orbit/record/rules";
 import { readTeamCorrections } from "@/lib/orbit/record/store";
@@ -18,9 +19,10 @@ import { readTeamCorrections } from "@/lib/orbit/record/store";
 /** Never rejects: a page without the record still shows the person's own words. */
 export async function loadMeRecord(admin: SupabaseClient, link: PagePerson, today: string): Promise<RecordAnswer> {
   try {
-    const [answer, made] = await Promise.all([readAtlasRecord(admin, link.investigatorId, { alone: true }), recordOn() ? readTeamCorrections(admin, link.teamId, link.investigatorId) : Promise.resolve([])]);
+    const [answer, made, writeups] = await Promise.all([readAtlasRecord(admin, link.investigatorId, { alone: true }), recordOn() ? readTeamCorrections(admin, link.teamId, link.investigatorId) : Promise.resolve([]), readThemeWriteups(admin, link.investigatorId)]);
     if (answer.state !== "ready") return answer;
-    return { state: "ready", record: made.length ? applyCorrections(answer.record, made, { who: null, today }).record : answer.record };
+    const record = { ...answer.record, writeups };
+    return { state: "ready", record: made.length ? applyCorrections(record, made, { who: null, today }).record : record };
   } catch {
     return { state: "unavailable" };
   }
