@@ -4,7 +4,7 @@
  * theme, paper and subject here is invented.
  */
 import { describe, expect, it } from "vitest";
-import { buildChapters, chapterPapers, dishOf, DISH_SIZE } from "@/lib/orbit/people/chapters";
+import { buildChapters, chapterPapers, STRIP_W, yearStrip } from "@/lib/orbit/people/chapters";
 import type { PaperRow } from "@/lib/orbit/people/papers";
 import { CHAPTER_PAPERS, RELATED_MIN_PAPERS, RELATED_SHOWN } from "@/lib/orbit/people/profile-rules";
 import type { ResearchPaper, ResearchRecord, ResearchTheme } from "@/lib/orbit/people/research";
@@ -110,28 +110,61 @@ describe("the papers a chapter shows", () => {
 describe("a chapter's picture", () => {
   const dated = (n: number, from = 2001) => Array.from({ length: n }, (_, i) => ({ pmid: `p${String(i).padStart(3, "0")}`, year: from + Math.floor((i * 25) / n), led: i % 3 === 0, group: i % 3 === 1 }));
 
-  it("puts the oldest paper at the centre and the newest at the rim, inside the square", () => {
+  it("stands every paper over its year, the oldest year on the left, inside the box", () => {
     const papers = dated(120);
-    const dish = dishOf([...papers].reverse());
-    const centre = DISH_SIZE / 2;
-    const reach = dish.dots.map((d) => Math.hypot(d.x - centre, d.y - centre));
-    expect(dish.dots.map((d) => d.pmid)).toEqual(papers.map((p) => p.pmid));
-    expect(reach).toEqual([...reach].sort((a, b) => a - b));
-    expect(Math.max(...reach.map((r, i) => r + dish.dots[i]!.r))).toBeLessThan(centre);
-    expect(dish).toMatchObject({ from: 2001, to: 2025 });
+    const strip = yearStrip([...papers].reverse());
+    expect(strip.dots.map((d) => d.pmid).sort()).toEqual(papers.map((p) => p.pmid));
+    expect(strip).toMatchObject({ from: 2001, to: 2025 });
+    // One column for each year, further right the later the year.
+    const xOf = new Map(papers.map((p) => [p.pmid, p.year] as const));
+    const columns = new Map<number, Set<number>>();
+    for (const d of strip.dots) (columns.get(xOf.get(d.pmid)!) ?? columns.set(xOf.get(d.pmid)!, new Set()).get(xOf.get(d.pmid)!)!).add(d.x);
+    const xs = Array.from(columns.entries()).sort((a, b) => a[0] - b[0]).map(([, set]) => (expect(set.size).toBe(1), Array.from(set)[0]!));
+    expect(xs).toEqual([...xs].sort((a, b) => a - b));
+    expect(new Set(xs).size).toBe(xs.length);
+    for (const d of strip.dots) {
+      expect(d.x - d.r).toBeGreaterThanOrEqual(0);
+      expect(d.x + d.r).toBeLessThanOrEqual(STRIP_W);
+      expect(d.y - d.r).toBeGreaterThanOrEqual(0);
+      expect(d.y + d.r).toBeLessThanOrEqual(strip.base);
+    }
+    expect(strip.h).toBeGreaterThan(strip.base);
   });
 
-  it("draws a led paper larger, marks a study-group paper, and gives fewer papers larger dots", () => {
-    const dish = dishOf(dated(30));
-    expect(dish.dots.slice(0, 3).map((d) => d.kind)).toEqual(["led", "group", "other"]);
-    expect(dish.dots[0]!.r).toBeGreaterThan(dish.dots[1]!.r);
-    expect(dishOf(dated(12)).dots[0]!.r).toBeGreaterThan(dishOf(dated(300)).dots[0]!.r);
+  it("stacks a year's papers without overlap, the ones the person led lowest and the study-group ones highest", () => {
+    const year = [
+      { pmid: "c", year: 2020, led: false, group: true },
+      { pmid: "b", year: 2020, led: false, group: false },
+      { pmid: "a", year: 2020, led: true, group: false },
+      { pmid: "d", year: 2021, led: true, group: false },
+    ];
+    const strip = yearStrip(year);
+    const stack = strip.dots.filter((d) => d.x === strip.dots.find((x) => x.pmid === "a")!.x);
+    expect(stack.map((d) => [d.pmid, d.kind])).toEqual([["a", "led"], ["b", "other"], ["c", "group"]]);
+    // Lowest on the page is the largest y.
+    expect(stack.map((d) => d.y)).toEqual([...stack.map((d) => d.y)].sort((a, b) => b - a));
+    for (let i = 1; i < stack.length; i++) expect(stack[i - 1]!.y - stack[i]!.y).toBeGreaterThanOrEqual(stack[i]!.r * 2);
   });
 
-  it("marks fifth years where there is room, and nothing where there are no dated papers", () => {
-    const years = dishOf(dated(120)).rings.map((g) => g.year);
-    expect(years.length).toBeGreaterThan(0);
-    expect(years.every((y) => y % 5 === 0 && y > 2001 && y < 2025)).toBe(true);
-    expect(dishOf([])).toEqual({ dots: [], rings: [], from: null, to: null });
+  it("packs a full year closer rather than growing past its height, and draws fewer papers larger", () => {
+    const full = yearStrip(Array.from({ length: 90 }, (_, i) => ({ pmid: `f${String(i).padStart(2, "0")}`, year: i < 80 ? 2020 : 2010, led: false, group: false })));
+    expect(full.base).toBeLessThanOrEqual(130);
+    expect(Math.min(...full.dots.map((d) => d.y - d.r))).toBeGreaterThanOrEqual(0);
+    expect(yearStrip(dated(12)).dots[0]!.r).toBeGreaterThan(full.dots[0]!.r);
+  });
+
+  it("marks fifth years, the first and last where there are fewer than two, and nothing where there are no dated papers", () => {
+    const strip = yearStrip(dated(120));
+    expect(strip.ticks.map((t) => t.year)).toEqual([2005, 2010, 2015, 2020, 2025]);
+    expect(strip.ticks.map((t) => t.x)).toEqual([...strip.ticks.map((t) => t.x)].sort((a, b) => a - b));
+    const short = yearStrip([
+      { pmid: "1", year: 2021, led: true, group: false },
+      { pmid: "2", year: 2023, led: false, group: false },
+    ]);
+    expect(short.ticks.map((t) => t.year)).toEqual([2021, 2023]);
+    const one = yearStrip([{ pmid: "1", year: 2022, led: true, group: false }]);
+    expect(one.ticks).toEqual([{ x: STRIP_W / 2, year: 2022 }]);
+    expect(one.dots[0]!.x).toBe(STRIP_W / 2);
+    expect(yearStrip([])).toEqual({ dots: [], ticks: [], base: 0, h: 0, from: null, to: null });
   });
 });

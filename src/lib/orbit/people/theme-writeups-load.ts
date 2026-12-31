@@ -1,5 +1,6 @@
 /**
- * Reads a person's theme write-ups (`theme-writeups.ts`). Server only, and
+ * Reads a person's theme write-ups (`theme-writeups.ts`) and their Research
+ * overview (`research-overview.ts`). Server only, and
  * read only. Tolerant: on a database without the table, or when the read
  * fails, there are simply none, and each chapter shows what the record holds.
  */
@@ -23,5 +24,19 @@ export async function readThemeWriteups(db: SupabaseClient, investigatorId: stri
     return out;
   } catch {
     return {};
+  }
+}
+
+const OVERVIEWS = "research_overviews";
+
+/** The Research overview written for a person (`research-overview.ts`), as stored, to be checked where it is shown (`shownOverview`). Null where there is none, on a database without the table, or when the read fails. */
+export async function readResearchOverview(db: SupabaseClient, investigatorId: string): Promise<unknown> {
+  try {
+    const { data, error } = await db.from(OVERVIEWS).select("model, at, text").eq("investigator_id", investigatorId).limit(1);
+    const row = (data as Array<{ model: string; at: string; text: unknown }> | null)?.[0];
+    if (error || !row || typeof row.text !== "object" || row.text === null) return null;
+    return { ...(row.text as Record<string, unknown>), model: row.model, at: row.at };
+  } catch {
+    return null;
   }
 }

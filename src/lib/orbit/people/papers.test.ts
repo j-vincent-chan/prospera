@@ -20,7 +20,7 @@ const paper = (over: Partial<Paper> & { pmid: string }): Paper => ({ year: 2024,
 const theme = (k: number, name: string, other = false): ResearchView["research"]["rows"][number] => ({ k, name, rgb: [100, 100, 100], other, papers: 1, led: 0, line: "", places: null, strip: [] });
 const research = (papers: Paper[], themes = [theme(0, "Theme one"), theme(1, "Theme two")]): Pick<ResearchView, "papers" | "research"> => ({
   papers: { rows: papers, line: "" },
-  research: { sentence: "", years: [], rows: themes, chapters: [], who: { all: papers.length, led: 0, other: 0 }, alt: "" },
+  research: { overview: null, sentence: "", count: "", years: [], rows: themes, chapters: [], who: { all: papers.length, led: 0, other: 0 }, alt: "" },
 });
 const notice = (n: number, pmids: string[]): ListedNotice => ({ opportunityId: `notice-${n}`, title: `An invented notice number ${n}`, href: `/orbit/opportunities/notice-${n}`, pmids });
 
