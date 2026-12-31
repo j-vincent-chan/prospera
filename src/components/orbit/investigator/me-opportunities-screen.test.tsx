@@ -9,7 +9,7 @@ import { cloneElement, act, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
-const server = vi.hoisted(() => ({ searches: [] as Array<Record<string, unknown>>, sent: [] as unknown[], interested: [] as unknown[], hold: null as null | Promise<void>, pushed: [] as string[], kept: [] as unknown[], dropped: [] as unknown[], alerts: [] as unknown[] }));
+const server = vi.hoisted(() => ({ searches: [] as Array<Record<string, unknown>>, searchesAs: [] as Array<Record<string, unknown>>, sent: [] as unknown[], interested: [] as unknown[], hold: null as null | Promise<void>, pushed: [] as string[], kept: [] as unknown[], dropped: [] as unknown[], alerts: [] as unknown[] }));
 // The map of My research is read on the server, by code a browser test cannot load.
 vi.mock("@/lib/orbit/connections/load", () => ({ loadOwnConnections: async () => null }));
 vi.mock("@/lib/orbit/coauthors/load", () => ({ loadOwnCoAuthors: async () => null }));
@@ -37,7 +37,11 @@ vi.mock("@/app/actions/orbit-investigator-actions", async () => {
     setSearchAlertAction: async (input: unknown) => (server.alerts.push(input), { ok: true }),
   };
 });
-vi.mock("@/app/actions/orbit-search-as-actions", () => ({ searchAsAction: async () => ({ ok: false, error: "not here" }) }));
+vi.mock("@/app/actions/orbit-search-as-actions", async () => {
+  const { fixtureListSearch } = await import("@/lib/orbit/fixtures/investigator");
+  // The search someone looking at a person's pages runs: a read, with nothing of the person's own kept.
+  return { searchAsAction: async (input: { person: string; query: string; quick: []; order: "first"; calendar: "ucsf" }) => (server.searchesAs.push(input), { ok: true, result: fixtureListSearch(input.query, input) }) };
+});
 vi.mock("@/app/actions/auth", () => ({ signOut: async () => {} }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: () => {}, push: (to: string) => void server.pushed.push(to) }),
@@ -52,7 +56,7 @@ vi.mock("next/navigation", () => ({
 
 import OwnPages from "@/app/(orbit-me)/orbit/me/[[...page]]/page";
 import { MeShell } from "@/components/orbit/investigator/me-shell";
-import { interestPath } from "@/lib/orbit/links/paths";
+import { interestPath, viewAsToken } from "@/lib/orbit/links/paths";
 
 const open = (page: string[], searchParams: Record<string, string> = {}) => OwnPages({ params: { page }, searchParams });
 beforeEach(() => {
@@ -67,10 +71,16 @@ const listed = async (view: string, searchParams: Record<string, string> = {}) =
 let go: (view: string) => Promise<void> = async () => {};
 
 /** The list named, or the second of the three with more in its address. */
-async function mount(at: string | Record<string, string> = "all", more: Record<string, string> = {}) {
+/** The same page as someone looking at the person's pages is handed it: their key in place of the person's own, and no saved searches. */
+const lookedAt = (page: ReactElement, as: string): ReactElement => {
+  const own = page as ReactElement<{ token: string; children: ReactElement<{ token: string }> }>;
+  return cloneElement(own, { token: as, searches: null, children: cloneElement(own.props.children, { token: as }) } as never);
+};
+
+async function mount(at: string | Record<string, string> = "all", more: Record<string, string> = {}, as: string | null = null) {
   const view = typeof at === "string" ? at : "all";
   const searchParams = typeof at === "string" ? more : at;
-  const child = await listed(view, searchParams);
+  const child = as ? lookedAt(await listed(view, searchParams), as) : await listed(view, searchParams);
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const host = document.createElement("div");
   document.body.appendChild(host);
@@ -79,13 +89,13 @@ async function mount(at: string | Record<string, string> = "all", more: Record<s
     await act(async () => root.unmount());
     host.remove();
     vi.unstubAllGlobals();
-    server.searches.length = server.sent.length = server.interested.length = server.pushed.length = server.kept.length = server.dropped.length = server.alerts.length = 0;
+    server.searches.length = server.searchesAs.length = server.sent.length = server.interested.length = server.pushed.length = server.kept.length = server.dropped.length = server.alerts.length = 0;
     server.hold = null;
   });
   const draw = (page: ReactElement) =>
     act(async () =>
       root.render(
-        <MeShell fontVariables="font-a" fixtures={false} record={false}>
+        <MeShell fontVariables="font-a" fixtures={false} record={false} {...(as ? { token: as } : {})}>
           {page}
         </MeShell>,
       ),
@@ -199,6 +209,26 @@ describe("searching", () => {
     await press(button(row, /^I’m interested/));
     expect(server.interested).toEqual([{ token: "me", opportunityId: row.getAttribute("data-row") }]);
     expect(row.textContent).toContain("was told");
+  });
+
+  it("someone looking at their pages can search, and is not offered “I'm interested”", async () => {
+    // Saying so is the person's alone. The button was drawn here once, and pressing it was refused as a link "not valid any more".
+    const AS = viewAsToken("00000000-0000-4000-8000-000000000001");
+    const host = await mount("all", {}, AS);
+    const mine = new Set(ids(host));
+    await search(host, "rural");
+    expect(server.searchesAs).toEqual([expect.objectContaining({ person: "00000000-0000-4000-8000-000000000001", query: "rural" })]);
+    expect(server.searches).toEqual([]);
+    const rows = Array.from(host.querySelectorAll("[data-row]")).filter((r) => !mine.has(r.getAttribute("data-row")!) && !r.textContent!.includes("not open yet") && !r.textContent!.includes("The sponsor lists"));
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      await press(button(row, /^Open /));
+      expect(button(row, /^I’m interested/), row.textContent!.slice(0, 60)).toBeUndefined();
+      expect(button(row, /Bookmark/), row.textContent!.slice(0, 60)).toBeUndefined();
+    }
+    expect(host.querySelector('[data-interest-note="theirs"]')!.textContent).toBe("Only they can say they are interested. On their own page a button here tells Fixtures team.");
+    expect(host.querySelector('[data-interest-note="own"]')).toBeNull();
+    expect(server.interested).toEqual([]);
   });
 });
 
