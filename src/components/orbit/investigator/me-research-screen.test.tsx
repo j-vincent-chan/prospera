@@ -147,7 +147,9 @@ describe("My research", () => {
     const host = await mount(await open());
     expect(host.querySelector('[role="tab"]')).toBeNull();
     expect(host.querySelector('[data-header="overview"] h1')!.textContent).toContain("Maya Chen");
-    expect(host.querySelector("[data-source]")!.textContent).toMatch(/gathered by Atlas from PubMed, NIH RePORTER and ClinicalTrials\.gov\. Updated/);
+    // Where the record is from is no longer said beside the name; it waits in the panel the button opens.
+    expect(host.querySelector("[data-source]")).toBeNull();
+    expect(host.querySelector('[data-header="overview"]')!.nextElementSibling!.getAttribute("data-fk")).toBe("settings");
     expect(host.querySelector("[data-lead]")!.getAttribute("data-lead")).toBe("opportunity");
     const act = host.querySelector<HTMLButtonElement>('[data-fk="lead-act"]')!;
     expect(act.textContent).toMatch(/^Show the \d+ records behind this opportunity$/);
@@ -186,11 +188,12 @@ describe("My research", () => {
   it("background, photo, the brief and what was learned are one press away, and closed until asked for", async () => {
     const host = await mount(await open());
     const button = host.querySelector<HTMLButtonElement>('[data-fk="settings"]')!;
-    expect([button.textContent, button.getAttribute("aria-expanded"), host.querySelector("[data-settings]")]).toEqual(["Profile and settings", "false", null]);
+    expect([button.textContent, button.getAttribute("aria-expanded"), host.querySelector("[data-settings]")]).toEqual(["Background and settings", "false", null]);
     await press(button);
     expect(button.getAttribute("aria-expanded")).toBe("true");
     const panel = host.querySelector("[data-settings]")!;
     for (const h of ["About your work", "Background", "Photo", "How often the brief comes", "What Prospera learned from your answers"]) expect(panel.textContent, h).toContain(h);
+    expect(panel.querySelector("[data-source]")!.textContent).toMatch(/^Your record is gathered by Atlas from PubMed, NIH RePORTER and ClinicalTrials\.gov\. Updated/);
     // The photo itself is changed where it is, beside their name.
     expect(host.querySelector('[data-header="overview"] button[aria-label="Change your photo"], [data-header="overview"] button[aria-label="Add a photo of yourself"]')).not.toBeNull();
   });

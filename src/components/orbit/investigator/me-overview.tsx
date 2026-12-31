@@ -238,12 +238,12 @@ export function MeOverviewScreen({ token, page, record, fix, photo, ring, start 
 
   return (
     <div ref={root} className="flex flex-col" data-record="ready" data-overview>
-      {/* Who they are, and where the record is from. Compact: the page is about their work. */}
-      <header className="flex flex-wrap items-center gap-x-[18px] gap-y-3 pt-4">
+      {/* Who they are, with their background one press away beside the name (owner's request, 2026-12-31). Compact: the page is about their work. */}
+      <header className="flex flex-wrap items-center gap-x-6 gap-y-3 pt-4">
         {/* The photo is theirs to change with one press, as it has been (owner's request, 2026-12-30). */}
-        <div data-header="overview" className="flex min-w-0 flex-[999_1_260px] items-center gap-x-[18px]">
+        <div data-header="overview" className="flex min-w-0 items-center gap-x-[18px]">
           <MePhoto token={token} photo={photo} ring={ring} size={58} edit={!looking} />
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0">
             <h1 className="m-0 font-orbit-serif text-[clamp(26px,3vw,31px)] font-[500] leading-[1.2] tracking-[-0.01em] text-orbit-ink">
               {page.name}
               {record.who.degrees ? `, ${record.who.degrees}` : ""}
@@ -261,16 +261,13 @@ export function MeOverviewScreen({ token, page, record, fix, photo, ring, start 
             ) : null}
           </div>
         </div>
-        <p data-source className="m-0 max-w-[420px] flex-[1_1_300px] text-[13px] leading-[1.45] text-orbit-muted min-[761px]:text-right">
-          Your record is gathered by Atlas from PubMed, NIH RePORTER and ClinicalTrials.gov.{page.asOf ? ` Updated ${page.asOf}.` : ""}
-        </p>
         <button type="button" aria-expanded={settings} aria-controls="me-settings" data-fk="settings" onClick={() => setSettings((v) => !v)} className={pillQuiet}>
-          {looking ? "Profile" : "Profile and settings"}
+          {looking ? "Background" : "Background and settings"}
         </button>
       </header>
 
       {settings ? (
-        <section id="me-settings" aria-label={looking ? "Profile" : "Profile and settings"} data-settings className="mt-[18px] grid gap-x-12 gap-y-9 rounded-[12px] border border-orbit-line/80 bg-orbit-panel/60 p-[clamp(16px,2.4vw,24px)] motion-safe:animate-orbit-in min-[1001px]:grid-cols-2">
+        <section id="me-settings" aria-label={looking ? "Background" : "Background and settings"} data-settings className="mt-[18px] grid gap-x-12 gap-y-9 rounded-[12px] border border-orbit-line/80 bg-orbit-panel/60 p-[clamp(16px,2.4vw,24px)] motion-safe:animate-orbit-in min-[1001px]:grid-cols-2">
           <div className="flex min-w-0 flex-col gap-5">
             {record.who.brief ? (
               <div data-brief className="flex flex-col gap-1">
@@ -280,6 +277,10 @@ export function MeOverviewScreen({ token, page, record, fix, photo, ring, start 
               </div>
             ) : null}
             <PersonBackground research={{ summary: record.background }} />
+            {/* Where the record is from, kept here now that the line beside the name is gone. */}
+            <p data-source className={note}>
+              {looking ? "This record" : "Your record"} is gathered by Atlas from PubMed, NIH RePORTER and ClinicalTrials.gov.{page.asOf ? ` Updated ${page.asOf}.` : ""}
+            </p>
           </div>
           <div className="flex min-w-0 flex-col gap-9">
             <div className="flex flex-col gap-1.5">
