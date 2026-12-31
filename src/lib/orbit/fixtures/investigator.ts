@@ -9,7 +9,7 @@
  * valid, so both can be looked at.
  */
 import { FIXTURE_NOTICES, FIXTURE_PEOPLE, FIXTURE_TEAM, FIXTURE_TODAY, FIXTURE_VIEWER, type FixturePersonKey } from "@/lib/orbit/fixtures/data";
-import { fixtureCatalog } from "@/lib/orbit/fixtures/catalog";
+import { FIXTURE_EXTRAS, fixtureCatalog } from "@/lib/orbit/fixtures/catalog";
 import { fixturePageFacts } from "@/lib/orbit/fixtures/opportunity";
 import { fixtureStoredDetails } from "@/lib/orbit/fixtures/raise";
 import { fixtureCorrections } from "@/lib/orbit/fixtures/record";
@@ -20,6 +20,7 @@ import { applyCorrections } from "@/lib/orbit/record/rules";
 import type { RecordAnswer } from "@/lib/orbit/investigator/me-research";
 import type { ResearchFacts } from "@/lib/orbit/investigator/research";
 import type { HolidayCalendar } from "@/lib/orbit/dates";
+import { generalNotices } from "@/lib/orbit/investigator/general";
 import type { Order, Quick } from "@/lib/orbit/investigator/opp-order";
 import { NO_PLAN, savedIds, type MePlan, type NoticeNote } from "@/lib/orbit/investigator/plan";
 import { searchMyOpportunities, type OppSearch, type SavedNotice } from "@/lib/orbit/investigator/opportunities";
@@ -139,6 +140,11 @@ export function fixturePlanned(facts: InvestigatorFacts, plan: MePlan): Investig
 export function fixtureSaved(plan: MePlan): SavedNotice[] {
   const { notices, limited } = fixtureCatalog();
   return savedIds(plan).flatMap((id) => { const notice = notices.find((n) => n.id === id); return notice ? [{ notice, noticeUrl: null, limited: limited.has(id) }] : []; });
+}
+
+/** NIH's general announcements on the invented day, as `loadGeneralNotices` gives the real ones. */
+export function fixtureGeneral(today: string): SavedNotice[] {
+  return generalNotices(FIXTURE_EXTRAS.parents, today).map((notice) => ({ notice, noticeUrl: null, limited: false }));
 }
 
 /** The invented notice's own text, as `loadNoticeDetail` gives a real one. */

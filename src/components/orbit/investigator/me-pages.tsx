@@ -19,9 +19,10 @@ import { loadOwnConnections } from "@/lib/orbit/connections/load";
 import type { PersonPhoto } from "@/lib/orbit/photos";
 import { loadPagePhotos, loadPhotos } from "@/lib/orbit/photos-load";
 import type { RoutingRule } from "@/lib/funding-opportunities/receipt-cycles";
-import { fixtureGrants, fixtureInvestigatorFacts, fixtureMeRecord, fixtureNoticeDetail, fixturePlan, fixturePlanned, fixturePursuitFacts, fixtureResearchFacts, fixtureSaved } from "@/lib/orbit/fixtures/investigator";
+import { fixtureGrants, fixtureInvestigatorFacts, fixtureMeRecord, fixtureNoticeDetail, fixturePlan, fixturePlanned, fixturePursuitFacts, fixtureResearchFacts, fixtureGeneral, fixtureSaved } from "@/lib/orbit/fixtures/investigator";
 import { fixtureRecordFacts } from "@/lib/orbit/fixtures/record";
 import { FIXTURE_ME, fixtureTalk, fixtureTalkKnown } from "@/lib/orbit/fixtures/talk";
+import { loadGeneralNotices } from "@/lib/orbit/investigator/general-load";
 import { loadInvestigatorFacts, loadSavedNotices } from "@/lib/orbit/investigator/load";
 import { buildMePursuits } from "@/lib/orbit/investigator/me-pursuits";
 import { buildMeRecord, type MeRecord } from "@/lib/orbit/investigator/me-record";
@@ -198,7 +199,9 @@ export async function mePage(visit: MeVisit, parts: readonly string[], searchPar
   let list: ReactNode = null;
   // What they bookmarked, as the catalog has it now. Null where bookmarks are not kept for them.
   const saved = view === "today" || plan.state !== "ready" || plan.noBookmarks ? null : opened ? await loadSavedNotices(opened.admin, savedIds(plan), context.today) : fixtureSaved(plan);
-  const listed = view === "today" ? null : buildMeOpportunities(facts, calendar, saved);
+  // NIH's general announcements, for the list of them under All opportunities (owner's request, 2026-12-31). The same for everyone, so someone looking sees them too.
+  const general = view !== "all" ? null : opened ? await loadGeneralNotices(opened.admin, context.today) : fixtureGeneral(context.today);
+  const listed = view === "today" ? null : buildMeOpportunities(facts, calendar, saved, general);
   if (view === "all") {
     // Opened from one of their own interests: the list starts on what is open for its words. Someone looking at their pages runs no search for them.
     const interest = searchParams?.[INTEREST_PARAM];
