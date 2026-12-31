@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { lazy, Suspense, useMemo, useState } from "react";
 import { OwnConnections } from "@/components/orbit/investigator/me-connections";
+import { MePhoto } from "@/components/orbit/investigator/me-photo";
 import { RecordEditor } from "@/components/orbit/investigator/me-record-edit";
 import { BriefCadence } from "@/components/orbit/investigator/brief-cadence";
 import { DirectionsPart, LearnedPart } from "@/components/orbit/investigator/research-parts";
@@ -21,6 +22,7 @@ import type { MeRecord } from "@/lib/orbit/investigator/me-record";
 import type { MeFact, MeResearch } from "@/lib/orbit/investigator/me-research";
 import { ME_TABS, type MeTab } from "@/lib/orbit/investigator/me-tabs";
 import { investigatorPath, isViewAs } from "@/lib/orbit/links/paths";
+import type { PersonPhoto } from "@/lib/orbit/photos";
 import { cn } from "@/lib/utils/cn";
 
 /**
@@ -161,8 +163,9 @@ function Career({ page, record, fix }: { page: MeResearch; record: Rec; /** Wher
  * `record` is true where a person can correct their record here (`record/on.ts`); the line about a wrong record then says where.
  * `editing` is what the open section's records are corrected from: their papers under Research, grants under Grants, studies under Trials. Null on the other sections, and where correcting is not on.
  * `connections` is what the map is drawn from: undefined until the page is asked for with that section open, and null where it could not be read.
+ * `photo` is the person's picture beside their name: null where they have none, and the drawing of their themes stands in. On Overview it is theirs to change.
  */
-export function MeResearchScreen({ token, page, record = false, tab = "overview", connections, coAuthors, editing = null }: { editing?: MeRecord | null; token: string; page: MeResearch; record?: boolean; tab?: MeTab; coAuthors?: CoAuthorsView; connections?: PersonConnections | null }) {
+export function MeResearchScreen({ token, page, record = false, tab = "overview", connections, coAuthors, editing = null, photo = null }: { photo?: PersonPhoto | null; editing?: MeRecord | null; token: string; page: MeResearch; record?: boolean; tab?: MeTab; coAuthors?: CoAuthorsView; connections?: PersonConnections | null }) {
   const router = useRouter();
   const after = () => router.refresh();
   const r = page.record;
@@ -209,7 +212,7 @@ export function MeResearchScreen({ token, page, record = false, tab = "overview"
       <p className={cn(overline, "pt-[clamp(18px,2.4vw,34px)] text-orbit-blue")}>{word}</p>
       {overview ? (
         <header data-header="full" className="flex flex-col gap-x-8 gap-y-4 pb-1 pt-3 min-[701px]:flex-row min-[701px]:items-start">
-          <span aria-hidden="true" data-glyph className="mt-1 h-[88px] w-[88px] flex-none rounded-full" style={{ background: ring ?? undefined }} />
+          <MePhoto token={token} photo={photo} ring={ring} size={88} edit={!isViewAs(token)} className="mt-1" />
           <div className="flex min-w-0 flex-1 flex-col gap-3">
             <h1 className="text-balance font-orbit-serif text-orbit-h1 font-[450] text-orbit-ink">{name}</h1>
             {r.who.roleLine || r.who.profileUrl ? (
@@ -234,7 +237,7 @@ export function MeResearchScreen({ token, page, record = false, tab = "overview"
         </header>
       ) : (
         <header data-header="compact" className="flex items-start gap-4 pb-1 pt-3">
-          <span aria-hidden="true" data-glyph className="mt-1 h-11 w-11 flex-none rounded-full" style={{ background: ring ?? undefined }} />
+          <MePhoto token={token} photo={photo} ring={ring} size={44} className="mt-1" />
           <div className="flex min-w-0 flex-col gap-1">
             <h1 className="font-orbit-serif text-[clamp(22px,2.6vw,27px)] font-[450] leading-[1.2] text-orbit-ink">{name}</h1>
             {r.who.roleLine ? <p className="text-[14px] text-orbit-muted">{r.who.roleLine}</p> : null}
