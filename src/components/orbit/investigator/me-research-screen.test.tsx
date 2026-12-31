@@ -100,6 +100,21 @@ describe("My research", () => {
     expect(host.querySelector("[data-records]")!.getAttribute("data-records")).toBe("current");
   });
 
+  it("Overview draws the work first: the opportunities to read it against, and what is showing, come under the drawing", async () => {
+    const host = await mount(await open());
+    const after = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const mark = host.querySelector("[data-mark]")!;
+    const first = host.querySelector("[data-opp]")!;
+    expect(after(mark, first)).toBe(true);
+    // The list of records stays beside the drawing, after both.
+    expect(after(first, host.querySelector("[data-records]")!)).toBe(true);
+    await press(first);
+    // What is showing is said under the opportunity just pressed, so nothing above it moves.
+    expect(after(first, host.querySelector("[data-selection]")!)).toBe(true);
+    expect(after(Array.from(host.querySelectorAll("[data-mark]")).pop()!, host.querySelector("[data-selection]")!)).toBe(true);
+    await press(host.querySelector('[data-fk="clear"]')!);
+  });
+
   it("a mark and its row are one choice: selecting either shows the record's date, their part and its source", async () => {
     const host = await mount(await open());
     await press(host.querySelector("[data-opp]")!);
