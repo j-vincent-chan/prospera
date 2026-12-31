@@ -238,18 +238,19 @@ export function MeOverviewScreen({ token, page, record, fix, photo, ring, start 
 
   return (
     <div ref={root} className="flex flex-col" data-record="ready" data-overview>
-      {/* Who they are, with their background one press away beside the name (owner's request, 2026-12-31). Compact: the page is about their work. */}
+      {/* Who they are, with their background one press away at the right edge. Compact: the page is about their work. */}
       <header className="flex flex-wrap items-center gap-x-6 gap-y-3 pt-4">
         {/* The photo is theirs to change with one press, as it has been (owner's request, 2026-12-30). */}
         <div data-header="overview" className="flex min-w-0 items-center gap-x-[18px]">
-          <MePhoto token={token} photo={photo} ring={ring} size={58} edit={!looking} />
+          <MePhoto token={token} photo={photo} ring={ring} size={72} edit={!looking} />
           <div className="min-w-0">
-            <h1 className="m-0 font-orbit-serif text-[clamp(26px,3vw,31px)] font-[500] leading-[1.2] tracking-[-0.01em] text-orbit-ink">
+            {/* The name as large as the office sees it on the person's page, degrees small beside it (owner's request, 2026-12-31). */}
+            <h1 className="m-0 text-balance font-orbit-serif text-orbit-h1 font-[450] text-orbit-ink">
               {page.name}
-              {record.who.degrees ? `, ${record.who.degrees}` : ""}
+              {record.who.degrees ? <small className="pl-3 text-[0.5em] font-normal tracking-normal text-orbit-muted">{record.who.degrees}</small> : null}
             </h1>
             {record.who.roleLine || record.who.profileUrl ? (
-              <p className="mb-0 mt-1 text-[16px] leading-[1.4] text-orbit-text">
+              <p className="mb-0 mt-2 text-[16px] leading-[1.4] text-orbit-text">
                 {record.who.roleLine}
                 {record.who.roleLine && record.who.profileUrl ? " · " : null}
                 {record.who.profileUrl ? (
@@ -261,8 +262,12 @@ export function MeOverviewScreen({ token, page, record, fix, photo, ring, start 
             ) : null}
           </div>
         </div>
-        <button type="button" aria-expanded={settings} aria-controls="me-settings" data-fk="settings" onClick={() => setSettings((v) => !v)} className={pillQuiet}>
+        {/* At the right edge, with an arrow that says it opens something below and turns over once it has (owner's request, 2026-12-31). */}
+        <button type="button" aria-expanded={settings} aria-controls="me-settings" data-fk="settings" onClick={() => setSettings((v) => !v)} className={cn(pillQuiet, "ml-auto")}>
           {looking ? "Background" : "Background and settings"}
+          <svg aria-hidden="true" data-arrow={settings ? "up" : "down"} viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className={cn("flex-none motion-safe:transition-transform", settings && "rotate-180")}>
+            <path d="M2.5 4.5 6 8l3.5-3.5" />
+          </svg>
         </button>
       </header>
 
