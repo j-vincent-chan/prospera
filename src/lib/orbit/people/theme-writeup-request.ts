@@ -1,0 +1,183 @@
+/**
+ * Asking for a theme's write-up and checking the reply
+ * (`theme-writeups.ts` says what a write-up is and why it can be trusted).
+ * Pure: no database, no network, no model. A model's reply comes in as text.
+ * Used by `scripts/theme-writeups.ts` only, never by a page.
+ *
+ * A request holds no person's name: a theme's name, its subjects, and
+ * published titles and abstracts.
+ */
+import { createHash } from "node:crypto";
+import { WRITEUP_FINDINGS, WRITEUP_QUESTIONS, type ThemeWriteup, type WrittenFinding, type WrittenQuestion } from "@/lib/orbit/people/theme-writeups";
+
+/** The version of the instructions below. Change it whenever `INSTRUCTIONS` or a check changes. */
+export const WRITEUP_PROTOCOL = "theme-writeup.1";
+
+/** How many abstracts a theme's request carries at most, and how much of each. */
+export const WRITEUP_ABSTRACTS = 10;
+export const WRITEUP_ABSTRACT_CHARS = 2400;
+/** How many of a theme's titles a request lists at most, the ones the person led first. */
+export const WRITEUP_TITLES = 80;
+
+/** Words a profile must not use about anyone's work unless a person chose them. */
+const PRAISE = /\b(novel|groundbreaking|ground-breaking|pioneer(?:ing|ed|s)?|landmark|seminal|world-leading|world-class|cutting-edge|breakthrough|revolution(?:ary|ized|ised)|first-ever|renowned|leading expert|state-of-the-art)\b/i;
+/** A sentence is about the work, never about a person. "The group" is left alone: in a study it is the treated group, the control group. */
+const PERSON = /\b(the (?:investigators?|researchers?|scientists?|authors?|lab|laboratory|pi)|this (?:investigator|researcher|scientist|lab|laboratory)|(?:his|her|their) (?:lab|laboratory|team|work|research)|dr\.?\s|professor)\b/i;
+
+/** One paper of a theme, as a request carries it. */
+export type RequestPaper = { id: string; year: number | null; journal: string | null; led: boolean; title: string; /** Given only for a paper the person led. */ abstract?: string };
+export type RequestTheme = { theme: string; subjects: string[]; methods: string[]; papers: RequestPaper[] };
+export type WriteupRequest = { /** 24 hex characters worked out from everything else in the request. */ request: string; themes: RequestTheme[] };
+
+export const INSTRUCTIONS = [
+  "You are writing two short sections of a research profile page, for each research theme in the data below. The reader works in a university research development office and is not a specialist in the field.",
+  "Each theme has a name, its subjects, its methods and a list of published papers. Every paper has an id, a year, a journal and a title. A paper marked \"led\": true was led by the person the profile is about (first, senior or only author); some of those also carry their abstract.",
+  "",
+  "For each theme write:",
+  "",
+  `1. "questions": exactly ${WRITEUP_QUESTIONS.asked} research questions that this body of work is trying to answer.`,
+  `   - One sentence each, in plain words, ending with a question mark, at most 30 words.`,
+  `   - Each question must rest on the listed papers. In "papers" give the ids of the 1 to ${WRITEUP_QUESTIONS.papers} listed papers that most directly address it.`,
+  "   - Ask about the science. Do not mention any person, lab, group or team.",
+  "",
+  `2. "findings": up to ${WRITEUP_FINDINGS.most} findings. Each finding is what ONE paper reported, and that paper must be marked led and have an abstract below.`,
+  "   - \"text\": one sentence, at most 40 words, in plain words, saying what that paper found. Say only what its abstract says. Use no number that is not in the abstract. Make the study or the result the subject of the sentence, never a person.",
+  "   - \"matters\": one sentence, at most 30 words, on why the finding matters, only if the abstract itself says why. Otherwise null.",
+  "   - \"paper\": the id of that paper. Use each paper for at most one finding.",
+  "   - If no led paper in the theme has an abstract, return an empty list. Fewer good findings are better than a weak one.",
+  "",
+  "Do not use these words: novel, groundbreaking, pioneering, landmark, seminal, breakthrough, revolutionary, cutting-edge, state-of-the-art, world-leading, renowned.",
+  "Use no external sources or tools, and nothing you remember about these papers or their authors: only the data below.",
+  "",
+  "Return one JSON object and nothing else, with no Markdown, in exactly this shape:",
+  '{"request": "<the request code from the data>", "themes": [{"theme": "<the theme\'s name exactly as given>", "questions": [{"text": "...", "papers": ["<id>"]}], "findings": [{"text": "...", "matters": null, "paper": "<id>"}]}]}',
+].join("\n");
+
+const clean = (s: string): string => s.replace(/\s+/g, " ").trim();
+const words = (s: string): number => (clean(s) ? clean(s).split(" ").length : 0);
+const same = (a: string, b: string): boolean => clean(a).toLowerCase() === clean(b).toLowerCase();
+const numbers = (s: string): string[] => s.match(/\d+(?:[.,]\d+)*/g)?.map((n) => n.replace(/,/g, "")) ?? [];
+
+/** One theme's papers as a request carries them: the person's own first, then the newest. */
+export type ThemeInput = { theme: string; subjects: readonly string[]; methods: readonly string[]; /** The papers Atlas marks as typical of the theme. */ typical?: readonly string[]; papers: ReadonlyArray<{ pmid: string; year: number | null; journal: string | null; led: boolean; title: string; abstract?: string | null }> };
+
+/**
+ * Pure. The request for one person: every theme given, each with its titles
+ * and the abstracts of papers the person led (Atlas's typical ones first,
+ * then the newest). A theme with no paper is left out. Null when nothing is
+ * left to ask about.
+ */
+export function writeupRequest(themes: readonly ThemeInput[]): WriteupRequest | null {
+  const out: RequestTheme[] = [];
+  for (const t of themes) {
+    const numbered = t.papers.filter((p) => /^\d+$/.test(p.pmid) && clean(p.title));
+    if (!numbered.length) continue;
+    const newest = [...numbered].sort((a, b) => Number(b.led) - Number(a.led) || (b.year ?? 0) - (a.year ?? 0) || a.pmid.localeCompare(b.pmid));
+    const typical = new Map((t.typical ?? []).map((id, i) => [id, i] as const));
+    const withAbstract = newest.filter((p) => p.led && clean(p.abstract ?? "").length >= 200).sort((a, b) => (typical.get(a.pmid) ?? 99) - (typical.get(b.pmid) ?? 99));
+    const carried = new Set(withAbstract.slice(0, WRITEUP_ABSTRACTS).map((p) => p.pmid));
+    // Every paper whose abstract is carried is listed, whatever the limit on titles.
+    const listed = [...newest.filter((p) => carried.has(p.pmid)), ...newest.filter((p) => !carried.has(p.pmid))].slice(0, Math.max(WRITEUP_TITLES, carried.size));
+    out.push({
+      theme: clean(t.theme),
+      subjects: t.subjects.map(clean).filter(Boolean),
+      methods: t.methods.map(clean).filter(Boolean),
+      papers: listed.map((p) => ({ id: p.pmid, year: p.year, journal: p.journal ? clean(p.journal) : null, led: p.led, title: clean(p.title), ...(carried.has(p.pmid) ? { abstract: clean(p.abstract!).slice(0, WRITEUP_ABSTRACT_CHARS) } : {}) })),
+    });
+  }
+  if (!out.length) return null;
+  const request = createHash("sha256").update(JSON.stringify([WRITEUP_PROTOCOL, out])).digest("hex").slice(0, 24);
+  return { request, themes: out };
+}
+
+/** The whole text a chat is given. */
+export function writeupPrompt(req: WriteupRequest): string {
+  return [INSTRUCTIONS, "", "Data", JSON.stringify(req, null, 1)].join("\n");
+}
+
+export type ThemeVerdict = { theme: string; ok: true; writeup: ThemeWriteup } | { theme: string; ok: false; why: string };
+
+function parse(raw: string): unknown {
+  const body = raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+  try {
+    return JSON.parse(body);
+  } catch {
+    return JSON.parse(body.replace(/[“”]/g, '"'));
+  }
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** One sentence, checked. Returns why it is turned away, or null. */
+function sentenceFault(text: string, most: number, avoid: readonly string[]): string | null {
+  if (words(text) < 5) return "too short";
+  if (words(text) > most) return `over ${most} words`;
+  if (PRAISE.test(text)) return "a word of praise";
+  if (PERSON.test(text)) return "it speaks of a person";
+  const lower = text.toLowerCase();
+  const named = avoid.find((n) => n.trim().length >= 3 && new RegExp(`\\b${n.trim().toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(lower));
+  if (named) return "it names the person";
+  return null;
+}
+
+/**
+ * Pure. A chat's reply to `req`, checked theme by theme. A theme that passes
+ * every check comes back ready to save; one that fails comes back with the
+ * reason, and the others are not held up by it. Throws when the reply is not
+ * an answer to this request at all.
+ *
+ * `avoid` is the person's names: a reply that uses one is turned away.
+ */
+export function acceptWriteups(req: WriteupRequest, raw: string, avoid: readonly string[] = []): ThemeVerdict[] {
+  const reply = parse(raw);
+  if (!isRecord(reply)) throw new Error("The reply is not one JSON object.");
+  if (reply.request !== req.request) throw new Error("The reply answers a different request.");
+  const given = Array.isArray(reply.themes) ? reply.themes.filter(isRecord) : [];
+
+  return req.themes.map((t): ThemeVerdict => {
+    const fail = (why: string): ThemeVerdict => ({ theme: t.theme, ok: false, why });
+    const got = given.find((g) => typeof g.theme === "string" && same(g.theme, t.theme));
+    if (!got) return fail("the reply has no such theme");
+    const ids = new Map(t.papers.map((p) => [p.id, p] as const));
+
+    const askedRaw = Array.isArray(got.questions) ? got.questions.filter(isRecord) : [];
+    if (askedRaw.length < WRITEUP_QUESTIONS.least || askedRaw.length > WRITEUP_QUESTIONS.most) return fail(`${askedRaw.length} questions`);
+    const questions: WrittenQuestion[] = [];
+    for (const [i, q] of askedRaw.entries()) {
+      const text = typeof q.text === "string" ? clean(q.text) : "";
+      const at = `question ${i + 1}`;
+      if (!text.endsWith("?")) return fail(`${at}: not a question`);
+      const fault = sentenceFault(text, WRITEUP_QUESTIONS.words, avoid);
+      if (fault) return fail(`${at}: ${fault}`);
+      const pmids = Array.isArray(q.papers) ? [...new Set(q.papers.map(String))] : [];
+      if (!pmids.length || pmids.length > WRITEUP_QUESTIONS.papers) return fail(`${at}: names ${pmids.length} papers`);
+      if (pmids.some((id) => !ids.has(id))) return fail(`${at}: names a paper it was not given`);
+      questions.push({ text, pmids });
+    }
+
+    const foundRaw = Array.isArray(got.findings) ? got.findings.filter(isRecord) : [];
+    if (foundRaw.length > WRITEUP_FINDINGS.most) return fail(`${foundRaw.length} findings`);
+    const findings: WrittenFinding[] = [];
+    const used = new Set<string>();
+    for (const [i, f] of foundRaw.entries()) {
+      const at = `finding ${i + 1}`;
+      const text = typeof f.text === "string" ? clean(f.text) : "";
+      const matters = typeof f.matters === "string" && clean(f.matters) ? clean(f.matters) : null;
+      const pmid = typeof f.paper === "string" || typeof f.paper === "number" ? String(f.paper) : "";
+      const paper = ids.get(pmid);
+      if (!paper) return fail(`${at}: names a paper it was not given`);
+      if (!paper.led || !paper.abstract) return fail(`${at}: its paper is not one the person led with an abstract given`);
+      if (used.has(pmid)) return fail(`${at}: the same paper twice`);
+      used.add(pmid);
+      const fault = sentenceFault(text, WRITEUP_FINDINGS.words, avoid) ?? (matters ? sentenceFault(matters, WRITEUP_FINDINGS.mattersWords, avoid) : null);
+      if (fault) return fail(`${at}: ${fault}`);
+      if (text.endsWith("?")) return fail(`${at}: a question`);
+      const source = new Set(numbers(`${paper.title} ${paper.abstract} ${paper.year ?? ""}`));
+      const stray = numbers(`${text} ${matters ?? ""}`).find((n) => !source.has(n));
+      if (stray) return fail(`${at}: the number ${stray} is not in the abstract`);
+      findings.push({ text, matters, pmid });
+    }
+    return { theme: t.theme, ok: true, writeup: { questions, findings } };
+  });
+}
+

@@ -6,12 +6,17 @@
  *
  * Nothing here is written for the page. The paragraph is Atlas's own, the
  * sub-themes are the subjects Atlas gave the theme, and two themes are
- * "related" only where their papers carry each other's subjects. A chapter
- * has no research questions and no findings: the record holds neither.
+ * "related" only where their papers carry each other's subjects.
+ *
+ * The one exception is `written`: the record holds no research questions and
+ * no findings, so those are written apart, each sentence naming its papers
+ * (`theme-writeups.ts`), and a chapter carries only what of them still
+ * stands on this theme's counted papers.
  */
 import { CHAPTER_PAPERS, RELATED_MIN_PAPERS, RELATED_NAMED, RELATED_SHOWN } from "@/lib/orbit/people/profile-rules";
 import type { PaperRow } from "@/lib/orbit/people/papers";
 import type { ResearchRecord } from "@/lib/orbit/people/research";
+import { shownWriteup, writeupKey, type ShownWriteup } from "@/lib/orbit/people/theme-writeups";
 
 export type ChapterSubject = {
   name: string;
@@ -37,6 +42,8 @@ export type ThemeChapter = {
   typical: string[];
   /** The named themes whose papers share subjects with this one, the most shared first. */
   related: Array<{ k: number; /** "In common: Asthma and Lung (12 papers)." */ shared: string }>;
+  /** Research questions and findings written for the theme, each naming its papers. Null where none was written, or none still stands. Never for "Other topics". */
+  written: ShownWriteup | null;
 };
 
 const listOf = (a: readonly string[]): string => (a.length > 2 ? `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}` : a.join(" and "));
@@ -52,7 +59,7 @@ const same = (a: string, b: string): boolean => a.trim().toLowerCase() === b.tri
  * on. "Other topics" is never named as a related theme, and from it only its
  * own papers are counted: its subjects are a mixture, not a theme.
  */
-export function buildChapters(record: Pick<ResearchRecord, "themes" | "papers" | "headings">, order: readonly number[]): ThemeChapter[] {
+export function buildChapters(record: Pick<ResearchRecord, "themes" | "papers" | "headings" | "writeups">, order: readonly number[]): ThemeChapter[] {
   const counted = record.papers.filter((p) => !p.uncounted && p.decision === "accept");
   const of = (k: number) => counted.filter((p) => p.k === k);
   const headings = (pmid: string, own: readonly string[]): readonly string[] => record.headings?.[pmid] ?? own;
@@ -104,6 +111,7 @@ export function buildChapters(record: Pick<ResearchRecord, "themes" | "papers" |
       tags,
       typical: (theme.typical ?? []).filter((id) => mine.some((p) => p.pmid === id)),
       related: related.slice(0, RELATED_SHOWN).map(({ k: to, shared }) => ({ k: to, shared })),
+      written: theme.other ? null : shownWriteup(record.writeups?.[writeupKey(theme.name)], mine),
     };
   });
 }

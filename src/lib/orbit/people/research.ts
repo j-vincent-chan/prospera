@@ -99,6 +99,8 @@ export type ResearchRecord = {
   papers: ResearchPaper[];
   /** Every subject heading of each paper, by PubMed number: all of them, where `tags` holds only those of the paper's own theme. A paper PubMed has not indexed has none. Read only to find the themes that share subjects (`chapters.ts`). */
   headings?: Readonly<Record<string, readonly string[]>>;
+  /** What was written for a theme, by theme key (`theme-writeups.ts`), as stored. Checked against the papers where it is shown. Not from Atlas. */
+  writeups?: Readonly<Record<string, unknown>>;
   /** Null: not loaded yet, which is not the same as none. */
   grants: GrantRow[] | null;
   trials: TrialRow[] | null;

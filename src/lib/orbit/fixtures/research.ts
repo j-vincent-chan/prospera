@@ -213,6 +213,23 @@ export function fixtureResearch(id: string, opts: { papers?: number | null } = {
     const notes = Object.fromEntries(t.subjects.flatMap((s) => (SUBJECT_NOTE[s] ? [[s, SUBJECT_NOTE[s]!] as const] : [])));
     return { ...t, typical: papers.filter((p) => p.k === k && p.led).slice(0, 2).map((p) => p.pmid), ...(Object.keys(notes).length ? { notes } : {}) };
   });
+  // What was written for a theme: invented sentences, each naming invented papers. The third theme has none, and a theme the person led nothing in has questions only, so both can be looked at.
+  const writeups = Object.fromEntries(themes.flatMap((t, k) => {
+    const mine = papers.filter((p) => p.k === k);
+    const led = mine.filter((p) => p.led);
+    if (t.other || k === 2 || mine.length < 2) return [];
+    const topic = t.name.toLowerCase();
+    return [[topic, {
+      model: "Example model",
+      at: `${FIXTURE_ATLAS_AS_OF}T12:00:00Z`,
+      questions: [
+        { text: `What decides whether ${topic} holds up or breaks down in an invented example?`, pmids: [mine[0]!.pmid] },
+        { text: `Which early changes in ${topic} can be measured before anything else goes wrong?`, pmids: [mine[0]!.pmid, mine[1]!.pmid] },
+        { text: `Does what is seen in ${topic} at the bench also show up in people?`, pmids: [mine[mine.length - 1]!.pmid] },
+      ],
+      findings: led.slice(0, 2).map((p, i) => ({ text: i === 0 ? `In this invented study, ${topic} changed before any other measured sign did.` : `A second invented study found the same change in ${topic} in a separate group.`, matters: i === 0 ? "An earlier sign would leave more time to act, the example abstract says." : null, pmid: p.pmid })),
+    }] as const];
+  }));
   const headings = Object.fromEntries(papers.map((p, i) => [p.pmid, [...p.tags, ...(p.k >= 0 && themes.length > 1 && i % 3 === 0 ? [themes[(p.k + 1) % themes.length]!.subjects[0]!] : [])]] as const));
   return {
     asOf: FIXTURE_ATLAS_AS_OF,
@@ -221,6 +238,7 @@ export function fixtureResearch(id: string, opts: { papers?: number | null } = {
     themes: chapters,
     papers,
     headings,
+    writeups,
     grants,
     trials,
   };
