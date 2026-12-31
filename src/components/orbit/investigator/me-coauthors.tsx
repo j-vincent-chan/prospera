@@ -87,7 +87,7 @@ export function OwnCoAuthors({ view, papers, fingerprint = null }: { view: CoAut
   const byKey = useMemo(() => new Map(view.rows.map((r) => [r.key, r])), [view.rows]);
   const byPmid = useMemo(() => new Map(papers.map((p) => [p.pmid, p])), [papers]);
   const q = fold(query.trim());
-  const rows = useMemo(() => (q ? view.rows.filter((r) => fold(r.name).includes(q)) : view.rows), [view.rows, q]);
+  const rows = useMemo(() => (q ? view.rows.filter((r) => fold(r.name).includes(q) || fold(r.printed).includes(q)) : view.rows), [view.rows, q]);
 
   const chosen = picked ? (byKey.get(picked) ?? null) : null;
   const chosenNode = picked ? (view.map?.nodes.find((n) => n.key === picked) ?? null) : null;

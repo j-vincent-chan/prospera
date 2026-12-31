@@ -1,6 +1,6 @@
 /** Everyone here is invented. */
 import { describe, expect, it } from "vitest";
-import { authorsFromSummary, BIG_PAPER, buildCoAuthors, isSelf, KEEP, MAX_ROWS, nameParts, selfOf, type OwnPaper, type PaperAuthors } from "@/lib/orbit/coauthors/model";
+import { agreedFullName, alignFullNames, authorsFromSummary, BIG_PAPER, buildCoAuthors, isSelf, KEEP, MAX_ROWS, nameParts, selfOf, type OwnPaper, type PaperAuthors } from "@/lib/orbit/coauthors/model";
 
 const paper = (pmid: string, year: number | null, led = false): OwnPaper => ({ pmid, year, led });
 const lists = (o: Record<string, string[] | PaperAuthors>) => new Map(Object.entries(o).map(([k, v]) => [k, Array.isArray(v) ? { authors: v, count: v.length } : v]));
@@ -122,5 +122,53 @@ describe("what is kept of PubMed's summary of a paper", () => {
     expect(authorsFromSummary({ authors: [{ name: "Duarte I", authtype: "Author" }, { name: " Chen  M ", authtype: "Author" }, { name: "Example Study Group", authtype: "CollectiveName" }, { name: 7 }, null] })).toEqual({ authors: ["Duarte I", "Chen M"], collectives: ["Example Study Group"], count: 2 });
     expect(authorsFromSummary({ authors: Array.from({ length: KEEP + 1 }, (_, i) => ({ name: `P${i} A`, authtype: "Author" })) })).toEqual({ authors: [], collectives: [], count: KEEP + 1 });
     for (const bad of [null, {}, { authors: "x" }, "x"]) expect(authorsFromSummary(bad)).toEqual({ authors: [], collectives: [], count: 0 });
+  });
+});
+
+describe("a co-author's full name", () => {
+  const who = (lastName: string, foreName: string) => ({ lastName, foreName });
+
+  it("puts the full record's first name beside the name that was kept, and nothing where the record gives initials only", () => {
+    expect(alignFullNames(["Duarte I", "Chen M", "Ríos P", "van der Berg JT", "Okafor C"], [who("Duarte", "Inês"), who("Chen", "Maya K."), who("Ríos", "P"), who("van der Berg", "J Thomas"), who("Okafor", "CN")])).toEqual(["Inês Duarte", "Maya K Chen", "", "J Thomas van der Berg", ""]);
+    expect(alignFullNames(["Ahn SY"], [who("Ahn", "Seo-Yeon")])).toEqual(["Seo-Yeon Ahn"]);
+    expect(alignFullNames(["Duarte I"], [])).toEqual([""]);
+    expect(alignFullNames([], [who("Duarte", "Inês")])).toEqual([]);
+  });
+
+  it("never moves a name onto someone else: the family name and the first initial must be the same", () => {
+    // The record leaves one person out, and names another the summary does not have.
+    expect(alignFullNames(["Duarte I", "Chen M", "Okafor C"], [who("Duarte", "Inês"), who("Okafor", "Chidi")])).toEqual(["Inês Duarte", "", "Chidi Okafor"]);
+    expect(alignFullNames(["Duarte I", "Okafor C"], [who("Duarte", "Inês"), who("Example", "Extra"), who("Okafor", "Chidi")])).toEqual(["Inês Duarte", "Chidi Okafor"]);
+    expect(alignFullNames(["Duarte I"], [who("Duarte", "Rui")])).toEqual([""]);
+    expect(alignFullNames(["Duarte I"], [who("Duart", "Inês")])).toEqual([""]);
+  });
+
+  it("is the one given most often, and none where the papers give two first names", () => {
+    const forms = (o: Record<string, number>) => new Map(Object.entries(o));
+    expect(agreedFullName(forms({}))).toBeNull();
+    expect(agreedFullName(forms({ "Inês Duarte": 1 }))).toBe("Inês Duarte");
+    expect(agreedFullName(forms({ "Ines Duarte": 1, "Inês M Duarte": 3, "Inês Duarte": 3 }))).toBe("Inês M Duarte");
+    expect(agreedFullName(forms({ "J Thomas Mercer": 2, "John Thomas Mercer": 1 }))).toBe("J Thomas Mercer");
+    expect(agreedFullName(forms({ "Ming Chen": 5, "Mei Chen": 1 }))).toBeNull();
+  });
+
+  it("is what a row is written by, while the row is still counted by what PubMed prints", () => {
+    const own = [paper("1", 2024), paper("2", 2023), paper("3", 2001), paper("4", 2022)];
+    const full = (authors: string[], names: string[] | null): PaperAuthors => ({ authors, count: authors.length, full: names });
+    const v = build(own, lists({
+      "1": full(["Chen M", "Duarte I", "Vance N", "Lund H"], ["Maya Chen", "Inês Duarte", "Nora Vance", ""]),
+      "2": full(["Duarte I", "Vance N", "Chen M"], ["Inês Duarte", "Neil Vance", "Maya Chen"]),
+      // An older paper gives initials only, and one whose full record has not been read gives nothing.
+      "3": full(["Duarte I", "Chen M"], ["", ""]),
+      "4": full(["Duarte I", "Lund H", "Chen M"], null),
+    }));
+    expect(v.rows.map((r) => [r.name, r.printed, r.key, r.papers])).toEqual([["Inês Duarte", "Duarte I", "duarte i", 4], ["Lund H", "Lund H", "lund h", 2], ["Vance N", "Vance N", "vance n", 2]]);
+    // The map writes the family name, and the list beside it the name the row has.
+    expect(v.map!.nodes.map((n) => [n.name, n.short]).sort()).toEqual([["Inês Duarte", "Duarte"], ["Lund H", "Lund"], ["Vance N", "Vance"]]);
+  });
+
+  it("is not used where the two lists of a paper are not the same length", () => {
+    const v = build([paper("1", 2024)], lists({ "1": { authors: ["Chen M", "Duarte I"], count: 2, full: ["Inês Duarte"] } }));
+    expect(v.rows.map((r) => r.name)).toEqual(["Duarte I"]);
   });
 });

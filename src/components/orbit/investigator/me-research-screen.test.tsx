@@ -329,8 +329,10 @@ describe("My research", () => {
     const list = host.querySelector('[data-coauthors="ready"]')!;
     expect(list.textContent).toMatch(/\d+ people have written with you, across \d+ of your \d+ papers\./);
     expect(list.textContent).toContain("not been read yet");
-    expect(list.textContent).toContain("Two people who share a name are counted as one");
     const rows = () => Array.from(list.querySelectorAll("[data-coauthor]"));
+    expect(list.textContent).toContain("two people who share those are counted as one");
+    // A first name where the papers give one, and the initials PubMed prints where they give none.
+    expect(rows().slice(0, 4).map((r) => r.querySelector("button span")!.textContent)).toEqual(["Inês Duarte", "Simone Ellis", "Chidi Okafor", "Solberg K"]);
     expect(rows()).toHaveLength(25);
     expect(rows()[0]!.textContent).toMatch(/papers together, \d{4} to \d{4}/);
     expect(list.textContent).not.toContain("Chen M");
@@ -342,11 +344,14 @@ describe("My research", () => {
     expect(Array.from(list.querySelectorAll("a"), (a) => a.getAttribute("href")!).filter((h) => h.startsWith("/"))).toEqual([]);
     // Finding a name.
     const find = list.querySelector("input")!;
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(find, "rios");
-      find.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    expect(rows().map((r) => r.querySelector("button span")!.textContent)).toEqual(["Ríos P"]);
+    // By the name as it is written, or as PubMed prints it.
+    for (const typed of ["pilar", "rios p"]) {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(find, typed);
+        find.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      expect(rows().map((r) => r.querySelector("button span")!.textContent), typed).toEqual(["Pilar Ríos"]);
+    }
     // Nothing is read for the list on any other section.
     world.lists = [];
     await open({}, "research");

@@ -22,9 +22,9 @@
  *     the person is not known here, and the page says so. The lines are
  *     shown for one co-author at a time.
  *
- * A name is what PubMed prints, as in the list (`model.ts`). On the map it
- * is written without its initials, as the Connections map writes a last
- * name (owner's request, 2026-12-30), unless two people there share it.
+ * A name is what the list writes (`model.ts`). On the map it is the family
+ * name alone, as the Connections map writes a last name (owner's request,
+ * 2026-12-30), and the whole name where two people there share it.
  */
 
 export const MAP_NODES = 16;
@@ -42,7 +42,7 @@ export type MapRing = 0 | 1 | 2;
 export type MapNode = {
   key: string;
   name: string;
-  /** The name written on the map, as the Connections map writes one: the family name, with the initials only where two people on the map share it. */
+  /** The name written on the map, as the Connections map writes one: the family name, and the whole name only where two people on the map share it. */
   short: string;
   papers: number;
   /** The theme of the person's own work most of the papers together are in. Null where those papers have none. */
@@ -69,7 +69,7 @@ export type CoAuthorMap = {
 };
 
 /** What the map needs of one co-author beyond the list's row. */
-export type MapSource = { key: string; name: string; papers: number; /** Papers together by theme of the person's work. */ themes: ReadonlyMap<number, number> };
+export type MapSource = { key: string; /** The name the page writes. */ name: string; /** As PubMed prints it ("Duarte I"), where `name` is fuller. */ printed?: string; papers: number; /** Papers together by theme of the person's work. */ themes: ReadonlyMap<number, number> };
 
 /** "Duarte I" → "Duarte": the name without the initials PubMed prints after it. A name with no initials is left as it is. */
 export function familyOf(printed: string): string {
@@ -116,8 +116,9 @@ export function buildCoAuthorMap(input: { people: readonly MapSource[]; papers: 
   const on = new Set(picked.map((p) => p.key));
   const nameOf = new Map(picked.map((p) => [p.key, p.name]));
   const families = new Map<string, number>();
-  for (const p of picked) families.set(familyOf(p.name).toLowerCase(), (families.get(familyOf(p.name).toLowerCase()) ?? 0) + 1);
-  const shortOf = (name: string): string => (families.get(familyOf(name).toLowerCase()) === 1 ? familyOf(name) : name);
+  const familyFor = (p: MapSource): string => familyOf(p.printed ?? p.name);
+  for (const p of picked) families.set(familyFor(p).toLowerCase(), (families.get(familyFor(p).toLowerCase()) ?? 0) + 1);
+  const shortOf = (p: MapSource): string => (families.get(familyFor(p).toLowerCase()) === 1 ? familyFor(p) : p.name);
 
   // How many of the person's papers each two are on together.
   const pairs = new Map<string, number>();
@@ -158,7 +159,7 @@ export function buildCoAuthorMap(input: { people: readonly MapSource[]; papers: 
     groups.push({ theme, count: group.length });
     for (const p of group) {
       const others = picked.flatMap((o) => (o.key !== p.key && shared(p.key, o.key) >= LINK_AT ? [{ key: o.key, name: nameOf.get(o.key)!, papers: shared(p.key, o.key) }] : []));
-      nodes.push({ key: p.key, name: p.name, short: shortOf(p.name), papers: p.papers, theme, ring: ringOf.get(p.key)!, with: others.sort((x, y) => y.papers - x.papers || x.name.localeCompare(y.name)).slice(0, MOST_WITH) });
+      nodes.push({ key: p.key, name: p.name, short: shortOf(p), papers: p.papers, theme, ring: ringOf.get(p.key)!, with: others.sort((x, y) => y.papers - x.papers || x.name.localeCompare(y.name)).slice(0, MOST_WITH) });
     }
   }
 
