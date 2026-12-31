@@ -2,8 +2,13 @@
  * A person's photo (owner's request, 2026-12-24).
  *
  * Where it comes from, first to last: one uploaded here; the person's UCSF
- * Profiles photo, whose address the regular refresh already stores; neither,
- * and then the ring is drawn round in its place.
+ * Profiles photo; neither, and then the ring is drawn round in its place.
+ *
+ * The Profiles photo is shown from Prospera's own copy of it, kept in the
+ * same private bucket (owner's request, 2026-12-31: on a day Profiles' photo
+ * server fails, a link to it shows nothing). A person whose copy has not been
+ * made yet is shown by the link, as before. The copies are made by the
+ * nightly upkeep (`photos-upkeep.ts`).
  *
  * This file is pure and safe to import anywhere. The reads are in
  * `photos-load.ts`, and the upload in `app/actions/orbit-photo-actions.ts`.
@@ -32,6 +37,22 @@ export function profilesPhotoOf(value: unknown): string | null {
   } catch {
     return null;
   }
+}
+
+/** The only places a Profiles photo is ever fetched from. Both serve the same photos. */
+export const PROFILES_PHOTO_HOSTS = ["researcherprofiles.org", "profiles.ucsf.edu"] as const;
+
+/**
+ * Where Prospera's own copy of a person's Profiles photo is recorded: on
+ * their Profiles source record (`investigator_sources.meta`), beside the
+ * address it was copied from.
+ */
+export const PHOTO_COPY_KEYS = { path: "photo_path", from: "photo_copied_from", at: "photo_copied_at" } as const;
+
+/** Pure. The path of a person's own copy, if what is stored has the shape of one of theirs: a file under their own folder, with a name this code gave it. */
+export function copyPathOf(value: unknown, investigatorId: string): string | null {
+  if (typeof value !== "string" || !investigatorId) return null;
+  return value.startsWith(`${investigatorId}/`) && /^profiles-[0-9a-f]{16}\.(jpg|png|webp)$/.test(value.slice(investigatorId.length + 1)) ? value : null;
 }
 
 /** Pure. The uploaded photo first, then the Profiles one. */

@@ -1,11 +1,12 @@
 /**
  * Reads people's photos (`lib/orbit/photos.ts`). Server only. Nothing here
  * writes, and nothing is fetched from UCSF Profiles: the address of a
- * Profiles photo is what the regular refresh already stored.
+ * Profiles photo, and Prospera's copy of it, are what the nightly upkeep
+ * already stored (`photos-upkeep.ts`).
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { OrbitContext } from "@/lib/orbit/context";
-import { choosePhoto, PHOTO_BUCKET, PHOTO_URL_SECONDS, profilesPhotoOf, type PersonPhoto } from "@/lib/orbit/photos";
+import { choosePhoto, copyPathOf, PHOTO_BUCKET, PHOTO_COPY_KEYS, PHOTO_URL_SECONDS, profilesPhotoOf, type PersonPhoto } from "@/lib/orbit/photos";
 import { createClient } from "@/lib/supabase/server";
 
 const MISSING = /could not find the table|schema cache|relation .* does not exist/i;
@@ -16,6 +17,10 @@ const MOST = 400;
  * The photo of each of these people who has one. Two bounded reads and one
  * signing call, whatever the number of people. A failure of any of them
  * leaves people with the ring: a photo is never what stops a page.
+ *
+ * A Profiles photo is shown from Prospera's own copy where one has been
+ * made, and by the link to Profiles where it has not, or where the copy's
+ * address could not be made.
  */
 export async function loadPhotos(db: SupabaseClient, ids: readonly string[]): Promise<Map<string, PersonPhoto>> {
   const wanted = Array.from(new Set(ids)).slice(0, MOST);
@@ -24,29 +29,32 @@ export async function loadPhotos(db: SupabaseClient, ids: readonly string[]): Pr
 
   const [uploads, sources] = await Promise.all([
     db.from("investigator_photos").select("investigator_id, storage_path").in("investigator_id", wanted),
-    db.from("investigator_sources").select("investigator_id, photo_url:meta->>photo_url").eq("source", "profiles").in("investigator_id", wanted),
+    db.from("investigator_sources").select(`investigator_id, photo_url:meta->>photo_url, photo_path:meta->>${PHOTO_COPY_KEYS.path}`).eq("source", "profiles").in("investigator_id", wanted),
   ]);
   if (uploads.error && !MISSING.test(uploads.error.message)) console.warn(`[orbit] investigator_photos: ${uploads.error.message}`);
   if (sources.error) console.warn(`[orbit] profiles photos: ${sources.error.message}`);
 
-  const paths = new Map<string, string>();
-  for (const r of (uploads.error ? [] : (uploads.data ?? [])) as Array<{ investigator_id: string; storage_path: string }>) paths.set(r.storage_path, r.investigator_id);
-  const signed = new Map<string, string>();
+  /** Every file to make an address for, and whose it is: an uploaded photo, or the copy of a Profiles one. */
+  const paths = new Map<string, { id: string; kind: "upload" | "copy" }>();
+  for (const r of (uploads.error ? [] : (uploads.data ?? [])) as Array<{ investigator_id: string; storage_path: string }>) paths.set(r.storage_path, { id: r.investigator_id, kind: "upload" });
+  const links = new Map<string, string>();
+  for (const r of (sources.error ? [] : (sources.data ?? [])) as unknown as Array<{ investigator_id: string; photo_url: string | null; photo_path?: string | null }>) {
+    const url = profilesPhotoOf(r.photo_url);
+    if (url) links.set(r.investigator_id, url);
+    const copy = copyPathOf(r.photo_path, r.investigator_id);
+    if (copy && !paths.has(copy)) paths.set(copy, { id: r.investigator_id, kind: "copy" });
+  }
+  const signed = { upload: new Map<string, string>(), copy: new Map<string, string>() };
   if (paths.size) {
     const { data, error } = await db.storage.from(PHOTO_BUCKET).createSignedUrls(Array.from(paths.keys()), PHOTO_URL_SECONDS);
     if (error) console.warn(`[orbit] photo addresses: ${error.message}`);
     for (const s of data ?? []) {
-      const id = s.path ? paths.get(s.path) : undefined;
-      if (id && s.signedUrl && !s.error) signed.set(id, s.signedUrl);
+      const whose = s.path ? paths.get(s.path) : undefined;
+      if (whose && s.signedUrl && !s.error) signed[whose.kind].set(whose.id, s.signedUrl);
     }
   }
-  const profiles = new Map<string, string>();
-  for (const r of (sources.error ? [] : (sources.data ?? [])) as unknown as Array<{ investigator_id: string; photo_url: string | null }>) {
-    const url = profilesPhotoOf(r.photo_url);
-    if (url) profiles.set(r.investigator_id, url);
-  }
   for (const id of wanted) {
-    const photo = choosePhoto(signed.get(id), profiles.get(id));
+    const photo = choosePhoto(signed.upload.get(id), signed.copy.get(id) ?? links.get(id));
     if (photo) out.set(id, photo);
   }
   return out;

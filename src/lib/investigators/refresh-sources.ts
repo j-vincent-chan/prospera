@@ -16,6 +16,7 @@ import { fetchOrcidEmployments, fetchOrcidWorks, normalizeOrcid, pickConfidentOr
 import { fetchUcsfProfile, guessProfilesUrlName, profileMatchesPerson, ProfilesNotFoundError, type ProfilesPublication } from "@/lib/ingestion/ucsf-profiles/client";
 import { listedFromMeta, listedIdentity, vouchedPapers } from "@/lib/investigators/profiles-listing";
 import type { IdentityMethod, SourceKey, SourceState } from "@/lib/investigators/sources";
+import { PHOTO_COPY_KEYS } from "@/lib/orbit/photos";
 
 export type RefreshableSource = "profiles" | "orcid" | "reporter" | "pubmed" | "trials";
 
@@ -103,6 +104,10 @@ export async function refreshProfilesSource(db: SupabaseClient, investigatorId: 
     }
 
     const pmids = profile.publications.map((p) => p.pmid).filter((p): p is string => Boolean(p));
+    // Prospera's own copy of the person's photo is recorded on this same record (`lib/orbit/photos-upkeep.ts`): a full read of the page keeps it.
+    const kept = await db.from("investigator_sources").select("meta").eq("investigator_id", investigatorId).eq("source", "profiles").maybeSingle();
+    const was = ((kept.data as { meta: Record<string, unknown> | null } | null)?.meta ?? {}) as Record<string, unknown>;
+    const copy = Object.fromEntries(Object.values(PHOTO_COPY_KEYS).flatMap((k) => (was[k] == null ? [] : [[k, was[k]]])));
     await touchSource(db, investigatorId, "profiles", {
       state: "available",
       item_count: profile.publicationCount,
@@ -126,6 +131,7 @@ export async function refreshProfilesSource(db: SupabaseClient, investigatorId: 
         pmids,
         claimed_pmids: profile.publications.filter((p) => p.pmid && p.claimed).map((p) => p.pmid),
         funding: profile.funding.slice(0, 40),
+        ...copy,
       },
     });
 
