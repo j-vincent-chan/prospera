@@ -9,6 +9,8 @@ import { MeTimeChart } from "@/components/orbit/investigator/me-time-chart";
 import { MeTodayScreen } from "@/components/orbit/investigator/me-today-screen";
 import { loadOwnCoAuthors } from "@/lib/orbit/coauthors/load";
 import { loadOwnConnections } from "@/lib/orbit/connections/load";
+import type { PersonPhoto } from "@/lib/orbit/photos";
+import { loadPagePhotos, loadPhotos } from "@/lib/orbit/photos-load";
 import type { RoutingRule } from "@/lib/funding-opportunities/receipt-cycles";
 import { fixtureGrants, fixtureInvestigatorFacts, fixtureMeRecord, fixtureNoticeDetail, fixturePlan, fixturePlanned, fixturePursuitFacts, fixtureResearchFacts, fixtureSaved } from "@/lib/orbit/fixtures/investigator";
 import { fixtureRecordFacts } from "@/lib/orbit/fixtures/record";
@@ -84,6 +86,17 @@ const planFor = async ({ token, opened, context }: MeVisit, look: string | strin
   return opened && !isViewAs(token) ? withBookmarks(plan, await readOwnBookmarks(opened.admin, opened.link.investigatorId)) : plan;
 };
 
+/**
+ * The person's picture, beside their name: one uploaded, else their UCSF Profiles photo, else none. Read with the visit's own
+ * client, since a personal link has no session. A photo is never what stops a page.
+ * Fixtures mode refuses every write, so `?photo=0` is how the page of someone with no photo is looked at there, and `?photo=upload` one they put up themself.
+ */
+const photoFor = async (opened: OpenedPerson | null, look: string | string[] | undefined): Promise<PersonPhoto | null> => {
+  if (opened) return (await loadPhotos(opened.admin, [opened.link.investigatorId]).catch(() => null))?.get(opened.link.investigatorId) ?? null;
+  const invented = look === "0" ? null : ((await loadPagePhotos({ fixtures: true }, [FIXTURE_ME])).get(FIXTURE_ME) ?? null);
+  return invented && look === "upload" ? { ...invented, source: "upload" } : invented;
+};
+
 /** Which records each section lists, and so which can be corrected there. */
 const EDITED: Partial<Record<MeTab, RecordKind>> = { research: "paper", grants: "grant", trials: "trial" };
 /** The page sends the browser only the list its section shows. */
@@ -109,6 +122,7 @@ export async function mePage(visit: MeVisit, parts: readonly string[], searchPar
     const tab = name;
     // The section's own records can be corrected in place, where correcting is on: papers under Research, grants under Grants, studies under Trials.
     const kind = recordOn() ? EDITED[tab] : undefined;
+    const picture = photoFor(opened, searchParams?.photo);
     const [facts, answer, source] = opened
       ? await Promise.all([looking ? loadResearchAs(opened.admin, opened.link, context.today) : loadMyResearch(opened.admin, opened.link, context.today), loadMeRecord(opened.admin, opened.link, context.today), kind ? loadRecordFacts(opened.admin, opened.link, context.today).catch(() => null) : null])
       : [fixtureResearchFacts({ learned: searchParams?.learned === "1" }), fixtureMeRecord(searchParams?.record, searchParams?.papers, changes), kind ? fixtureRecordFacts({ changes, look: searchParams?.record }) : null];
@@ -119,7 +133,7 @@ export async function mePage(visit: MeVisit, parts: readonly string[], searchPar
     const page = buildMeResearch({ facts: looking ? researchWithoutPrivate(facts) : facts, answer, token });
     // Their co-authors are counted from the same papers the page lists, and read with the map.
     const coAuthors = connections !== undefined && page.record ? await loadOwnCoAuthors(opened?.admin ?? null, { name: page.name, today: context.today, papers: page.record.papers.rows.filter((p) => !p.note).map((p) => ({ pmid: p.pmid, year: p.year, led: p.led, theme: p.themeK })) }) : undefined;
-    return <MeResearchScreen token={token} page={page} record={recordOn()} tab={tab} connections={connections} coAuthors={coAuthors} editing={editing} />;
+    return <MeResearchScreen token={token} page={page} record={recordOn()} tab={tab} connections={connections} coAuthors={coAuthors} editing={editing} photo={await picture} />;
   }
 
   // Besides the sections there is Opportunities, at the root, and one opportunity's own page. Nothing else has an address.
