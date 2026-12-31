@@ -118,13 +118,14 @@ describe("My research", () => {
     for (const section of ["overview", "grants", "trials"]) await open({}, section);
     expect(world.maps).toEqual([]);
     expect(world.lists).toEqual([]);
-    // Here the map could not be read, and its view says so. The co-authors are still listed.
+    // Here the map could not be read, and its view, the one the section opens on, says so. The co-authors are still listed.
     const host = await mount(await open({}, "collaborators"));
     expect(world.maps).toHaveLength(1);
-    expect(host.querySelector('[data-coauthors="ready"]')).not.toBeNull();
-    await press(host.querySelector('[data-connections-view="map"]')!);
     expect(host.querySelector("[data-coauthors]")).toBeNull();
     expect(host.querySelector('[data-map="unread"]')!.textContent).toContain("could not be read just now");
+    await press(host.querySelector('[data-connections-view="all"]')!);
+    expect(host.querySelector('[data-coauthors="ready"]')).not.toBeNull();
+    expect(host.querySelector('[data-map="unread"]')).toBeNull();
     // Someone with no record has nothing to stand at the centre of, so nothing is read for them.
     await open({ record: "none" }, "collaborators");
     expect(world.maps).toHaveLength(1);
@@ -132,6 +133,7 @@ describe("My research", () => {
 
   it("the people they write with most are drawn as the Connections map is, with the same people as a list beside it", async () => {
     const host = await mount(await open({}, "collaborators"));
+    await press(host.querySelector('[data-connections-view="all"]')!);
     // The map's code is fetched by the browser, and one line stands in its place until then.
     await act(async () => void (await import("@/components/orbit/investigator/me-coauthor-map")));
     const map = host.querySelector("[data-coauthor-map]")!;
@@ -195,12 +197,15 @@ describe("My research", () => {
     expect(host.querySelectorAll("[data-coauthor]")).toHaveLength(25);
   });
 
-  it("Connections opens on everyone they have written with, counted from their own papers", async () => {
+  it("Collaborators opens on Within Prospera, and All co-authors is everyone they have written with, counted from their own papers", async () => {
     const host = await mount(await open({}, "collaborators"));
     // Read once, in fixtures mode with no database, for the person the page is of.
     expect(world.lists).toHaveLength(1);
     expect(world.lists[0]!.slice(0, 2)).toEqual([null, "Maya Chen"]);
-    expect(Array.from(host.querySelectorAll("[data-connections-view]"), (b) => [b.textContent, b.getAttribute("aria-pressed")])).toEqual([["All co-authors", "true"], ["Within Prospera", "false"]]);
+    const views = () => Array.from(host.querySelectorAll("[data-connections-view]"), (b) => [b.textContent, b.getAttribute("aria-pressed")]);
+    expect(views()).toEqual([["Within Prospera", "true"], ["All co-authors", "false"]]);
+    await press(host.querySelector('[data-connections-view="all"]')!);
+    expect(views()).toEqual([["Within Prospera", "false"], ["All co-authors", "true"]]);
     const list = host.querySelector('[data-coauthors="ready"]')!;
     expect(list.textContent).toMatch(/\d+ people have written with you, across \d+ of your \d+ papers\./);
     expect(list.textContent).toContain("not been read yet");
