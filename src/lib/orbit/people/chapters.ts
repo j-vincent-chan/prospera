@@ -156,48 +156,57 @@ export function chapterPapers(chapter: Pick<ThemeChapter, "k" | "tags" | "typica
   return { all, first, why };
 }
 
-export type DishDot = { pmid: string; x: number; y: number; r: number; kind: "led" | "other" | "group" };
-export type Dish = {
-  /** One dot for each dated paper, the oldest at the centre. Coordinates are in a square `DISH_SIZE` wide. */
-  dots: DishDot[];
-  /** A dashed ring where a fifth year begins, where there is room to write the year. */
-  rings: Array<{ r: number; year: number }>;
+export type StripDot = { pmid: string; x: number; y: number; r: number; kind: "led" | "other" | "group" };
+export type YearStrip = {
+  /** One dot for each dated paper, stacked over its year. Coordinates are in a box `STRIP_W` wide and `h` high. */
+  dots: StripDot[];
+  /** The years written under the line: each fifth year, or the first and last where the papers span fewer. */
+  ticks: Array<{ x: number; year: number }>;
+  /** Where the line the dots stand on is drawn. */
+  base: number;
+  h: number;
   from: number | null;
   to: number | null;
 };
 
-export const DISH_SIZE = 400;
-const DISH_REACH = 172;
-/** The golden angle: each dot turns this far from the one before, so the dots pack evenly however many there are. */
-const TURN = Math.PI * (3 - Math.sqrt(5));
+export const STRIP_W = 600;
+const STRIP_PAD = 14;
+/** The tallest a year's stack is drawn. A fuller year packs its dots closer. */
+const STRIP_TALLEST = 112;
+const STRIP_ORDER = { led: 0, other: 1, group: 2 } as const;
 
 /**
- * Pure. The chapter's picture: the theme's dated papers laid out from the
- * centre in order of year, so the distance from the centre is time. The
- * dots are larger where there are fewer of them.
+ * Pure. The chapter's picture: the theme's dated papers stacked by year
+ * along one line, the oldest year on the left. In a year the papers the
+ * person led stand lowest, then the others, then those where the person is
+ * only named in a study group.
  */
-export function dishOf(papers: ReadonlyArray<{ pmid: string; year: number; led: boolean; group: boolean }>): Dish {
-  const sorted = [...papers].sort((a, b) => a.year - b.year || a.pmid.localeCompare(b.pmid));
-  if (!sorted.length) return { dots: [], rings: [], from: null, to: null };
-  const step = DISH_REACH / Math.sqrt(sorted.length);
-  const big = Math.max(4.4, Math.min(9, step * 0.34));
+export function yearStrip(papers: ReadonlyArray<{ pmid: string; year: number; led: boolean; group: boolean }>): YearStrip {
+  if (!papers.length) return { dots: [], ticks: [], base: 0, h: 0, from: null, to: null };
   const round = (n: number) => Math.round(n * 10) / 10;
-  const centre = DISH_SIZE / 2;
-  const dots: DishDot[] = sorted.map((p, i) => {
-    const reach = step * Math.sqrt(i + 0.5);
-    return { pmid: p.pmid, x: round(centre + reach * Math.cos(i * TURN)), y: round(centre + reach * Math.sin(i * TURN)), r: round(p.led ? big : big * 0.7), kind: p.led ? "led" : p.group ? "group" : "other" };
-  });
-  const from = sorted[0]!.year;
-  const to = sorted[sorted.length - 1]!.year;
-  const rings: Dish["rings"] = [];
-  let last = 0;
-  for (let year = Math.ceil((from + 1) / 5) * 5; year < to; year += 5) {
-    const i = sorted.findIndex((p) => p.year >= year);
-    const r = step * Math.sqrt(i);
-    if (i > 0 && r > 36 && r - last > 30 && r < DISH_REACH - 16) {
-      rings.push({ r: round(r), year });
-      last = r;
-    }
+  const kindOf = (p: { led: boolean; group: boolean }): StripDot["kind"] => (p.led ? "led" : p.group ? "group" : "other");
+  const from = Math.min(...papers.map((p) => p.year));
+  const to = Math.max(...papers.map((p) => p.year));
+  const span = to - from;
+  const col = span ? Math.min(40, (STRIP_W - 2 * STRIP_PAD) / span) : 0;
+  const left = (STRIP_W - col * span) / 2;
+  const at = (year: number) => round(left + (year - from) * col);
+
+  const byYear = new Map<number, Array<(typeof papers)[number]>>();
+  for (const p of papers) (byYear.get(p.year) ?? byYear.set(p.year, []).get(p.year)!).push(p);
+  const most = Math.max(...Array.from(byYear.values()).map((a) => a.length));
+  const wide = Math.min(3.6, span ? col * 0.36 : 3.6);
+  const rise = Math.min(wide * 2 + 2.4, STRIP_TALLEST / most);
+  const r = round(Math.max(1.2, Math.min(wide, rise * 0.42)));
+  const base = round(8 + most * rise);
+
+  const dots: StripDot[] = [];
+  for (const [year, list] of Array.from(byYear.entries()).sort((a, b) => a[0] - b[0])) {
+    const stack = [...list].sort((a, b) => STRIP_ORDER[kindOf(a)] - STRIP_ORDER[kindOf(b)] || a.pmid.localeCompare(b.pmid));
+    stack.forEach((p, i) => dots.push({ pmid: p.pmid, x: at(year), y: round(base - rise * (i + 0.5) - 1), r, kind: kindOf(p) }));
   }
-  return { dots, rings, from, to };
+  const fifths: number[] = [];
+  for (let year = Math.ceil(from / 5) * 5; year <= to; year += 5) fifths.push(year);
+  const years = fifths.length >= 2 ? fifths : Array.from(new Set([from, to]));
+  return { dots, ticks: years.map((year) => ({ x: at(year), year })), base, h: round(base + 26), from, to };
 }

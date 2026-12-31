@@ -8,10 +8,14 @@
  * published titles and abstracts.
  */
 import { createHash } from "node:crypto";
-import { WRITEUP_FINDINGS, WRITEUP_QUESTIONS, type ThemeWriteup, type WrittenFinding, type WrittenQuestion } from "@/lib/orbit/people/theme-writeups";
+import { OVERVIEW, sentencesOf } from "@/lib/orbit/people/research-overview";
+import { WRITEUP_FINDINGS, WRITEUP_QUESTIONS, writeupKey, type ThemeWriteup, type WrittenFinding, type WrittenQuestion } from "@/lib/orbit/people/theme-writeups";
 
 /** The version of the instructions below. Change it whenever `INSTRUCTIONS` or a check changes. */
 export const WRITEUP_PROTOCOL = "theme-writeup.1";
+
+/** The version of the instructions for the Research overview (`research-overview.ts`), asked for in the same chat. Change it whenever `OVERVIEW_INSTRUCTIONS` or a check on the overview changes. The themes' instructions and the request's code do not change with it, so a reply written before the overview was asked for still answers its request. */
+export const OVERVIEW_PROTOCOL = "research-overview.1";
 
 /** How many abstracts a theme's request carries at most, and how much of each. */
 export const WRITEUP_ABSTRACTS = 10;
@@ -29,7 +33,7 @@ export type RequestPaper = { id: string; year: number | null; journal: string | 
 export type RequestTheme = { theme: string; subjects: string[]; methods: string[]; papers: RequestPaper[] };
 export type WriteupRequest = { /** 24 hex characters worked out from everything else in the request. */ request: string; themes: RequestTheme[] };
 
-export const INSTRUCTIONS = [
+const THEME_INSTRUCTIONS = [
   "You are writing two short sections of a research profile page, for each research theme in the data below. The reader works in a university research development office and is not a specialist in the field.",
   "Each theme has a name, its subjects, its methods and a list of published papers. Every paper has an id, a year, a journal and a title. A paper marked \"led\": true was led by the person the profile is about (first, senior or only author); some of those also carry their abstract.",
   "",
@@ -46,12 +50,27 @@ export const INSTRUCTIONS = [
   "   - \"paper\": the id of that paper. Use each paper for at most one finding.",
   "   - If no led paper in the theme has an abstract, return an empty list. Fewer good findings are better than a weak one.",
   "",
+];
+const RULES = [
   "Do not use these words: novel, groundbreaking, pioneering, landmark, seminal, breakthrough, revolutionary, cutting-edge, state-of-the-art, world-leading, renowned.",
   "Use no external sources or tools, and nothing you remember about these papers or their authors: only the data below.",
   "",
   "Return one JSON object and nothing else, with no Markdown, in exactly this shape:",
-  '{"request": "<the request code from the data>", "themes": [{"theme": "<the theme\'s name exactly as given>", "questions": [{"text": "...", "papers": ["<id>"]}], "findings": [{"text": "...", "matters": null, "paper": "<id>"}]}]}',
-].join("\n");
+];
+const SHAPE_THEMES = '"themes": [{"theme": "<the theme\'s name exactly as given>", "questions": [{"text": "...", "papers": ["<id>"]}], "findings": [{"text": "...", "matters": null, "paper": "<id>"}]}]';
+const SHAPE_REQUEST = '"request": "<the request code from the data>"';
+
+/** The themes' instructions alone: what a chat is given where no overview is asked for. */
+export const INSTRUCTIONS = [...THEME_INSTRUCTIONS, ...RULES, `{${SHAPE_REQUEST}, ${SHAPE_THEMES}}`].join("\n");
+
+/** The third section, asked once for the whole body of work (`research-overview.ts`). */
+export const OVERVIEW_INSTRUCTIONS = [
+  `3. Once, for the whole body of work and not for each theme, write "overview": ${OVERVIEW.least} or ${OVERVIEW.most} sentences, at most 80 words in all, in plain words.`,
+  "   - Say what the work as a whole is about, the main questions that drive it, and, where there is more than one theme, how the themes connect.",
+  "   - Rest only on the theme names, subjects, titles and abstracts below. Use no number.",
+  "   - Make the work the subject of each sentence (\"The work…\", \"These studies…\"). Do not mention any person, lab, group or team, and ask no question.",
+  "",
+];
 
 const clean = (s: string): string => s.replace(/\s+/g, " ").trim();
 const words = (s: string): number => (clean(s) ? clean(s).split(" ").length : 0);
@@ -90,9 +109,10 @@ export function writeupRequest(themes: readonly ThemeInput[]): WriteupRequest | 
   return { request, themes: out };
 }
 
-/** The whole text a chat is given. */
-export function writeupPrompt(req: WriteupRequest): string {
-  return [INSTRUCTIONS, "", "Data", JSON.stringify(req, null, 1)].join("\n");
+/** The whole text a chat is given. With `overview`, the same chat is also asked for the person's Research overview: only where `req` holds every named theme of theirs. */
+export function writeupPrompt(req: WriteupRequest, opts: { overview?: boolean } = {}): string {
+  const instructions = opts.overview ? [...THEME_INSTRUCTIONS, ...OVERVIEW_INSTRUCTIONS, ...RULES, `{${SHAPE_REQUEST}, "overview": "...", ${SHAPE_THEMES}}`].join("\n") : INSTRUCTIONS;
+  return [instructions, "", "Data", JSON.stringify(req, null, 1)].join("\n");
 }
 
 export type ThemeVerdict = { theme: string; ok: true; writeup: ThemeWriteup } | { theme: string; ok: false; why: string };
@@ -181,3 +201,33 @@ export function acceptWriteups(req: WriteupRequest, raw: string, avoid: readonly
   });
 }
 
+
+export type OverviewVerdict = { ok: true; overview: { text: string; /** The keys of the themes it was written from: every theme of the request. */ themes: string[] } } | { ok: false; why: string };
+
+/**
+ * Pure. The Research overview in a chat's reply to `req`, checked: two or
+ * three sentences about the work, none a question, none with a word of
+ * praise or a person in it, and no number but one the request's own theme
+ * names, subjects and titles carry ("16S", "COVID-19"). Throws when the
+ * reply is not an answer to this request at all.
+ */
+export function acceptOverview(req: WriteupRequest, raw: string, avoid: readonly string[] = []): OverviewVerdict {
+  const reply = parse(raw);
+  if (!isRecord(reply)) throw new Error("The reply is not one JSON object.");
+  if (reply.request !== req.request) throw new Error("The reply answers a different request.");
+  const fail = (why: string): OverviewVerdict => ({ ok: false, why });
+  const text = typeof reply.overview === "string" ? clean(reply.overview) : "";
+  if (!text) return fail("the reply has no overview");
+  const sentences = sentencesOf(text);
+  if (sentences.length < OVERVIEW.least || sentences.length > OVERVIEW.most) return fail(`${sentences.length} ${sentences.length === 1 ? "sentence" : "sentences"}`);
+  if (words(text) > OVERVIEW.words) return fail(`over ${OVERVIEW.words} words`);
+  for (const [i, sentence] of sentences.entries()) {
+    if (sentence.endsWith("?")) return fail(`sentence ${i + 1}: a question`);
+    const fault = sentenceFault(sentence, OVERVIEW.sentenceWords, avoid);
+    if (fault) return fail(`sentence ${i + 1}: ${fault}`);
+  }
+  const source = new Set(numbers(req.themes.map((t) => [t.theme, ...t.subjects, ...t.methods, ...t.papers.map((p) => p.title)].join(" ")).join(" ")));
+  const stray = numbers(text).find((n) => !source.has(n));
+  if (stray) return fail(`the number ${stray} is in no theme name, subject or title`);
+  return { ok: true, overview: { text, themes: req.themes.map((t) => writeupKey(t.theme)) } };
+}

@@ -41,7 +41,7 @@ import { cn } from "@/lib/utils/cn";
  */
 const Research = lazy(() => import("@/components/orbit/people/person-research").then((m) => ({ default: m.PersonResearch })));
 
-const PAPER_WORDS: PaperWords = { first: "Behind your opportunities", led: "Papers you led", part: "Your part", supports: "Helped find", noneFirst: (theme) => `None of the papers behind your opportunities is in ${theme}.` };
+const PAPER_WORDS: PaperWords = { first: "Behind your opportunities", led: "Papers you led", part: "Your part", supports: "Helped find" };
 const TAB_WORD = new Map<MeTab, string>(ME_TABS);
 const gap = "flex flex-col gap-[clamp(28px,3.6vw,44px)]";
 const NO_START: OverviewStart = { against: null, rec: null };

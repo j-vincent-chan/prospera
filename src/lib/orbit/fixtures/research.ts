@@ -230,6 +230,17 @@ export function fixtureResearch(id: string, opts: { papers?: number | null } = {
       findings: led.slice(0, 2).map((p, i) => ({ text: i === 0 ? `In this invented study, ${topic} changed before any other measured sign did.` : `A second invented study found the same change in ${topic} in a separate group.`, matters: i === 0 ? "An earlier sign would leave more time to act, the example abstract says." : null, pmid: p.pmid })),
     }] as const];
   }));
+  // The paragraph over the themes: invented, and written from every named theme, as a real one is. One person has none, so the page's own fallback can be looked at.
+  const namedThemes = themes.filter((t, k) => !t.other && papers.some((p) => p.k === k && !p.uncounted && p.decision === "accept"));
+  const overview =
+    namedThemes.length && who.key !== IN_ATLAS[1]
+      ? {
+          model: "Example model",
+          at: `${FIXTURE_ATLAS_AS_OF}T12:00:00Z`,
+          themes: namedThemes.map((t) => t.name.toLowerCase()),
+          text: `This invented body of work asks what drives change in ${namedThemes[0]!.name} and how early it can be measured. The studies look for signs that appear before anything else goes wrong.${namedThemes.length > 1 ? ` The themes meet where ${namedThemes[1]!.name} is studied with the same methods.` : ""}`,
+        }
+      : undefined;
   const headings = Object.fromEntries(papers.map((p, i) => [p.pmid, [...p.tags, ...(p.k >= 0 && themes.length > 1 && i % 3 === 0 ? [themes[(p.k + 1) % themes.length]!.subjects[0]!] : [])]] as const));
   return {
     asOf: FIXTURE_ATLAS_AS_OF,
@@ -239,6 +250,7 @@ export function fixtureResearch(id: string, opts: { papers?: number | null } = {
     papers,
     headings,
     writeups,
+    overview,
     grants,
     trials,
   };

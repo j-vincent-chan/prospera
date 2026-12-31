@@ -17,6 +17,7 @@ import { addDays, calendarDaysBetween } from "@/lib/orbit/dates";
 import { buildChapters, type ThemeChapter } from "@/lib/orbit/people/chapters";
 import { nextNewDate } from "@/lib/orbit/people/nih-dates";
 import { isPlace, placeLine, type ThemePlace } from "@/lib/orbit/people/places";
+import { shownOverview } from "@/lib/orbit/people/research-overview";
 
 export type ResearchTheme = AtlasTheme & {
   /** The subjects that make the theme, most characteristic first. */
@@ -101,6 +102,8 @@ export type ResearchRecord = {
   headings?: Readonly<Record<string, readonly string[]>>;
   /** What was written for a theme, by theme key (`theme-writeups.ts`), as stored. Checked against the papers where it is shown. Not from Atlas. */
   writeups?: Readonly<Record<string, unknown>>;
+  /** The Research overview written for the person (`research-overview.ts`), as stored. Checked against the themes where it is shown. Not from Atlas. */
+  overview?: unknown;
   /** Null: not loaded yet, which is not the same as none. */
   grants: GrantRow[] | null;
   trials: TrialRow[] | null;
@@ -316,6 +319,9 @@ export type ThemeRow = {
   strip: number[];
 };
 
+/** Where the Research overview's words are from: a model, the person's own UCSF profile, or Atlas. */
+export type ResearchOverview = { text: string; source: "ai" | "profile" | "publications" | "atlas"; /** For a model's: what wrote it, and the day, as an ISO date. */ model?: string; on?: string };
+
 export type ResearchView = {
   /** "Research record from Atlas, results of Dec 20, 2026." */
   sourceLine: string;
@@ -338,7 +344,11 @@ export type ResearchView = {
     recent: { sentence: string; latest: { year: number; title: string; pmid: string } | null } | null;
   };
   research: {
+    /** The paragraph over the themes: a model's, where one was written and still fits the themes, and otherwise the record's own. Null where there is neither. */
+    overview: ResearchOverview | null;
     sentence: string;
+    /** "228 papers in four themes, 2001 to 2027", beside the heading. Empty where there is no theme. */
+    count: string;
     years: number[];
     rows: ThemeRow[];
     /** Each theme of `rows` as a chapter, in the same order (`chapters.ts`). */
@@ -422,6 +432,10 @@ export function buildResearch(facts: ResearchFacts): ResearchView {
       ? `These ${paperWord} papers are not grouped into themes yet.`
       : `The work falls into ${(NUM[namedRows.length] ?? String(namedRows.length)).toLowerCase()} ${namedRows.length === 1 ? "theme" : "themes"}${namedRows.length ? `: ${listOf(namedRows.map((r) => lower(r.name)))}` : ""}.${rows.some((r) => r.other) ? " Papers outside them are grouped as other topics." : ""}`;
   const drawnLed = G.live.filter((p) => p.led).length;
+  const inRows = rows.reduce((n, r) => n + r.papers, 0);
+  const researchCount = rows.length ? `${count(inRows, "paper", "papers")} in ${(NUM[rows.length] ?? String(rows.length)).toLowerCase()} ${rows.length === 1 ? "theme" : "themes"}${G.years.length ? `, ${G.years[0] === G.years[G.years.length - 1] ? G.years[0] : `${G.years[0]} to ${G.years[G.years.length - 1]}`}` : ""}` : "";
+  const written = shownOverview(record.overview, namedRows.map((r) => r.name));
+  const researchOverview: ResearchOverview | null = written ? { text: written.text, source: "ai", model: written.model, on: written.on } : brief ? { text: brief, source: record.profile.briefSource ?? "atlas" } : null;
 
   // ---- Papers, grants, trials
   const paperRows = [...record.papers]
@@ -452,7 +466,9 @@ export function buildResearch(facts: ResearchFacts): ResearchView {
       recent,
     },
     research: {
+      overview: researchOverview,
       sentence: researchSentence,
+      count: researchCount,
       years: G.years,
       rows,
       chapters: buildChapters(record, rows.map((r) => r.k)),

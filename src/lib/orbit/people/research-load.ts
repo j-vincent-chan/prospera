@@ -16,7 +16,7 @@ import { FIXTURE_COMMUNITIES, FIXTURE_PEOPLE } from "@/lib/orbit/fixtures/data";
 import { fixtureCorrections } from "@/lib/orbit/fixtures/record";
 import { fixtureResearch } from "@/lib/orbit/fixtures/research";
 import { readAtlasList, readAtlasRecord, readAtlasRunning } from "@/lib/orbit/people/atlas-source";
-import { readThemeWriteups } from "@/lib/orbit/people/theme-writeups-load";
+import { readResearchOverview, readThemeWriteups } from "@/lib/orbit/people/theme-writeups-load";
 import type { FingerprintPerson } from "@/lib/orbit/atlas/geometry";
 import type { AwardFacts } from "@/lib/orbit/people/profile";
 import { withProfileColors } from "@/lib/orbit/people/profile-colors";
@@ -65,10 +65,10 @@ export async function loadResearch(context: OrbitContext, id: string, name: stri
     record = invented;
   } else {
     const db = createClient();
-    // What was written for the person's themes is read beside the record, and a failed read means none.
-    const [atlas, writeups] = await Promise.all([readAtlasRecord(db, id), readThemeWriteups(db, id)]);
+    // What was written for the person's themes, and the overview of them, are read beside the record, and a failed read means none.
+    const [atlas, writeups, overview] = await Promise.all([readAtlasRecord(db, id), readThemeWriteups(db, id), readResearchOverview(db, id)]);
     if (atlas.state !== "ready") return atlas;
-    record = { ...atlas.record, writeups };
+    record = { ...atlas.record, writeups, overview };
   }
   let corrected: Applied[] | undefined;
   if (opts.correctedBy && recordOn()) {

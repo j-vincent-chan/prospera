@@ -154,8 +154,8 @@ describe("the redesigned profile", () => {
     const leads: Array<[string, string, string[]]> = [
       ["summary", "Overview", []],
       ["recommendations", "Opportunities", []],
-      ["research", "Research", ["Themes over time", "Read these first"]],
-      ["papers", "Research", ["Themes over time", "Read these first"]],
+      ["research", "Research", ["Research overview", "Research themes", "Papers"]],
+      ["papers", "Research", ["Research overview", "Research themes", "Papers"]],
       ["grants", "Funding and trials", ["When the grants end", "NIH awards", "Clinical trials"]],
       ["trials", "Funding and trials", ["When the grants end", "NIH awards", "Clinical trials"]],
     ];
