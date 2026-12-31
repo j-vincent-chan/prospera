@@ -82,7 +82,6 @@ describe("the picture beside the person's name", () => {
     const box = header(host).querySelector("[data-photo]")!;
     expect(box.getAttribute("data-photo")).toBe("profiles");
     expect(box.querySelector("img")).not.toBeNull();
-    expect(box.querySelector("[data-glyph]")).toBeNull();
     expect(box.querySelector("button")!.getAttribute("aria-label")).toBe("Change your photo");
     // A UCSF Profiles photo can be covered, not taken away.
     expect(box.textContent).not.toContain("Remove photo");
@@ -148,6 +147,37 @@ describe("the picture beside the person's name", () => {
     expect(box.querySelector("img")).not.toBeNull();
     expect(host.querySelector('[data-header="compact"] button')).toBeNull();
     expect(host.querySelector('[data-header="compact"] input')).toBeNull();
+  });
+
+  it("the drawing is there at once, and the photo is laid over it when it arrives", async () => {
+    // UCSF Profiles' photo server can take over twenty seconds to answer: the circle is never empty meanwhile.
+    const host = await mount(<MePhoto token={OWN_ACCOUNT} photo={{ url: "https://profiles.example/slow.jpg", source: "profiles" }} ring="conic-gradient(red, blue)" size={72} />);
+    const glyph = host.querySelector<HTMLElement>("[data-glyph]")!;
+    expect(glyph).not.toBeNull();
+    expect([glyph.style.width, glyph.style.height]).toEqual(["72px", "72px"]);
+    const img = host.querySelector("img")!;
+    expect(img.className).toContain("absolute");
+    // Arrived: the photo stands alone, so one with clear parts does not show the drawing through.
+    await act(async () => void img.dispatchEvent(new Event("load")));
+    expect(host.querySelector("img")).not.toBeNull();
+    expect(host.querySelector("[data-glyph]")).toBeNull();
+  });
+
+  it("is centred on the name's own line, on Overview and on the other sections", async () => {
+    for (const [tab, size, text] of [["overview", 72, "text-orbit-h1"], ["grants", 56, "text-[clamp(26px,3vw,31px)]"]] as const) {
+      const host = await mount(await open({}, tab));
+      const wrap = header(host).querySelector<HTMLElement>("[data-photo-beside]")!;
+      expect(wrap, tab).not.toBeNull();
+      // The name's text size, so a line of it can be measured, and half the difference taken off the top.
+      expect(wrap.className, tab).toContain(text);
+      expect(header(host).querySelector("h1")!.className, tab).toContain(text);
+      // Half of (one line of the name, less the circle). The test's page rewrites the sum, so its parts are looked for.
+      expect(wrap.style.marginTop, tab).toMatch(new RegExp(`^calc\\(.*1lh - ${size}px.*\\)$`));
+      expect(wrap.style.marginTop, tab).toMatch(/0\.5|\/ 2/);
+      expect(wrap.parentElement!.className, tab).toContain("items-start");
+      // What is inside keeps its own small text.
+      if (tab === "overview") expect(wrap.querySelector("[data-photo]")!.className).toContain("text-[13px]");
+    }
   });
 
   it("a photo that does not load gives way to the drawing", async () => {

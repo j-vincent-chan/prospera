@@ -73,6 +73,19 @@ describe("a person's round picture", () => {
     expect(html).not.toContain("<img");
   });
 
+  it("shows the ring at once under a photo, until the photo arrives", async () => {
+    // A slow photo server leaves nobody as an empty circle.
+    const html = renderToString(<PersonAvatar name="Maya Chen" photo="https://profiles.example/slow" />);
+    expect(html).toContain(">MC<");
+    expect(html).toContain("<img");
+    const host = await mount(<PersonAvatar name="Maya Chen" photo="https://profiles.example/slow" />);
+    expect(text(host)).toBe("MC");
+    await act(async () => void host.querySelector("img")!.dispatchEvent(new Event("load")));
+    expect(host.querySelector("img")).not.toBeNull();
+    expect(text(host)).toBe("");
+    expect(host.querySelector("[data-avatar]")!.getAttribute("data-avatar")).toBe("photo");
+  });
+
   it("gives way to the ring when the photo does not load", async () => {
     const host = await mount(<PersonAvatar name="Maya Chen" photo="https://profiles.example/gone" />);
     await act(async () => void host.querySelector("img")!.dispatchEvent(new Event("error")));

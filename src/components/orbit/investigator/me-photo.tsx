@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { removeOwnPhotoAction, uploadOwnPhotoAction } from "@/app/actions/orbit-own-photo-actions";
 import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
 import { AtlasGlyph } from "@/components/orbit/person-avatar";
@@ -23,10 +23,17 @@ const ACCEPT = Object.keys(PHOTO_TYPES).join(",");
  * slices of a circle, cut into rings like a fingerprint (owner's request,
  * 2026-12-31).
  *
- * A photo that does not load gives way to the drawing, so a broken address
+ * The drawing is there from the first moment, and a photo is laid over it
+ * when it arrives (owner's question, 2026-12-31: UCSF Profiles' photo server
+ * was taking over twenty seconds to say no, and the circle stood empty all
+ * that while). A photo that does not load is taken away, so a broken address
  * never shows as a broken picture.
+ *
+ * `beside` is the text size of the name it stands next to: the circle is
+ * then centred on the name's first line, not on the name and the line under
+ * it together (owner's request, 2026-12-31).
  */
-export function MePhoto({ token, photo, ring, size, edit = false, className }: { /** Whose pages: what a change is saved under. */ token: string; photo: PersonPhoto | null; /** The drawing of their themes, a CSS background. It stands in where there is no photo. */ ring: string | null; size: number; /** The person may change it here. Not for someone looking at their pages. */ edit?: boolean; className?: string }) {
+export function MePhoto({ token, photo, ring, size, edit = false, beside, className }: { /** Whose pages: what a change is saved under. */ token: string; photo: PersonPhoto | null; /** The drawing of their themes, a CSS background. It stands in where there is no photo. */ ring: string | null; size: number; /** The name's own text classes: centres the circle on the name's line. */ beside?: string; /** The person may change it here. Not for someone looking at their pages. */ edit?: boolean; className?: string }) {
   const input = useRef<HTMLInputElement>(null);
   const { pending, write } = useOrbitWrite();
   /**
@@ -38,28 +45,47 @@ export function MePhoto({ token, photo, ring, size, edit = false, className }: {
   const [changed, setChanged] = useState<{ url: string | null; over: string | null } | null>(null);
   const mine = changed && changed.over === (photo?.url ?? null) ? changed : null;
   const [failed, setFailed] = useState<string | null>(null);
+  /** The photo whose picture has arrived: until then the drawing shows under it. */
+  const [arrived, setArrived] = useState<string | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
 
   const uploaded = mine ? mine.url != null : photo?.source === "upload";
   const address = mine ? mine.url : (photo?.url ?? null);
   const shown = address && failed !== address ? address : null;
 
-  const picture = shown ? (
-    // A photo is on UCSF Profiles or behind a signed address: neither goes through the image optimizer.
-    // eslint-disable-next-line @next/next/no-img-element
-    <img src={shown} alt="" width={size} height={size} decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(shown)} className="size-full rounded-full object-cover" />
-  ) : ring ? (
-    <AtlasGlyph glyph={ring} size={size} className="block" />
-  ) : (
-    <span aria-hidden="true" data-glyph className="block size-full rounded-full" />
+  // A photo that arrived before this page was awake told nobody: it is asked.
+  const img = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    if (shown && img.current?.complete && img.current.naturalWidth > 0) setArrived(shown);
+  }, [shown]);
+
+  const picture = (
+    <span className="relative block size-full">
+      {/* Under a photo that has arrived there is nothing: one with clear parts would show the drawing through. */}
+      {shown && arrived === shown ? null : ring ? <AtlasGlyph glyph={ring} size={size} className="block" /> : <span aria-hidden="true" data-glyph className="block size-full rounded-full" />}
+      {shown ? (
+        // A photo is on UCSF Profiles or behind a signed address: neither goes through the image optimizer.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img ref={img} src={shown} alt="" width={size} height={size} decoding="async" referrerPolicy="no-referrer" onLoad={() => setArrived(shown)} onError={() => setFailed(shown)} className="absolute inset-0 size-full rounded-full object-cover" />
+      ) : null}
+    </span>
   );
   const frame = { width: size, height: size };
+  /** Half of what the circle is taller than the name's line by, taken off the top: the two share a middle. */
+  const centred = (inner: JSX.Element) =>
+    beside ? (
+      <div data-photo-beside="" className={cn("flex-none", beside)} style={{ marginTop: `calc((1lh - ${size}px) / 2)` }}>
+        {inner}
+      </div>
+    ) : (
+      inner
+    );
 
   if (!edit)
-    return (
+    return centred(
       <span aria-hidden="true" data-photo={shown ? "photo" : "ring"} style={frame} className={cn("block flex-none overflow-hidden rounded-full bg-orbit-ground", className)}>
         {picture}
-      </span>
+      </span>,
     );
 
   const choose = (file: File | undefined) => {
@@ -79,8 +105,9 @@ export function MePhoto({ token, photo, ring, size, edit = false, className }: {
     );
   };
 
-  return (
-    <div data-photo={uploaded ? "upload" : shown ? "profiles" : "ring"} className={cn("flex flex-none flex-col items-start gap-0.5", className)}>
+  return centred(
+    // Its own small text: what `beside` sets is the name's size, for the measure above only.
+    <div data-photo={uploaded ? "upload" : shown ? "profiles" : "ring"} className={cn("flex flex-none flex-col items-start gap-0.5 text-[13px] leading-[1.4] tracking-normal", className)}>
       <input
         ref={input}
         type="file"
@@ -130,6 +157,6 @@ export function MePhoto({ token, photo, ring, size, edit = false, className }: {
           {refused}
         </p>
       ) : null}
-    </div>
+    </div>,
   );
 }
