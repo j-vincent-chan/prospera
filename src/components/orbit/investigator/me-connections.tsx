@@ -15,23 +15,24 @@ const MAP_READING = "Reading your connections…";
 const MAP_UNREAD = "Your connections could not be read just now, so the map is not drawn. Please try again in a little while.";
 const MAP_UNPLACED = "You are not on the map yet, so there are no connections to show.";
 
+/** In the order they are offered. The first is the one the page opens on (owner's request, 2026-12-30). */
 const VIEWS = [
-  ["all", "All co-authors"],
   ["map", "Within Prospera"],
+  ["all", "All co-authors"],
 ] as const;
 
 /**
- * Connections on a person's own page, two ways. "All co-authors" counts
- * everyone on their papers, wherever they work, and draws the ones they
- * write with most as the same kind of map. "Within Prospera" is the
- * map the office's profile of them draws, which joins only the
- * investigators Prospera holds. Nobody else's page can be opened from
- * either. Opening a pair on the map asks the server for the papers the two
- * share, which is the one thing this asks for after the page has loaded,
- * and a read.
+ * Connections on a person's own page, two ways. "Within Prospera", which
+ * comes first and is open on arrival, is the map the office's profile of
+ * them draws, which joins only the investigators Prospera holds. "All
+ * co-authors" counts everyone on their papers, wherever they work, and
+ * draws the ones they write with most as the same kind of map. Nobody
+ * else's page can be opened from either. Opening a pair on the map asks the
+ * server for the papers the two share, which is the one thing this asks for
+ * after the page has loaded, and a read.
  */
 export function OwnConnections({ token, fingerprint, map, coAuthors, papers }: { token: string; fingerprint: FingerprintPerson; map: PersonConnections | null | undefined; coAuthors: CoAuthorsView | undefined; papers: readonly CoAuthorPaper[] }) {
-  const [view, setView] = useState<(typeof VIEWS)[number][0]>("all");
+  const [view, setView] = useState<(typeof VIEWS)[number][0]>(VIEWS[0][0]);
   const read = useCallback<PairReader>((first, second) => loadOwnPairEvidenceAction({ token, first, second }), [token]);
   if (map === undefined || coAuthors === undefined)
     return (
