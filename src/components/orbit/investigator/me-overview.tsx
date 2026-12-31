@@ -284,10 +284,10 @@ export function MeOverviewScreen({ token, page, record, fix, photo, ring, start 
         </section>
       ) : null}
 
-      {/* One thing worth their attention, and one action. */}
-      <section aria-labelledby="me-lead" data-lead={lead.rule} className="max-w-[1010px] py-[clamp(24px,2.2vw,30px)]">
+      {/* One thing worth their attention, and one action. The sentence runs the width of the page, and breaks only where a line is full. */}
+      <section aria-labelledby="me-lead" data-lead={lead.rule} className="py-[clamp(24px,2.2vw,30px)]">
         <p className={eyebrow}>{lead.eyebrow}</p>
-        <h2 id="me-lead" className="m-0 mt-2.5 text-balance font-orbit-serif text-[clamp(27px,2.4vw+6px,40px)] font-normal leading-[1.14] tracking-[-0.02em] text-orbit-ink">
+        <h2 id="me-lead" className="m-0 mt-2.5 text-pretty font-orbit-serif text-[clamp(27px,2.4vw+6px,40px)] font-normal leading-[1.14] tracking-[-0.02em] text-orbit-ink">
           {lead.text}
         </h2>
         {lead.sub ? <p className="mb-0 mt-3 max-w-[720px] text-pretty text-[16px] leading-[1.5] text-orbit-text">{lead.sub}</p> : null}
