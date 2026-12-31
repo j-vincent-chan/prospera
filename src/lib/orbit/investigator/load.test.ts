@@ -130,6 +130,23 @@ describe("the numbers of the cited records", () => {
   });
 });
 
+describe("the cited records as the page writes them", () => {
+  it("gives each stored line as a title with the year and the person's part under it, and leaves a plain title as it is", async () => {
+    world.titles = ["2026-03-09 | A paper on islets. | last | PMID 90000001", "2021–2025 | An award on islets | R01XX900001 | Contact PI", "NCT00000001 | A study of islets | PRINCIPAL_INVESTIGATOR", "A record with no number"];
+    const { facts } = await open();
+    const card = facts.cards.find((c) => c.opportunityId === FOUND)!;
+    expect(card.cited).toEqual([
+      { title: "A paper on islets.", meta: "2026 · Senior author", kindWord: "Paper" },
+      { title: "An award on islets", meta: "2021–2025 · Lead investigator · R01XX900001", kindWord: "Award" },
+      { title: "A study of islets", meta: "Principal investigator · NCT00000001", kindWord: "Trial" },
+      { title: "A record with no number", meta: null, kindWord: "Record" },
+    ]);
+    // The numbers are still read from the stored lines, whatever the page writes.
+    expect(card.numbers).toEqual({ pmids: ["90000001"], awards: ["R01XX900001"], trials: ["NCT00000001"] });
+    expect(JSON.stringify(buildInvestigatorPage(facts))).not.toMatch(/\| last \||PMID 90000001/);
+  });
+});
+
 describe("what never reaches the investigator", () => {
   it("none of the assessment's own wording: its reason, gap, lead, tier or why something was ruled out", async () => {
     const { facts } = await open();

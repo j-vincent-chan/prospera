@@ -29,6 +29,37 @@ describe("a cited record's line", () => {
     expect(recordOf("T1", "NCT07195591 | A trial of an islet therapy | principal_investigator")).toEqual({ title: "A trial of an islet therapy", meta: "Principal investigator · NCT07195591", kindWord: "Trial" });
   });
 
+  it("reads a whole date as its year, and leaves out a part that is not known", () => {
+    expect(recordOf("P6", "2023-05-14 | A dated paper. | last | PMID 4").meta).toBe("2023 · Senior author");
+    expect(recordOf("P7", "2022 | A paper with no part on file | unknown | PMID 5").meta).toBe("2022");
+    expect(recordOf("P8", "2024 | A corresponding paper | corresponding | PMID 6").meta).toBe("2024 · Corresponding author");
+    expect(recordOf("P9", "2026 | A paper on islets | Last author | PMID 90000001")).toEqual({ title: "A paper on islets", meta: "2026 · Senior author", kindWord: "Paper" });
+  });
+
+  it("goes by where each part stands, so a short title or one with a bar of its own is still the title", () => {
+    expect(recordOf("P10", "2020 | Islets | first | PMID 7")).toEqual({ title: "Islets", meta: "2020 · First author", kindWord: "Paper" });
+    expect(recordOf("P11", "2021 | Tolerance | escape in islets | middle | PMID 8").title).toBe("Tolerance | escape in islets");
+    expect(recordOf("G3", "2019–2024 | core | P30XX900001 | Component Contact PI")).toEqual({ title: "core", meta: "2019–2024 · Leads a project within the award · P30XX900001", kindWord: "Award" });
+  });
+
+  it("says each part a person has in an award or a study in plain words", () => {
+    const award = (role: string, number = "R01XX900001") => recordOf("G4", `2021–2025 | An award on islets | ${number} | ${role}`).meta;
+    expect(award("Contact PI")).toBe("2021–2025 · Lead investigator · R01XX900001");
+    expect(award("PI (not contact)")).toBe("2021–2025 · One of the principal investigators · R01XX900001");
+    expect(award("not contact PI")).toBe("2021–2025 · One of the principal investigators · R01XX900001");
+    expect(award("Component Contact PI, Contact PI")).toBe("2021–2025 · Leads a project within the award, Lead investigator · R01XX900001");
+    // An award that was renewed keeps both of its numbers, and one in a longer form is still its number.
+    expect(award("contact PI", "R01XX900001 → R01XX900002")).toBe("2021–2025 · Lead investigator · R01XX900001 → R01XX900002");
+    expect(award("contact PI", "5UM1XX900001-03")).toBe("2021–2025 · Lead investigator · 5UM1XX900001-03");
+    expect(recordOf("T2", "NCT00000001 | A study of islets | STUDY_CHAIR").meta).toBe("Study chair · NCT00000001");
+    expect(recordOf("T3", "NCT00000002 | Another study | PRINCIPAL_INVESTIGATOR").meta).toBe("Principal investigator · NCT00000002");
+  });
+
+  it("reads a shorter line by what each part looks like, and never takes a number for the title", () => {
+    expect(recordOf("G5", "R01XX900001 → R01XX900002 | An award on islets")).toEqual({ title: "An award on islets", meta: "R01XX900001 → R01XX900002", kindWord: "Award" });
+    expect(recordOf("T4", "NCT00000001 | A study of islets")).toEqual({ title: "A study of islets", meta: "NCT00000001", kindWord: "Trial" });
+  });
+
   it("a line in no known form is shown whole", () => {
     expect(recordOf("X", "Something on file")).toEqual({ title: "Something on file", meta: null, kindWord: "Record" });
   });
