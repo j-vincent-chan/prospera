@@ -30,14 +30,14 @@ import { loadNoticeDetail, routingFor } from "@/lib/orbit/investigator/opportuni
 import { readOwnBookmarks } from "@/lib/orbit/investigator/bookmarks";
 import { calendarOf, dueBack, NO_PLAN, savedIds, withBookmarks, withPlan } from "@/lib/orbit/investigator/plan";
 import { readOwnPlan } from "@/lib/orbit/investigator/plan-store";
-import { loadMyResearch } from "@/lib/orbit/investigator/research";
+import { loadInterestWords, loadMyResearch } from "@/lib/orbit/investigator/research";
 import { buildMeFunding, buildMeTime } from "@/lib/orbit/investigator/time";
 import type { TimeOpen } from "@/lib/orbit/investigator/time-layout";
 import { loadMeGrants } from "@/lib/orbit/investigator/time-load";
 import { buildMeToday } from "@/lib/orbit/investigator/today";
 import { loadFactsAs, loadResearchAs, researchWithoutPrivate, withoutPrivate } from "@/lib/orbit/investigator/view-as";
 import type { OpenedPerson } from "@/lib/orbit/links/account";
-import { FROM_LIST, FROM_PURSUITS, investigatorPath, isViewAs, meViewOf, OPPORTUNITY_PAGES, opportunityPath, PURSUIT_PARAM, VIEW_PARAM } from "@/lib/orbit/links/paths";
+import { FROM_LIST, FROM_PURSUITS, INTEREST_PARAM, investigatorPath, isViewAs, meViewOf, OPPORTUNITY_PAGES, opportunityPath, PURSUIT_PARAM, VIEW_PARAM } from "@/lib/orbit/links/paths";
 import type { GrantsAnswer } from "@/lib/orbit/people/atlas-source";
 import { loadRecordFacts } from "@/lib/orbit/record/load";
 import { recordOn } from "@/lib/orbit/record/on";
@@ -144,7 +144,7 @@ export async function mePage(visit: MeVisit, parts: readonly string[], searchPar
   // The person's own address opens on Overview (owner's request, 2026-12-30). An answer link from the brief, and a link to one of Opportunities' lists from when that page was here, lead to Opportunities with what they asked for.
   if (!name) {
     const kept = new URLSearchParams();
-    for (const key of ["o", "a", VIEW_PARAM, PURSUIT_PARAM]) {
+    for (const key of ["o", "a", VIEW_PARAM, PURSUIT_PARAM, INTEREST_PARAM]) {
       const value = searchParams?.[key];
       if (typeof value === "string") kept.set(key, value);
     }
@@ -191,7 +191,13 @@ export async function mePage(visit: MeVisit, parts: readonly string[], searchPar
   // What they bookmarked, as the catalog has it now. Null where bookmarks are not kept for them.
   const saved = view === "today" || plan.state !== "ready" || plan.noBookmarks ? null : opened ? await loadSavedNotices(opened.admin, savedIds(plan), context.today) : fixtureSaved(plan);
   const listed = view === "today" ? null : buildMeOpportunities(facts, calendar, saved);
-  if (view === "all") list = <MeOpportunitiesScreen token={token} page={listed!} calendar={context.calendar} />;
+  if (view === "all") {
+    // Opened from one of their own interests: the list starts on what is open for its words. Someone looking at their pages runs no search for them.
+    const interest = searchParams?.[INTEREST_PARAM];
+    const wanted = !looking && typeof interest === "string" ? interest : null;
+    const words = !wanted ? null : opened ? await loadInterestWords(opened.admin, opened.link, wanted) : (fixtureResearchFacts().directions?.find((d) => d.id === wanted)?.body ?? null);
+    list = <MeOpportunitiesScreen key={words ? `interest:${wanted}` : "list"} token={token} page={listed!} calendar={context.calendar} start={words} />;
+  }
   if (view === "pursuing") {
     // `kept`: also what they answered on notices that have closed since. No other list asks for those.
     const kept = looking ? (opened ? await loadFactsAs(opened.admin, opened.link, context.today, { kept: true }) : withoutPrivate(fixturePursuitFacts())) : opened ? await loadInvestigatorFacts(opened.admin, opened.link, context.today, { kept: true, back: dueBack(plan, context.today) }) : fixturePursuitFacts();

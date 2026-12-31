@@ -5,6 +5,7 @@
  * where the person says they are headed, and what was learned from their
  * answers. Each write says who can see the result before it is pressed.
  */
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { addDirectionAction, clearLearnedAction, removeDirectionAction, shareDirectionAction } from "@/app/actions/orbit-investigator-actions";
 import { sectionTitle } from "@/components/orbit/investigator/page-parts";
@@ -12,7 +13,7 @@ import { button, field, quiet } from "@/components/orbit/opportunity/styles";
 import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
 import { DIRECTION_MAX } from "@/lib/orbit/investigator/direction-limits";
 import type { ResearchPage } from "@/lib/orbit/investigator/research";
-import { isViewAs } from "@/lib/orbit/links/paths";
+import { interestPath, isViewAs } from "@/lib/orbit/links/paths";
 import { cn } from "@/lib/utils/cn";
 
 const rule = "border-t border-orbit-rule";
@@ -60,7 +61,15 @@ export function DirectionsPart({ token, page, after, className = "mt-12", title 
                     <p className="m-0 text-[16px] font-semibold leading-snug text-orbit-ink">{r.body}</p>
                     <p className="mb-0 mt-0.5 text-[13.5px] text-orbit-muted">
                       {r.shared ? `${page.office} can see this` : "Only you can see this"}
-                      {r.open ? ` · ${r.open}` : ""}
+                      {r.open ? " · " : ""}
+                      {r.open && r.openCount && !looking ? (
+                        <Link href={interestPath(token, r.id)} prefetch={false} data-interest-open="" className="underline decoration-orbit-muted/70 underline-offset-4 hover:text-orbit-ink hover:decoration-orbit-ink">
+                          {r.open}
+                          <span className="sr-only">: {r.body}</span>&nbsp;<span aria-hidden="true">→</span>
+                        </Link>
+                      ) : (
+                        r.open
+                      )}
                     </p>
                   </div>
                   {looking ? null : <div className="flex flex-wrap items-center gap-x-3">

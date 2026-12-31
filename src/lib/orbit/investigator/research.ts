@@ -42,7 +42,8 @@ export type ResearchPage = {
   directions: {
     /** False where directions cannot be kept yet. */
     available: boolean;
-    rows: Array<{ id: string; body: string; shared: boolean; open: string | null }>;
+    /** `openCount`: how many open opportunities use its words today, which the page's link leads to. Null where the catalog could not be read. */
+    rows: Array<{ id: string; body: string; shared: boolean; open: string | null; openCount: number | null }>;
     full: boolean;
   };
   learned: Array<{ id: string; text: string }>;
@@ -54,11 +55,11 @@ export type ResearchPage = {
 export function buildResearch(input: ResearchFacts): ResearchPage {
   const { facts } = input;
   const index = input.index;
-  const openFor = (words: string): string | null => {
-    if (!index) return null;
+  const openFor = (words: string): { open: string | null; openCount: number | null } => {
+    if (!index) return { open: null, openCount: null };
     const r = searchOpen(words, { index, today: facts.today, limited: input.limited, cards: [], office: facts.office });
     const n = r.rows.length + r.more;
-    return n ? `${countOf(n, "open opportunity", "open opportunities")} ${n === 1 ? "uses" : "use"} these words today` : "Nothing open uses these words today";
+    return { open: n ? `${countOf(n, "open opportunity", "open opportunities")} ${n === 1 ? "uses" : "use"} these words today` : "Nothing open uses these words today", openCount: n };
   };
 
   const learned = [...learnedFrom(facts.cards), ...input.learnedElsewhere].map((l) => ({
@@ -71,7 +72,7 @@ export function buildResearch(input: ResearchFacts): ResearchPage {
     office: facts.office,
     directions: {
       available: input.directions != null,
-      rows: (input.directions ?? []).map((d) => ({ id: d.id, body: d.body, shared: d.shared, open: openFor(d.body) })),
+      rows: (input.directions ?? []).map((d) => ({ id: d.id, body: d.body, shared: d.shared, ...openFor(d.body) })),
       full: (input.directions?.length ?? 0) >= MAX_DIRECTIONS,
     },
     learned,
@@ -84,6 +85,16 @@ export function buildResearch(input: ResearchFacts): ResearchPage {
 export async function loadOpenCatalog(admin: SupabaseClient, today: string): Promise<{ index: CatalogIndex | null; limited: Set<string> }> {
   const [index, overlays] = await Promise.all([getCatalogIndex("current", today).catch(() => null), loadOverlays(admin).catch(() => new Map<string, unknown>())]);
   return { index, limited: new Set(Array.from(overlays.keys())) };
+}
+
+/**
+ * The words of one of the person's own interests, for the search its link
+ * on their page opens. Null where the id names none of theirs: an address
+ * can name only what the person wrote, and nobody else's.
+ */
+export async function loadInterestWords(admin: SupabaseClient, link: Pick<ResolvedLink, "investigatorId">, id: string): Promise<string | null> {
+  const own = await readOwnDirections(admin, link.investigatorId).catch(() => null);
+  return own?.find((d) => d.id === id)?.body ?? null;
 }
 
 /** The directions the person chose to share, in the shape of their own. */

@@ -22,7 +22,9 @@ import { cn } from "@/lib/utils/cn";
  * fits the person and what they search for, on one page.
  *
  * The words of a search go to the server in a request's body, never in the
- * address, and the page keeps them only while it is open. Their own matches
+ * address, and the page keeps them only while it is open. Opened from one
+ * of the person's own interests (`start`), it begins on that search: the
+ * address named the interest by its id, and the words came with the page. Their own matches
  * are narrowed here; a search is narrowed on the server, over everything
  * that matched. Opening a row or comparing writes nothing.
  */
@@ -245,12 +247,12 @@ function Compare({ rows, open, onClose }: { rows: readonly OppRow[]; open: boole
   );
 }
 
-export function MeOpportunitiesScreen({ token, page, calendar }: { token: string; page: MeOpportunities; calendar: TeamCalendar }) {
+export function MeOpportunitiesScreen({ token, page, calendar, start = null }: { token: string; page: MeOpportunities; calendar: TeamCalendar; /** The words of the interest of theirs the page was opened from: the search it begins on. */ start?: string | null }) {
   const { pending, write } = useOrbitWrite();
   const looking = useLooking();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(start ?? "");
   const [result, setResult] = useState<OppSearch | null>(null);
-  const [searching, setSearching] = useState(false);
+  const [searching, setSearching] = useState(Boolean(start));
   const [problem, setProblem] = useState<string | null>(null);
   const [show, setShow] = useState<Show>("all");
   /** Saved, or not any more, since the page was read. A search's rows are not read again after a press. */
@@ -281,23 +283,33 @@ export function MeOpportunitiesScreen({ token, page, calendar }: { token: string
     setOpened(null);
   };
 
-  const run = async (words: string, how: { quick: readonly Quick[]; order: Order }) => {
-    if (!words.trim()) return clear();
+  const run = async (words: string, how: { quick: readonly Quick[]; order: Order }): Promise<OppSearch | null> => {
+    if (!words.trim()) return clear(), null;
     const mine = (latest.current += 1);
     setSearching(true);
     setProblem(null);
     try {
       const r = await searchListAction({ token, query: words, quick: [...how.quick], order: how.order, calendar });
       // Another search has started since: its answer is the one to show.
-      if (mine !== latest.current) return;
+      if (mine !== latest.current) return null;
       if (r.ok) setResult(r.result);
       else setProblem(r.error);
+      return r.ok ? r.result : null;
     } catch {
       if (mine === latest.current) setProblem("The search could not be run just now. Please try again.");
     } finally {
       if (mine === latest.current) setSearching(false);
     }
+    return null;
   };
+  // Opened from an interest: its search is run once, as if they had typed it.
+  const began = useRef(false);
+  useEffect(() => {
+    if (!start || began.current) return;
+    began.current = true;
+    // These words are an interest they keep already, so the page does not offer to keep them again.
+    void run(start, { quick: [], order: "first" }).then((r) => r?.keep && setKept(r.keep));
+  });
   const search = (words: string) => {
     setQuery(words);
     setOpened(null);

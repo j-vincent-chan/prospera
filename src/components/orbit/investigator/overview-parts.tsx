@@ -14,7 +14,7 @@ import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
 import { DIRECTION_MAX } from "@/lib/orbit/investigator/direction-limits";
 import type { ResearchPage } from "@/lib/orbit/investigator/research";
 import type { WaitingAnswer, WaitingList } from "@/lib/orbit/investigator/waiting";
-import { investigatorPath, isViewAs } from "@/lib/orbit/links/paths";
+import { interestPath, investigatorPath, isViewAs } from "@/lib/orbit/links/paths";
 import { cn } from "@/lib/utils/cn";
 
 /** Overview's own controls: a filled pill for the one thing to do, an outlined pill beside it, and an underlined link. */
@@ -26,6 +26,8 @@ export const eyebrow = "m-0 text-[12px] font-semibold uppercase tracking-[0.09em
 export const head = "m-0 mt-2 text-balance font-orbit-serif text-[27px] font-normal leading-[1.2] tracking-[-0.01em] text-orbit-ink";
 export const para = "mb-0 mt-2.5 max-w-[560px] text-pretty text-[15px] leading-[1.5] text-orbit-text";
 export const fine = "m-0 text-[13px] leading-[1.45] text-orbit-muted";
+/** The count under an interest, where it opens what it counts. */
+export const interestLink = "inline-flex min-h-[28px] items-center self-start underline decoration-orbit-muted/70 underline-offset-4 hover:text-orbit-ink hover:decoration-orbit-ink max-[900px]:min-h-[44px]";
 const field = "min-h-[44px] w-full rounded-[8px] border border-orbit-line bg-orbit-panel/60 px-3 py-2 text-[16px] text-orbit-ink placeholder:text-orbit-muted";
 
 /** "Only you can answer": the first paper that carries their name and that nothing else confirms. */
@@ -158,7 +160,15 @@ export function OverviewInterests({ token, page, after }: { token: string; page:
                 <li key={r.id} data-interest={r.shared ? "shared" : "private"} className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-orbit-rule py-3">
                   <span className="flex min-w-0 flex-[999_1_240px] flex-col gap-0.5">
                     <span className="font-orbit-serif text-[18px] leading-[1.35] text-orbit-ink">{r.body}</span>
-                    {r.open ? <span className={fine}>{r.open}</span> : null}
+                    {/* Their own count opens the list it counts. Someone looking at their pages runs no search for them. */}
+                    {r.open && r.openCount && !looking ? (
+                      <Link href={interestPath(token, r.id)} prefetch={false} data-interest-open="" className={cn(fine, interestLink)}>
+                        {r.open}
+                        <span className="sr-only">: {r.body}</span>&nbsp;<span aria-hidden="true">→</span>
+                      </Link>
+                    ) : r.open ? (
+                      <span className={fine}>{r.open}</span>
+                    ) : null}
                   </span>
                   <span className={cn("inline-flex min-h-[26px] items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-[12.5px]", r.shared ? "border-orbit-ink text-orbit-ink" : "border-orbit-line text-orbit-text")}>
                     {r.shared ? <People /> : <Lock />}
