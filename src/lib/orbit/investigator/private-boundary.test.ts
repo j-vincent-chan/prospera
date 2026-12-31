@@ -87,6 +87,11 @@ describe("who can reach a private answer", () => {
     for (const path of ["src/components/orbit/investigator/me-opportunities-screen.tsx"]) {
       expect(sources.find((f) => f.path === path)!.text, path).not.toMatch(/useRouter|useSearchParams|\?q=|encodeURIComponent|history\.|localStorage|sessionStorage/);
     }
+    // The bar at the top of Opportunities moves to the list that shows results. The one address it goes to names that list and nothing typed.
+    const bar = sources.find((f) => f.path === "src/components/orbit/investigator/me-search.tsx")!.text;
+    expect(bar).not.toMatch(/useSearchParams|\?q=|encodeURIComponent|URLSearchParams|history\.|localStorage|sessionStorage|document\.cookie/);
+    expect(bar.match(/router\.\w+\(/g)).toEqual(["router.push("]);
+    expect(bar).toContain("router.push(opportunitiesPath(token), { scroll: false })");
     expect(naming("recordSearchInterest")).toEqual(["src/app/actions/orbit-investigator-actions.ts", "src/lib/orbit/investigator/interest.ts"]);
     expect(naming("changeAskedAnswer")).toEqual(["src/app/actions/orbit-investigator-actions.ts", "src/lib/orbit/investigator/interest.ts"]);
   });
@@ -196,12 +201,42 @@ describe("who can reach a private answer", () => {
     for (const line of pages.split("\n").filter((l) => l.includes("loadInvestigatorFacts("))) expect(/^const (read|kept) = looking \?/.test(line.trimStart()), line).toBe(true);
     expect(naming("investigator_viewers")).toEqual(["src/lib/orbit/investigator/view-as.ts"]);
     // The page, and the one read its Connections map asks for afterwards, which checks again who is asking.
-    expect(naming("openViewAs")).toEqual(["src/app/(orbit-as)/orbit/as/[[...page]]/page.tsx", "src/app/actions/orbit-own-connections-actions.ts", "src/lib/orbit/investigator/view-as.ts"]);
+    // Also the Opportunities search (owner's request, 2026-12-31): a read, by the person's shared facts alone, that writes nothing.
+    expect(naming("openViewAs")).toEqual(["src/app/(orbit-as)/orbit/as/[[...page]]/page.tsx", "src/app/actions/orbit-own-connections-actions.ts", "src/app/actions/orbit-search-as-actions.ts", "src/lib/orbit/investigator/view-as.ts"]);
+    const searchAs = sources.find((f) => f.path === "src/app/actions/orbit-search-as-actions.ts")!.text;
+    expect(searchAs).toContain("loadFactsAs(admin, { investigatorId: person, teamId: context.team.id }, today)");
+    expect(searchAs).toContain("calendarOf(calendar, NO_PLAN)");
+    expect(searchAs).not.toMatch(/loadInvestigatorFacts|readOwn|openPages|saved-searches|\.(insert|update|upsert|delete|rpc)\(|console\./);
   });
 
   it("the Opportunities list is built from the person's own cards and the open catalog, and nothing from the assessment", () => {
     for (const path of ["src/lib/orbit/investigator/opportunities.ts", "src/lib/orbit/investigator/opp-order.ts", "src/components/orbit/investigator/me-opportunities-screen.tsx"]) expect(sources.find((f) => f.path === path)!.text, path).not.toMatch(/supabase|@\/lib\/fit|orbit\/tiers|opportunity\/load"|decision-view"|\.from\(/);
-    expect(naming("searchMyOpportunities")).toEqual(["src/app/actions/orbit-investigator-actions.ts", "src/lib/orbit/fixtures/investigator.ts", "src/lib/orbit/investigator/opportunities.ts"]);
+    expect(naming("searchMyOpportunities")).toEqual(["src/app/actions/orbit-investigator-actions.ts", "src/app/actions/orbit-search-as-actions.ts", "src/lib/orbit/fixtures/investigator.ts", "src/lib/orbit/investigator/opportunities.ts"]);
+  });
+
+  it("a saved search is the person's alone: no office screen, export or matching reads it, and only the scheduled route can send its email", () => {
+    const text = (path: string) => sources.find((f) => f.path === path)!.text;
+    const live = (word: RegExp) => sources.filter((f) => !isTest(f.path) && word.test(f.text)).map((f) => f.path).sort();
+    // The table is named by its store, and read besides only by the alert's run.
+    expect(live(/investigator_saved_searches|SAVED_SEARCHES_TABLE/)).toEqual(["src/lib/orbit/investigator/saved-searches.ts", "src/lib/orbit/search-alerts/run.ts"]);
+    expect(live(/readOwnSavedSearches\b/)).toEqual(["src/components/orbit/investigator/me-pages.tsx", "src/lib/orbit/investigator/saved-searches.ts"]);
+    // Someone looking at the person's pages is given none.
+    expect(text("src/components/orbit/investigator/me-pages.tsx")).toContain("const searches = looking ? null : opened ? await readOwnSavedSearches(opened.admin, opened.link.investigatorId)");
+    // Every read and write names the person the caller resolved, and nothing logs the words.
+    const store = text("src/lib/orbit/investigator/saved-searches.ts");
+    for (const call of store.match(/admin\.from\(SAVED_SEARCHES_TABLE\)[^;]*;/g) ?? []) expect(call.includes('.eq("investigator_id", investigatorId)') || call.includes("investigator_id: investigatorId"), call).toBe(true);
+    for (const path of ["src/lib/orbit/investigator/saved-searches.ts", "src/lib/orbit/search-alerts/run.ts", "src/lib/orbit/search-alerts/model.ts", "src/app/api/cron/orbit-search-alerts/route.ts"]) expect(text(path), path).not.toMatch(/console\./);
+    // The three presses take the person's own address or link, never the one for looking.
+    const actions = text("src/app/actions/orbit-investigator-actions.ts");
+    for (const made of ["const keepInput = z.object({ token: pagesKey,", "const keptInput = z.object({ token: pagesKey,"]) expect(actions).toContain(made);
+    // A real send starts in one place, and that place asks the setting first.
+    expect(live(/sendSearchAlerts\(/)).toEqual(["src/app/api/cron/orbit-search-alerts/route.ts", "src/lib/orbit/search-alerts/run.ts"]);
+    const route = text("src/app/api/cron/orbit-search-alerts/route.ts");
+    expect(route.indexOf("if (!dryRun && !searchAlertsOn()) return")).toBeGreaterThan(-1);
+    expect(route.indexOf("if (!dryRun && !searchAlertsOn()) return")).toBeLessThan(route.indexOf("sendSearchAlerts(admin"));
+    expect(route.indexOf("authorizeCronRequest(req)")).toBeLessThan(route.indexOf("searchAlertsOn()) return"));
+    // The run brings no word for a fit, and nobody else's name: a notice and its facts.
+    for (const path of ["src/lib/orbit/search-alerts/run.ts", "src/lib/orbit/search-alerts/model.ts"]) expect(text(path), path).not.toMatch(/@\/lib\/fit|orbit\/tiers|loadInvestigatorFacts|fit_v3|readSharedBookmarks/);
   });
 
   it("what they answered on closed notices is read for Pursuits alone, and never the office's own notes", () => {

@@ -1,20 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { addDirectionAction, interestedAction, searchListAction } from "@/app/actions/orbit-investigator-actions";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { addDirectionAction, interestedAction, saveSearchAction, searchListAction } from "@/app/actions/orbit-investigator-actions";
+import { searchAsAction } from "@/app/actions/orbit-search-as-actions";
 import { useLooking, useMeKey } from "@/components/orbit/investigator/me-key";
 import { Choices } from "@/components/orbit/investigator/choices";
 import { SaveButton, TakeBack } from "@/components/orbit/investigator/me-plan";
-import { SEARCH_FIELD } from "@/components/orbit/investigator/me-nav";
+import { useMeSearch } from "@/components/orbit/investigator/me-search";
 import { OrbitPanel } from "@/components/orbit/orbit-panel";
-import { button, field, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
+import { button, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
 import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
 import type { TeamCalendar } from "@/lib/orbit/dates";
 import type { MeOpportunities, OppRow, OppSearch } from "@/lib/orbit/investigator/opportunities";
 import { narrowAndOrder, ORDER_WORD, ORDERS, QUICK, QUICK_WORD, type Order, type Quick } from "@/lib/orbit/investigator/opp-order";
-import { opportunityFromList, pursuitsPath } from "@/lib/orbit/links/paths";
-import { QUERY_MAX, withoutFilter } from "@/lib/orbit/search/query";
+import { opportunityFromList, pursuitsPath, viewAsId } from "@/lib/orbit/links/paths";
+import { withoutFilter } from "@/lib/orbit/search/query";
 import { cn } from "@/lib/utils/cn";
 
 /**
@@ -22,9 +23,12 @@ import { cn } from "@/lib/utils/cn";
  * fits the person and what they search for, on one page.
  *
  * The words of a search go to the server in a request's body, never in the
- * address, and the page keeps them only while it is open. Opened from one
- * of the person's own interests (`start`), it begins on that search: the
- * address named the interest by its id, and the words came with the page. Their own matches
+ * address, and the page keeps them only while it is open, unless the person
+ * presses "Save this search". The field itself is the bar at the top of
+ * Opportunities (`me-search.tsx`), on all three lists; this list runs what
+ * it asks for and shows the answer. Opened from one of the person's own
+ * interests (`start`), it begins on that search: the address named the
+ * interest by its id, and the words came with the page. Their own matches
  * are narrowed here; a search is narrowed on the server, over everything
  * that matched. Opening a row or comparing writes nothing.
  */
@@ -35,7 +39,6 @@ const cols = "min-[901px]:grid-cols-[28px_minmax(0,2.3fr)_minmax(0,1.6fr)_minmax
 const COMPARE_MAX = 3;
 type Show = "all" | "sent" | "saved";
 const SHOW_WORD: Record<Show, string> = { all: "For you", sent: "Sent to you", saved: "Bookmarked" };
-const TRY = ["R01 due before March", "over $300k", "early career", "foundations"];
 const TRIAL_WORD: Record<OppRow["facts"]["trial"], string> = { required: "Required", allowed: "Allowed, not required", not_allowed: "Not allowed", unknown: "Not on file" };
 
 function Marked({ title, marks }: { title: string; marks: OppRow["marks"] }) {
@@ -250,7 +253,8 @@ function Compare({ rows, open, onClose }: { rows: readonly OppRow[]; open: boole
 export function MeOpportunitiesScreen({ token, page, calendar, start = null }: { token: string; page: MeOpportunities; calendar: TeamCalendar; /** The words of the interest of theirs the page was opened from: the search it begins on. */ start?: string | null }) {
   const { pending, write } = useOrbitWrite();
   const looking = useLooking();
-  const [query, setQuery] = useState(start ?? "");
+  const held = useMeSearch();
+  const { ask, submit: askFor, clear: forget, setBusy, setShowing, saved: savedSearches, setSaved: setSavedSearches } = held;
   const [result, setResult] = useState<OppSearch | null>(null);
   const [searching, setSearching] = useState(Boolean(start));
   const [problem, setProblem] = useState<string | null>(null);
@@ -264,18 +268,13 @@ export function MeOpportunitiesScreen({ token, page, calendar, start = null }: {
   const [kept, setKept] = useState<string | null>(null);
   const [picked, setPicked] = useState<readonly OppRow[]>([]);
   const [comparing, setComparing] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
   const latest = useRef(0);
   // The order they were first shown in. An answered row stays where it was until the page is opened again.
   const [places] = useState(() => page.rows.map((r) => r.id));
 
-  useEffect(() => {
-    if (window.location.hash === `#${SEARCH_FIELD}`) input.current?.focus();
-  }, []);
-
   const clear = () => {
     latest.current += 1;
-    setQuery("");
+    forget();
     setResult(null);
     setProblem(null);
     setSearching(false);
@@ -283,13 +282,16 @@ export function MeOpportunitiesScreen({ token, page, calendar, start = null }: {
     setOpened(null);
   };
 
-  const run = async (words: string, how: { quick: readonly Quick[]; order: Order }): Promise<OppSearch | null> => {
-    if (!words.trim()) return clear(), null;
+  const run = async (words: string, how: { quick: readonly Quick[]; order: Order; browse?: boolean }): Promise<OppSearch | null> => {
+    if (!words.trim() && !how.browse) return clear(), null;
     const mine = (latest.current += 1);
     setSearching(true);
     setProblem(null);
     try {
-      const r = await searchListAction({ token, query: words, quick: [...how.quick], order: how.order, calendar });
+      const what = { query: words, quick: [...how.quick], order: how.order, calendar, ...(how.browse ? { browse: true } : {}) };
+      // Someone looking at these pages asks as themselves, and is checked as the page checked them.
+      const person = viewAsId(token);
+      const r = await (person ? searchAsAction({ person, ...what }) : searchListAction({ token, ...what }));
       // Another search has started since: its answer is the one to show.
       if (mine !== latest.current) return null;
       if (r.ok) setResult(r.result);
@@ -302,29 +304,41 @@ export function MeOpportunitiesScreen({ token, page, calendar, start = null }: {
     }
     return null;
   };
-  // Opened from an interest: its search is run once, as if they had typed it.
+  // Opened from an interest: its search is asked for once, as if they had typed it in the bar.
   const began = useRef(false);
+  const fromInterest = useRef(false);
   useEffect(() => {
     if (!start || began.current) return;
     began.current = true;
-    // These words are an interest they keep already, so the page does not offer to keep them again.
-    void run(start, { quick: [], order: "first" }).then((r) => r?.keep && setKept(r.keep));
+    fromInterest.current = true;
+    askFor(start);
   });
-  const search = (words: string) => {
-    setQuery(words);
-    setOpened(null);
-    void run(words, { quick, order });
-  };
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    search(query);
-  };
+  /** Asks the bar for it, so the field shows the words that were run. */
+  const search = (words: string) => (words.trim() ? askFor(words) : clear());
   const change = (next: { quick?: readonly Quick[]; order?: Order }) => {
     const how = { quick: next.quick ?? quick, order: next.order ?? order };
     setQuick(how.quick);
     setOrder(how.order);
-    if (result) void run(result.query, how);
+    if (result) void run(result.query, { ...how, browse: result.browse });
   };
+
+  // What the bar asked for, also from another list before this one was opened.
+  const asked = useRef({ quick, order });
+  asked.current = { quick, order };
+  useEffect(() => {
+    if (!ask) return;
+    setOpened(null);
+    const interest = fromInterest.current;
+    fromInterest.current = false;
+    // The words of an interest are kept already, so the page does not offer to keep them again.
+    void run(ask.words, { ...asked.current, browse: ask.browse }).then((r) => interest && r?.keep && setKept(r.keep));
+    // Only a new ask runs a search: `run` and the filters are read as they stand.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ask]);
+  // The bar and the frame above are told what this list is doing.
+  useEffect(() => setBusy(searching), [setBusy, searching]);
+  useEffect(() => setShowing(result != null), [setShowing, result]);
+  useEffect(() => () => (setBusy(false), setShowing(false)), [setBusy, setShowing]);
 
   const matches = useMemo(() => {
     const at = new Map(places.map((id, i) => [id, i]));
@@ -342,45 +356,22 @@ export function MeOpportunitiesScreen({ token, page, calendar, start = null }: {
   return (
     <div className="flex flex-col">
       {/* The page's own heading is Opportunities': this is one of its three lists. */}
-      <h2 className="pb-5 pt-7 font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">What fits your work, and your time.</h2>
+      {/* A search's own headline stands in its place while results are shown. */}
+      {result ? null : <h2 className="pb-5 pt-7 font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">What fits your work, and your time.</h2>}
 
-      {/* A search is the person's own, and nobody else runs one for them. */}
-      {looking ? null : <>
-      <form role="search" onSubmit={submit} className="flex flex-wrap items-stretch gap-2.5">
-        <label htmlFor={SEARCH_FIELD} className="sr-only">
-          Search everything open or forecast, by topic, sponsor, kind of award, amount or month
-        </label>
-        <input ref={input} id={SEARCH_FIELD} type="search" value={query} maxLength={QUERY_MAX} onChange={(e) => setQuery(e.target.value)} autoComplete="off" placeholder="Search everything open, by topic, sponsor, amount or month" className={cn(field, "min-h-[56px] flex-[1_1_300px] rounded-[10px] px-4 text-[17px]")} />
-        <button type="submit" disabled={searching || !query.trim()} className={cn(primary, "min-w-[112px]")}>
-          {searching ? "Searching…" : "Search"}
-        </button>
-      </form>
-      <div className="flex min-h-[52px] flex-wrap items-center gap-x-4 gap-y-1 pt-1.5 text-[14px] text-orbit-muted">
-        {result ? (
-          <>
-            {result.filters.length ? <span>Understood as</span> : null}
-            {result.filters.map((f) => (
-              <button key={`${f.label}-${f.raw}`} type="button" onClick={() => search(withoutFilter(result.query, f.raw))} aria-label={`Remove ${f.label}`} className={cn(chip, "border-orbit-blue text-orbit-ink")}>
-                {f.label} <span aria-hidden="true">×</span>
-              </button>
-            ))}
-            <button type="button" onClick={clear} className={quiet}>
-              Clear, and show what fits you
+      {result ? (
+        <div className="flex min-h-[52px] flex-wrap items-center gap-x-4 gap-y-1 pt-1.5 text-[14px] text-orbit-muted">
+          {result.filters.length ? <span>Understood as</span> : null}
+          {result.filters.map((f) => (
+            <button key={`${f.label}-${f.raw}`} type="button" onClick={() => search(withoutFilter(result.query, f.raw))} aria-label={`Remove ${f.label}`} className={cn(chip, "border-orbit-blue text-orbit-ink")}>
+              {f.label} <span aria-hidden="true">×</span>
             </button>
-          </>
-        ) : (
-          <>
-            <span>Try</span>
-            {TRY.map((t) => (
-              <button key={t} type="button" onClick={() => search(t)} className={quiet}>
-                {t}
-              </button>
-            ))}
-          </>
-        )}
-        <span className="text-[13px]">What you search for is not kept, and {page.office} does not see it.</span>
-      </div>
-      </>}
+          ))}
+          <button type="button" onClick={clear} className={quiet}>
+            Clear, and show what fits you
+          </button>
+        </div>
+      ) : null}
       {problem ? (
         <p role="alert" className="pt-2 text-[15px] text-orbit-red">
           {problem}
@@ -399,6 +390,31 @@ export function MeOpportunitiesScreen({ token, page, calendar, start = null }: {
               </p>
             ))}
           </div>
+          {/* Keeping a search is the person's own press. Someone looking is offered neither. */}
+          {looking ? null : <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
+          {savedSearches && result.query && !result.browse ? (
+            <div className="max-w-[320px]">
+              {savedSearches.some((x) => x.query.toLowerCase() === result.query.toLowerCase()) ? (
+                <p data-search-saved className="inline-flex min-h-[44px] items-center text-[15px] font-semibold text-orbit-ink">
+                  <span aria-hidden="true" className="mr-2 text-orbit-mint">✓</span>Saved
+                </p>
+              ) : (
+                <button
+                  type="button"
+                  data-fk="save-search"
+                  disabled={pending}
+                  className={primary}
+                  onClick={() => {
+                    const words = result.query;
+                    write(() => saveSearchAction({ token, query: words }), (r) => (setSavedSearches([r.search, ...savedSearches.filter((x) => x.id !== r.search.id)]), { message: `“${words}” is saved. Only you can see it.` }));
+                  }}
+                >
+                  Save this search
+                </button>
+              )}
+              <p className="mt-1.5 text-[13px] text-orbit-muted">Kept for you alone, at the top of this page. Prospera can email you when a new notice matches.</p>
+            </div>
+          ) : null}
           {result.keep ? (
             <div className="max-w-[360px]">
               <button
@@ -415,6 +431,7 @@ export function MeOpportunitiesScreen({ token, page, calendar, start = null }: {
               <p className="mt-1.5 text-[13px] text-orbit-muted">Adds these words to Where I’m headed, which only you can see.</p>
             </div>
           ) : null}
+          </div>}
         </div>
       ) : null}
 
@@ -433,7 +450,7 @@ export function MeOpportunitiesScreen({ token, page, calendar, start = null }: {
           <select value={order} onChange={(e) => change({ order: e.target.value as Order })} className="min-h-[44px] min-w-[180px] cursor-pointer rounded-[7px] border border-orbit-line bg-orbit-ground px-3 py-2 text-[15px] font-semibold text-orbit-ink hover:bg-orbit-raised max-[900px]:text-[16px]">
             {ORDERS.map((o) => (
               <option key={o} value={o}>
-                {o === "first" ? (result ? "Closest to your words" : "What needs you first") : ORDER_WORD[o]}
+                {o === "first" ? (result ? (result.browse ? "Open now, soonest first" : "Closest to your words") : "What needs you first") : ORDER_WORD[o]}
               </option>
             ))}
           </select>
@@ -522,8 +539,8 @@ export function MeOpportunitiesScreen({ token, page, calendar, start = null }: {
         </>
       ) : (
         <div className="border-y border-orbit-rule py-9">
-          <p className="font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">{quick.length ? "Nothing passes all of that." : result ? "Nothing to show for those words." : show === "saved" ? "Nothing saved yet." : "Nothing here yet."}</p>
-          <p className="mt-1.5 max-w-[760px] text-orbit-text">{quick.length ? "A notice without that fact on file is left out too. Take one filter away." : result ? "Try fewer words, or a broader one." : show === "saved" ? "Open a row and press Save to keep it here. Only you can see what you save." : show === "sent" ? `${page.office} has not sent you anything that is still open.` : page.empty}</p>
+          <p className="font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">{quick.length ? "Nothing passes all of that." : result ? (result.browse ? "Nothing is open just now." : "Nothing to show for those words.") : show === "saved" ? "Nothing saved yet." : "Nothing here yet."}</p>
+          <p className="mt-1.5 max-w-[760px] text-orbit-text">{quick.length ? "A notice without that fact on file is left out too. Take one filter away." : result ? (result.browse ? "Look again later, or save a search to hear when something arrives." : "Try fewer words, or a broader one.") : show === "saved" ? `Open a row and press Bookmark to keep it here. ${page.office} can see what you bookmark.` : show === "sent" ? `${page.office} has not sent you anything that is still open.` : page.empty}</p>
           {quick.length ? (
             <button type="button" className={cn(button, "mt-4")} onClick={() => change({ quick: [] })}>
               Take the filters away

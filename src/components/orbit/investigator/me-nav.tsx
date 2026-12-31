@@ -8,7 +8,7 @@ import { NotMePanel, type MePerson } from "@/components/orbit/investigator/not-m
 import { WhoSeesPanel } from "@/components/orbit/investigator/who-sees";
 import { OrbitMoreMenu } from "@/components/orbit/orbit-more-menu";
 import { TabBarLinks, TopNavLinks, type NavLink } from "@/components/orbit/orbit-nav";
-import { investigatorPath, isViewAs, opportunitiesPath, OWN_ACCOUNT, VIEW_AS_HREF, type InvestigatorNavKey } from "@/lib/orbit/links/paths";
+import { investigatorPath, opportunitiesPath, OWN_ACCOUNT, VIEW_AS_HREF, type InvestigatorNavKey } from "@/lib/orbit/links/paths";
 import { ME_TABS } from "@/lib/orbit/investigator/me-tabs";
 import { ORBIT_ROOT } from "@/lib/orbit/paths";
 
@@ -46,7 +46,6 @@ export const SEARCH_FIELD = "me-search";
 
 export function MeSearchLink() {
   const token = useMeKey();
-  if (isViewAs(token)) return null;
   return (
     <Link
       href={`${opportunitiesPath(token)}#${SEARCH_FIELD}`}

@@ -19,7 +19,8 @@ const PARTS: ReadonlyArray<{ heading: string; tone: string; lines: readonly stri
     lines: [
       "“Not now” and “Not for me” on something Prospera found, and your reasons.",
       "What you mark as outside your work.",
-      "What you search for. It is not kept, unless you ask Prospera to keep looking.",
+      "What you search for. It is not kept, unless you save a search or ask Prospera to keep looking.",
+      "Your saved searches, and the emails Prospera sends you about them.",
       "Directions you have not shared.",
       "Weeks you mark as away, and your answers to the checks on an opportunity.",
       "The day you ask to have something back, unless a person sent it to you.",

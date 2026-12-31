@@ -49,7 +49,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { resolveNoticeLinks } from "@/lib/funding-opportunities/notice-links";
 import { isoToday } from "@/lib/funding-opportunities/receipt-cycles";
 import { orbitAction, type FixturesResult } from "@/lib/orbit/fixtures/action";
 import { CADENCES } from "@/lib/orbit/brief/model";
@@ -59,11 +58,13 @@ import { orbitFixtures } from "@/lib/orbit/fixtures/mode";
 import { addDirection, DIRECTION_MAX, removeDirection, setDirectionShared } from "@/lib/orbit/investigator/directions";
 import { changeAskedAnswer, recordSearchInterest } from "@/lib/orbit/investigator/interest";
 import { loadInvestigatorFacts } from "@/lib/orbit/investigator/load";
+import { addNoticeUrls } from "@/lib/orbit/investigator/notice-urls";
 import { ANSWERS, backWindow, cardFor, REASON_MAX, toResponse } from "@/lib/orbit/investigator/model";
 import { ORDERS, QUICK } from "@/lib/orbit/investigator/opp-order";
 import { searchMyOpportunities, type OppSearch } from "@/lib/orbit/investigator/opportunities";
 import { calendarOf, CHECK_ANSWERS, CHECK_CODES, dueBack, savedIds, weeksAhead, withBookmarks, withPlan, type MePlan } from "@/lib/orbit/investigator/plan";
 import { readOwnBookmarks, setBookmark } from "@/lib/orbit/investigator/bookmarks";
+import { removeSavedSearch, SAVED_SEARCH_MAX, saveSearch, setSavedSearchEmail, type SavedSearch } from "@/lib/orbit/investigator/saved-searches";
 import { readBringBack, readOwnPlan, setAwayWeek, setBringBack, setCheck } from "@/lib/orbit/investigator/plan-store";
 import { clearOutside, takeBackAnswer, writeOwnAnswer } from "@/lib/orbit/investigator/private";
 import { loadOpenCatalog } from "@/lib/orbit/investigator/research";
@@ -263,35 +264,81 @@ export async function notMyLinkAction(input: z.input<typeof tokenInput>): Promis
 // Search, directions and what was learned (plan PR 10)
 // ---------------------------------------------------------------------------
 
-/** The sponsor's page for each notice shown, by the rule every other screen uses. */
-async function addNoticeUrls(admin: SupabaseClient, rows: Array<{ id: string; noticeUrl: string | null }>): Promise<void> {
-  if (!rows.length) return;
-  const { data } = await admin.from("funding_opportunities").select("id, guide_url, guide_fetch_status, source_system, source_opportunity_id, raw_payload_json").in("id", rows.map((r) => r.id));
-  const urlOf = new Map(((data ?? []) as Array<Parameters<typeof resolveNoticeLinks>[0] & { id: string }>).map((row) => [row.id, resolveNoticeLinks(row).primary?.url ?? null]));
-  for (const row of rows) row.noticeUrl = urlOf.get(row.id) ?? null;
-}
+const listInput = z.object({ token: pagesKey, query: z.string().max(QUERY_MAX), quick: z.array(z.enum(QUICK)).max(QUICK.length), order: z.enum(ORDERS), /** Which holidays the page counted with. It changes a count of days and nothing else. */ calendar: z.enum(["ucsf", "us_federal", "none"]), /** With no words: everything open or forecast. */ browse: z.boolean().optional() });
 
-const listInput = z.object({ token: pagesKey, query: z.string().max(QUERY_MAX), quick: z.array(z.enum(QUICK)).max(QUICK.length), order: z.enum(ORDERS), /** Which holidays the page counted with. It changes a count of days and nothing else. */ calendar: z.enum(["ucsf", "us_federal", "none"]) });
+const NOT_OPENED = "Your pages could not be opened. Please reload and try again.";
+const NOT_READ = "The list of opportunities could not be read just now. Please try again.";
 
 /**
- * A read: everything open that answers the words. The words come in the
- * request's body, not its address, and are neither logged nor kept.
+ * A read: everything open that answers the words, or with no words and
+ * `browse`, everything open. The words come in the request's body, not its
+ * address, and are neither logged nor kept. Keeping them is the person's
+ * own press (`saveSearchAction`).
  */
 export async function searchListAction(input: z.input<typeof listInput>): Promise<{ ok: true; result: OppSearch } | { ok: false; error: string }> {
   const parsed = listInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: "That search could not be read. Try fewer words." };
-  const { token, query, quick, order, calendar } = parsed.data;
-  if (orbitFixtures()) return { ok: true, result: fixtureListSearch(query, { quick, order, calendar }) };
+  const { token, query, quick, order, calendar, browse } = parsed.data;
+  if (orbitFixtures()) return { ok: true, result: fixtureListSearch(query, { quick, order, calendar, browse }) };
   const opened = await openPages(token);
-  if (!opened) return { ok: false, error: "Your pages could not be opened. Please reload and try again." };
+  if (!opened) return { ok: false, error: NOT_OPENED };
   const today = isoToday();
   const plan = await ownPlan(opened.admin, opened.link.investigatorId, today);
   const [read, catalog] = await Promise.all([loadInvestigatorFacts(opened.admin, opened.link, today, { back: dueBack(plan, today) }), loadOpenCatalog(opened.admin, today)]);
   const facts = read ? withPlan(read, plan) : null;
-  if (!facts || !catalog.index) return { ok: false, error: "The list of opportunities could not be read just now. Please try again." };
-  const result = searchMyOpportunities(query, { index: catalog.index, limited: catalog.limited, facts, calendar: calendarOf(calendar, plan), quick, order, ...(plan.state === "ready" && !plan.noBookmarks ? { saved: new Set(savedIds(plan)) } : {}) });
+  if (!facts || !catalog.index) return { ok: false, error: NOT_READ };
+  const result = searchMyOpportunities(query, { index: catalog.index, limited: catalog.limited, facts, calendar: calendarOf(calendar, plan), quick, order, browse, ...(plan.state === "ready" && !plan.noBookmarks ? { saved: new Set(savedIds(plan)) } : {}) });
   await addNoticeUrls(opened.admin, result.rows);
   return { ok: true, result };
+}
+
+// ---------------------------------------------------------------------------
+// Saved searches (owner's request, 2026-12-31)
+// ---------------------------------------------------------------------------
+
+const SEARCH_NOT_SAVED = "That search could not be saved. Please try again.";
+const keepInput = z.object({ token: pagesKey, query: z.string().min(1).max(QUERY_MAX) });
+
+/**
+ * Keeps the words of a search, for the person alone: no office sees a saved
+ * search. This is the one way a search's words are kept, and it is the
+ * person's own press.
+ */
+const keepSearch = orbitAction(async (input: z.input<typeof keepInput>): Promise<{ ok: true; search: SavedSearch } | { ok: false; error: string }> => {
+  const parsed = keepInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: SEARCH_NOT_SAVED };
+  const opened = await openPages(parsed.data.token);
+  if (!opened) return { ok: false, error: INVALID };
+  const saved = await saveSearch(opened.admin, opened.link.investigatorId, parsed.data.query);
+  if (saved.ok) return saved;
+  return { ok: false, error: saved.why === "full" ? `You can keep ${SAVED_SEARCH_MAX} searches. Remove one to save another.` : SEARCH_NOT_SAVED };
+});
+export async function saveSearchAction(input: z.input<typeof keepInput>): Promise<{ ok: true; search: SavedSearch } | { ok: false; error: string } | FixturesResult> {
+  return keepSearch(input);
+}
+
+const keptInput = z.object({ token: pagesKey, id: z.string().uuid() });
+const dropSearch = orbitAction(async (input: z.input<typeof keptInput>): Promise<Result> => {
+  const parsed = keptInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: SEARCH_NOT_SAVED };
+  const opened = await openPages(parsed.data.token);
+  if (!opened) return { ok: false, error: INVALID };
+  return (await removeSavedSearch(opened.admin, opened.link.investigatorId, parsed.data.id)) ? { ok: true } : { ok: false, error: "That search could not be removed. Please try again." };
+});
+export async function removeSavedSearchAction(input: z.input<typeof keptInput>): Promise<Result | FixturesResult> {
+  return dropSearch(input);
+}
+
+const alertInput = keptInput.extend({ email: z.boolean() });
+const alertSearch = orbitAction(async (input: z.input<typeof alertInput>): Promise<Result> => {
+  const parsed = alertInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: SEARCH_NOT_SAVED };
+  const opened = await openPages(parsed.data.token);
+  if (!opened) return { ok: false, error: INVALID };
+  return (await setSavedSearchEmail(opened.admin, opened.link.investigatorId, parsed.data.id, parsed.data.email, new Date())) ? { ok: true } : { ok: false, error: "That could not be changed. Please try again." };
+});
+export async function setSearchAlertAction(input: z.input<typeof alertInput>): Promise<Result | FixturesResult> {
+  return alertSearch(input);
 }
 
 const interestInput = z.object({ token: pagesKey, opportunityId: z.string().uuid() });
