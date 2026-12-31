@@ -14,6 +14,7 @@ const server = vi.hoisted(() => ({ searches: [] as Array<Record<string, unknown>
 vi.mock("@/lib/orbit/connections/load", () => ({ loadOwnConnections: async () => null }));
 vi.mock("@/lib/orbit/coauthors/load", () => ({ loadOwnCoAuthors: async () => null }));
 vi.mock("@/lib/orbit/investigator/grant-themes-load", () => ({ loadOwnPaperGrants: async () => null }));
+vi.mock("@/lib/orbit/investigator/evidence-load", () => ({ loadOwnEvidenceFor: async () => null }));
 vi.mock("@/lib/orbit/record/load", () => ({ loadRecordFacts: async () => null }));
 // The page is run outside a server here, where React has no per-request cache.
 vi.mock("react", async (original) => ({ ...(await original<typeof import("react")>()), cache: (fn: unknown) => fn }));

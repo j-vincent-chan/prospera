@@ -16,6 +16,7 @@ const world = vi.hoisted(() => ({ replaced: [] as string[], maps: [] as unknown[
 vi.mock("@/lib/orbit/connections/load", () => ({ loadOwnConnections: async (...asked: unknown[]) => (world.maps.push(asked), null) }));
 // The reader is the server's. The counting and the invented author lists are the real ones.
 // The grants each paper acknowledges are the invented ones, read without the server-only file.
+vi.mock("@/lib/orbit/investigator/evidence-load", () => ({ loadOwnEvidenceFor: async () => null }));
 vi.mock("@/lib/orbit/investigator/grant-themes-load", async () => {
   const { fixturePaperGrants } = await import("@/lib/orbit/fixtures/paper-grants");
   return { loadOwnPaperGrants: async (_admin: unknown, pmids: readonly string[]) => fixturePaperGrants(pmids) };
@@ -89,6 +90,8 @@ describe("My research", () => {
     expect(Array.from(host.querySelectorAll("[data-cited] span"), (b) => b.textContent).sort()).toEqual(cited.map((_, i) => String(i + 1)));
     expect(host.querySelector("[data-said]")!.textContent).toMatch(/Everything else is dimmed/);
     expect(host.querySelector('[data-fk="open-opp"]')!.getAttribute("href")).toBe(`/orbit/me/opportunities/${id}?from=overview`);
+    // The reasons behind those records are one press away, on the opportunity's own page, opened there.
+    for (const fk of ["read-evidence", "read-evidence-list"]) expect(host.querySelector(`[data-fk="${fk}"]`)!.getAttribute("href"), fk).toBe(`/orbit/me/opportunities/${id}?from=overview&evidence=1#me-evidence`);
     // What is chosen is kept in the address, and nowhere else.
     expect(window.location.search).toBe(`?against=${id}`);
     await press(host.querySelector('[data-fk="clear"]')!);

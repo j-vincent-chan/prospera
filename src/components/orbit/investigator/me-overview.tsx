@@ -11,7 +11,7 @@ import { LearnedPart } from "@/components/orbit/investigator/research-parts";
 import { body, small as note } from "@/components/orbit/people/profile-parts";
 import { PersonBackground } from "@/components/orbit/people/profile-sections";
 import type { Rgb } from "@/lib/orbit/atlas/geometry";
-import { AGAINST_PARAM, opportunityFromOverview, paperRecord, RECORD_PARAM, type OverviewRecord } from "@/lib/orbit/investigator/me-overview";
+import { AGAINST_PARAM, evidenceFromOverview, opportunityFromOverview, paperRecord, RECORD_PARAM, type OverviewRecord } from "@/lib/orbit/investigator/me-overview";
 import type { MeResearch } from "@/lib/orbit/investigator/me-research";
 import { MARK_SHAPES } from "@/lib/orbit/investigator/overview-timeline";
 import { investigatorPath, isViewAs } from "@/lib/orbit/links/paths";
@@ -366,6 +366,10 @@ export function MeOverviewScreen({ token, page, record, fix, photo, ring, start 
                   <p className="m-0 flex-[999_1_320px] py-1.5 text-[15px] text-orbit-ink">
                     Showing only the <strong className="font-semibold">{opp.keys.length === 1 ? "one record" : `${opp.keys.length} records`}</strong> Prospera cited for “{opp.title}”. Everything else is dimmed.
                   </p>
+                  {/* Why these records: the reasons are on the opportunity's own page, opened there (owner's request, 2026-12-31). */}
+                  <Link href={evidenceFromOverview(token, opp.id, chosen.rec)} prefetch={false} data-fk="read-evidence" onClick={() => leaving(opp.id)} className={textLink}>
+                    Read the evidence&nbsp;<span aria-hidden="true">→</span>
+                  </Link>
                   <Link href={opportunityFromOverview(token, opp.id, chosen.rec)} prefetch={false} data-fk="open-opp" onClick={() => leaving(opp.id)} className={textLink}>
                     Open the opportunity&nbsp;<span aria-hidden="true">→</span>
                   </Link>
@@ -462,6 +466,11 @@ export function MeOverviewScreen({ token, page, record, fix, photo, ring, start 
                 })}
               </ol>
               {!rows.length ? <p className="mb-0 mt-3 text-[14px] text-orbit-muted">Nothing to list yet.</p> : null}
+              {opp ? (
+                <Link href={evidenceFromOverview(token, opp.id, chosen.rec)} prefetch={false} data-fk="read-evidence-list" onClick={() => leaving(opp.id)} className={cn(pillQuiet, "mt-3.5 self-start")}>
+                  Read the evidence&nbsp;<span aria-hidden="true">→</span>
+                </Link>
+              ) : null}
               <p className={cn(fine, "mt-2.5")}>The complete lists are in Research, Grants and Trials.</p>
             </aside>
           </div>
