@@ -102,7 +102,8 @@ function Opened({ row, office, token, said, saved, onSaved, onAnswered, onSaid }
     </a>
   ) : null;
 
-  const save = saved == null ? null : <SaveButton id={row.id} title={row.title} saved={saved} onDone={onSaved} />;
+  // A bookmark is the person's to make: someone looking at their pages is not handed the button.
+  const save = saved == null || looking ? null : <SaveButton id={row.id} title={row.title} saved={saved} onDone={onSaved} />;
 
   if (!card)
     return (
@@ -113,7 +114,8 @@ function Opened({ row, office, token, said, saved, onSaved, onAnswered, onSaid }
             <Link href={pursuitsPath(token)} prefetch={false} className={quiet}>
               See it under Pursuing
             </Link>
-          ) : row.canAsk ? (
+          ) : row.canAsk && !looking ? (
+            // Saying so is theirs alone: someone looking at their pages is not offered it (and the server would refuse).
             <button type="button" disabled={pending} className={primary} onClick={() => write(() => interestedAction({ token, opportunityId: row.id }), () => (onSaid(), { message: `${office} was told you are interested. Nothing is committed.` }))}>
               I’m interested<span className="sr-only">: {row.title}</span>
             </button>
@@ -121,7 +123,11 @@ function Opened({ row, office, token, said, saved, onSaved, onAnswered, onSaid }
           {save}
           {notice}
         </div>
-        {row.canAsk && !said ? <p className="text-[13.5px] text-orbit-muted">Saying you’re interested tells {office}, and nothing is committed.</p> : null}
+        {row.canAsk && !said ? (
+          <p data-interest-note={looking ? "theirs" : "own"} className="text-[13.5px] text-orbit-muted">
+            {looking ? `Only they can say they are interested. On their own page a button here tells ${office}.` : `Saying you’re interested tells ${office}, and nothing is committed.`}
+          </p>
+        ) : null}
       </div>
     );
 
