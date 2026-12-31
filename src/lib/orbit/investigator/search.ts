@@ -99,9 +99,10 @@ export const searchOpen = (rawQuery: string, input: SearchInput): SearchResult =
  * show: the Opportunities page narrows and reorders all of them there, before
  * the list is cut to `SEARCH_SHOWN`. Without it the order is the search's own.
  */
-export function runOpenSearch(rawQuery: string, input: SearchInput, narrow?: (notices: CatalogNotice[]) => CatalogNotice[]): { result: SearchResult; filters: SearchFilter[] } {
+export function runOpenSearch(rawQuery: string, input: SearchInput, narrow?: (notices: CatalogNotice[]) => CatalogNotice[], how: { /** With no words: everything open or forecast, to look through (owner's request, 2026-12-31). */ browse?: boolean; /** Of what answers the search, only these notices: the alert job asks for those that arrived since it last looked. */ only?: ReadonlySet<string>; /** Nothing where a word had to be corrected or not every word was found: an alert is sent for what was asked, not for what comes closest. */ strict?: boolean } = {}): { result: SearchResult; filters: SearchFilter[] } {
   const query = rawQuery.replace(/\s+/g, " ").trim().slice(0, QUERY_MAX);
-  if (!query) return { result: { query, ...EMPTY }, filters: [] };
+  const browsing = !query && how.browse === true;
+  if (!query && !browsing) return { result: { query, ...EMPTY }, filters: [] };
   const { index, today } = input;
 
   // No directory: nobody can be named from this page.
@@ -109,7 +110,8 @@ export function runOpenSearch(rawQuery: string, input: SearchInput, narrow?: (no
   const filters = parsed.filters.filter((f) => f.kind !== "person");
   const open = index.entries.filter((e) => listedOpen(e.notice));
   const passes = (e: CatalogEntry, f: SearchFilter) => passesFilter(e, f, { limited: input.limited, inRangeFor: () => new Set() });
-  const run = runSearch<CatalogEntry>({ ...parsed, filters }, { items: open, text: (e) => e.text, passes, vocabulary: index.vocabulary });
+  // Looking through everything asks for no word, so nothing is matched, corrected or left out.
+  const run = browsing ? { list: open, matchers: [], corrected: [], partial: false } : runSearch<CatalogEntry>({ ...parsed, filters }, { items: open, text: (e) => e.text, passes, vocabulary: index.vocabulary });
   // A forecast answers the search when it passes the filters and holds every word, as on the office's list.
   const forecastTest = groupTest<CatalogEntry>(filters, passes);
   const forecasts = index.entries
@@ -124,7 +126,9 @@ export function runOpenSearch(rawQuery: string, input: SearchInput, narrow?: (no
   });
   // What can be applied to comes first, then what the sponsor lists as open and cannot be applied to now, then forecasts.
   const actionable = (e: CatalogEntry) => noticeStanding(e.notice).actionability === "actionable";
-  const matched = [...listed.filter(actionable), ...listed.filter((e) => !actionable(e)), ...forecasts].map((e) => e.notice);
+  const loose = how.strict === true && (run.corrected.length > 0 || run.partial);
+  const only = how.only;
+  const matched = loose ? [] : [...listed.filter(actionable), ...listed.filter((e) => !actionable(e)), ...forecasts].map((e) => e.notice).filter((n) => !only || only.has(n.id));
   const ordered = narrow ? narrow(matched) : matched;
 
   const rows: SearchRow[] = ordered.slice(0, SEARCH_SHOWN).map((n) => {
@@ -138,7 +142,7 @@ export function runOpenSearch(rawQuery: string, input: SearchInput, narrow?: (no
   const total = ordered.length;
   const close = ordered.filter((n) => { const c = byId.get(n.id); return c && (c.invitation || !c.asked); }).length;
   const count = `${total.toLocaleString("en-US")} ${total === 1 ? "opportunity" : "opportunities"}`;
-  const headline = total === 0 ? "Nothing open or forecast matches that." : `${count}, ${close === 0 ? "none matched to your record" : `${close.toLocaleString("en-US")} close to your record`}.`;
+  const headline = total === 0 ? (browsing ? "Nothing is open or forecast just now." : "Nothing open or forecast matches that.") : `${count}${browsing ? " open or forecast" : ""}, ${close === 0 ? "none matched to your record" : `${close.toLocaleString("en-US")} close to your record`}.`;
 
   const notes: string[] = [];
   if (filters.length) notes.push(`Understood: ${filters.map((f) => f.label).join(", ")}.`);

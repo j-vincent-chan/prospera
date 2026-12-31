@@ -5,6 +5,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Choices } from "@/components/orbit/investigator/choices";
 import { useLooking } from "@/components/orbit/investigator/me-key";
 import { LeavePutOff, TakeBack, SaveButton } from "@/components/orbit/investigator/me-plan";
+import { MeSearchBar, MeSearchScope, useMeSearch, type SearchAlerts } from "@/components/orbit/investigator/me-search";
+import type { SavedSearch } from "@/lib/orbit/investigator/saved-searches";
 import { button, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
 import { ME_GROUP_WORD, ME_GROUPS, meLead, type MeGroup } from "@/lib/orbit/investigator/me-words";
 import type { Card } from "@/lib/orbit/investigator/model";
@@ -40,8 +42,23 @@ const EMPTY: Record<MeGroup, string> = {
 type Rows = Record<MeGroup, MeRow[]>;
 
 /** `chart` is the person's time and money, which the server may still be finishing when the list is already here. */
-export function MeTodayScreen({ token, page, chart = null, talks = [], talkUnread = false, view = "today", children = null }: { /** Which of the three lists is open, and the list itself where it is not the first. */ view?: MeView; children?: ReactNode; token: string; page: MeToday; chart?: ReactNode; /** Every conversation with the office. */ talks?: readonly MeTalkRow[]; /** The conversations could not be read. */ talkUnread?: boolean }) {
+type Props = { /** Which of the three lists is open, and the list itself where it is not the first. */ view?: MeView; children?: ReactNode; token: string; page: MeToday; chart?: ReactNode; /** Every conversation with the office. */ talks?: readonly MeTalkRow[]; /** The conversations could not be read. */ talkUnread?: boolean; /** Their saved searches. Null where saving is not kept. */ searches?: readonly SavedSearch[] | null; alerts?: SearchAlerts };
+
+/** The search bar and the list that shows its results share what was asked for. */
+export function MeTodayScreen(props: Props) {
+  return (
+    <MeSearchScope>
+      <MeToday_ {...props} />
+    </MeSearchScope>
+  );
+}
+
+const NO_ALERTS: SearchAlerts = { on: false, reaches: false };
+
+function MeToday_({ token, page, chart = null, talks = [], talkUnread = false, view = "today", children = null, searches = null, alerts = NO_ALERTS }: Props) {
   const looking = useLooking();
+  /** A search's results are on screen: they sit under the bar, with nothing between. */
+  const { showing } = useMeSearch();
   const [group, setGroup] = useState<MeGroup>(() => ME_GROUPS.find((g) => page.rows[g].length) ?? "waiting");
   const [answering, setAnswering] = useState<string | null>(null);
   /** Bookmarked, or not any more, since the page was read. */
@@ -189,12 +206,15 @@ export function MeTodayScreen({ token, page, chart = null, talks = [], talkUnrea
           {page.empty ?? meLead(counts, page.office)}</p>
       </header>
 
-      <WaitingMessages rows={talks} unread={talkUnread} />
+      {/* On all three lists (owner's request, 2026-12-31): everything open can be searched or looked through, whether or not anything was matched to them. */}
+      <MeSearchBar view={view} office={page.office} searches={searches} alerts={alerts} />
 
-      {chart}
+      {showing ? null : <WaitingMessages rows={talks} unread={talkUnread} />}
+
+      {showing ? null : chart}
 
       {/* One page, three lists. Each is an address, so a link can open the one it means. */}
-      <nav aria-label="Lists" data-views className="mt-8 flex flex-wrap gap-x-7 border-b border-orbit-line">
+      <nav aria-label="Lists" data-views className={cn("flex flex-wrap gap-x-7 border-b border-orbit-line", showing ? "mt-4" : "mt-8")}>
         {(
           [
             ["today", investigatorPath(token, "for-you"), "Needs you"],

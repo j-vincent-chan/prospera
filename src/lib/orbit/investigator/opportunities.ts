@@ -58,6 +58,8 @@ export type SavedNotice = { notice: CatalogNotice; noticeUrl: string | null; lim
 export type MeOpportunities = { office: string; rows: OppRow[]; empty: string | null; /** What they saved, the latest first, also where nothing connects it with them. Null where saving is not kept. */ saved: OppRow[] | null; /** Weeks away are left out of the days counted. */ away: boolean };
 
 export type OppSearch = Pick<SearchResult, "query" | "headline" | "notes" | "more" | "keep"> & {
+  /** Everything open or forecast, asked for with no words. */
+  browse?: boolean;
   /** What was read as a filter. Taking one away takes its words out of the search. */
   filters: Array<{ label: string; raw: string }>;
   rows: OppRow[];
@@ -128,7 +130,7 @@ export function buildMeOpportunities(facts: InvestigatorFacts, calendar: Holiday
 }
 
 /** Pure. A search, narrowed and ordered over everything that matched and not only over the rows shown. */
-export function searchMyOpportunities(query: string, input: Omit<SearchInput, "cards" | "office" | "today"> & { facts: InvestigatorFacts; calendar: HolidayCalendar; quick: readonly Quick[]; order: Order; /** What they saved. Absent where saving is not kept. */ saved?: ReadonlySet<string> }): OppSearch {
+export function searchMyOpportunities(query: string, input: Omit<SearchInput, "cards" | "office" | "today"> & { facts: InvestigatorFacts; calendar: HolidayCalendar; quick: readonly Quick[]; order: Order; /** What they saved. Absent where saving is not kept. */ saved?: ReadonlySet<string>; /** With no words: everything open or forecast. */ browse?: boolean }): OppSearch {
   const { facts, index, limited } = input;
   const seen: Seen = { today: facts.today, calendar: input.calendar };
   const byId = new Map(facts.cards.map((c) => [c.opportunityId, c]));
@@ -136,7 +138,7 @@ export function searchMyOpportunities(query: string, input: Omit<SearchInput, "c
   const isLimited = (id: string) => limited.has(id) || Boolean(byId.get(id)?.limited);
   const narrow = (notices: CatalogNotice[]) => narrowAndOrder(notices, (n) => factsOf(n, isLimited(n.id), timeOf(n, byId.get(n.id)?.limited?.internalDue ?? null, seen)), input.quick, input.order);
 
-  const { result, filters } = runOpenSearch(query, { index, limited, today: facts.today, cards: facts.cards, office: facts.office }, narrow);
+  const { result, filters } = runOpenSearch(query, { index, limited, today: facts.today, cards: facts.cards, office: facts.office }, narrow, { browse: input.browse });
   const rows = result.rows.map((r): OppRow => {
     const row = rowOf(index.byId.get(r.id)!.notice, byId.get(r.id) ?? null, cards.get(r.id) ?? null, isLimited(r.id), seen);
     // Without a card to open, the search's sentence stands: how it relates to them, or why it cannot be applied to now.
@@ -145,6 +147,7 @@ export function searchMyOpportunities(query: string, input: Omit<SearchInput, "c
   });
   return {
     query: result.query,
+    ...(input.browse && !result.query ? { browse: true } : {}),
     headline: result.headline,
     // What was understood is shown as filters that can be taken away, so it is not said twice.
     notes: result.notes.filter((n) => !n.startsWith("Understood: ")),

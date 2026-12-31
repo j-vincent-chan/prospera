@@ -9,7 +9,7 @@ import { cloneElement, act, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
-const server = vi.hoisted(() => ({ searches: [] as Array<Record<string, unknown>>, sent: [] as unknown[], interested: [] as unknown[], hold: null as null | Promise<void> }));
+const server = vi.hoisted(() => ({ searches: [] as Array<Record<string, unknown>>, sent: [] as unknown[], interested: [] as unknown[], hold: null as null | Promise<void>, pushed: [] as string[], kept: [] as unknown[], dropped: [] as unknown[], alerts: [] as unknown[] }));
 // The map of My research is read on the server, by code a browser test cannot load.
 vi.mock("@/lib/orbit/connections/load", () => ({ loadOwnConnections: async () => null }));
 vi.mock("@/lib/orbit/coauthors/load", () => ({ loadOwnCoAuthors: async () => null }));
@@ -32,11 +32,15 @@ vi.mock("@/app/actions/orbit-investigator-actions", async () => {
     interestedAction: async (input: unknown) => (server.interested.push(input), { ok: true }),
     addDirectionAction: async () => ({ ok: true }),
     notMyLinkAction: async () => ({ ok: true }),
+    saveSearchAction: async (input: { query: string }) => (server.kept.push(input), { ok: true, search: { id: "00000000-0000-4000-8000-000000000979", query: input.query, email: true } }),
+    removeSavedSearchAction: async (input: unknown) => (server.dropped.push(input), { ok: true }),
+    setSearchAlertAction: async (input: unknown) => (server.alerts.push(input), { ok: true }),
   };
 });
+vi.mock("@/app/actions/orbit-search-as-actions", () => ({ searchAsAction: async () => ({ ok: false, error: "not here" }) }));
 vi.mock("@/app/actions/auth", () => ({ signOut: async () => {} }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: () => {} }),
+  useRouter: () => ({ refresh: () => {}, push: (to: string) => void server.pushed.push(to) }),
   usePathname: () => "/orbit/me/opportunities",
   notFound: () => {
     throw new Error("NOT_FOUND");
@@ -57,10 +61,16 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
-async function mount(more: Record<string, string> = {}) {
-  // The list is the second of Opportunities' three.
-  // The chart above the lists is streamed in by the server, which a browser test cannot do. It has tests of its own.
-  const child = cloneElement((await open(["opportunities"], { view: "all", ...more })) as ReactElement, { chart: null });
+/** One of Opportunities' three lists. The chart above them is streamed in by the server, which a browser test cannot do. It has tests of its own. */
+const listed = async (view: string, searchParams: Record<string, string> = {}) => cloneElement((await open(["opportunities"], view === "today" ? searchParams : { ...searchParams, view })) as ReactElement, { chart: null });
+/** Moves to another list as a link does: the frame stays, and the page under it is the server's new one. */
+let go: (view: string) => Promise<void> = async () => {};
+
+/** The list named, or the second of the three with more in its address. */
+async function mount(at: string | Record<string, string> = "all", more: Record<string, string> = {}) {
+  const view = typeof at === "string" ? at : "all";
+  const searchParams = typeof at === "string" ? more : at;
+  const child = await listed(view, searchParams);
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const host = document.createElement("div");
   document.body.appendChild(host);
@@ -69,16 +79,22 @@ async function mount(more: Record<string, string> = {}) {
     await act(async () => root.unmount());
     host.remove();
     vi.unstubAllGlobals();
-    server.searches.length = server.sent.length = server.interested.length = 0;
+    server.searches.length = server.sent.length = server.interested.length = server.pushed.length = server.kept.length = server.dropped.length = server.alerts.length = 0;
     server.hold = null;
   });
-  await act(async () =>
-    root.render(
-      <MeShell fontVariables="font-a" fixtures={false} record={false}>
-        {child}
-      </MeShell>,
-    ),
-  );
+  const draw = (page: ReactElement) =>
+    act(async () =>
+      root.render(
+        <MeShell fontVariables="font-a" fixtures={false} record={false}>
+          {page}
+        </MeShell>,
+      ),
+    );
+  await draw(child);
+  go = async (to) => {
+    await draw(await listed(to, searchParams));
+    await act(async () => {});
+  };
   return host;
 }
 const press = async (el: Element | null | undefined) => {
@@ -183,6 +199,94 @@ describe("searching", () => {
     await press(button(row, /^I’m interested/));
     expect(server.interested).toEqual([{ token: "me", opportunityId: row.getAttribute("data-row") }]);
     expect(row.textContent).toContain("was told");
+  });
+});
+
+describe("the search bar", () => {
+  const typed = async (host: Element, words: string) => {
+    const field = host.querySelector<HTMLInputElement>('[data-search-bar] input[type="search"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, words);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+
+  it("is at the top of each of the three lists, above them, also for someone who has saved nothing", async () => {
+    for (const view of ["today", "all", "pursuing"]) {
+      const host = await mount(view, { searches: "0" });
+      const bar = host.querySelector("[data-search-bar]")!;
+      expect(bar.querySelectorAll('form[role="search"] input[type="search"]'), view).toHaveLength(1);
+      expect(host.querySelectorAll('input[type="search"]'), view).toHaveLength(1);
+      // Above the three lists, not inside one of them.
+      expect(bar.compareDocumentPosition(host.querySelector("[data-views]")!) & Node.DOCUMENT_POSITION_FOLLOWING, view).toBeTruthy();
+      expect(bar.querySelector("[data-saved-searches]"), view).toBeNull();
+      expect(bar.querySelector("[data-search-kept]")!.textContent, view).toMatch(/^What you search for is not kept, and .+ does not see it, unless you save a search: a saved search is kept for you alone\.$/);
+    }
+  });
+
+  it("from another list it moves to All opportunities, whose address holds nothing typed, and the search is run there", async () => {
+    const host = await mount("today");
+    await typed(host, "diabetes");
+    await press(button(host, "Search"));
+    expect(server.pushed).toEqual(["/orbit/me/opportunities?view=all"]);
+    // Nothing is asked of the server until the list that shows results is there.
+    expect(server.searches).toEqual([]);
+    await go("all");
+    expect(server.searches).toEqual([{ token: "me", query: "diabetes", quick: [], order: "first", calendar: "ucsf" }]);
+    expect(host.querySelector<HTMLInputElement>('input[type="search"]')!.value).toBe("diabetes");
+    expect(host.querySelector('h2[role="status"]')!.textContent).toMatch(/opportunit/);
+    expect(ids(host).length).toBeGreaterThan(0);
+    expect(host.innerHTML).not.toMatch(/href="[^"]*diabetes/);
+  });
+
+  it("looks through everything open with no words, also where nothing was matched to them", async () => {
+    const host = await mount("all");
+    await press(host.querySelector('[data-fk="browse"]'));
+    expect(server.pushed).toEqual([]);
+    expect(server.searches).toEqual([{ token: "me", query: "", quick: [], order: "first", calendar: "ucsf", browse: true }]);
+    expect(host.querySelector('h2[role="status"]')!.textContent).toMatch(/^[\d,]+ opportunities open or forecast, /);
+    expect(ids(host).length).toBeGreaterThan(5);
+    // There are no words to save, and an order keeps looking through everything.
+    expect(host.querySelector('[data-fk="save-search"]')).toBeNull();
+    await act(async () => {
+      const order = host.querySelector("select")!;
+      order.value = "amount";
+      order.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await act(async () => {});
+    expect(server.searches[1]).toEqual({ token: "me", query: "", quick: [], order: "amount", calendar: "ucsf", browse: true });
+    await press(button(host, "Clear, and show what fits you"));
+    expect(host.querySelector('h2[role="status"]')).toBeNull();
+  });
+
+  it("a search is kept only when the person presses to save it, and a saved one runs again in one press", async () => {
+    const host = await mount("all");
+    expect(Array.from(host.querySelectorAll("[data-saved-search]")).map((b) => b.textContent!.replace(/: run this saved search$/, ""))).toEqual(["islet", "R01 due before March"]);
+    await typed(host, "kidney");
+    await press(button(host, "Search"));
+    expect(server.kept).toEqual([]);
+    await press(host.querySelector('[data-fk="save-search"]'));
+    expect(server.kept).toEqual([{ token: "me", query: "kidney" }]);
+    expect(host.querySelector("[data-search-saved]")!.textContent).toBe("✓Saved");
+    expect(host.querySelector('[data-fk="save-search"]')).toBeNull();
+    expect(Array.from(host.querySelectorAll("[data-saved-search]"))[0]!.textContent).toContain("kidney");
+    // One already saved says so, and is not offered again.
+    await press(Array.from(host.querySelectorAll("[data-saved-search]")).find((b) => b.textContent!.startsWith("islet")));
+    expect(server.searches.at(-1)).toMatchObject({ query: "islet" });
+    expect(host.querySelector("[data-search-saved]")).not.toBeNull();
+  });
+
+  it("email is a choice for each saved search, a search can be removed, and the page says whether emails are sent", async () => {
+    const host = await mount("today");
+    expect(host.querySelector("#me-saved-manage")).toBeNull();
+    await press(button(host, "Manage"));
+    const boxes = () => Array.from(host.querySelectorAll<HTMLInputElement>('#me-saved-manage input[type="checkbox"]'));
+    expect(boxes().map((b) => b.checked)).toEqual([true, false]);
+    expect(host.querySelector("[data-alert-line]")!.textContent).toBe("Email alerts are not switched on yet. Your saved searches are kept until they are. Only you can see your saved searches.");
+    await press(boxes()[0]);
+    expect(server.alerts).toEqual([{ token: "me", id: "00000000-0000-4000-8000-000000000971", email: false }]);
+    await press(Array.from(host.querySelectorAll("#me-saved-manage button")).find((b) => b.textContent!.startsWith("Remove") && b.textContent!.includes("R01")));
+    expect(server.dropped).toEqual([{ token: "me", id: "00000000-0000-4000-8000-000000000972" }]);
   });
 });
 

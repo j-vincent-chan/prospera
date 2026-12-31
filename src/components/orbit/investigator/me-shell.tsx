@@ -3,6 +3,7 @@ import { Suspense, type ReactNode } from "react";
 import { MeKey } from "@/components/orbit/investigator/me-key";
 import { NotMeButton, type MePerson } from "@/components/orbit/investigator/not-me";
 import { MeMore, MeSearchLink, MeTabBar, MeTopNav } from "@/components/orbit/investigator/me-nav";
+import { MeSearchProvider } from "@/components/orbit/investigator/me-search";
 import { WhoSeesButton } from "@/components/orbit/investigator/who-sees";
 import { OrbitLogo } from "@/components/orbit/orbit-shell";
 import { ORBIT_INTERFACE, OrbitSurfaceProvider } from "@/components/orbit/orbit-surface";
@@ -55,7 +56,8 @@ export function MeShell({ fontVariables, fixtures, record, token = OWN_ACCOUNT, 
             </div>
           </header>
           <main id="orbit-main" tabIndex={-1} className="flex-1 px-orbit-pad pb-10">
-            <div className="mx-auto max-w-[1380px]">{children}</div>
+            {/* What was typed in the search bar is held here, so it is still there on the next list. */}
+            <div className="mx-auto max-w-[1380px]"><MeSearchProvider>{children}</MeSearchProvider></div>
           </main>
           <footer className="mx-orbit-pad mt-11 flex flex-wrap items-center justify-between gap-x-6 border-t border-orbit-rule pb-6 pt-2 text-[12.5px] text-orbit-muted">
             <span className="py-1.5">Prospera{fixtures ? " · fixtures mode" : ""}</span>

@@ -11,6 +11,10 @@ import { loadOwnCoAuthors } from "@/lib/orbit/coauthors/load";
 import { EVIDENCE_PARAM } from "@/lib/orbit/investigator/evidence";
 import { loadOwnEvidenceFor } from "@/lib/orbit/investigator/evidence-load";
 import { loadOwnPaperGrants } from "@/lib/orbit/investigator/grant-themes-load";
+import { readOwnSavedSearches } from "@/lib/orbit/investigator/saved-searches";
+import { fixtureSavedSearches } from "@/lib/orbit/fixtures/saved-searches";
+import { searchAlertsOn } from "@/lib/orbit/search-alerts/model";
+import { alertReaches } from "@/lib/orbit/search-alerts/run";
 import { loadOwnConnections } from "@/lib/orbit/connections/load";
 import type { PersonPhoto } from "@/lib/orbit/photos";
 import { loadPagePhotos, loadPhotos } from "@/lib/orbit/photos-load";
@@ -212,8 +216,11 @@ export async function mePage(visit: MeVisit, parts: readonly string[], searchPar
     const talks = Object.fromEntries(page.pursuits.flatMap((x): Array<[string, MeTalk]> => { const t = meTalkOf(talk, me, all, x.id); return t ? [[x.id, t]] : []; }));
     list = <MePursuitsScreen page={page} talks={talks} start={typeof p === "string" ? p : null} bookmarked={listed!.saved?.map((r) => ({ id: r.id, title: r.title, line: [r.source, r.date].filter(Boolean).join(" · "), hasPage: r.card != null, noticeUrl: r.noticeUrl })) ?? null} />;
   }
+  // Their saved searches: private, so someone looking is given none. Null where they are not kept.
+  const searches = looking ? null : opened ? await readOwnSavedSearches(opened.admin, opened.link.investigatorId) : fixtureSavedSearches(searchParams?.searches);
+  const alerts = { on: searchAlertsOn(), reaches: !opened ? true : searches?.length ? await alertReaches(opened.admin, opened.link.investigatorId) : false };
   return (
-    <MeTodayScreen token={token} page={today} chart={chart} talkUnread={talk.state === "unread"} talks={meTalkRows(talk, me, facts, titles)} view={view}>
+    <MeTodayScreen token={token} page={today} chart={chart} talkUnread={talk.state === "unread"} talks={meTalkRows(talk, me, facts, titles)} view={view} searches={searches} alerts={alerts}>
       {list}
     </MeTodayScreen>
   );

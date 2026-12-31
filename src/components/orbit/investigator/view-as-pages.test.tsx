@@ -35,7 +35,8 @@ vi.mock("@/lib/review/queries", () => ({ loadTeamDecisions: async () => ({ avail
 vi.mock("@/lib/orbit/today-load", () => ({ loadOverlays: async () => new Map() }));
 
 import Page from "@/app/(orbit-as)/orbit/as/[[...page]]/page";
-import { answerCheckAction, saveNoticeAction, searchListAction, setAwayWeekAction } from "@/app/actions/orbit-investigator-actions";
+import { answerCheckAction, removeSavedSearchAction, saveNoticeAction, saveSearchAction, searchListAction, setAwayWeekAction, setSearchAlertAction } from "@/app/actions/orbit-investigator-actions";
+import { searchAsAction } from "@/app/actions/orbit-search-as-actions";
 import { addTaskAction, sendMessageAction, settleMessageAction } from "@/app/actions/orbit-talk-actions";
 import { CLOSED, ELI, FOUND, MAYA, seed, SENT, TEAM } from "@/lib/orbit/investigator/__support__/world";
 import { viewAsToken } from "@/lib/orbit/links/paths";
@@ -72,8 +73,9 @@ async function draw(id: string, rest: string[] = [], searchParams: Record<string
 /** Nothing to press that would write, and nothing leading to the person's own address. */
 function readOnly(html: string, id: string) {
   expect(html).toContain("Viewing as Maya Chen.");
-  expect(html).not.toMatch(/<textarea|role="search"|Change my answer|Send my answer|Save my answer|Take it back|Leave it put off|No answer needed|This isn’t me|>Undo<|Add a missing|Add something to do|Search everything|Is this yours\?|\/i\/|\/orbit\/me/);
-  for (const [form] of Array.from(html.matchAll(/<form[\s\S]*?<\/form>/g))) expect(form).toContain("Sign out");
+  // A search can be run from here (owner's request, 2026-12-31): it is a read. Nothing of the person's saved searches is shown, and nothing can be saved.
+  expect(html).not.toMatch(/<textarea|Change my answer|Send my answer|Save my answer|Take it back|Leave it put off|No answer needed|This isn’t me|>Undo<|Add a missing|Add something to do|Save this search|Saved searches|data-saved-search|Keep looking for this|Email me new matches|Is this yours\?|\/i\/|\/orbit\/me/);
+  for (const [form] of Array.from(html.matchAll(/<form[\s\S]*?<\/form>/g))) expect(form.includes("Sign out") || form.startsWith('<form role="search"'), form.slice(0, 80)).toBe(true);
   for (const [box] of Array.from(html.matchAll(/<input[^>]*type="checkbox"[^>]*>/g))) if (!box.includes("Compare ")) expect(box).toContain("disabled");
   const inside = Array.from(html.matchAll(/href="(\/orbit\/as\/[^"]*)"/g)).map((m) => m[1]!);
   expect(inside.length).toBeGreaterThan(3);
@@ -175,10 +177,31 @@ describe("the actions", () => {
       () => saveNoticeAction({ token, opportunityId: FOUND, saved: true }),
       () => answerCheckAction({ token, opportunityId: FOUND, code: "room", answer: "yes" }),
       () => searchListAction({ token, query: "x", quick: [], order: "first" as never, calendar: "ucsf" }),
+      () => saveSearchAction({ token, query: "x" }),
+      () => removeSavedSearchAction({ token, id: FOUND }),
+      () => setSearchAlertAction({ token, id: FOUND, email: true }),
       () => sendMessageAction({ person: token, opportunityId: SENT, body: "x" }),
       () => settleMessageAction({ person: token, messageId: FOUND }),
       () => addTaskAction({ person: token, opportunityId: SENT, body: "x" }),
     ]) expect((await press()).ok).toBe(false);
+    expect(db.writes).toEqual([]);
+  });
+
+  it("a search run while looking is checked again, reads nothing the person keeps private, and writes nothing", async () => {
+    const ask = { person: MAYA, query: "x", quick: [], order: "first" as const, calendar: "ucsf" as const };
+    // The catalog is not there in this world, so an allowed search gets as far as saying so.
+    tables = [];
+    expect(await searchAsAction(ask)).toEqual({ ok: false, error: "The list of opportunities could not be read just now. Please try again." });
+    expect(tables).toContain("investigator_viewers");
+    expect(tables.filter((t) => /away_weeks|notice_notes|saved_searches|directions/.test(t))).toEqual([]);
+    // Someone not allowed, and a person who has no pages to look at, get no further than the check.
+    live({ investigator_viewers: [] });
+    expect(await searchAsAction(ask)).toEqual({ ok: false, error: "These pages could not be opened. Please reload and try again." });
+    live({}, { isAdmin: false });
+    expect((await searchAsAction(ask)).ok).toBe(false);
+    live();
+    expect((await searchAsAction({ ...ask, person: "00000000-0000-4000-8000-00000000dead" })).ok).toBe(false);
+    expect((await searchAsAction({ ...ask, person: "me" })).ok).toBe(false);
     expect(db.writes).toEqual([]);
   });
 });

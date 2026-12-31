@@ -9,7 +9,8 @@ import { fixtureInvestigatorFacts, fixtureNoticeDetail } from "@/lib/orbit/fixtu
 import { buildMeOpportunities, searchMyOpportunities, type OppRow } from "@/lib/orbit/investigator/opportunities";
 import { buildMeOpportunity } from "@/lib/orbit/investigator/opportunity";
 import { narrowAndOrder, type OppFacts, type Order, type Quick } from "@/lib/orbit/investigator/opp-order";
-import { SEARCH_SHOWN, searchOpen } from "@/lib/orbit/investigator/search";
+import { runOpenSearch, SEARCH_SHOWN, searchOpen } from "@/lib/orbit/investigator/search";
+import { listedOpen } from "@/lib/orbit/opportunities/catalog";
 import { buildMeToday } from "@/lib/orbit/investigator/today";
 import { buildCatalogIndex } from "@/lib/orbit/opportunities/catalog";
 
@@ -93,6 +94,57 @@ describe("a search", () => {
   it("offers a card only for something on the person's own page", () => {
     const own = new Set(buildMeOpportunities(facts, "ucsf").rows.map((r) => r.id));
     for (const q of QUERIES) for (const r of search(q).rows) expect(Boolean(r.card), r.title).toBe(own.has(r.id));
+  });
+});
+
+describe("looking through everything", () => {
+  const all = (how: { quick?: Quick[]; order?: Order } = {}) => searchMyOpportunities("", { index, limited, facts, calendar: "ucsf", quick: how.quick ?? [], order: how.order ?? "first", browse: true });
+
+  it("with no words and nothing asked for is still nothing, as before", () => {
+    expect(search("").rows).toEqual([]);
+    expect(search("   ").headline).toBe("");
+  });
+
+  it("lists everything open or forecast, whether or not anything was matched to the person, and says how much there is", () => {
+    const open = notices.filter((n) => listedOpen(n) || n.bucket === "forecasted");
+    const r = all();
+    expect(r.browse).toBe(true);
+    expect(r.rows).toHaveLength(Math.min(SEARCH_SHOWN, open.length));
+    expect(r.rows.length + r.more).toBe(open.length);
+    expect(r.headline).toMatch(new RegExp(`^${open.length.toLocaleString("en-US")} opportunities open or forecast, `));
+    expect(r.keep).toBeNull();
+    expect(r.filters).toEqual([]);
+    // Someone with nothing on their page gets the same list.
+    const nobody = searchMyOpportunities("", { index, limited, facts: { ...facts, cards: [] }, calendar: "ucsf", quick: [], order: "first", browse: true });
+    expect(nobody.rows.map((x) => x.id)).toEqual(r.rows.map((x) => x.id));
+    expect(nobody.headline).toContain("none matched to your record");
+    expect(nobody.rows.every((x) => x.card == null)).toBe(true);
+  });
+
+  it("is narrowed and ordered over all of it", () => {
+    const big = all({ order: "amount" }).rows.map((r) => r.facts.ceiling);
+    expect(big[0]).toBe(Math.max(...notices.filter((n) => listedOpen(n) || n.bucket === "forecasted").map((n) => n.ceiling ?? 0)));
+    for (const r of all({ quick: ["amount"] }).rows) expect(r.facts.ceiling).toBeGreaterThanOrEqual(250_000);
+  });
+});
+
+describe("a search over what arrived, for an alert", () => {
+  const input = { index, limited: new Set<string>(), today: facts.today, cards: [], office: "" };
+  const found = (q: string) => runOpenSearch(q, input).result;
+
+  it("gives only the notices asked about, of those the search finds", () => {
+    const every = found("cell").rows.map((r) => r.id);
+    expect(every.length).toBeGreaterThan(1);
+    const only = new Set([every[1]!, "00000000-0000-4000-8000-00000000dead"]);
+    expect(runOpenSearch("cell", input, undefined, { only, strict: true }).result.rows.map((r) => r.id)).toEqual([every[1]]);
+    expect(runOpenSearch("cell", input, undefined, { only: new Set(), strict: true }).result.rows).toEqual([]);
+  });
+
+  it("gives nothing where a word had to be corrected or not every word was found", () => {
+    // One word that is misspelt, and two that no single notice holds.
+    const loose = ["diabtes", "kidney rural zzzz"].filter((q) => { const r = found(q); return r.rows.length > 0 && r.notes.some((n) => /instead|come closest/.test(n)); });
+    expect(loose.length).toBeGreaterThan(0);
+    for (const q of loose) expect(runOpenSearch(q, input, undefined, { strict: true }).result.rows, q).toEqual([]);
   });
 });
 
