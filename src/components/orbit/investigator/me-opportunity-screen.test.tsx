@@ -120,27 +120,45 @@ describe("the address", () => {
 describe("the evidence behind a match", () => {
   const TOLERANCE = "00000000-0000-4000-8000-000000000101";
 
-  it("is closed until asked for, and gives the reasons with the notice's words and their own records", async () => {
+  /** The evidence is a screen over the page, drawn outside it. */
+  const panel = () => document.querySelector<HTMLElement>('[role="dialog"][aria-label="The evidence behind this match"]');
+
+  it("is asked for under \"Is it worth your time?\", and opens as a screen of its own over the page", async () => {
     const host = await mount((await open(["opportunities", TOLERANCE])) as ReactElement);
     const box = host.querySelector("#me-evidence")!;
-    expect([box.getAttribute("data-evidence"), host.querySelector("[data-evidence-point]")]).toEqual(["closed", null]);
+    // The button is in the verdict's own block, and no longer under the records lower down.
+    expect(box.closest("section")!.getAttribute("aria-labelledby")).toBe("me-worth");
+    expect(host.querySelector('[aria-labelledby="me-records"] [data-fk="evidence"]')).toBeNull();
+    expect([box.getAttribute("data-evidence"), panel()]).toEqual(["closed", null]);
+    expect(box.textContent).toMatch(/2 reasons Prospera connected this with your work/);
     const read = box.querySelector<HTMLButtonElement>('[data-fk="evidence"]')!;
-    expect([read.textContent, read.getAttribute("aria-expanded")]).toEqual(["Read the evidence", "false"]);
+    expect([read.textContent, read.getAttribute("aria-expanded"), read.getAttribute("aria-haspopup")]).toEqual(["Read the evidence", "false", "dialog"]);
     await press(read);
-    expect([read.textContent, read.getAttribute("aria-expanded"), box.getAttribute("data-evidence")]).toEqual(["Hide the evidence", "true", "open"]);
-    const points = Array.from(host.querySelectorAll("[data-evidence-point]"));
-    expect(points.map((p) => p.querySelector("h3")!.textContent)).toEqual(["Uses the method and the tissue the notice names", "Already funded to study this question"]);
+    expect([read.getAttribute("aria-expanded"), box.getAttribute("data-evidence")]).toEqual(["true", "open"]);
+    const open_ = panel()!;
+    expect(open_.querySelector("h2")!.textContent).toBe("Why Prospera connected this with your work");
+    const points = Array.from(open_.querySelectorAll("[data-evidence-point]"));
+    expect(points.map((p) => p.querySelector("h4")!.textContent)).toEqual(["Uses the method and the tissue the notice names", "Already funded to study this question"]);
+    // The first reason's sources are in view, and the rest open when asked for.
     expect(points[0]!.querySelector("[data-evidence-quote]")!.textContent).toBe("“Use cell experiments or single-cell assays”");
     expect(points[0]!.querySelectorAll("[data-evidence-record]").length).toBeGreaterThan(0);
+    expect(points[1]!.querySelector("[data-evidence-record], [data-evidence-quote]")).toBeNull();
+    await press(Array.from(open_.querySelectorAll("button")).find((b) => b.textContent === "Show all sources")!);
+    expect(points[1]!.querySelector("[data-evidence-record], [data-evidence-quote]")).not.toBeNull();
     // It was written for the office, and says so.
-    expect(host.querySelector("[data-evidence-note]")!.textContent).toMatch(/^Written for .+ from your public records when the match was made, so it speaks of you by name\./);
+    expect(open_.querySelector("[data-evidence-note]")!.textContent).toMatch(/^Written for .+ from your public records when the match was made, so it speaks of you by name\./);
+    // Closing it leaves the page as it was.
+    await press(open_.querySelector<HTMLElement>('[aria-label="Close"]')!);
+    expect([panel(), box.getAttribute("data-evidence")]).toEqual([null, "closed"]);
   });
 
   it("never shows the grade, what holds the match back, what would change it or what the office is advised to ask", async () => {
     const host = await mount((await open(["opportunities", TOLERANCE], { evidence: "1" })) as ReactElement);
+    // A link that asked for the evidence opens it as the page arrives.
     expect(host.querySelector("#me-evidence")!.getAttribute("data-evidence")).toBe("open");
-    expect(host.querySelectorAll("[data-evidence-point]")).toHaveLength(2);
-    expect(host.textContent).not.toMatch(/mouse models|human islet|clinical partner|access to human tissue|strong candidate|worth contacting|mechanistic proposal|close fit|worth checking|possible lead/i);
+    expect(panel()!.querySelectorAll("[data-evidence-point]")).toHaveLength(2);
+    await press(Array.from(panel()!.querySelectorAll("button")).find((b) => b.textContent === "Show all sources")!);
+    expect(`${host.textContent} ${panel()!.textContent}`).not.toMatch(/mouse models|human islet|clinical partner|access to human tissue|strong candidate|worth contacting|mechanistic proposal|close fit|worth checking|possible lead/i);
   });
 
   it("is not offered where no reading is on file, and says so when it was asked for", async () => {

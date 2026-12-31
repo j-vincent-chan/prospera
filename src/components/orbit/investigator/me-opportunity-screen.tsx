@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { answerCheckAction } from "@/app/actions/orbit-investigator-actions";
+import { MeEvidencePanel } from "@/components/orbit/investigator/me-evidence-panel";
 import { useLooking, useMeKey } from "@/components/orbit/investigator/me-key";
 import { Choices } from "@/components/orbit/investigator/choices";
 import { LeavePutOff, SaveButton, TakeBack } from "@/components/orbit/investigator/me-plan";
@@ -34,8 +35,14 @@ const STROKE: Record<MeCheckStatus, string> = { settled: "stroke-orbit-mint", lo
 const TEXT: Record<MeCheckStatus, string> = { settled: "text-orbit-mint", look: "text-orbit-amber", yours: "text-orbit-blue", unknown: "text-orbit-muted" };
 const WIDTH: Record<MeCheckStatus, number> = { settled: 9, look: 9, yours: 3, unknown: 3 };
 
-/** Settled is a solid arc, one to look at is a row of dots, and a question is a thin line, so no state is told by its color alone. */
-function Ring({ page }: { page: MeOpportunity }) {
+/**
+ * Settled is a solid arc, one to look at is a row of dots, and a question is a thin line, so no state is told by its color alone.
+ *
+ * Under the verdict is the way into the evidence behind the match (owner's
+ * request, 2026-12-31): the reasons are part of deciding whether it is worth
+ * the person's time, so they are asked for here and not lower down the page.
+ */
+function Ring({ page, reasons, reading, onRead }: { page: MeOpportunity; /** How many reasons are on file. Zero: nothing to read. */ reasons: number; /** The evidence is open. */ reading: boolean; onRead: () => void }) {
   return (
     <section aria-labelledby="me-worth" className="flex flex-col gap-2 rounded-[12px] bg-orbit-raised px-[clamp(18px,2vw,26px)] py-5">
       <h2 id="me-worth" className="text-center text-[15px] font-semibold text-orbit-ink">
@@ -61,6 +68,14 @@ function Ring({ page }: { page: MeOpportunity }) {
         </div>
       </div>
       <p className="text-center text-[15px] text-orbit-ink">{page.verdict}</p>
+      {reasons ? (
+        <div id="me-evidence" data-evidence={reading ? "open" : "closed"} className="mt-2 flex scroll-mt-4 flex-col gap-2 border-t border-orbit-rule pt-4">
+          <button type="button" aria-haspopup="dialog" aria-expanded={reading} data-fk="evidence" onClick={onRead} className={cn(button, "w-full")}>
+            Read the evidence
+          </button>
+          <p className="text-center text-[13.5px] text-orbit-muted">{reasons === 1 ? "One reason" : `${reasons} reasons`} Prospera connected this with your work, each with the notice’s own words.</p>
+        </div>
+      ) : null}
       <a href="#me-answer" className={cn(primary, "mt-2 min-[1101px]:hidden")}>
         Go to your answer
       </a>
@@ -128,63 +143,7 @@ function Checks({ checks, id }: { checks: readonly MeCheck[]; id: string }) {
   );
 }
 
-/**
- * The reasons behind the match, for the person it is about (owner's decision,
- * 2026-12-31): the notice's own words beside what their records show. It is
- * closed until asked for, and opening it tells no one. The grade, what holds
- * the match back and what the office is advised to ask are not here: the
- * server never sends them.
- */
-function Evidence({ evidence, office, start }: { evidence: OwnEvidence; office: string; /** Opened from a link that asked for it. */ start: boolean }) {
-  const [open, setOpen] = useState(start);
-  const n = evidence.points.length;
-  return (
-    <div id="me-evidence" data-evidence={open ? "open" : "closed"} className="flex scroll-mt-4 flex-col pt-5">
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-        <button type="button" aria-expanded={open} aria-controls="me-evidence-list" data-fk="evidence" onClick={() => setOpen((v) => !v)} className={button}>
-          {open ? "Hide the evidence" : "Read the evidence"}
-        </button>
-        <p className="min-w-0 flex-[1_1_260px] text-[14px] text-orbit-muted">{n === 1 ? "One reason" : `${n} reasons`} Prospera connected this with your work, each with the notice’s own words.</p>
-      </div>
-      {open ? (
-        <div id="me-evidence-list" className="flex flex-col pt-4 motion-safe:animate-orbit-in">
-          <p data-evidence-note className="max-w-[70ch] pb-1 text-[14px] text-orbit-muted">
-            Written for {office} from your public records when the match was made, so it speaks of you by name. It gives the reasons for the match and is not a review of your work.
-          </p>
-          <ol className="flex flex-col">
-            {evidence.points.map((p, i) => (
-              <li key={`${p.head}-${i}`} data-evidence-point className="flex flex-col gap-2.5 border-t border-orbit-rule py-5 first:mt-3">
-                <h3 className="font-orbit-serif text-[20px] font-[500] leading-[1.3] text-orbit-ink">{p.head}</h3>
-                <p className="max-w-[70ch] text-[16px] leading-[1.55] text-orbit-text">{p.text}</p>
-                {p.quote ? (
-                  <figure className="m-0 flex flex-col gap-1">
-                    <figcaption className={label}>The notice says</figcaption>
-                    <blockquote data-evidence-quote className="m-0 max-w-[70ch] border-l-2 border-orbit-blue pl-4 text-[15px] leading-[1.5] text-orbit-ink">“{p.quote}”</blockquote>
-                  </figure>
-                ) : null}
-                {p.records.length ? (
-                  <div className="flex flex-col gap-1">
-                    <p className={label}>{p.records.length === 1 ? "Your record" : "Your records"}</p>
-                    <ul className="flex flex-col gap-1.5">
-                      {p.records.map((r, k) => (
-                        <li key={`${r.title}-${k}`} data-evidence-record>
-                          <span className="block text-[15px] font-semibold leading-snug text-orbit-ink">{r.title}</span>
-                          <span className="block text-[13.5px] text-orbit-muted">{[r.kindWord, r.meta].filter(Boolean).join(" · ")}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : null}
-              </li>
-            ))}
-          </ol>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-function Records({ cited, asks, evidence, office, evidenceOpen }: { cited: MeOpportunity["cited"]; /** What the sponsor asks for is on the page to compare with. */ asks: boolean; /** The reasons behind the match, where a reading is on file. */ evidence: OwnEvidence | null; office: string; evidenceOpen: boolean }) {
+function Records({ cited, asks, noReasons }: { cited: MeOpportunity["cited"]; /** What the sponsor asks for is on the page to compare with. */ asks: boolean; /** The evidence was asked for by a link, and no written reasons are on file. */ noReasons: boolean }) {
   return (
     <section aria-labelledby="me-records" className="flex flex-col">
       <h2 id="me-records" className={heading}>
@@ -201,9 +160,7 @@ function Records({ cited, asks, evidence, office, evidenceOpen }: { cited: MeOpp
               </li>
             ))}
           </ul>
-          {evidence ? (
-            <Evidence evidence={evidence} office={office} start={evidenceOpen} />
-          ) : evidenceOpen ? (
+          {noReasons ? (
             <p id="me-evidence" data-evidence="none" className="scroll-mt-4 pt-4 text-[15px] text-orbit-muted">
               No written reasons are on file for this one. The {cited.length === 1 ? "record it rests on is" : "records it rests on are"} listed above.
             </p>
@@ -252,6 +209,8 @@ function AnswerPanel({ card, token, picked, still = false }: { card: Card; token
 export function MeOpportunityScreen({ token, page, picked = null, from = null, talk = null, record = null, evidence = null, evidenceOpen = false, office = "your office" }: { /** The reasons behind the match, where a reading is on file and records of theirs are cited. */ evidence?: OwnEvidence | null; /** Opened by a link that asked to read the evidence. */ evidenceOpen?: boolean; /** Who the reading was written for. */ office?: string; /** Opened from Overview with this record chosen: the way back keeps it chosen. */ record?: string | null; token: string; page: MeOpportunity; /** What they and the office wrote about it. Null where messages are not kept. */ talk?: MeTalk | null; picked?: Answer | null; /** The page it was opened from, where that was not Today. */ from?: typeof FROM_LIST | typeof FROM_PURSUITS | typeof FROM_OVERVIEW | null }) {
   const back = from === "overview" ? { href: overviewPath(token, page.card.id, record), word: "Overview" } : from === "list" ? { href: opportunitiesPath(token), word: "All opportunities" } : from === "pursuits" ? { href: pursuitsPath(token), word: "Pursuing" } : { href: investigatorPath(token, "for-you"), word: "Opportunities" };
   const { card } = page;
+  // The evidence is a screen over this page. A link that asked for it opens it as the page arrives.
+  const [reading, setReading] = useState(evidenceOpen && evidence != null);
   return (
     <article aria-labelledby="me-title" className="flex flex-col pt-[clamp(10px,1.4vw,20px)]">
       <div className="flex flex-wrap items-center justify-between gap-x-6">
@@ -287,7 +246,7 @@ export function MeOpportunityScreen({ token, page, picked = null, from = null, t
             ) : null}
           </div>
         </div>
-        <Ring page={page} />
+        <Ring page={page} reasons={page.cited.length ? (evidence?.points.length ?? 0) : 0} reading={reading} onRead={() => setReading(true)} />
       </header>
 
       <FactStrip strip={page.strip} />
@@ -300,7 +259,7 @@ export function MeOpportunityScreen({ token, page, picked = null, from = null, t
       <div className="grid gap-x-12 gap-y-12 pt-12 min-[1101px]:grid-cols-[minmax(0,1fr)_minmax(320px,380px)]">
         <div className="flex min-w-0 flex-col gap-12">
           <Checks checks={page.checks} id={card.id} />
-          <Records cited={page.cited} asks={page.topics.length > 0 || page.turnedAway.length > 0} evidence={evidence} office={office} evidenceOpen={evidenceOpen} />
+          <Records cited={page.cited} asks={page.topics.length > 0 || page.turnedAway.length > 0} noReasons={evidenceOpen && !evidence} />
           {/* These two are the strategists' own drawings and bring their space above with them. */}
           <div className="-mt-12 empty:hidden">
             <WantsSection brief={page} noticeUrl={card.noticeUrl} />
@@ -316,6 +275,7 @@ export function MeOpportunityScreen({ token, page, picked = null, from = null, t
           <AnswerPanel card={card} token={token} picked={picked} />
         )}
       </div>
+      {evidence && page.cited.length ? <MeEvidencePanel open={reading} onClose={() => setReading(false)} evidence={evidence} title={card.title} office={office} /> : null}
     </article>
   );
 }
