@@ -98,8 +98,9 @@ export function MeResearchScreen({ token, page, record = false, tab = "overview"
   return (
     <div className="flex flex-col" data-record="ready">
       <p className={cn(overline, "pt-[clamp(18px,2.4vw,34px)] text-orbit-blue")}>{word}</p>
-      <header data-header="compact" className="flex items-start gap-4 pb-1 pt-3">
-        <MePhoto token={token} photo={photo} ring={ring} size={56} className="mt-1" />
+      {/* The circle is taller than the name's line and centred on it, so the header leaves it room above. */}
+      <header data-header="compact" className="flex items-start gap-4 pb-1 pt-5">
+        <MePhoto token={token} photo={photo} ring={ring} size={56} beside="text-[clamp(26px,3vw,31px)] leading-[1.2]" />
         <div className="flex min-w-0 flex-col gap-1">
           <h1 className="font-orbit-serif text-[clamp(26px,3vw,31px)] font-[450] leading-[1.2] text-orbit-ink">{name}</h1>
           {r.who.roleLine ? <p className="text-[16px] leading-[1.4] text-orbit-muted">{r.who.roleLine}</p> : null}

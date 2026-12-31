@@ -241,8 +241,9 @@ export function MeOverviewScreen({ token, page, record, fix, photo, ring, start 
       {/* Who they are, with their background one press away at the right edge. Compact: the page is about their work. */}
       <header className="flex flex-wrap items-center gap-x-6 gap-y-3 pt-[clamp(28px,3.6vw,48px)]">
         {/* The photo is theirs to change with one press, as it has been (owner's request, 2026-12-30). */}
-        <div data-header="overview" className="flex min-w-0 items-center gap-x-[18px]">
-          <MePhoto token={token} photo={photo} ring={ring} size={72} edit={!looking} />
+        <div data-header="overview" className="flex min-w-0 items-start gap-x-[18px]">
+          {/* Centred on the name, not on the name and the line under it (owner's request, 2026-12-31). */}
+          <MePhoto token={token} photo={photo} ring={ring} size={72} edit={!looking} beside="text-orbit-h1" />
           <div className="min-w-0">
             {/* The name as large as the office sees it on the person's page, degrees small beside it (owner's request, 2026-12-31). */}
             <h1 className="m-0 text-balance font-orbit-serif text-orbit-h1 font-[450] text-orbit-ink">
