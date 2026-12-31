@@ -239,7 +239,7 @@ export function MeOverviewScreen({ token, page, record, fix, photo, ring, start 
   return (
     <div ref={root} className="flex flex-col" data-record="ready" data-overview>
       {/* Who they are, with their background one press away at the right edge. Compact: the page is about their work. */}
-      <header className="flex flex-wrap items-center gap-x-6 gap-y-3 pt-4">
+      <header className="flex flex-wrap items-center gap-x-6 gap-y-3 pt-[clamp(28px,3.6vw,48px)]">
         {/* The photo is theirs to change with one press, as it has been (owner's request, 2026-12-30). */}
         <div data-header="overview" className="flex min-w-0 items-center gap-x-[18px]">
           <MePhoto token={token} photo={photo} ring={ring} size={72} edit={!looking} />
