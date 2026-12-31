@@ -53,6 +53,15 @@ export type MeView = (typeof ME_VIEWS)[number];
 export const meViewOf = (value: string | string[] | undefined): MeView => ME_VIEWS.find((v) => v === value) ?? "today";
 /** Every match, with search. */
 export const opportunitiesPath = (token: string): string => `${investigatorPath(token, "for-you")}?${VIEW_PARAM}=all`;
+/**
+ * Every match, opened on what is open for one of the person's own interests
+ * ("What I want to explore next"). The address names the interest by its
+ * id and never by its words: what a person looks for is not put in an
+ * address, and the words go to the server in a request's body as any other
+ * search does.
+ */
+export const INTEREST_PARAM = "interest";
+export const interestPath = (token: string, id: string): string => `${opportunitiesPath(token)}&${INTEREST_PARAM}=${encodeURIComponent(id)}`;
 /** What they are pursuing. */
 export const pursuitsPath = (token: string): string => `${investigatorPath(token, "for-you")}?${VIEW_PARAM}=pursuing`;
 /** One opportunity's own page, with an answer chosen on it where a link carries one. It is chosen, never sent. */

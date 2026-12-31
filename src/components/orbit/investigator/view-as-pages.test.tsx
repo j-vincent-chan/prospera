@@ -95,6 +95,10 @@ describe("every page, in the invented world", () => {
     // Two things the invented person answered for themselves alone.
     if (rest[0] === "pursuits") expect(html).not.toMatch(/After my renewal goes in|Predicting diabetes onset/);
     expect(html).not.toMatch(/Weeks you are away|Back again|aria-pressed="(true|false)"[^>]*>[^<]*<svg[^>]*width="14"/);
+    // An interest's count is words here and opens nothing: someone looking runs no search for the person, and an address that names an interest starts none.
+    if (rest[0] === "overview") expect(html).toMatch(/open opportunit(?:y|ies) uses? these words today/);
+    expect(html).not.toMatch(/data-interest-open|[?&;]interest=/);
+    if (rest[0] === "view=all") expect(await draw(FIXTURE_MAYA, rest, { ...ask, interest: "00000000-0000-4000-8000-000000000951" })).toBe(html);
     // Someone looking sees the person's changes to their record, and can make or undo none.
     expect(html).not.toMatch(/data-fix=|Add a missing|>Undo</);
     if (rest[0] === "grants") expect(html).toMatch(/data-record-made="fixture-change-1"/);

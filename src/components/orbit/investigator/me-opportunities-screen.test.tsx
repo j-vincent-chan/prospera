@@ -47,6 +47,7 @@ vi.mock("next/navigation", () => ({
 
 import OwnPages from "@/app/(orbit-me)/orbit/me/[[...page]]/page";
 import { MeShell } from "@/components/orbit/investigator/me-shell";
+import { interestPath } from "@/lib/orbit/links/paths";
 
 const open = (page: string[], searchParams: Record<string, string> = {}) => OwnPages({ params: { page }, searchParams });
 beforeEach(() => {
@@ -55,10 +56,10 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
-async function mount() {
+async function mount(more: Record<string, string> = {}) {
   // The list is the second of Opportunities' three.
   // The chart above the lists is streamed in by the server, which a browser test cannot do. It has tests of its own.
-  const child = cloneElement((await open(["opportunities"], { view: "all" })) as ReactElement, { chart: null });
+  const child = cloneElement((await open(["opportunities"], { view: "all", ...more })) as ReactElement, { chart: null });
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const host = document.createElement("div");
   document.body.appendChild(host);
@@ -101,6 +102,30 @@ describe("the addresses", () => {
     // The person's own address opens on Overview. One that names a list leads to it.
     await expect(open([])).rejects.toThrow("REDIRECT /orbit/me/overview");
     await expect(open([], { view: "all" })).rejects.toThrow("REDIRECT /orbit/me/opportunities?view=all");
+  });
+});
+
+describe("opened from one of their own interests", () => {
+  const MINE = "00000000-0000-4000-8000-000000000951";
+
+  it("begins on what is open for its words, which the address never holds", async () => {
+    expect(interestPath("me", MINE)).toBe(`/orbit/me/opportunities?view=all&interest=${MINE}`);
+    const host = await mount({ interest: MINE });
+    expect(server.searches).toEqual([expect.objectContaining({ query: "Spatial methods for mapping islets", quick: [], order: "first" })]);
+    expect(host.querySelector<HTMLInputElement>('input[type="search"]')!.value).toBe("Spatial methods for mapping islets");
+    expect(host.querySelector('[aria-label="Results"]')).not.toBeNull();
+    // It is a search like any other from here: other words can be looked for, and it is run once only.
+    await search(host, "islet");
+    expect(server.searches.map((s) => s.query)).toEqual(["Spatial methods for mapping islets", "islet"]);
+  });
+
+  it("is the plain list where the address names no interest of theirs", async () => {
+    for (const interest of ["00000000-0000-4000-8000-000000000999", "Spatial methods for mapping islets", ""]) {
+      const host = await mount({ interest });
+      expect(server.searches, interest).toEqual([]);
+      expect(host.querySelector<HTMLInputElement>('input[type="search"]')!.value, interest).toBe("");
+      expect(host.querySelector('[aria-label="Opportunities"]'), interest).not.toBeNull();
+    }
   });
 });
 

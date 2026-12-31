@@ -160,6 +160,10 @@ describe("My research", () => {
     await press(act);
     expect(act.getAttribute("aria-pressed")).toBe("true");
     expect(host.querySelectorAll("[data-cited]").length).toBeGreaterThan(0);
+    // An interest's count opens the list it counts, named by the interest's id and never by its words.
+    const counted = Array.from(host.querySelectorAll("[data-interests] [data-interest]"), (li) => [li.querySelector("[data-interest-open]")?.getAttribute("href") ?? null, li.textContent!.match(/\d+ open opportunit(?:y|ies) uses? these words today|Nothing open uses these words today/)?.[0] ?? null]);
+    expect(counted.length).toBeGreaterThan(0);
+    for (const [href, said] of counted) expect(href, String(said)).toEqual(said?.startsWith("Nothing") ? null : expect.stringMatching(/^\/orbit\/me\/opportunities\?view=all&interest=[0-9a-f-]{36}$/));
     const order = ["Your work over time", "From the Grants lane", "Is this paper yours?", "How my work has changed", "What I want to explore next"].map((h) => host.textContent!.indexOf(h));
     expect(order.every((at) => at >= 0)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));
