@@ -18,6 +18,9 @@
  *     the reasons were written for the office.
  *   - **Funding** is said by the same rule as everywhere else
  *     (`ownFundingWords`), so Overview and Grants cannot disagree.
+ *   - **A grant's theme** is the leading theme among the papers that
+ *     acknowledge it (`grant-themes.ts`). It colours the grant, and its row
+ *     says it in words.
  *
  * As everywhere on the investigator's side: no tier, no score, no gap, no
  * reason, and nobody else's name. Every sentence is fixed words around a
@@ -36,6 +39,7 @@ import { SOON_DAYS } from "@/lib/orbit/people/profile-rules";
 import type { GrantRow, TrialRow } from "@/lib/orbit/people/research";
 import { numberWord } from "@/lib/orbit/today-words";
 import { buildChange, type ChangeView } from "@/lib/orbit/investigator/overview-timeline";
+import { buildGrantThemes, grantThemeWords, type GrantTheme } from "@/lib/orbit/investigator/grant-themes";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 const monthYear = (iso: string): string => `${MONTHS[Number(iso.slice(5, 7)) - 1] ?? ""} ${iso.slice(0, 4)}`;
@@ -84,6 +88,8 @@ export type OverviewRecord = {
   where: string;
   /** On Grants, the award's own row. */
   anchor: string | null;
+  /** A grant of their own: its theme and how many of their papers it rests on, or why it has none. Absent where the papers' grants have not been read. */
+  theme?: string;
 };
 
 /** Pure. A paper as the list reads it. The browser holds every paper's row already, so this is run there for the one that is chosen. */
@@ -103,11 +109,12 @@ export function paperRecord(p: Pick<PaperRow, "pmid" | "title" | "year" | "part"
   };
 }
 
-/** Pure. */
-export function awardRecord(g: GrantRow): OverviewRecord {
+/** Pure. `theme` is what is said of a grant of their own (`grantThemeWords`). */
+export function awardRecord(g: GrantRow, theme?: string | null): OverviewRecord {
   const shared = sharedAward(g);
   const type = awardTypesOf(g.number).join("/");
   return {
+    ...(theme && !shared ? { theme } : {}),
     key: `g:${g.key}`,
     kind: shared ? "Shared program" : "Grant",
     line: [shared ? "Shared grant" : "Your grant", g.number ?? (type || null)].filter(Boolean).join(" · "),
@@ -187,6 +194,8 @@ export type MeOverview = {
   lanes: { grants: "ready" | "none" | "missing"; studies: "ready" | "none" | "missing" };
   /** How the themes of their papers have shifted, counted from the dated papers. */
   change: ChangeView;
+  /** The theme each grant of their own is drawn in, by the grant's key: the leading theme among the papers that acknowledge it. A grant with none is absent, and drawn plain. */
+  grantThemes: Record<string, GrantTheme>;
 };
 
 const CURRENT_SHOWN = 5;
@@ -208,15 +217,19 @@ function dueWord(c: CardFacts, today: string): string | null {
  * `cards` are the person's opportunities with a cited record, in their
  * page's order, and `career` the drawing they are read against.
  */
-export function buildMeOverview(input: { token: string; today: string; office: string; cards: readonly CardFacts[]; career: CareerView; papers: readonly PaperRow[]; grants: readonly GrantRow[] | null; trials: readonly TrialRow[] | null; funding: OwnFunding; waiting: number; /** Corrections can be made in the sections. */ fix: boolean }): MeOverview {
+export function buildMeOverview(input: { token: string; today: string; office: string; cards: readonly CardFacts[]; career: CareerView; papers: readonly PaperRow[]; grants: readonly GrantRow[] | null; trials: readonly TrialRow[] | null; funding: OwnFunding; waiting: number; /** Corrections can be made in the sections. */ fix: boolean; /** The grant numbers each paper acknowledges, by PubMed number. Null or absent: not read. */ acknowledged?: ReadonlyMap<string, readonly string[]> | null }): MeOverview {
   const { token, today, career, funding } = input;
   // A line of time is drawn wherever one record has a date. A record too thin to say much about is still drawn.
   const drawing = career.axis != null;
   const thin = career.mode !== "drawing";
   const paperOf = new Map<string, PaperRow>(input.papers.map((p) => [`p:${p.pmid}`, p]));
 
+  // ---- Each grant of their own takes the leading theme among the papers that acknowledge it.
+  const ownGrants = (input.grants ?? []).filter((g) => !sharedAward(g));
+  const themes = buildGrantThemes({ grants: ownGrants, papers: input.papers.filter((p) => !p.note), themes: career.legend.filter((l) => l.rgb != null), acknowledged: input.acknowledged ?? null });
+
   const bars: Record<string, OverviewRecord> = {};
-  for (const g of input.grants ?? []) bars[`g:${g.key}`] = awardRecord(g);
+  for (const g of input.grants ?? []) bars[`g:${g.key}`] = awardRecord(g, grantThemeWords(themes, g.key));
   for (const t of input.trials ?? []) bars[`t:${t.nct}`] = trialRecord(t, today);
 
   // ---- The opportunities, each with the marks behind it in the order the list reads them.
@@ -346,5 +359,5 @@ export function buildMeOverview(input: { token: string; today: string; office: s
     };
   }
 
-  return { lead, opps, bars, current, funding: fundingView, lanes, change: buildChange(career) };
+  return { lead, opps, bars, current, funding: fundingView, lanes, change: buildChange(career), grantThemes: themes.by };
 }

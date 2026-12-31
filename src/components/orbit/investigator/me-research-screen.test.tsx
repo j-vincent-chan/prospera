@@ -15,6 +15,11 @@ const world = vi.hoisted(() => ({ replaced: [] as string[], maps: [] as unknown[
 // The map is read on the server, by code a browser test cannot load. What it answers is tested with it (`connections/load.test.ts`).
 vi.mock("@/lib/orbit/connections/load", () => ({ loadOwnConnections: async (...asked: unknown[]) => (world.maps.push(asked), null) }));
 // The reader is the server's. The counting and the invented author lists are the real ones.
+// The grants each paper acknowledges are the invented ones, read without the server-only file.
+vi.mock("@/lib/orbit/investigator/grant-themes-load", async () => {
+  const { fixturePaperGrants } = await import("@/lib/orbit/fixtures/paper-grants");
+  return { loadOwnPaperGrants: async (_admin: unknown, pmids: readonly string[]) => fixturePaperGrants(pmids) };
+});
 vi.mock("@/lib/orbit/coauthors/load", async () => {
   const { buildCoAuthors } = await vi.importActual<typeof import("@/lib/orbit/coauthors/model")>("@/lib/orbit/coauthors/model");
   const { fixturePaperAuthors } = await vi.importActual<typeof import("@/lib/orbit/fixtures/coauthors")>("@/lib/orbit/fixtures/coauthors");
@@ -161,6 +166,15 @@ describe("My research", () => {
     expect(host.querySelectorAll("[data-unsure]").length).toBeGreaterThan(0);
     expect(Array.from(host.querySelectorAll("[data-bar]"), (b) => b.getAttribute("data-bar")).sort()).toEqual(expect.arrayContaining(["own", "shared", "study"]));
     expect(Array.from(host.querySelectorAll("[data-bar-label]"), (l) => l.textContent)).toEqual(["Your R01 ends Aug 2027", "Shared P30 runs to May 2030"]);
+    // A grant of their own is drawn in the theme of the papers that acknowledge it, and says so in words; a shared program is not.
+    const ownBar = host.querySelector('[data-bar="own"]')!;
+    expect(ownBar.getAttribute("data-theme")).toBe("T cell regulation");
+    expect(ownBar.getAttribute("aria-label")).toContain("Your grant, mostly on T cell regulation.");
+    expect((ownBar as HTMLElement).style.background).not.toBe("");
+    expect(host.querySelector('[data-bar="shared"]')!.hasAttribute("data-theme")).toBe(false);
+    expect(host.querySelector("[data-grant-tint-note]")!.textContent).toMatch(/leading theme among the papers that acknowledge it/);
+    expect(host.querySelector('[data-funding-bar="own"] [data-funding-theme]')!.textContent).toContain("T cell regulation");
+    expect(host.querySelector('[data-funding-bar="shared"] [data-funding-theme]')).toBeNull();
     // How the work has changed is counted from the dated papers, in three spans of years.
     expect(host.querySelectorAll("[data-period]")).toHaveLength(3);
     expect(host.querySelector("[data-change]")!.textContent).toMatch(/Leading theme: .+ \(\d+ of \d+ papers\)/);

@@ -68,7 +68,7 @@ export type MeResearch = {
 const list = (a: readonly string[]): string => (a.length > 1 ? `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}` : (a[0] ?? ""));
 
 /** Pure. */
-export function buildMeResearch(input: { facts: ResearchFacts; answer: RecordAnswer; /** Whose pages its links lead to. */ token?: string; /** Their record can be corrected in its sections (`record/on.ts`). */ fix?: boolean }): MeResearch {
+export function buildMeResearch(input: { facts: ResearchFacts; answer: RecordAnswer; /** Whose pages its links lead to. */ token?: string; /** Their record can be corrected in its sections (`record/on.ts`). */ fix?: boolean; /** The grant numbers each of their papers acknowledges, by PubMed number, where Overview has read them (`grant-themes-load.ts`). */ acknowledged?: ReadonlyMap<string, readonly string[]> | null }): MeResearch {
   const { facts } = input.facts;
   const { directions, learned, waiting, cadence, office } = buildOwn(input.facts);
   const own = { directions, learned, waiting, cadence, office };
@@ -115,7 +115,7 @@ export function buildMeResearch(input: { facts: ResearchFacts; answer: RecordAns
     none: null,
     record: {
       who: { degrees: view.degrees, roleLine: view.roleLine, profileUrl: view.profileUrl, brief: brief ? { text: brief.text, from: brief.from.replace("their", "your") } : null },
-      overview: buildMeOverview({ token: input.token ?? OWN_ACCOUNT, today: facts.today, office, cards, career, papers: papers.rows, grants: view.grants.rows, trials: view.trials.rows, funding: money, waiting: waiting.rows.length + waiting.more, fix: input.fix ?? false }),
+      overview: buildMeOverview({ token: input.token ?? OWN_ACCOUNT, today: facts.today, office, cards, career, papers: papers.rows, grants: view.grants.rows, trials: view.trials.rows, funding: money, waiting: waiting.rows.length + waiting.more, fix: input.fix ?? false, acknowledged: input.acknowledged ?? null }),
       career,
       direction,
       background: { education: view.summary.education, worksOn: view.summary.worksOn },

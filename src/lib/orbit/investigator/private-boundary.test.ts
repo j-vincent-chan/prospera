@@ -230,6 +230,11 @@ describe("who can reach a private answer", () => {
     expect(naming("loadOwnCoAuthors")).toEqual(["src/components/orbit/investigator/me-pages.tsx", "src/lib/orbit/coauthors/load.ts"]);
     expect(naming("paper_authors").filter((p) => !p.startsWith("scripts/"))).toEqual(["src/lib/orbit/coauthors/load.ts"]);
     expect(text("src/lib/orbit/coauthors/load.ts")).not.toMatch(/\.(insert|update|upsert|delete)\(/);
+    // Which grants their papers acknowledge is public too, read by one file for Overview alone, and changed by none. The rule that turns it into a grant's theme is pure.
+    expect(naming("loadOwnPaperGrants")).toEqual(["src/components/orbit/investigator/me-pages.tsx", "src/lib/orbit/investigator/grant-themes-load.ts"]);
+    expect(naming("paper_grants").filter((p) => !p.startsWith("scripts/"))).toEqual(["src/lib/orbit/investigator/grant-themes-load.ts"]);
+    expect(text("src/lib/orbit/investigator/grant-themes-load.ts")).not.toMatch(/\.(insert|update|upsert|delete)\(/);
+    expect(text("src/lib/orbit/investigator/grant-themes.ts")).not.toMatch(/^import /m);
     // The list and the map drawn over it ask the server for nothing, keep nothing, and open nobody's page.
     for (const file of ["src/components/orbit/investigator/me-coauthors.tsx", "src/components/orbit/investigator/me-coauthor-map.tsx"]) expect(text(file), file).not.toMatch(/Action\(|href=\{?["`]\/|@\/lib\/fit|orbit\/tiers|supabase|fetch\(|localStorage|sessionStorage|document\.cookie/);
     expect(text("src/components/orbit/investigator/me-coauthor-map.tsx")).not.toMatch(/<a |<Link|href=/);

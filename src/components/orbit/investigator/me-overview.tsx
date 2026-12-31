@@ -58,7 +58,7 @@ const fromAddress = (): OverviewStart | null => {
 const reducedMotion = (): boolean => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** The sign before a row: its number among the records behind the chosen opportunity, or the mark it has in the drawing, so the kind is never told by colour alone. */
-function Badge({ n, kind, theme }: { n: number | null; kind: OverviewRecord["kind"]; /** A paper's theme: its shape and colour in the drawing. */ theme: { shape: string; color: string } | null }) {
+function Badge({ n, kind, theme, tint }: { n: number | null; kind: OverviewRecord["kind"]; /** A paper's theme: its shape and colour in the drawing. */ theme: { shape: string; color: string } | null; /** A grant of their own: the colour of its theme, where it has one. */ tint: string | null }) {
   if (n != null)
     return (
       <span aria-hidden="true" className="block size-[22px] rounded-full bg-orbit-ink text-center text-[12.5px] font-bold leading-[22px] text-orbit-ground">
@@ -67,7 +67,7 @@ function Badge({ n, kind, theme }: { n: number | null; kind: OverviewRecord["kin
     );
   if (kind === "Paper") return <span aria-hidden="true" className={cn("ml-[7px] mt-[5px] block size-[10px]", theme?.shape ?? SHAPE[0])} style={{ background: theme?.color ?? "rgb(var(--orbit-muted))" }} />;
   if (kind === "Study") return <span aria-hidden="true" className="ml-[3px] mt-1.5 block h-[9px] w-[18px] rounded-full border-[1.5px] border-orbit-text" />;
-  return <span aria-hidden="true" className={cn("ml-[3px] mt-[7px] block h-2 w-[18px] rounded-[2px]", kind === "Grant" ? "bg-orbit-text" : "bg-orbit-muted")} style={kind === "Shared program" ? { backgroundImage: HATCH } : undefined} />;
+  return <span aria-hidden="true" className={cn("ml-[3px] mt-[7px] block h-2 w-[18px] rounded-[2px]", kind === "Grant" ? "bg-orbit-text" : "bg-orbit-muted")} style={kind === "Shared program" ? { backgroundImage: HATCH } : tint ? { background: tint } : undefined} />;
 }
 
 export function MeOverviewScreen({ token, page, record, fix, photo, ring, start }: { token: string; page: MeResearch; record: Rec; /** Their record can be corrected in its sections. */ fix: boolean; photo: PersonPhoto | null; /** The drawing of their themes, where there is no photo. */ ring: string | null; /** What the address chose when the page was asked for. */ start: OverviewStart }) {
@@ -201,6 +201,15 @@ export function MeOverviewScreen({ token, page, record, fix, photo, ring, start 
     return p ? (themeLook.get(p.themeK) ?? null) : null;
   };
   // The bars written beside in the drawing: the grant of their own that ends first, and the shared program that does.
+  // Each grant of their own in its theme's colour, by the bar's key and by the grant's.
+  const tints = useMemo(() => {
+    const out: Record<string, { color: string; name: string }> = {};
+    for (const [key, t] of Object.entries(overview.grantThemes)) {
+      const look = themeLook.get(t.k);
+      if (look) out[`g:${key}`] = { color: look.color, name: t.name };
+    }
+    return out;
+  }, [overview.grantThemes, themeLook]);
   const labels = useMemo(() => {
     const own = overview.funding.bars.find((b) => b.kind === "own");
     const shared = overview.funding.bars.find((b) => b.kind === "shared");
@@ -361,7 +370,7 @@ export function MeOverviewScreen({ token, page, record, fix, photo, ring, start 
               ) : null}
 
               <div className="mt-[18px]">
-                <OverviewTimeline career={career} papers={papers} lit={lit} order={order} picked={chosen.rec} onPick={pickRec} labels={labels} lanes={overview.lanes} checked={page.asOf} unsure={unsure} onUnsure={toQuestion} />
+                <OverviewTimeline career={career} papers={papers} lit={lit} order={order} picked={chosen.rec} onPick={pickRec} labels={labels} tints={tints} lanes={overview.lanes} checked={page.asOf} unsure={unsure} onUnsure={toQuestion} />
               </div>
               {career.notes
                 .filter((n) => !/not loaded yet/.test(n))
@@ -385,7 +394,7 @@ export function MeOverviewScreen({ token, page, record, fix, photo, ring, start 
                   return (
                     <li key={r.key} data-row={r.key} className="border-b border-orbit-rule">
                       <button type="button" aria-expanded={open} data-fk={`row-${r.key}`} onClick={() => pickRec(r.key)} className="grid min-h-[58px] w-full grid-cols-[24px_minmax(0,1fr)_16px] items-start gap-3 px-1 py-2.5 text-left hover:bg-orbit-panel/60">
-                        <Badge n={n >= 0 ? n + 1 : null} kind={r.kind} theme={themeOf(r.key)} />
+                        <Badge n={n >= 0 ? n + 1 : null} kind={r.kind} theme={themeOf(r.key)} tint={tints[r.key]?.color ?? null} />
                         <span className="flex min-w-0 flex-col gap-0.5">
                           <span className="text-[13px] text-orbit-muted">
                             {aside}
@@ -404,6 +413,12 @@ export function MeOverviewScreen({ token, page, record, fix, photo, ring, start 
                             <dd className="m-0 text-orbit-ink">{r.date}</dd>
                             <dt className="text-orbit-muted">Your role</dt>
                             <dd className="m-0 text-orbit-ink">{r.role ?? "Not on record"}</dd>
+                            {r.theme ? (
+                              <>
+                                <dt className="text-orbit-muted">Theme</dt>
+                                <dd className="m-0 text-orbit-ink">{r.theme}</dd>
+                              </>
+                            ) : null}
                             <dt className="text-orbit-muted">Source</dt>
                             <dd className="m-0 text-orbit-ink">
                               {r.href ? (
@@ -470,11 +485,12 @@ export function MeOverviewScreen({ token, page, record, fix, photo, ring, start 
                     <div className="flex flex-wrap justify-between gap-x-3 text-[13.5px] text-orbit-ink">
                       <span>
                         <strong className="font-semibold">{b.tag}</strong> · {b.name}
+                        {b.kind === "own" && tints[`g:${b.key}`] ? <span data-funding-theme className="text-orbit-text"> · {tints[`g:${b.key}`]!.name}</span> : null}
                       </span>
                       <span className="text-orbit-text">{b.ends}</span>
                     </div>
                     <div aria-hidden="true" className="relative h-[10px] rounded-[3px] bg-orbit-raised">
-                      <div className={cn("absolute inset-y-0 left-0 rounded-[3px]", b.kind === "own" ? "bg-orbit-text" : "bg-orbit-muted")} style={{ width: `${(b.width * 100).toFixed(1)}%`, ...(b.kind === "shared" ? { backgroundImage: HATCH } : {}) }} />
+                      <div className={cn("absolute inset-y-0 left-0 rounded-[3px]", b.kind === "own" ? "bg-orbit-text" : "bg-orbit-muted")} style={{ width: `${(b.width * 100).toFixed(1)}%`, ...(b.kind === "shared" ? { backgroundImage: HATCH } : {}), ...(b.kind === "own" && tints[`g:${b.key}`] ? { background: tints[`g:${b.key}`]!.color } : {}) }} />
                     </div>
                   </li>
                 ))}
