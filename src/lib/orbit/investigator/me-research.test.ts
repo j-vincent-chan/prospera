@@ -153,7 +153,8 @@ describe("someone with little or nothing on record", () => {
   it("too few to draw is a list, with nothing to read it against, and grants not loaded are not called none", () => {
     const me = buildMeResearch({ facts: fixtureResearchFacts(), answer: fixtureMeRecord("few") });
     expect(me.record!.career.mode).toBe("list");
-    expect(me.record!.overview.opps).toEqual([]);
+    // An opportunity is still offered where a record it cites has a date, and so is on the line of time.
+    for (const o of me.record!.overview.opps) expect(o.keys.length).toBeGreaterThan(0);
     expect(me.lead).toBe("2 papers.");
     expect(me.record!.career.notes.join(" ")).toContain("not loaded yet for you");
   });

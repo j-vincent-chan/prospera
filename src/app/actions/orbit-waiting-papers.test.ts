@@ -53,7 +53,9 @@ describe("what is asked", () => {
     const many = Array.from({ length: WAITING_SHOWN + 2 }, (_, i): WaitingPaper => ({ id: String(i), pmid: `${i}`, title: null, journal: null, publishedOn: null, authors: [] }));
     const list = buildWaiting(many, "Maya Chen");
     expect([list.rows.length, list.more]).toEqual([WAITING_SHOWN, 2]);
-    expect(list.rows[1]).toEqual({ id: "1", title: "PubMed 1", authors: null, line: "", href: "https://pubmed.ncbi.nlm.nih.gov/1/" });
+    expect(list.rows[1]).toEqual({ id: "1", title: "PubMed 1", authors: null, line: "", href: "https://pubmed.ncbi.nlm.nih.gov/1/", year: null });
+    // The year is kept apart from the line it is written in, so the paper can be placed on a line of time.
+    expect(buildWaiting([{ ...many[0]!, journal: "A Journal", publishedOn: "2024-06-01" }], "Maya Chen").rows[0]).toMatchObject({ line: "A Journal · 2024", year: 2024 });
   });
 
   it("names the authors who help: the first three, anyone with their last name, and the last", () => {

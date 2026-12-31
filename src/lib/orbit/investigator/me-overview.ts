@@ -29,12 +29,13 @@ import type { CardFacts } from "@/lib/orbit/investigator/model";
 import { investigatorPath, opportunitiesPath, opportunityPath } from "@/lib/orbit/links/paths";
 import { awardTypesOf, sharedAward } from "@/lib/orbit/people/award-kind";
 import { awardWhen, trialWhen, type CareerView } from "@/lib/orbit/people/career";
-import { awardPartWord } from "@/lib/orbit/people/funding";
+import { awardPartWord, trialStatusWord } from "@/lib/orbit/people/funding";
 import type { PaperRow } from "@/lib/orbit/people/papers";
 import { ownFundingWords, wholeMonths, type OwnFunding } from "@/lib/orbit/people/profile";
 import { SOON_DAYS } from "@/lib/orbit/people/profile-rules";
 import type { GrantRow, TrialRow } from "@/lib/orbit/people/research";
 import { numberWord } from "@/lib/orbit/today-words";
+import { buildChange, type ChangeView } from "@/lib/orbit/investigator/overview-timeline";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 const monthYear = (iso: string): string => `${MONTHS[Number(iso.slice(5, 7)) - 1] ?? ""} ${iso.slice(0, 4)}`;
@@ -68,6 +69,8 @@ export function opportunityFromOverview(token: string, id: string, record?: stri
 export type OverviewRecord = {
   key: string;
   kind: "Paper" | "Grant" | "Shared program" | "Study";
+  /** What it is, over its title in the list: "Paper · 2026 · T cell regulation", "Your grant · R01DK133645", "Study · Recruiting". */
+  line: string;
   title: string;
   date: string;
   /** The person's part in it. Null where none is on record. */
@@ -84,10 +87,11 @@ export type OverviewRecord = {
 };
 
 /** Pure. A paper as the list reads it. The browser holds every paper's row already, so this is run there for the one that is chosen. */
-export function paperRecord(p: Pick<PaperRow, "pmid" | "title" | "year" | "part" | "journal">): OverviewRecord {
+export function paperRecord(p: Pick<PaperRow, "pmid" | "title" | "year" | "part" | "journal" | "theme">): OverviewRecord {
   return {
     key: `p:${p.pmid}`,
     kind: "Paper",
+    line: ["Paper", p.year, p.theme].filter(Boolean).join(" · "),
     title: p.title,
     date: [p.year ?? "No year on record", p.journal].filter(Boolean).join(" · "),
     role: p.part || null,
@@ -106,6 +110,7 @@ export function awardRecord(g: GrantRow): OverviewRecord {
   return {
     key: `g:${g.key}`,
     kind: shared ? "Shared program" : "Grant",
+    line: [shared ? "Shared grant" : "Your grant", g.number ?? (type || null)].filter(Boolean).join(" · "),
     title: g.title,
     date: awardWhen(g),
     role: g.roles.length ? g.roles.map(awardPartWord).join(", ") : null,
@@ -122,6 +127,7 @@ export function trialRecord(t: TrialRow, today: string): OverviewRecord {
   return {
     key: `t:${t.nct}`,
     kind: "Study",
+    line: t.status ? `Study · ${trialStatusWord(t.status)}` : "Study",
     title: t.title,
     date: trialWhen(t, today),
     role: t.role,
@@ -139,7 +145,7 @@ export type OverviewOpp = {
   title: string;
   /** "NIH · NIDDK · R01 · Due Feb 16". */
   meta: string;
-  /** "4 of your records". */
+  /** "Show the 4 records behind it". */
   hint: string;
   /** The marks its stored answer cites, papers first and the newest of them first. */
   keys: string[];
@@ -163,7 +169,9 @@ export type OverviewFunding = {
   own: string;
   shared: string | null;
   /** Each grant still running, from today to the day it ends, on one scale. */
-  bars: Array<{ key: string; kind: "own" | "shared"; label: string; ends: string; /** From 0 to 1 of the longest. */ width: number }>;
+  bars: Array<{ key: string; kind: "own" | "shared"; /** "Yours" or "Shared". */ tag: string; /** Its NIH number, or its type where none is on record. */ name: string; ends: string; /** From 0 to 1 of the longest. */ width: number; /** Beside its bar in the drawing: "Your R01 ends Aug 2027". */ mark: string }>;
+  /** Where the scale ends: the month the last of them ends. Null with none to draw. */
+  until: string | null;
   open: { href: string; label: string };
 };
 
@@ -175,8 +183,10 @@ export type MeOverview = {
   /** What the list shows before anything is chosen: what is running now, then the newest papers they led. */
   current: string[];
   funding: OverviewFunding;
-  /** Said where a lane is empty because there is none on record. What was never loaded is said by the drawing's own notes. */
-  gaps: string[];
+  /** Each lane of the drawing: something to draw, none on record, or never loaded. None is not the same as missing, and the lane says which. */
+  lanes: { grants: "ready" | "none" | "missing"; studies: "ready" | "none" | "missing" };
+  /** How the themes of their papers have shifted, counted from the dated papers. */
+  change: ChangeView;
 };
 
 const CURRENT_SHOWN = 5;
@@ -200,7 +210,9 @@ function dueWord(c: CardFacts, today: string): string | null {
  */
 export function buildMeOverview(input: { token: string; today: string; office: string; cards: readonly CardFacts[]; career: CareerView; papers: readonly PaperRow[]; grants: readonly GrantRow[] | null; trials: readonly TrialRow[] | null; funding: OwnFunding; waiting: number; /** Corrections can be made in the sections. */ fix: boolean }): MeOverview {
   const { token, today, career, funding } = input;
-  const drawing = career.mode === "drawing";
+  // A line of time is drawn wherever one record has a date. A record too thin to say much about is still drawn.
+  const drawing = career.axis != null;
+  const thin = career.mode !== "drawing";
   const paperOf = new Map<string, PaperRow>(input.papers.map((p) => [`p:${p.pmid}`, p]));
 
   const bars: Record<string, OverviewRecord> = {};
@@ -223,7 +235,7 @@ export function buildMeOverview(input: { token: string; today: string; office: s
           id: c.opportunityId,
           title: c.notice.title,
           meta: [c.notice.funder, ...c.notice.ics, c.notice.code, dueWord(c, today)].filter(Boolean).join(" · "),
-          hint: `${keys.length} of your records`,
+          hint: keys.length === 1 ? "Show the record behind it" : `Show the ${keys.length} records behind it`,
           keys,
           href: opportunityPath(token, c.opportunityId),
         }));
@@ -237,10 +249,18 @@ export function buildMeOverview(input: { token: string; today: string; office: s
   const words = ownFundingWords("", funding, today, true);
   const horizon = Math.max(1, ...[...funding.running, ...funding.shared].map((g) => (g.end ? calendarDaysBetween(today, g.end) : 0)));
   const types = (key: string): string => awardTypesOf(input.grants?.find((g) => g.key === key)?.number).join("/");
+  const numberOf = (key: string): string | null => input.grants?.find((g) => g.key === key)?.number ?? null;
   const fundingBars: OverviewFunding["bars"] = [
-    ...funding.running.map((g) => ({ key: g.key, kind: "own" as const, label: `Yours${g.types.length ? `: ${g.types.join("/")}` : ""}`, ends: `ends ${monthYear(g.end)}`, width: Math.max(0.04, calendarDaysBetween(today, g.end) / horizon) })),
-    ...funding.shared.map((g) => ({ key: g.key, kind: "shared" as const, label: `Shared${types(g.key) ? `: ${types(g.key)}` : ""}`, ends: g.end ? `runs to ${monthYear(g.end)}` : "no end date on record", width: g.end ? Math.max(0.04, calendarDaysBetween(today, g.end) / horizon) : 1 })),
+    ...funding.running.map((g) => {
+      const type = g.types.join("/");
+      return { key: g.key, kind: "own" as const, tag: "Yours", name: numberOf(g.key) ?? (type || "Grant"), ends: `ends ${monthYear(g.end)}`, width: Math.max(0.04, calendarDaysBetween(today, g.end) / horizon), mark: `Your ${type || "grant"} ends ${monthYear(g.end)}` };
+    }),
+    ...funding.shared.map((g) => {
+      const type = types(g.key);
+      return { key: g.key, kind: "shared" as const, tag: "Shared", name: numberOf(g.key) ?? (type || "Program"), ends: g.end ? `runs to ${monthYear(g.end)}` : "no end date on record", width: g.end ? Math.max(0.04, calendarDaysBetween(today, g.end) / horizon) : 1, mark: g.end ? `Shared ${type || "program"} runs to ${monthYear(g.end)}` : `Shared ${type || "program"}` };
+    }),
   ];
+  const lastEnd = [...funding.running, ...funding.shared].map((g) => g.end).filter((e): e is string => !!e).sort().pop() ?? null;
   const first = funding.running[0] ?? null;
   const firstType = first?.types.length === 1 ? first.types[0]! : "grant";
   const fundingView: OverviewFunding = {
@@ -248,13 +268,13 @@ export function buildMeOverview(input: { token: string; today: string; office: s
     own: funding.loaded ? words.own : `${words.own} That is missing, not zero.`,
     shared: words.shared,
     bars: fundingBars,
+    until: lastEnd ? monthYear(lastEnd) : null,
     open: first ? { href: `${investigatorPath(token, "grants")}#${awardAnchor(first.key)}`, label: `Open ${funding.running.length === 1 ? "this" : "the first"} ${firstType} in Grants` } : { href: investigatorPath(token, "grants"), label: "Open Grants" },
   };
 
-  // ---- None is said apart from missing. What was never loaded is said by the drawing's own notes (`career.notes`).
-  const gaps: string[] = [];
-  if (input.grants && !input.grants.length) gaps.push("No grant is on record for you in NIH RePORTER. It was read, so this is none, not missing.");
-  if (input.trials && !input.trials.length) gaps.push("No study is on record for you in ClinicalTrials.gov. It was read, so this is none, not missing.");
+  // ---- None is said apart from missing, lane by lane.
+  const laneOf = (rows: readonly unknown[] | null): "ready" | "none" | "missing" => (rows == null ? "missing" : rows.length ? "ready" : "none");
+  const lanes = { grants: laneOf(input.grants), studies: laneOf(input.trials) };
 
   // ---- The lead: the first rule that holds.
   const counted = input.papers.filter((p) => !p.note).length;
@@ -270,14 +290,19 @@ export function buildMeOverview(input: { token: string; today: string; office: s
     const own = funding.running.length === 1 ? funding.running[0]! : null;
     const months = own && due && due < own.end ? wholeMonths(due, own.end) : 0;
     const ownWord = own?.types.length === 1 ? own.types[0]! : "grant";
-    const when = !due ? "" : months >= 1 && months <= 24 ? `, and it is due ${numberWord(months).toLowerCase()} ${months === 1 ? "month" : "months"} before your own ${ownWord} ends` : `, and it is due ${shortDate(due, today)}`;
+    const beforeOwn = !!due && months >= 1 && months <= 24;
+    const when = !due ? "" : beforeOwn ? `, and it is due ${numberWord(months).toLowerCase()} ${months === 1 ? "month" : "months"} before your own ${ownWord} ends` : `, and it is due ${shortDate(due, today)}`;
+    // Named by who funds it and what kind it is, where both are short: "An open NIDDK R01".
+    const who = [card.notice.ics.length === 1 ? card.notice.ics[0] : card.notice.funder, card.notice.code].filter((w): w is string => !!w).join(" ");
+    const what = who && who.length <= 24 ? (card.notice.code ? who : `${who} opportunity`) : "opportunity";
     lead = {
       rule: "opportunity",
-      eyebrow: card.invitation ? `Sent to you by ${input.office}` : "Found for you",
-      text: `An open opportunity draws on ${numberWord(n).toLowerCase()} of your records${when}.`,
+      eyebrow: card.invitation ? `Sent to you by ${input.office}` : "Worth your attention",
+      text: `An open ${what} draws on ${numberWord(n).toLowerCase()} of your records${when}.`,
       sub: `“${open.title}”. ${open.meta}.`,
       action: { do: "show", id: open.id, label: n === 1 ? "Show the record behind this opportunity" : `Show the ${n} records behind this opportunity` },
-      second: { href: opportunityFromOverview(token, open.id), label: "Open the opportunity" },
+      // The sentence that names their own grant leads to it. The opportunity itself is one press away once its records are shown.
+      second: beforeOwn && own ? { href: `${investigatorPath(token, "grants")}#${awardAnchor(own.key)}`, label: `Open your ${ownWord} in Grants` } : { href: opportunityFromOverview(token, open.id), label: "Open the opportunity" },
     };
   } else if (input.waiting > 0) {
     const n = input.waiting;
@@ -298,16 +323,17 @@ export function buildMeOverview(input: { token: string; today: string; office: s
       action: { do: "open", href: fundingView.open.href, label: fundingView.open.label },
       second: toOpps,
     };
-  } else if (input.grants == null || input.trials == null || !drawing) {
+  } else if (input.grants == null || input.trials == null || thin) {
     const missing = [input.grants == null ? "your grants" : null, input.trials == null ? "your studies" : null].filter((s): s is string => s != null);
     const has = counted ? `Prospera has ${counted === 1 ? "one" : numberWord(counted).toLowerCase()} of your papers so far` : "Prospera has none of your papers yet";
+    const toGrants = { href: investigatorPath(token, "grants"), label: "Add a missing grant in Grants" };
     lead = {
       rule: "missing",
-      eyebrow: "Your record is still filling in",
-      text: missing.length ? `${has}, and ${missing.join(" and ")} have not been loaded yet.` : `${has}, which is too few to draw over time.`,
-      sub: missing.length ? "Not loaded is not the same as none. What is here is shown below." : "They are listed below.",
-      action: input.fix ? { do: "open", href: investigatorPath(token, "grants"), label: "Add a missing grant in Grants" } : { do: "open", href: investigatorPath(token, "research"), label: "Open your papers in Research" },
-      second: toOpps,
+      eyebrow: "Your record so far",
+      text: missing.length ? `${has}, and ${missing.join(" and ")} have not been loaded yet.` : `${has}, which is too few to say much about.`,
+      sub: "That is missing information, not a judgement of your work. Opportunities will be connected as more of your record arrives.",
+      action: counted ? { do: "open", href: investigatorPath(token, "research"), label: counted === 1 ? "Check the paper in Research" : `Check the ${counted} papers in Research` } : input.fix ? { do: "open", ...toGrants } : { do: "open", ...toOpps },
+      second: counted && input.fix ? toGrants : counted ? toOpps : null,
     };
   } else {
     lead = {
@@ -320,5 +346,5 @@ export function buildMeOverview(input: { token: string; today: string; office: s
     };
   }
 
-  return { lead, opps, bars, current, funding: fundingView, gaps };
+  return { lead, opps, bars, current, funding: fundingView, lanes, change: buildChange(career) };
 }

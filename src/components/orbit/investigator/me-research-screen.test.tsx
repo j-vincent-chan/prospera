@@ -78,7 +78,10 @@ describe("My research", () => {
     expect(cited.length).toBeGreaterThan(0);
     // The list beside the drawing holds the same records, and no others.
     expect(Array.from(host.querySelectorAll("[data-row]"), (r) => r.getAttribute("data-row")).sort()).toEqual([...cited].sort());
-    expect(host.querySelector("[data-selection]")!.textContent).toMatch(new RegExp(`Showing only the ${cited.length} records that connected you with`));
+    expect(host.querySelector("[data-selection]")!.textContent).toMatch(new RegExp(`Showing only the ${cited.length} records Prospera cited for`));
+    expect(host.querySelector("#me-records")!.textContent).toBe(`The ${cited.length} records behind this opportunity`);
+    // Each cited mark carries its number, so it is told apart without colour.
+    expect(Array.from(host.querySelectorAll("[data-cited] span"), (b) => b.textContent).sort()).toEqual(cited.map((_, i) => String(i + 1)));
     expect(host.querySelector("[data-said]")!.textContent).toMatch(/Everything else is dimmed/);
     expect(host.querySelector('[data-fk="open-opp"]')!.getAttribute("href")).toBe(`/orbit/me/opportunities/${id}?from=overview`);
     // What is chosen is kept in the address, and nowhere else.
@@ -101,7 +104,7 @@ describe("My research", () => {
     expect(host.querySelector(`[data-mark="${key}"]`)!.getAttribute("aria-pressed")).toBe("true");
     const row = host.querySelector(`[data-row="${key}"]`)!;
     expect(row.querySelector("button")!.getAttribute("aria-expanded")).toBe("true");
-    expect(Array.from(row.querySelectorAll("dt"), (d) => d.textContent)).toEqual(["Date", "Your part", "Source"]);
+    expect(Array.from(row.querySelectorAll("dt"), (d) => d.textContent)).toEqual(["Date", "Your role", "Source"]);
     expect(row.querySelector("[data-row-detail] a[target=_blank]")!.textContent).toMatch(/PubMed|NIH RePORTER|ClinicalTrials\.gov/);
     expect(new URLSearchParams(window.location.search).get("rec")).toBe(key);
     expect(host.querySelector('[data-fk="open-opp"]')!.getAttribute("href")).toBe(`/orbit/me/opportunities/${id}?from=overview&rec=${encodeURIComponent(key)}`);
@@ -114,6 +117,7 @@ describe("My research", () => {
     const other = Array.from(host.querySelectorAll<HTMLElement>("[data-mark]")).find((m) => !m.hasAttribute("data-cited"))!;
     await press(other);
     expect(host.querySelector("[data-row]")!.getAttribute("data-row")).toBe(other.getAttribute("data-mark"));
+    expect(host.querySelector("[data-row]")!.textContent).toContain("Selected on the timeline, not cited here");
     expect(host.querySelectorAll("[data-cited]").length).toBeGreaterThan(0);
   });
 
@@ -138,19 +142,28 @@ describe("My research", () => {
     const host = await mount(await open());
     expect(host.querySelector('[role="tab"]')).toBeNull();
     expect(host.querySelector('[data-header="overview"] h1')!.textContent).toContain("Maya Chen");
-    expect(host.querySelector("[data-source]")!.textContent).toMatch(/From Atlas.*PubMed.*NIH RePORTER.*ClinicalTrials\.gov.*Updated/);
+    expect(host.querySelector("[data-source]")!.textContent).toMatch(/gathered by Atlas from PubMed, NIH RePORTER and ClinicalTrials\.gov\. Updated/);
     expect(host.querySelector("[data-lead]")!.getAttribute("data-lead")).toBe("opportunity");
     const act = host.querySelector<HTMLButtonElement>('[data-fk="lead-act"]')!;
     expect(act.textContent).toMatch(/^Show the \d+ records behind this opportunity$/);
     await press(act);
     expect(act.getAttribute("aria-pressed")).toBe("true");
     expect(host.querySelectorAll("[data-cited]").length).toBeGreaterThan(0);
-    const order = ["Your work over time", "From your grants", "Is this yours?", "How my work has changed", "What I want to explore next"].map((h) => host.textContent!.indexOf(h));
+    const order = ["Your work over time", "From the Grants lane", "Is this paper yours?", "How my work has changed", "What I want to explore next"].map((h) => host.textContent!.indexOf(h));
     expect(order.every((at) => at >= 0)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));
     // Their own grant apart from the shared program, and the way to that grant on Grants.
     expect(Array.from(host.querySelectorAll("[data-funding-bar]"), (b) => b.getAttribute("data-funding-bar"))).toEqual(["own", "shared"]);
     expect(host.querySelector('[data-fk="open-grant"]')!.getAttribute("href")).toMatch(/^\/orbit\/me\/grants#award-/);
+    // A paper is one mark, shaped by its theme, and a paper that waits for their answer is drawn apart.
+    expect(host.querySelectorAll('[data-lane="papers"] [data-mark^="p:"]').length).toBeGreaterThan(20);
+    expect(new Set(Array.from(host.querySelectorAll('[data-lane="papers"] [data-mark^="p:"] i'), (i) => i.className)).size).toBeGreaterThan(1);
+    expect(host.querySelectorAll("[data-unsure]").length).toBeGreaterThan(0);
+    expect(Array.from(host.querySelectorAll("[data-bar]"), (b) => b.getAttribute("data-bar")).sort()).toEqual(expect.arrayContaining(["own", "shared", "study"]));
+    expect(Array.from(host.querySelectorAll("[data-bar-label]"), (l) => l.textContent)).toEqual(["Your R01 ends Aug 2027", "Shared P30 runs to May 2030"]);
+    // How the work has changed is counted from the dated papers, in three spans of years.
+    expect(host.querySelectorAll("[data-period]")).toHaveLength(3);
+    expect(host.querySelector("[data-change]")!.textContent).toMatch(/Leading theme: .+ \(\d+ of \d+ papers\)/);
     // No totals, and nothing written for the office.
     expect(host.querySelector("[data-fact]")).toBeNull();
     expect(host.textContent).not.toMatch(/Prospera’s reading|Why now|Ask first|What to raise/);
@@ -170,11 +183,13 @@ describe("My research", () => {
 
   it("with too few records to draw, Overview lists them and says what is missing", async () => {
     const host = await mount(await open({ record: "few" }));
-    expect(host.querySelector("[data-career]")!.getAttribute("data-career")).toBe("list");
-    expect(host.querySelector("[data-opp]")).toBeNull();
+    // The few dated records are still drawn, and each empty lane says whether it is missing or none.
+    expect(host.querySelector("[data-career]")!.getAttribute("data-career")).toBe("drawing");
+    expect(host.querySelectorAll('[data-mark^="p:"]')).toHaveLength(2);
+    expect(host.querySelector('[data-lane="grants"]')!.textContent).toContain("Not loaded yet. NIH RePORTER has not been checked for you, so this is missing, not zero.");
+    expect(host.querySelector('[data-lane="studies"]')!.textContent).toMatch(/None on record\. ClinicalTrials\.gov was checked/);
     expect(host.querySelector("[data-funding-note]")!.getAttribute("data-funding-note")).toBe("missing");
-    expect(host.textContent).toMatch(/That is missing, not zero\./);
-    expect(host.textContent).toMatch(/No study is on record for you in ClinicalTrials\.gov/);
+    expect(host.querySelector("[data-change]")!.getAttribute("data-change")).toBe("none");
   });
 
   it("Grants and Trials are pages of their own, each with its half of the record", async () => {
@@ -314,9 +329,9 @@ describe("My research", () => {
   });
 
   it("speaks to the person, and never as the office does", async () => {
-    for (const tab of ["overview", "grants"]) {
+    for (const [tab, said] of [["overview", "Your grant"], ["grants", "Your own grants"]] as const) {
       const host = await mount(await open({}, tab));
-      expect(host.textContent, tab).toContain("Your own grants");
+      expect(host.textContent, tab).toContain(said);
       expect(host.textContent!.replace("Maya Chen", ""), tab).not.toMatch(/Maya|Their part|Read these first|Supports:|close fit|stored answer|helps run|Ask about/);
     }
   });
