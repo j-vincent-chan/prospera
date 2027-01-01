@@ -24,9 +24,10 @@
  * from the number or the activity code.
  */
 import { sponsorParentDesignation } from "@/lib/funding-opportunities/announcement-scope";
-import { shortDate } from "@/lib/orbit/dates";
+import { calendarDaysBetween, shortDate } from "@/lib/orbit/dates";
 import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
 import { isParentAnnouncement } from "@/lib/orbit/opportunities/parent";
+import { numberWord } from "@/lib/orbit/today-words";
 
 const TRAINEE = /\bParent\s+[FT]\d{2}\b/i;
 const EXISTING_AWARD = /\bType\s+\d+\s+Parent\b/i;
@@ -60,37 +61,89 @@ export function generalNotices(notices: Iterable<CatalogNotice>, today: string):
 /** The award type the sponsor's designation names: "R01" from "(Parent R01 Clinical Trial Not Allowed)". Null where it names none. */
 const awardOf = (n: CatalogNotice): string | null => /\bParent\s+([A-Z]{1,3}\d{1,2})\b/.exec(sponsorParentDesignation(n.title) ?? "")?.[1] ?? (n.code && /^[A-Z]{1,3}\d{1,2}$/.test(n.code) ? n.code : null);
 
-/** The next dates among the general announcements, for the line of them on the front of Opportunities. */
+/**
+ * The award's name as NIH's title gives it, ahead of the designation:
+ * "Research Project Grant" from "NIH Research Project Grant (Parent R01
+ * Clinical Trial Not Allowed)". A sub-programme after a dash is left off
+ * ("NIH Research Education Program - Research Experiences"), since one award
+ * type is said once. Null where the title has no designation to read up to.
+ */
+export function awardName(title: string): string | null {
+  const at = title.search(/\((?:Type\s+\d+\s+)?Parent\b/i);
+  if (at <= 0) return null;
+  const name = title.slice(0, at).replace(/\s+/g, " ").replace(/^NIH(?:, CDC and FDA)?\s+/i, "").split(/\s[-\u2013\u2014]\s/)[0].trim();
+  return name || null;
+}
+
+/** One award type on a day. `opens`: the date is the day a forecast is expected to open, not a due date. */
+export type GeneralAward = { award: string; name: string | null; opens: boolean };
+
+/** One date, and the award types it is the next date of. */
+export type GeneralDay = {
+  date: string;
+  /** The date as it is said: "Feb 5", with its year where it is most of a year off. */
+  said: string;
+  /** Calendar days from today. */
+  left: number;
+  /** Said beside the date: "Mon · 25 days · three due". */
+  when: string;
+  awards: GeneralAward[];
+  /** How many more award types share the date than are named. */
+  more: number;
+};
+
+/** The next dates among the general announcements, for the block of them on the front of Opportunities. */
 export type GeneralDates = {
-  /** One per award type, the nearest first. `opens`: the date is the day a forecast is expected to open, not a due date. */
-  dates: Array<{ award: string; date: string; /** The date as it is said: "Feb 5", with its year where it is most of a year off. */ said: string; opens: boolean }>;
+  /** The nearest dates, the soonest first. */
+  days: GeneralDay[];
   /** How many announcements the full list holds. */
   total: number;
 };
 
+/** A date this near is said in the color of time. Calendar days. */
+export const GENERAL_SOON = 14;
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+
+const whenOf = (date: string, left: number, awards: readonly GeneralAward[]): string => {
+  const parts = [WEEKDAYS[new Date(`${date}T12:00:00Z`).getUTCDay()], left <= 0 ? "today" : left === 1 ? "tomorrow" : `${left} days`];
+  // Several due the same day is said; where one of them only opens that day, the count would say too much.
+  if (awards.length > 1 && awards.every((a) => !a.opens)) parts.push(`${numberWord(awards.length).toLowerCase()} due`);
+  return parts.join(" · ");
+};
+
 /**
- * The line's dates: each award type once, by the nearest date any of its
- * announcements has (the Parent R01 has two, with and without a clinical
- * trial, and one date). An announcement with no date on file, or with no
- * award type in its designation, is in the full list and not on the line.
+ * The block's dates, grouped by day: each award type once, on the nearest
+ * date any of its announcements has (the Parent R01 has three, by kind of
+ * clinical trial, and one date). The nearest `most` days are given, each
+ * naming up to `each` award types. An announcement with no date on file, or
+ * with no award type in its designation, is in the full list and not here.
  * Null where there is no announcement at all.
  */
-export function generalDates(notices: Iterable<CatalogNotice>, today: string, most = 5): GeneralDates | null {
+export function generalDates(notices: Iterable<CatalogNotice>, today: string, most = 3, each = 4): GeneralDates | null {
   const listed = generalNotices(notices, today);
   if (!listed.length) return null;
-  const dates: GeneralDates["dates"] = [];
+  const byDate = new Map<string, GeneralAward[]>();
   const seen = new Set<string>();
   for (const n of listed) {
     const award = awardOf(n);
     const date = nextDate(n, today);
     if (!award || !date || seen.has(award)) continue;
     seen.add(award);
-    dates.push({ award, date, said: shortDate(date, today), opens: !(n.due && n.due >= today) });
+    byDate.set(date, [...(byDate.get(date) ?? []), { award, name: awardName(n.title), opens: !(n.due && n.due >= today) }]);
   }
-  return { dates: dates.slice(0, most), total: listed.length };
+  // `listed` is by date, so the map's order is too.
+  const days = Array.from(byDate.entries()).slice(0, most).map(([date, awards]): GeneralDay => {
+    const left = calendarDaysBetween(today, date);
+    return { date, said: shortDate(date, today), left, when: whenOf(date, left, awards), awards: awards.slice(0, each), more: Math.max(0, awards.length - each) };
+  });
+  return { days, total: listed.length };
 }
 
-/** Said over the line of next dates. */
+/** Said over the block, in small capitals. */
+export const GENERAL_OVER = "Open to any field · not matched to your record";
+
+/** The block's heading. */
 export const GENERAL_LINE = "NIH general announcements";
 
 /** Said on a general announcement's row, where a match would say why it is there. */

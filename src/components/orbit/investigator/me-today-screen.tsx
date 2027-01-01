@@ -15,7 +15,7 @@ import type { MeRow, MeToday } from "@/lib/orbit/investigator/today";
 import { EarlierMessages, WaitingMessages } from "@/components/orbit/talk/me-messages";
 import type { MeTalkRow } from "@/lib/orbit/talk/model";
 import { generalPath, investigatorPath, opportunitiesPath, opportunityPath, pursuitPath, pursuitsPath, type MeView } from "@/lib/orbit/links/paths";
-import { GENERAL_LINE, type GeneralDates } from "@/lib/orbit/investigator/general";
+import { GENERAL_LINE, GENERAL_OVER, GENERAL_SOON, type GeneralDates } from "@/lib/orbit/investigator/general";
 import { keepPlaces } from "@/lib/orbit/today-settle";
 import { headlineOf } from "@/lib/orbit/today-words";
 import { cn } from "@/lib/utils/cn";
@@ -235,23 +235,49 @@ function MeToday_({ token, page, chart = null, talks = [], talkUnread = false, v
         children
       ) : (
         <>
-      {/* NIH's general announcements are matched to nobody, so no list here would ever raise one. Their next dates are said once, and lead to the list of them (owner's question, 2026-12-31). */}
+      {/* NIH's general announcements are matched to nobody, so no list here would ever raise one. Their next dates are a block of their own, by day, and lead to the list of them (owner's question, 2026-12-31; a block in place of one small line, owner's choice the same day). */}
       {general ? (
-        <p data-general-line className="flex flex-wrap items-baseline gap-x-5 gap-y-1 border-t border-orbit-rule py-3 text-[14px] text-orbit-text">
-          <span className={cn(overline, "text-orbit-gold")}>{GENERAL_LINE}</span>
-          {general.dates.map((d) => (
-            <span key={d.award} className="whitespace-nowrap">
-              <span className="font-semibold text-orbit-ink">{d.award}</span> {d.opens ? "opens " : ""}{d.said}
-            </span>
-          ))}
-          <Link href={generalPath(token)} prefetch={false} scroll={false} className={cn(quiet, "ml-auto whitespace-nowrap")}>
-            {general.dates.length ? `All ${general.total}` : `See all ${general.total}`}<span className="sr-only"> of NIH’s general announcements</span>
-          </Link>
-        </p>
+        <section data-general-dates aria-labelledby="me-general" className="mb-3 mt-6 flex flex-col gap-[18px] rounded-[10px] bg-orbit-panel px-6 pb-6 pt-[22px] max-[900px]:px-4 max-[900px]:pb-4">
+          <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+            <div className="flex min-w-0 flex-col gap-1">
+              <p className={cn(overline, "text-orbit-gold")}>{GENERAL_OVER}</p>
+              <h2 id="me-general" className="font-orbit-serif text-[26px] font-[450] leading-[1.18] tracking-[-0.025em] text-orbit-ink">{GENERAL_LINE}</h2>
+            </div>
+            <Link href={generalPath(token)} prefetch={false} scroll={false} className={cn(button, "whitespace-nowrap")}>
+              See all {general.total}<span className="sr-only"> of NIH’s general announcements</span>
+            </Link>
+          </div>
+          {general.days.length ? (
+            <ol className="flex flex-col border-t border-orbit-rule min-[901px]:flex-row">
+              {general.days.map((d, i) => (
+                <li key={d.date} data-general-day={d.date} style={{ flexGrow: d.awards.length }} className={cn("flex min-w-0 flex-col gap-3.5 pt-[18px] min-[901px]:basis-0", i ? "border-orbit-rule max-[900px]:mt-[18px] max-[900px]:border-t min-[901px]:border-l min-[901px]:pl-6" : "", i < general.days.length - 1 ? "min-[901px]:pr-6" : "")}>
+                  <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                    <span className="whitespace-nowrap font-orbit-serif text-[34px] font-[450] leading-none tracking-[-0.03em] text-orbit-ink">{d.said}</span>
+                    <span data-general-when className={cn("whitespace-nowrap font-orbit-mono text-[12px] font-medium uppercase tracking-[0.04em]", d.left <= GENERAL_SOON ? "text-orbit-amber" : "text-orbit-muted")}>{d.when}</span>
+                  </p>
+                  <ul className="flex flex-wrap gap-x-7 gap-y-2">
+                    {d.awards.map((a) => (
+                      <li key={a.award} data-general-award className="flex min-w-0 items-baseline gap-2.5">
+                        <span className="flex-none rounded-[5px] border border-orbit-gold/50 px-[7px] py-0.5 font-orbit-mono text-[13px] font-medium text-orbit-gold">{a.award}</span>
+                        {a.name || a.opens ? (
+                          <span className="min-w-0 text-[15px] text-orbit-text">
+                            {a.name}
+                            {a.opens ? <span className="text-orbit-muted">{a.name ? " · " : ""}opens</span> : null}
+                          </span>
+                        ) : null}
+                      </li>
+                    ))}
+                    {d.more ? <li className="text-[15px] text-orbit-muted">and {d.more} more</li> : null}
+                  </ul>
+                </li>
+              ))}
+            </ol>
+          ) : null}
+        </section>
       ) : null}
       {page.empty ? null : (
         <>
-          <div role="group" aria-label="Show" className="flex flex-wrap gap-2 border-t border-orbit-rule py-3">
+          <div role="group" aria-label="Show" className={cn("flex flex-wrap gap-2 py-3", general ? "" : "border-t border-orbit-rule")}>
             {ME_GROUPS.filter((g) => g !== "back" || page.rows.back.length || rows.back.length).map((g) => (
               <button key={g} type="button" aria-pressed={group === g} onClick={() => setGroup(g)} className={cn(pill, group === g ? "border-orbit-ink text-orbit-ink" : "border-orbit-line text-orbit-text hover:text-orbit-ink")}>
                 {ME_GROUP_WORD[g]} <span className="font-orbit-mono text-[11.5px] text-orbit-muted">{counts[g]}</span>
