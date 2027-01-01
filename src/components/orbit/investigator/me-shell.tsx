@@ -56,7 +56,7 @@ export function MeShell({ fontVariables, fixtures, record, token = OWN_ACCOUNT, 
             </div>
           </header>
           <main id="orbit-main" tabIndex={-1} className="flex-1 px-orbit-pad pb-10">
-            {/* What was typed in the search bar is held here, so it is still there on the next list. */}
+            {/* What was typed in the search field is held here, so it is still there on the next list. */}
             <div className="mx-auto max-w-[1380px]"><MeSearchProvider>{children}</MeSearchProvider></div>
           </main>
           <footer className="mx-orbit-pad mt-11 flex flex-wrap items-center justify-between gap-x-6 border-t border-orbit-rule pb-6 pt-2 text-[12.5px] text-orbit-muted">

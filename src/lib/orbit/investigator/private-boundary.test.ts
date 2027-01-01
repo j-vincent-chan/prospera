@@ -87,7 +87,7 @@ describe("who can reach a private answer", () => {
     for (const path of ["src/components/orbit/investigator/me-opportunities-screen.tsx"]) {
       expect(sources.find((f) => f.path === path)!.text, path).not.toMatch(/useRouter|useSearchParams|\?q=|encodeURIComponent|history\.|localStorage|sessionStorage/);
     }
-    // The bar at the top of Opportunities moves to the list that shows results. The one address it goes to names that list and nothing typed.
+    // The field on the line of Opportunities' lists moves to the list that shows results. The one address it goes to names that list and nothing typed.
     const bar = sources.find((f) => f.path === "src/components/orbit/investigator/me-search.tsx")!.text;
     expect(bar).not.toMatch(/useSearchParams|\?q=|encodeURIComponent|URLSearchParams|history\.|localStorage|sessionStorage|document\.cookie/);
     expect(bar.match(/router\.\w+\(/g)).toEqual(["router.push("]);

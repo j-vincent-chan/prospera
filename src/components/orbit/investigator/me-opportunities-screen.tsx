@@ -24,8 +24,8 @@ import { cn } from "@/lib/utils/cn";
  *
  * The words of a search go to the server in a request's body, never in the
  * address, and the page keeps them only while it is open, unless the person
- * presses "Save this search". The field itself is the bar at the top of
- * Opportunities (`me-search.tsx`), on all three lists; this list runs what
+ * presses "Save this search". The field itself sits on the line of
+ * Opportunities' three lists (`me-search.tsx`); this list runs what
  * it asks for and shows the answer. Opened from one of the person's own
  * interests (`start`), it begins on that search: the address named the
  * interest by its id, and the words came with the page. Their own matches
@@ -418,7 +418,7 @@ export function MeOpportunitiesScreen({ token, page, calendar, start = null }: {
                   Save this search
                 </button>
               )}
-              <p className="mt-1.5 text-[13px] text-orbit-muted">Kept for you alone, at the top of this page. Prospera can email you when a new notice matches.</p>
+              <p className="mt-1.5 text-[13px] text-orbit-muted">Kept for you alone, under the search field. Prospera can email you when a new notice matches.</p>
             </div>
           ) : null}
           {result.keep ? (
@@ -550,6 +550,11 @@ export function MeOpportunitiesScreen({ token, page, calendar, start = null }: {
           {quick.length ? (
             <button type="button" className={cn(button, "mt-4")} onClick={() => change({ quick: [] })}>
               Take the filters away
+            </button>
+          ) : !result && show === "all" ? (
+            // Nothing was matched to them: everything open is still one press away, as it is from the field above.
+            <button type="button" data-fk="browse-all" className={cn(button, "mt-4")} onClick={() => askFor("", true)}>
+              Look through everything open
             </button>
           ) : null}
         </div>
