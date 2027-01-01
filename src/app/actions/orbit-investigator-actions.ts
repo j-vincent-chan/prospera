@@ -53,7 +53,7 @@ import { isoToday } from "@/lib/funding-opportunities/receipt-cycles";
 import { orbitAction, type FixturesResult } from "@/lib/orbit/fixtures/action";
 import { CADENCES } from "@/lib/orbit/brief/model";
 import { setCadence } from "@/lib/orbit/brief/store";
-import { fixtureListSearch } from "@/lib/orbit/fixtures/investigator";
+import { fixtureListSearch, fixtureWaysIn } from "@/lib/orbit/fixtures/investigator";
 import { orbitFixtures } from "@/lib/orbit/fixtures/mode";
 import { addDirection, DIRECTION_MAX, removeDirection, setDirectionShared } from "@/lib/orbit/investigator/directions";
 import { changeAskedAnswer, recordSearchInterest } from "@/lib/orbit/investigator/interest";
@@ -64,7 +64,9 @@ import { ORDERS, QUICK } from "@/lib/orbit/investigator/opp-order";
 import { searchMyOpportunities, type OppSearch } from "@/lib/orbit/investigator/opportunities";
 import { calendarOf, CHECK_ANSWERS, CHECK_CODES, dueBack, savedIds, weeksAhead, withBookmarks, withPlan, type MePlan } from "@/lib/orbit/investigator/plan";
 import { readOwnBookmarks, setBookmark } from "@/lib/orbit/investigator/bookmarks";
-import { removeSavedSearch, SAVED_SEARCH_MAX, saveSearch, setSavedSearchEmail, type SavedSearch } from "@/lib/orbit/investigator/saved-searches";
+import { readOwnSavedSearches, removeSavedSearch, SAVED_SEARCH_MAX, saveSearch, setSavedSearchEmail, type SavedSearch } from "@/lib/orbit/investigator/saved-searches";
+import { loadMeRecord } from "@/lib/orbit/investigator/me-research-load";
+import { buildWaysIn, type WaysIn } from "@/lib/orbit/investigator/ways-in";
 import { readBringBack, readOwnPlan, setAwayWeek, setBringBack, setCheck } from "@/lib/orbit/investigator/plan-store";
 import { clearOutside, takeBackAnswer, writeOwnAnswer } from "@/lib/orbit/investigator/private";
 import { loadOpenCatalog } from "@/lib/orbit/investigator/research";
@@ -292,6 +294,35 @@ export async function searchListAction(input: z.input<typeof listInput>): Promis
   const result = searchMyOpportunities(query, { index: catalog.index, limited: catalog.limited, facts, calendar: calendarOf(calendar, plan), quick, order, browse, peek, ...(plan.state === "ready" && !plan.noBookmarks ? { saved: new Set(savedIds(plan)) } : {}) });
   await addNoticeUrls(opened.admin, result.rows);
   return { ok: true, result };
+}
+
+const waysInput = z.object({ token: pagesKey, calendar: z.enum(["ucsf", "us_federal", "none"]) });
+
+/**
+ * A read: the ways into everything open, each with the number of notices it
+ * leads to (`ways-in.ts`). Asked for when the search field is first used, or
+ * when the person's list is empty. It carries no words of theirs: the themes
+ * are read from their record and the saved searches from their own list,
+ * here. Nothing is logged or kept.
+ */
+export async function waysInAction(input: z.input<typeof waysInput>): Promise<{ ok: true; ways: WaysIn } | { ok: false; error: string }> {
+  const parsed = waysInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: NOT_READ };
+  const { token, calendar } = parsed.data;
+  if (orbitFixtures()) return { ok: true, ways: fixtureWaysIn({ calendar }) };
+  const opened = await openPages(token);
+  if (!opened) return { ok: false, error: NOT_OPENED };
+  const today = isoToday();
+  const plan = await ownPlan(opened.admin, opened.link.investigatorId, today);
+  const [read, catalog, record, saved] = await Promise.all([
+    loadInvestigatorFacts(opened.admin, opened.link, today, { back: dueBack(plan, today) }),
+    loadOpenCatalog(opened.admin, today),
+    loadMeRecord(opened.admin, opened.link, today),
+    readOwnSavedSearches(opened.admin, opened.link.investigatorId).catch(() => null),
+  ]);
+  const facts = read ? withPlan(read, plan) : null;
+  if (!facts || !catalog.index) return { ok: false, error: NOT_READ };
+  return { ok: true, ways: buildWaysIn({ index: catalog.index, limited: catalog.limited, facts, calendar: calendarOf(calendar, plan), record: record.state === "ready" ? record.record : null, saved }) };
 }
 
 // ---------------------------------------------------------------------------
