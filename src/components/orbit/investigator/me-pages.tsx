@@ -19,9 +19,11 @@ import { loadOwnConnections } from "@/lib/orbit/connections/load";
 import type { PersonPhoto } from "@/lib/orbit/photos";
 import { loadPagePhotos, loadPhotos } from "@/lib/orbit/photos-load";
 import type { RoutingRule } from "@/lib/funding-opportunities/receipt-cycles";
-import { fixtureGrants, fixtureInvestigatorFacts, fixtureMeRecord, fixtureNoticeDetail, fixturePlan, fixturePlanned, fixturePursuitFacts, fixtureResearchFacts, fixtureGeneral, fixtureGeneralDates, fixtureGeneralTime, fixtureSaved } from "@/lib/orbit/fixtures/investigator";
+import { fixtureGrants, fixtureInvestigatorFacts, fixtureMeRecord, fixtureNoticeDetail, fixturePlan, fixturePlanned, fixturePursuitFacts, fixtureResearchFacts, fixtureComing, fixtureGeneral, fixtureGeneralDates, fixtureGeneralTime, fixtureSaved } from "@/lib/orbit/fixtures/investigator";
 import { fixtureRecordFacts } from "@/lib/orbit/fixtures/record";
 import { FIXTURE_ME, fixtureTalk, fixtureTalkKnown } from "@/lib/orbit/fixtures/talk";
+import { buildComing } from "@/lib/orbit/investigator/coming";
+import { loadComing } from "@/lib/orbit/investigator/coming-load";
 import { loadGeneralDates, loadGeneralNotices, loadGeneralTime } from "@/lib/orbit/investigator/general-load";
 import { loadInvestigatorFacts, loadSavedNotices } from "@/lib/orbit/investigator/load";
 import { buildMePursuits } from "@/lib/orbit/investigator/me-pursuits";
@@ -207,6 +209,9 @@ export async function mePage(visit: MeVisit, parts: readonly string[], searchPar
   const general = view !== "all" ? null : opened ? await loadGeneralNotices(opened.admin, context.today) : fixtureGeneral(context.today);
   // Their next dates, as a line on the front list that leads to that list: three steps in, nobody would come across it.
   const generalNext = view !== "today" ? null : opened ? await loadGeneralDates(context.today) : fixtureGeneralDates(context.today);
+  // Forecasts an early look flags for them, on the front list: a notice to watch for before it opens. Theirs alone, and not a match.
+  const flagged = view !== "today" ? null : opened ? await loadComing(opened.admin, me, context.today) : fixtureComing();
+  const coming = flagged ? buildComing(flagged, new Set(facts.cards.map((c) => c.opportunityId)), context.today) : null;
   const listed = view === "today" ? null : buildMeOpportunities(facts, calendar, saved, general);
   if (view === "all") {
     // Opened from one of their own interests: the list starts on what is open for its words. Someone looking at their pages runs no search for them.
@@ -230,7 +235,7 @@ export async function mePage(visit: MeVisit, parts: readonly string[], searchPar
   const searches = looking ? null : opened ? await readOwnSavedSearches(opened.admin, opened.link.investigatorId) : fixtureSavedSearches(searchParams?.searches);
   const alerts = { on: searchAlertsOn(), reaches: !opened ? true : searches?.length ? await alertReaches(opened.admin, opened.link.investigatorId) : false };
   return (
-    <MeTodayScreen token={token} page={today} chart={chart} talkUnread={talk.state === "unread"} talks={meTalkRows(talk, me, facts, titles)} view={view} searches={searches} alerts={alerts} calendar={context.calendar} general={generalNext}>
+    <MeTodayScreen token={token} page={today} chart={chart} talkUnread={talk.state === "unread"} talks={meTalkRows(talk, me, facts, titles)} view={view} searches={searches} alerts={alerts} calendar={context.calendar} general={generalNext} coming={coming}>
       {list}
     </MeTodayScreen>
   );
