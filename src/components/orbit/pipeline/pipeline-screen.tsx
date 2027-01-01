@@ -14,6 +14,7 @@ import { OfficeConversation } from "@/components/orbit/talk/office-messages";
 import type { OfficeTalk } from "@/lib/orbit/talk/model";
 import { keyOf } from "@/lib/orbit/talk/words";
 import { cn } from "@/lib/utils/cn";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 /** Rows of the Outcome column shown at first. It only ever grows. */
 export const OUTCOME_STEP = 12;
@@ -198,7 +199,10 @@ function MatchPanel({ row, talk, pending, onClose, onMove, onStep }: { row: Pipe
               <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={field} />
             </label>
           </div>
-          <p className="text-[13px] text-orbit-muted">A step with a day shows under By date as a follow-up. Clear the words to remove it.</p>
+          <p className="flex items-center gap-2 text-[13px] text-orbit-muted">
+            Clear the words to remove it.
+            <HelpMark about="Where a step shows">A step with a day shows under By date as a follow-up.</HelpMark>
+          </p>
           <div>
             <button type="submit" className={button} disabled={pending || unchanged}>
               {text.trim() || !stepText ? "Save the step" : "Remove the step"}
@@ -285,7 +289,10 @@ function LogPanel({ open, people, pending, onClose, onFile }: { open: boolean; p
             if (person && length && !over) onFile(person, chosen?.recipientId ?? null, note.trim());
           }}
         >
-          <p className="text-[15px] text-orbit-text">Paste an email or a note, and say whom it is about. Only what you paste is kept. Prospera does not read your mail.</p>
+          <p className="flex items-center gap-2 text-[15px] text-orbit-text">
+            Paste an email or a note, and say whom it is about.
+            <HelpMark about="What is kept">Only what you paste is kept. Prospera does not read your mail.</HelpMark>
+          </p>
           <label className="flex flex-col gap-1.5 text-[13px] text-orbit-muted">
             The note
             <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={6} className={linesField} />
@@ -438,7 +445,10 @@ export function PipelineScreen({ page, talks = {} }: { page: PipelinePage; /** M
                 Parked
                 <span className="rounded-full bg-orbit-raised px-2 py-0.5 font-orbit-mono text-[11px] text-orbit-text">{page.parked.length}</span>
               </summary>
-              <p className="pb-1 text-[13px] text-orbit-muted">Set down for now. A parked match is not counted as an outcome.</p>
+              <p className="flex items-center gap-2 pb-1 text-[13px] text-orbit-muted">
+                Set down for now.
+                <HelpMark about="How a parked match counts">A parked match is not counted as an outcome.</HelpMark>
+              </p>
               <ul className="grid gap-x-[22px] pb-3 min-[901px]:grid-cols-3">
                 {page.parked.map((row) => (
                   <RowButton key={row.id} row={row} waiting={Boolean(talks[keyOf(row)]?.waiting)} onOpen={setOpenId} />

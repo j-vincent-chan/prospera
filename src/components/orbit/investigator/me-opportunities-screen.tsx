@@ -18,6 +18,7 @@ import { narrowAndOrder, ORDER_WORD, ORDERS, QUICK, QUICK_WORD, type Order, type
 import { opportunityFromList, pursuitsPath } from "@/lib/orbit/links/paths";
 import { withoutFilter } from "@/lib/orbit/search/query";
 import { cn } from "@/lib/utils/cn";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 /**
  * Opportunities in the Investigator view (investigator plan, step 3): what
@@ -291,7 +292,9 @@ function Narrow({ groups, busy, onWords, onQuick }: { groups: readonly NarrowGro
             })}
           </fieldset>
         ))}
-        <p className="text-[13px] text-orbit-muted">Each number is how many there are of that kind, with the other groups as they stand.</p>
+        <p className="flex items-center gap-2 text-[13px] text-orbit-muted">
+          <HelpMark about="What each number counts">Each number is how many there are of that kind, with the other groups as they stand.</HelpMark>
+        </p>
       </div>
     </aside>
   );
@@ -350,7 +353,10 @@ function Compare({ rows, open, onClose }: { rows: readonly OppRow[]; open: boole
           </tbody>
         </table>
       </div>
-      <p className="text-[13.5px] text-orbit-muted">These are facts on file, side by side. Prospera does not rank them for you.</p>
+      <p className="flex items-center gap-2 text-[13.5px] text-orbit-muted">
+        Facts on file, side by side.
+        <HelpMark about="Whether they are ranked">Prospera does not rank them for you.</HelpMark>
+      </p>
     </OrbitPanel>
   );
 }
@@ -539,7 +545,10 @@ export function MeOpportunitiesScreen({ token, page, calendar, start = null, lis
                   Save this search
                 </button>
               )}
-              <p className="mt-1.5 text-[13px] text-orbit-muted">Kept for you alone, under the search field. Prospera can email you when a new notice matches.</p>
+              <p className="mt-1.5 flex items-center gap-2 text-[13px] text-orbit-muted">
+                Kept for you alone, under the search field.
+                <HelpMark about="Being told about new ones">Prospera can email you when a new notice matches.</HelpMark>
+              </p>
             </div>
           ) : null}
           {result.keep ? (
@@ -555,7 +564,10 @@ export function MeOpportunitiesScreen({ token, page, calendar, start = null, lis
               >
                 {kept === result.keep ? "Kept under My research" : "Keep looking for this"}
               </button>
-              <p className="mt-1.5 text-[13px] text-orbit-muted">Adds these words to Where I’m headed, which only you can see.</p>
+              <p className="mt-1.5 flex items-center gap-2 text-[13px] text-orbit-muted">
+                Adds these words to Where I’m headed.
+                <HelpMark about="Who sees it">Only you can see what is there.</HelpMark>
+              </p>
             </div>
           ) : null}
           </div>}
@@ -716,7 +728,14 @@ export function MeOpportunitiesScreen({ token, page, calendar, start = null, lis
       ) : null}
       <Compare rows={picked} open={comparing} onClose={() => setComparing(false)} />
 
-      {waysOn ? null : <p className="max-w-[900px] pb-2 pt-9 text-[13px] text-orbit-muted">The days one usually takes are a working assumption: 30 for an R01 or larger, 15 for a smaller one, 5 for a letter.{page.away ? " Weeks you marked as away on Today are left out of the days counted." : ""} Opening or comparing anything here tells no one.</p>}
+      {waysOn ? null : (
+        <p className="flex max-w-[900px] items-center gap-2 pb-2 pt-9 text-[13px] text-orbit-muted">
+          Opening or comparing anything here tells no one.
+          <HelpMark about="How the days are worked out">
+            The days one usually takes are a working assumption: 30 for an R01 or larger, 15 for a smaller one, 5 for a letter.{page.away ? " Weeks you marked as away on Today are left out of the days counted." : ""}
+          </HelpMark>
+        </p>
+      )}
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { button, field } from "@/components/orbit/opportunity/styles";
 import type { ViewablePerson } from "@/lib/orbit/investigator/view-as";
 import { investigatorPath, OWN_PAGES_HREF, viewAsToken } from "@/lib/orbit/links/paths";
 import { cn } from "@/lib/utils/cn";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 /** Everyone whose pages can be looked at, with a box to find a name. What is typed stays in the browser. */
 export function ViewAsList({ people, own }: { people: readonly ViewablePerson[] | null; /** The account is an investigator too, and has pages of its own. */ own: boolean }) {
@@ -16,7 +17,10 @@ export function ViewAsList({ people, own }: { people: readonly ViewablePerson[] 
   return (
     <div className="max-w-[860px]">
       <h1 className={pageTitle}>View as an investigator.</h1>
-      <p className="mb-0 mt-4 max-w-[640px] text-[15.5px] leading-relaxed text-orbit-text">Choose someone to see the pages Prospera has for them. You can look and not answer, and what they keep private is not shown.</p>
+      <p className="mb-0 mt-4 flex max-w-[640px] items-center gap-2 text-[15.5px] leading-relaxed text-orbit-text">
+        Choose someone to see the pages Prospera has for them.
+        <HelpMark about="What you can do there">You can look and not answer, and what they keep private is not shown.</HelpMark>
+      </p>
       {own ? (
         <Link href={OWN_PAGES_HREF} prefetch={false} className={cn(button, "mt-4")}>
           My own pages

@@ -8,6 +8,7 @@ import { countOf } from "@/lib/orbit/dates";
 import { firstToStart, LABEL_SHARE, LANE_NOTE, LANE_WORD, layoutTime, MARK_SHARE, SPAN_WORD, TIME_LANES, type Placed, type TimeFunding, type TimeItem, type TimeLane, type TimeOpen, type TimeSpan } from "@/lib/orbit/investigator/time-layout";
 import { investigatorPath } from "@/lib/orbit/links/paths";
 import { cn } from "@/lib/utils/cn";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 /**
  * "Your time and your money" on an investigator's Today (investigator plan,
@@ -169,7 +170,14 @@ export function MeTimeChart({ time, funding, fix = false, weeks = null }: { time
             </div>
           );
         })}
-        <p className="border-t border-orbit-rule pt-2.5 text-[13px] text-orbit-muted">Each bar runs from the day to start writing to the day it is due. What an application usually takes is an estimate. {layout.lanes.general.placed.length ? "A gold mark is a date for one of NIH’s general announcements, which are open to any field. " : ""}{away.length ? "Striped weeks are the ones you are away. " : ""}{rest}</p>
+        <p className="flex items-center gap-2 border-t border-orbit-rule pt-2.5 text-[13px] text-orbit-muted">
+          How to read this
+          <HelpMark about="How to read this">
+            Each bar runs from the day to start writing to the day it is due. What an application usually takes is an estimate. {layout.lanes.general.placed.length ? "A gold mark is a date for one of NIH’s general announcements, which are open to any field. " : ""}
+            {away.length ? "Striped weeks are the ones you are away. " : ""}
+            {rest}
+          </HelpMark>
+        </p>
         {chosen ? (
           <div aria-live="polite" data-time-chosen={chosen.id} className="mt-3 flex flex-wrap items-center gap-x-7 gap-y-3 rounded-[10px] bg-orbit-raised px-6 py-4">
             <div className="flex min-w-0 flex-[1_1_360px] flex-col gap-0.5">

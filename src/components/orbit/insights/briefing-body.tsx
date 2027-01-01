@@ -15,6 +15,7 @@ import { GRADE_WORD, type BlindSpot, type BriefingView, type Dot, type Evidence,
 import { NO_MESSAGE_SHOWN, PAST_RENEWAL_SHOWN, ROWS_SHOWN } from "@/lib/orbit/insights/rules";
 import type { AsideLine } from "@/lib/orbit/insights/settle";
 import { cn } from "@/lib/utils/cn";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 /**
  * The Briefing (Insights spec, sections 2 and 3): the findings, what each
@@ -133,7 +134,12 @@ export function BriefingBody({ view }: { view: BriefingView }) {
       <div className={view.findings.length || view.settled.length || view.loose.length || orphaned ? undefined : "mt-7"}>
         <BlindSpots spots={view.blind} />
       </div>
-      {view.order ? <p className={cn(small, "max-w-[860px] border-t border-orbit-line pb-4 pt-5")}>{view.order}</p> : null}
+      {view.order ? (
+        <p className={cn(small, "flex items-center gap-2 border-t border-orbit-line pb-4 pt-5")}>
+          How this is ordered
+          <HelpMark about="How this is ordered">{view.order}</HelpMark>
+        </p>
+      ) : null}
     </div>
   );
 }

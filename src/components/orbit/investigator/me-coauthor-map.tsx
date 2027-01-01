@@ -7,6 +7,7 @@ import type { FingerprintPerson } from "@/lib/orbit/atlas/geometry";
 import type { CoAuthorMap, MapNode } from "@/lib/orbit/coauthors/map";
 import { coAuthorScene, placeOf, RING_WORDS, toneOfTheme, YOU } from "@/lib/orbit/coauthors/scene";
 import type { Hit, Pointed } from "@/lib/orbit/connections/model";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 const count = "font-orbit-mono text-[12px] font-normal text-orbit-muted";
 const papers = (c: number): string => `${c.toLocaleString("en-US")} ${c === 1 ? "paper" : "papers"} together`;
@@ -144,7 +145,12 @@ export function CoAuthorMapView({
             </li>
           ))}
         </ul>
-        <p className="max-w-[52ch] text-balance text-center text-[14px] text-orbit-muted">You are at the centre, drawn from your own research themes. The closer a person sits, the more papers you have together. Colour is the theme of your own work most of your papers with that person are in: it says nothing of their own field.</p>
+        <p className="flex max-w-[52ch] items-center justify-center gap-2 text-balance text-center text-[14px] text-orbit-muted">
+          How to read this
+          <HelpMark about="How to read this">
+            You are at the centre, drawn from your own research themes. The closer a person sits, the more papers you have together. Colour is the theme of your own work most of your papers with that person are in: it says nothing of their own field.
+          </HelpMark>
+        </p>
         <p className="max-w-[52ch] text-balance text-center text-[14px] text-orbit-muted">{map.lines}</p>
       </div>
     </div>

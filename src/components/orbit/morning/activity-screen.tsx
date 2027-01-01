@@ -8,6 +8,7 @@ import { box, link, tick } from "@/components/orbit/morning/parts";
 import { useLeaveGuard, useMorningEdits, type OpenAt } from "@/components/orbit/morning/use-morning-edits";
 import { overline } from "@/components/orbit/opportunity/styles";
 import { NoticeTitle } from "@/components/orbit/today/notice-title";
+import { HelpMark } from "@/components/orbit/help-mark";
 import { todayHead, todayHeadText } from "@/components/orbit/today/today-head";
 import { undoSettled } from "@/components/orbit/today/undo-settled";
 import { countOf, type HolidayCalendar } from "@/lib/orbit/dates";
@@ -113,7 +114,10 @@ export function ActivityScreen({ page, today, calendar, views = null }: Props) {
             Activity.
           </h1>
           <div className="flex flex-wrap items-center gap-x-5 text-orbit-text">
-            <p className="max-w-[74ch]">Open actions first, then what you recorded. Your notes, actions, questions and reminders are private to you. None of them was sent to anyone.</p>
+            <p className="flex max-w-[74ch] items-center gap-2">
+              Open actions first, then what you recorded.
+              <HelpMark about="Who sees this">Your notes, actions, questions and reminders are private to you. None of them was sent to anyone.</HelpMark>
+            </p>
             {changes.length ? (
               <button type="button" className={link} disabled={pending} onClick={() => undo(changes[changes.length - 1]!)}>
                 Undo last change

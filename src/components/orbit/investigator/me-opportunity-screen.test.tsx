@@ -38,6 +38,9 @@ vi.mock("next/navigation", () => ({
 import OwnPages from "@/app/(orbit-me)/orbit/me/[[...page]]/page";
 import { MeShell } from "@/components/orbit/investigator/me-shell";
 import { fixtureInvestigatorFacts } from "@/lib/orbit/fixtures/investigator";
+import { said } from "@/components/orbit/__support__/said";
+
+const text = (el: Element | null | undefined) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
 
 const facts = fixtureInvestigatorFacts();
 const sent = facts.cards.find((c) => c.invitation)!.opportunityId;
@@ -146,7 +149,9 @@ describe("the evidence behind a match", () => {
     await press(Array.from(open_.querySelectorAll("button")).find((b) => b.textContent === "Show all sources")!);
     expect(points[1]!.querySelector("[data-evidence-record], [data-evidence-quote]")).not.toBeNull();
     // It was written for the office, and says so.
-    expect(open_.querySelector("[data-evidence-note]")!.textContent).toMatch(/^Written for .+ from your public records when the match was made, so it speaks of you by name\./);
+    const note = open_.querySelector("[data-evidence-note]")!;
+    expect(said(note)).toBe("It gives the reasons for the match and is not a review of your work.");
+    expect(text(note.querySelector('[role="tooltip"]'))).toMatch(/^Written for .+ from your public records when the match was made, so it speaks of you by name\.$/);
     // Closing it leaves the page as it was.
     await press(open_.querySelector<HTMLElement>('[aria-label="Close"]')!);
     expect([panel(), box.getAttribute("data-evidence")]).toEqual([null, "closed"]);

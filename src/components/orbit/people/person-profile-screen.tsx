@@ -29,6 +29,7 @@ import { PROFILE_TABS, profileTabParam, tabAfterKey, type KeyFact, type ProfileT
 import type { ResearchView } from "@/lib/orbit/people/research";
 import type { Applied } from "@/lib/orbit/record/rules";
 import { cn } from "@/lib/utils/cn";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 const small = "text-[13px] leading-[1.5] text-orbit-muted";
 const TAB_WORD = new Map<ProfileTab, string>(PROFILE_TABS);
@@ -280,7 +281,12 @@ export function PersonProfileScreen({
                 {h.raise}
               </button>
             </div>
-            {h.write ? <p className={small}>{`${h.write.label} opens a message about “${h.write.about}”. Nothing is sent until you press Send.`}</p> : null}
+            {h.write ? (
+              <p className={cn(small, "flex items-center gap-2")}>
+                {`${h.write.label} opens a message about “${h.write.about}”.`}
+                <HelpMark about="When it is sent">Nothing is sent until you press Send.</HelpMark>
+              </p>
+            ) : null}
             {doNotContact}
             {research ? <p className={small}>{research.sourceLine}</p> : null}
           </div>

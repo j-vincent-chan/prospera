@@ -16,6 +16,7 @@ import { RUNUP_DAYS } from "@/lib/orbit/runup";
 import { QUERY_MAX, withoutFilter } from "@/lib/orbit/search/query";
 import { orbitTier } from "@/lib/orbit/tiers";
 import { cn } from "@/lib/utils/cn";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 /**
  * Orbit's Opportunities (spec §3): what is out there, and for whom.
@@ -276,7 +277,12 @@ export function OpportunitiesScreen({ initial, community, noticeLinks }: Props) 
     <div className="flex flex-col">
       <div className="flex flex-col gap-4 pb-2.5 pt-[clamp(22px,2.8vw,42px)]">
         <p className={overline}>{ORBIT_LABELS.opportunities} · {community?.label ?? "All communities"}</p>
-        <h1 className="text-balance font-orbit-serif text-orbit-h1 font-[450] text-orbit-ink">What is out there, and for whom.</h1>
+        <h1 className="text-balance font-orbit-serif text-orbit-h1 font-[450] text-orbit-ink">
+          What is out there, and for whom.{" "}
+          <HelpMark about="How the run-up is worked out">
+            The run-up a notice usually takes is a working assumption, not a measurement: {RUNUP_DAYS.large} working days for an R01 or larger, {RUNUP_DAYS.small} for a smaller one, {RUNUP_DAYS.letter} for a letter.
+          </HelpMark>
+        </h1>
       </div>
 
       <div role="search" className="mt-3.5 flex items-center gap-3 rounded-xl border border-orbit-line bg-orbit-panel py-1 pl-[18px] pr-3.5 text-orbit-blue focus-within:border-orbit-blue focus-within:shadow-[0_0_0_1px_rgb(var(--orbit-blue))]">
@@ -546,9 +552,6 @@ export function OpportunitiesScreen({ initial, community, noticeLinks }: Props) 
           <a href={hrefFor({ closed: !request.closed, shown: PAGE_STEP })} onClick={go({ closed: !request.closed, shown: PAGE_STEP })} className={quiet}>
             {request.closed ? "Leave them out" : "Include them"}
           </a>
-        </p>
-        <p className="max-w-[860px] text-[13px] text-orbit-muted">
-          The run-up a notice usually takes is a working assumption, not a measurement: {RUNUP_DAYS.large} working days for an R01 or larger, {RUNUP_DAYS.small} for a smaller one, {RUNUP_DAYS.letter} for a letter.
         </p>
       </div>
     </div>

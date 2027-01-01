@@ -9,6 +9,7 @@ import type { PaperRow, PapersView } from "@/lib/orbit/people/papers";
 import type { ThemeRow } from "@/lib/orbit/people/research";
 import { shortDate } from "@/lib/orbit/dates";
 import { cn } from "@/lib/utils/cn";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 /** The words that name the person, or speak to them on their own page. */
 export type ChapterWords = { /** "Maya led", "you led". */ led: string; /** "Maya’s list", "your list". */ list: string; /** "Maya", "you". */ person: string };
@@ -109,7 +110,9 @@ export function ThemeChapter({ row, chapter, rows, papers, words, subject, onSub
                 <p data-chapter-overview className="font-orbit-serif text-[clamp(17px,1.4vw,19px)] leading-[1.5] tracking-[-0.005em] text-orbit-ink [text-wrap:pretty]">
                   {chapter.overview}
                 </p>
-                <p className={small}>Atlas wrote this from the subjects of these papers.</p>
+                <p className={cn(small, "flex items-center gap-2")}>
+                  <HelpMark about="Where this paragraph comes from">Atlas wrote this from the subjects of these papers.</HelpMark>
+                </p>
               </>
             ) : (
               <p className={body}>{row.line || "Atlas has not written a paragraph on this theme."}</p>
@@ -247,8 +250,9 @@ export function ThemeChapter({ row, chapter, rows, papers, words, subject, onSub
                 </div>
               ) : null}
             </div>
-            <p data-chapter-written title={wrote} className={small}>
+            <p data-chapter-written className={cn(small, "flex items-center gap-2")}>
               AI-generated {writtenParts.join(" and ")}, based on the papers named.
+              <HelpMark about="Who wrote these, and when">{wrote}</HelpMark>
             </p>
           </div>
         ) : null}

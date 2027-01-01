@@ -15,6 +15,7 @@ import { WriteComposer } from "@/components/orbit/write/composer";
 import type { OpportunityPage, PersonRow } from "@/lib/orbit/opportunity/model";
 import { EVIDENCE_PARAM, ORBIT_LABELS, opportunityHref, personHref } from "@/lib/orbit/paths";
 import { cn } from "@/lib/utils/cn";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 /**
  * One opportunity (spec §4), laid out as a decision: what it is and whether
@@ -274,7 +275,8 @@ export function OpportunityScreen({ page, listHref, initialEvidence, community =
           <div className={cn(panel, "mt-3")} data-early-looks>
             <p className="flex items-center gap-2 pb-3 text-[13.5px] text-orbit-muted">
               <ProsperaMark />
-              Early look and why are Prospera’s reading of the forecast’s summary against each person’s record.
+              Early look and why are Prospera’s reading
+              <HelpMark about="What it was read against">The forecast’s summary, against each person’s record.</HelpMark>
             </p>
             <table role="table" aria-label="People an early look flags" className="w-full border-separate border-spacing-0 max-[900px]:block">
               <thead role="rowgroup" className="max-[900px]:hidden">
@@ -330,7 +332,10 @@ export function OpportunityScreen({ page, listHref, initialEvidence, community =
                 </button>
               </>
             ) : (
-              <p className="text-[13px] text-orbit-muted">Tick people to write to them together. Each gets their own message, and you see every one before it is sent.</p>
+              <p className="flex items-center gap-2 text-[13px] text-orbit-muted">
+                Tick people to write to them together.
+                <HelpMark about="What happens when you do">Each gets their own message, and you see every one before it is sent.</HelpMark>
+              </p>
             )}
           </div>
         ) : null}
@@ -339,7 +344,8 @@ export function OpportunityScreen({ page, listHref, initialEvidence, community =
           <div className={cn(panel, "mt-3")}>
           <p className="flex items-center gap-2 pb-3 text-[13.5px] text-orbit-muted">
             <ProsperaMark />
-            Fit and why are Prospera’s reading of each person’s record.
+            Fit and why are Prospera’s reading
+            <HelpMark about="What it was read against">Each person’s record, against what this notice asks for.</HelpMark>
           </p>
           <table role="table" className="w-full border-separate border-spacing-0 max-[900px]:block">
             <thead role="rowgroup" className="max-[900px]:hidden">

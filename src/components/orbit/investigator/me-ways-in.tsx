@@ -5,6 +5,7 @@ import { hexOf } from "@/lib/orbit/atlas/geometry";
 import type { SavedSearch } from "@/lib/orbit/investigator/saved-searches";
 import type { ThemeWay, Way, WaysIn } from "@/lib/orbit/investigator/ways-in";
 import { cn } from "@/lib/utils/cn";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 /**
  * The ways into everything open, drawn (search redesign, step 3): short, in
@@ -95,7 +96,10 @@ export function WaysFull({ ways, office, saved, go, browse }: { ways: WaysIn; of
             <h3 id="ways-own" className={head}>
               Start from your own work
             </h3>
-            <span className="text-[13.5px] text-orbit-muted">Open notices that use the words of one of your themes. Shared words, not a reading of fit.</span>
+            <span className="inline-flex items-center gap-2 text-[13.5px] text-orbit-muted">
+              Open notices that use the words of one of your themes.
+              <HelpMark about="What that is not">Shared words, not a reading of fit.</HelpMark>
+            </span>
           </div>
           <div className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-3.5">
             {ways.themes.map((t) => (
@@ -195,7 +199,10 @@ export function WaysFull({ ways, office, saved, go, browse }: { ways: WaysIn; of
             <path d="m9 6 6 6-6 6" />
           </svg>
         </button>
-        <p className="max-w-[760px] text-[13px] text-orbit-muted">Looking through any of this tells no one. {office} hears only if you open a notice and say you are interested.</p>
+        <p className="flex max-w-[760px] items-center gap-2 text-[13px] text-orbit-muted">
+          Looking through any of this tells no one.
+          <HelpMark about="When they hear">{office} hears only if you open a notice and say you are interested.</HelpMark>
+        </p>
       </div>
     </div>
   );

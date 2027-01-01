@@ -64,6 +64,9 @@ vi.mock("next/navigation", () => ({
 import OwnPages from "@/app/(orbit-me)/orbit/me/[[...page]]/page";
 import { MeShell } from "@/components/orbit/investigator/me-shell";
 import { interestPath, viewAsToken } from "@/lib/orbit/links/paths";
+import { said } from "@/components/orbit/__support__/said";
+
+const text = (el: Element | null | undefined) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
 
 const open = (page: string[], searchParams: Record<string, string> = {}) => OwnPages({ params: { page }, searchParams });
 beforeEach(() => {
@@ -693,7 +696,10 @@ describe("the search field", () => {
     await press(button(host, "Manage"));
     const boxes = () => Array.from(host.querySelectorAll<HTMLInputElement>('#me-saved-manage input[type="checkbox"]'));
     expect(boxes().map((b) => b.checked)).toEqual([true, false]);
-    expect(host.querySelector("[data-alert-line]")!.textContent).toBe("Email alerts are not switched on yet. Your saved searches are kept until they are. Only you can see your saved searches.");
+    const alertLine = host.querySelector("[data-alert-line]")!;
+    expect(said(alertLine)).toBe("Email alerts are not switched on yet. Your saved searches are kept until they are.");
+    // Who sees them is behind the "?", and still in the page.
+    expect(text(alertLine.querySelector('[role="tooltip"]'))).toBe("Only you can see your saved searches.");
     await press(boxes()[0]);
     expect(server.alerts).toEqual([{ token: "me", id: "00000000-0000-4000-8000-000000000971", email: false }]);
     await press(Array.from(host.querySelectorAll("#me-saved-manage button")).find((b) => b.textContent!.startsWith("Remove") && b.textContent!.includes("R01")));

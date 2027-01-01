@@ -11,6 +11,7 @@ import { filterPeople, type PeoplePage, type PeopleRow } from "@/lib/orbit/peopl
 import { orderPeople, PEOPLE_ORDERS, RUNWAY_CAVEAT, type ListResearch, type PeopleOrder, type Runway } from "@/lib/orbit/people/research";
 import type { OrbitState } from "@/lib/orbit/state";
 import { cn } from "@/lib/utils/cn";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 /** A person and what Atlas holds of their research. Null: they are not in Atlas, and there is no research record to show. */
 export type AtlasPeopleRow = PeopleRow & { research: ListResearch | null };
@@ -176,19 +177,18 @@ export function PeopleAtlasScreen({ page, rows, atlasRead = true }: { page: Peop
             </label>
           </div>
 
-          <p role="status" className="pt-4 text-[13px] text-orbit-muted">
-            {q.trim() ? `${found.length} of ${countOf(total, "person", "people")}` : countOf(total, "person", "people")}
-          </p>
-          {[
-            ...page.notes,
-            RUNWAY_CAVEAT,
-            ...(outside ? ["Research records come from Atlas. A person marked “not in Atlas yet” has none to show."] : []),
-            ...(atlasRead ? [] : ["Prospera’s copy of Atlas could not be read just now, so no research record is shown. Try again shortly."]),
-          ].map((n) => (
-            <p key={n} className="max-w-[860px] pt-1 text-[13px] text-orbit-muted">
-              {n}
-            </p>
-          ))}
+          <div className="flex items-center gap-2 pt-4 text-[13px] text-orbit-muted">
+            <p role="status">{q.trim() ? `${found.length} of ${countOf(total, "person", "people")}` : countOf(total, "person", "people")}</p>
+            <HelpMark about="What these columns hold">
+              {[...page.notes, RUNWAY_CAVEAT, ...(outside ? ["Research records come from Atlas. A person marked “not in Atlas yet” has none to show."] : [])].map((n) => (
+                <span key={n} className="block pt-1.5 first:pt-0">
+                  {n}
+                </span>
+              ))}
+            </HelpMark>
+          </div>
+          {/* A failure is not hidden behind a mark: the page is short of records and says so. */}
+          {atlasRead ? null : <p className="max-w-[860px] pt-1 text-[13px] text-orbit-muted">Prospera’s copy of Atlas could not be read just now, so no research record is shown. Try again shortly.</p>}
 
           {found.length ? (
             <table role="table" className="mt-3 w-full border-separate border-spacing-0 max-[900px]:block">

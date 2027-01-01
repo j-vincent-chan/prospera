@@ -5,6 +5,7 @@ import { OrbitPanel } from "@/components/orbit/orbit-panel";
 import { overline } from "@/components/orbit/opportunity/styles";
 import type { OwnEvidence, OwnEvidencePoint } from "@/lib/orbit/investigator/evidence";
 import { cn } from "@/lib/utils/cn";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 /**
  * The evidence behind one of a person's own matches, as a screen of its own
@@ -71,8 +72,9 @@ export function MeEvidencePanel({ open, onClose, evidence, title, office }: { op
       </div>
 
       <div id="me-evidence-list" data-evidence-body className="flex flex-col gap-[26px] pt-1">
-        <p data-evidence-note className="text-[15px] leading-[1.55] text-orbit-text [text-wrap:pretty]">
-          Written for {office} from your public records when the match was made, so it speaks of you by name. It gives the reasons for the match and is not a review of your work.
+        <p data-evidence-note className="flex items-center gap-2 text-[15px] leading-[1.55] text-orbit-text [text-wrap:pretty]">
+          It gives the reasons for the match and is not a review of your work.
+          <HelpMark about="Who it was written for">Written for {office} from your public records when the match was made, so it speaks of you by name.</HelpMark>
         </p>
 
         <section aria-labelledby={`${id}-why`} className="flex flex-col gap-[18px] border-t border-orbit-rule pt-[26px]">
@@ -115,7 +117,10 @@ export function MeEvidencePanel({ open, onClose, evidence, title, office }: { op
           </ol>
         </section>
 
-        <p className="text-[13px] text-orbit-muted">Reading this tells no one. Your answer is given on the opportunity’s own page.</p>
+        <p className="flex items-center gap-2 text-[13px] text-orbit-muted">
+          Reading this tells no one.
+          <HelpMark about="Where to answer" align="end">Your answer is given on the opportunity’s own page.</HelpMark>
+        </p>
       </div>
     </OrbitPanel>
   );

@@ -17,6 +17,7 @@ import { MARK_SHAPES } from "@/lib/orbit/investigator/overview-timeline";
 import { investigatorPath, isViewAs } from "@/lib/orbit/links/paths";
 import type { PersonPhoto } from "@/lib/orbit/photos";
 import { cn } from "@/lib/utils/cn";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 /**
  * Overview in the Investigator view (owner's design, 2026-12-30). Its own
@@ -284,14 +285,18 @@ export function MeOverviewScreen({ token, page, record, fix, photo, ring, start 
             ) : null}
             <PersonBackground research={{ summary: record.background }} />
             {/* Where the record is from, kept here now that the line beside the name is gone. */}
-            <p data-source className={note}>
-              {looking ? "This record" : "Your record"} is gathered by Atlas from PubMed, NIH RePORTER and ClinicalTrials.gov.{page.asOf ? ` Updated ${page.asOf}.` : ""}
+            <p data-source className={cn(note, "flex items-center gap-2")}>
+              {looking ? "This record" : "Your record"} is gathered by Atlas.{page.asOf ? ` Updated ${page.asOf}.` : ""}
+              <HelpMark about="Where it comes from">From PubMed, NIH RePORTER and ClinicalTrials.gov.</HelpMark>
             </p>
           </div>
           <div className="flex min-w-0 flex-col gap-9">
             <div className="flex flex-col gap-1.5">
               <h2 className={sub}>Photo</h2>
-              <p className={cn(body, "max-w-[52ch]")}>{looking ? "Only they can change their photo." : `Select the photo beside your name to change it. ${page.office} sees the same photo.`}</p>
+              <p className={cn(body, "flex max-w-[52ch] items-center gap-2")}>
+                {looking ? "Only they can change their photo." : "Select the photo beside your name to change it."}
+                {looking ? null : <HelpMark about="Who sees it">{page.office} sees the same photo.</HelpMark>}
+              </p>
             </div>
             <BriefCadence token={token} cadence={page.own.cadence} office={page.own.office} title={sub} />
             {/* Learned from private answers, so it is left out where someone else is looking. */}
@@ -331,7 +336,10 @@ export function MeOverviewScreen({ token, page, record, fix, photo, ring, start 
           <h2 id="me-career" className="m-0 font-orbit-serif text-[25px] font-[500] leading-[1.25] tracking-[-0.01em] text-orbit-ink">
             Your work over time
           </h2>
-          <p className="m-0 text-[14px] text-orbit-muted">{drawing ? "Papers, grants and studies on one line of time. Select any mark to see what it is." : career.sentence}</p>
+          <p className="m-0 flex items-center gap-2 text-[14px] text-orbit-muted">
+            {drawing ? "Papers, grants and studies on one line of time." : career.sentence}
+            {drawing ? <HelpMark about="What a mark holds">Select any mark to see what it is.</HelpMark> : null}
+          </p>
         </div>
 
         {drawing ? (
@@ -397,7 +405,10 @@ export function MeOverviewScreen({ token, page, record, fix, photo, ring, start 
               <h3 id="me-records" className={cn(eyebrow, "text-orbit-text")}>
                 {opp ? (opp.keys.length === 1 ? "The record behind this opportunity" : `The ${opp.keys.length} records behind this opportunity`) : "Recent and open records"}
               </h3>
-              <p className="mb-0 mt-1 text-[13.5px] text-orbit-muted">{opp ? "Found by PubMed, NIH or registry number when the match was made. Open each one to see its date, your role and where it came from." : "Open one to see its date, your role and where it came from."}</p>
+              <p className="mb-0 mt-1 flex items-center gap-2 text-[13.5px] text-orbit-muted">
+                Open one to see its date, your role and where it came from.
+                {opp ? <HelpMark about="How they were found" align="end">Found by PubMed, NIH or registry number when the match was made.</HelpMark> : null}
+              </p>
               <ol className="m-0 mt-2.5 list-none border-t border-orbit-rule p-0">
                 {rows.map((r) => {
                   const open = r.key === chosen.rec;
@@ -553,7 +564,10 @@ export function MeOverviewScreen({ token, page, record, fix, photo, ring, start 
               ))}
             </ul>
           ) : null}
-          <p className={cn(fine, "mt-4 max-w-[560px]")}>Worked out from the dates and themes of the papers on your record{page.asOf ? `, updated ${page.asOf}` : ""}. Nothing here is written by staff.</p>
+          <p className={cn(fine, "mt-4 flex max-w-[560px] items-center gap-2")}>
+            Worked out from the papers on your record{page.asOf ? `, updated ${page.asOf}` : ""}.
+            <HelpMark about="How it is worked out">From their dates and themes. Nothing here is written by staff.</HelpMark>
+          </p>
           <Link href={investigatorPath(token, "research")} prefetch={false} data-fk="to-themes" className={textLink}>
             See your themes in Research&nbsp;<span aria-hidden="true">→</span>
           </Link>

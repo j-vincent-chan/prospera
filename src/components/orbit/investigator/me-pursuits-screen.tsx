@@ -10,6 +10,7 @@ import { SharedTasks, Thread, WriteBox } from "@/components/orbit/talk/conversat
 import type { MeTalk } from "@/lib/orbit/talk/model";
 import { opportunitiesPath, opportunityFromPursuits } from "@/lib/orbit/links/paths";
 import { cn } from "@/lib/utils/cn";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 /**
  * Pursuits in the Investigator view (investigator plan, step 4): what the
@@ -126,7 +127,10 @@ function PutOff({ later, backs }: { later: readonly MeLater[]; backs: boolean })
         Put off for now
         <span className="font-orbit-mono text-[12px] tracking-normal text-orbit-muted">{later.length}</span>
       </h2>
-      <p className="pb-4 pt-1 text-[14px] text-orbit-muted">What you answered “Not now”. {backs ? "One comes back to Today only if you chose a day for it." : "Nothing here is followed up for you."}</p>
+      <p className="flex items-center gap-2 pb-4 pt-1 text-[14px] text-orbit-muted">
+        What you answered “Not now”.
+        <HelpMark about="What happens next">{backs ? "One comes back to Today only if you chose a day for it." : "Nothing here is followed up for you."}</HelpMark>
+      </p>
       <ul className="flex flex-col border-b border-orbit-rule">
         {later.map((l) => (
           <li key={l.id} data-later={l.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-t border-orbit-rule py-3">
@@ -234,7 +238,10 @@ export function MePursuitsScreen({ page, start = null, talks = {}, bookmarked = 
       ) : (
         <div className="border-y border-orbit-rule py-9">
           <p className="font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">Nothing yet.</p>
-          <p className="mt-1.5 max-w-[760px] text-orbit-text">When you say you are interested in something, it shows here with where it stands. It stays here after the notice closes.</p>
+          <p className="mt-1.5 flex max-w-[760px] items-center gap-2 text-orbit-text">
+            When you say you are interested in something, it shows here with where it stands.
+            <HelpMark about="How long it stays">It stays here after the notice closes.</HelpMark>
+          </p>
           <Link href={opportunitiesPath(token)} prefetch={false} className={cn(primary, "mt-4")}>
             See what fits your work
           </Link>

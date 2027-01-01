@@ -14,6 +14,7 @@ import { TierMark } from "@/components/orbit/tier-mark";
 import type { AheadGroup, AheadRow, AheadView, InvolvedRow, StripShape } from "@/lib/orbit/insights/ahead";
 import { AHEAD_ROWS_SHOWN } from "@/lib/orbit/insights/rules";
 import { cn } from "@/lib/utils/cn";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 /**
  * Ahead (Insights spec, section 4): the dates in the window on one strip, and
@@ -100,7 +101,9 @@ export function AheadBody({ view }: { view: AheadView }) {
           <h2 id="not-pursuing" className="pt-1.5 font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">
             Not pursuing
           </h2>
-          <p className={cn(small, "max-w-[760px] pb-1")}>These are left out of every count above.</p>
+          <p className={cn(small, "flex items-center gap-2 pb-1")}>
+            <HelpMark about="How these count">These are left out of every count above.</HelpMark>
+          </p>
           <AsideList lines={view.asides} settling={settling} />
         </section>
       ) : null}
@@ -114,7 +117,10 @@ export function AheadBody({ view }: { view: AheadView }) {
           <BlindSpotList spots={view.blind} />
         </details>
       ) : null}
-      <p className={cn(small, "max-w-[860px] border-t border-orbit-line pb-4 pt-5")}>{view.foot}</p>
+      <p className={cn(small, "flex items-center gap-2 border-t border-orbit-line pb-4 pt-5")}>
+        How this view was worked out
+        <HelpMark about="How this view was worked out">{view.foot}</HelpMark>
+      </p>
     </div>
   );
 }

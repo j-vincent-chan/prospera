@@ -8,6 +8,7 @@ import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
 import type { AskDraft, CheckState } from "@/lib/orbit/opportunity/campus";
 import type { OpportunityPage } from "@/lib/orbit/opportunity/model";
 import { cn } from "@/lib/utils/cn";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 /**
  * The campus block on an opportunity's page (spec §4, "Limited
@@ -251,7 +252,10 @@ function AskPanel({ open, draft, program, pending, onClose, onAsked }: { open: b
           Cancel
         </button>
       </div>
-      <p className="text-[13px] text-orbit-muted">Prospera cannot see whether the message was sent or answered. Mark it as asked once it has gone, and record the answer here when it comes.</p>
+      <p className="flex items-center gap-2 text-[13px] text-orbit-muted">
+        Mark it as asked once it has gone, and record the answer here when it comes.
+        <HelpMark about="Why you have to mark it" align="end">Prospera cannot see whether the message was sent or answered.</HelpMark>
+      </p>
     </OrbitPanel>
   );
 }

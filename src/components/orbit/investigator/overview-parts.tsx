@@ -16,6 +16,7 @@ import type { ResearchPage } from "@/lib/orbit/investigator/research";
 import type { WaitingAnswer, WaitingList } from "@/lib/orbit/investigator/waiting";
 import { interestPath, investigatorPath, isViewAs } from "@/lib/orbit/links/paths";
 import { cn } from "@/lib/utils/cn";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 /** Overview's own controls: a filled pill for the one thing to do, an outlined pill beside it, and an underlined link. */
 export const pillMain =
@@ -73,8 +74,9 @@ export function OverviewQuestion({ token, list, office, looking, fix }: { token:
               </a>
             </p>
             {first.line || first.authors ? <p className="mb-0 mt-1.5 break-words text-[14px] text-orbit-text">{[first.line, first.authors].filter(Boolean).join(" · ")}</p> : null}
-            <p className="mb-0 mt-1.5 text-[14px] text-orbit-text">
-              <strong className="font-semibold text-orbit-ink">Why we are asking.</strong> It carries your name, and nothing else confirms it is yours. It is not counted until you answer.
+            <p className="mb-0 mt-1.5 flex items-center gap-2 text-[14px] text-orbit-text">
+              <span>It is not counted until you answer.</span>
+              <HelpMark about="Why we are asking">It carries your name, and nothing else confirms it is yours.</HelpMark>
             </p>
           </div>
           <div className="mt-3.5 flex flex-wrap gap-2.5">
@@ -86,8 +88,11 @@ export function OverviewQuestion({ token, list, office, looking, fix }: { token:
             </button>
           </div>
           {more > 0 ? <p className={cn(fine, "mt-2.5")}>{`${more} more ${more === 1 ? "paper waits" : "papers wait"} after this one.`}</p> : null}
-          <p className={cn(para, "mt-3.5 text-[14px]")}>
-            <strong className="font-semibold text-orbit-ink">Who sees your answer.</strong> You and {office}. Atlas, where your record comes from, keeps its own record, and your answer does not change it.
+          <p className={cn(para, "mt-3.5 flex items-center gap-2 text-[14px]")}>
+            <span>
+              <strong className="font-semibold text-orbit-ink">Who sees your answer.</strong> You and {office}.
+            </span>
+            <HelpMark about="What it does not change">Atlas, where your record comes from, keeps its own record, and your answer does not change it.</HelpMark>
           </p>
           {fix ? (
             <Link href={investigatorPath(token, "research")} prefetch={false} data-fk="q-research" className={cn(textLink, "mt-1")}>
@@ -146,8 +151,9 @@ export function OverviewInterests({ token, page, after }: { token: string; page:
       <h2 id="headed-heading" className={head}>
         What I want to explore next
       </h2>
-      <p className={para}>
-        Private unless you share it. Sharing shows it to {page.office}. It never changes which opportunities Prospera connects to you.
+      <p className={cn(para, "flex items-center gap-2")}>
+        <span>Private unless you share it. Sharing shows it to {page.office}.</span>
+        <HelpMark about="What it changes">It never changes which opportunities Prospera connects to you.</HelpMark>
       </p>
 
       {!d.available ? (

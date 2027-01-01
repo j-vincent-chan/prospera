@@ -15,6 +15,7 @@ import { button, field, overline, quiet } from "@/components/orbit/opportunity/s
 import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
 import type { PersonLink } from "@/lib/orbit/investigator/strategist";
 import { cn } from "@/lib/utils/cn";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 export function PersonLinkSection({ investigatorId, firstName, link }: { investigatorId: string; firstName: string; link: PersonLink }) {
   const { pending, write } = useOrbitWrite();
@@ -49,8 +50,13 @@ export function PersonLinkSection({ investigatorId, firstName, link }: { investi
         <p className="max-w-[640px] pt-2 text-[14px] text-orbit-muted">Personal links are not set up yet. They need a database change that has not been applied (investigator_links).</p>
       ) : (
         <div className="max-w-[760px]">
-          <p className="pt-2 text-[15px] leading-relaxed text-orbit-text">
-            A personal link opens {firstName}’s own page, with no sign-in. There they can answer what this office sent them, and see what Prospera found for them. They can also write to this office there, and what they write is marked as coming from a personal link. Prospera sends nothing: copy the link into your own message. Anyone who has the link can open the page, answer and write as {firstName}, and it works for {link.days} days.
+          <p className="flex flex-wrap items-center gap-2 pt-2 text-[15px] leading-relaxed text-orbit-text">
+            <span>
+              A personal link opens {firstName}’s own page, with no sign-in. Prospera sends nothing: copy the link into your own message. Anyone who has the link can open the page, answer and write as {firstName}, and it works for {link.days} days.
+            </span>
+            <HelpMark about="What they can do there">
+              They can answer what this office sent them, and see what Prospera found for them. They can also write to this office there, and what they write is marked as coming from a personal link.
+            </HelpMark>
           </p>
 
           {made ? (
@@ -124,7 +130,10 @@ export function PersonLinkSection({ investigatorId, firstName, link }: { investi
           {link.directions.length ? (
             <div className="mt-5">
               <h3 className="text-[15px] font-semibold text-orbit-ink">Where they say they are headed</h3>
-              <p className="mt-0.5 text-[13.5px] text-orbit-muted">In their own words, and only what they chose to share. Matching does not read these.</p>
+              <p className="mt-0.5 flex items-center gap-2 text-[13.5px] text-orbit-muted">
+                In their own words, and only what they chose to share.
+                <HelpMark about="Whether matching reads them">Matching does not read these.</HelpMark>
+              </p>
               <ul className="m-0 mt-1 list-none p-0">
                 {link.directions.map((d) => (
                   <li key={`${d.body}-${d.on}`} className="border-t border-orbit-rule py-2 text-[14.5px] text-orbit-text">

@@ -40,6 +40,9 @@ vi.mock("next/navigation", () => ({
 import OwnPages from "@/app/(orbit-me)/orbit/me/[[...page]]/page";
 import { OrbitSurfaceProvider } from "@/components/orbit/orbit-surface";
 import { OrbitToastProvider } from "@/components/orbit/orbit-toast";
+import { said } from "@/components/orbit/__support__/said";
+
+const text = (el: Element | null | undefined) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
 
 /** One section of the person's record, each a page of its own. */
 const open = (searchParams: Record<string, string> = {}, section = "overview") => OwnPages({ params: { page: [section] }, searchParams }) as Promise<ReactElement>;
@@ -223,7 +226,9 @@ describe("My research", () => {
     expect(button.querySelector("[data-arrow]")!.getAttribute("data-arrow")).toBe("up");
     const panel = host.querySelector("[data-settings]")!;
     for (const h of ["About your work", "Background", "Photo", "How often the brief comes", "What Prospera learned from your answers"]) expect(panel.textContent, h).toContain(h);
-    expect(panel.querySelector("[data-source]")!.textContent).toMatch(/^Your record is gathered by Atlas from PubMed, NIH RePORTER and ClinicalTrials\.gov\. Updated/);
+    const source = panel.querySelector("[data-source]")!;
+    expect(said(source)).toMatch(/^Your record is gathered by Atlas\. Updated/);
+    expect(text(source.querySelector('[role="tooltip"]'))).toBe("From PubMed, NIH RePORTER and ClinicalTrials.gov.");
     // The photo itself is changed where it is, beside their name.
     expect(host.querySelector('[data-header="overview"] button[aria-label="Change your photo"], [data-header="overview"] button[aria-label="Add a photo of yourself"]')).not.toBeNull();
   });

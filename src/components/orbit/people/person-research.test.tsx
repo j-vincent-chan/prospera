@@ -35,6 +35,7 @@ import { groupToRaise } from "@/lib/orbit/people/raise";
 import { raiseFactsOf } from "@/lib/orbit/people/raise-facts";
 import { chapterPapers, type ChapterPapers } from "@/lib/orbit/people/chapters";
 import { buildResearch } from "@/lib/orbit/people/research";
+import { said } from "@/components/orbit/__support__/said";
 
 function facts(key: string) {
   const who = FIXTURE_PEOPLE.find((p) => p.key === key)!;
@@ -115,8 +116,8 @@ describe("the Research section", () => {
     const section = host.querySelector('[data-research-overview="ai"]')!;
     expect(text(section.querySelector("h2 + p"))).toBe(overview.text);
     const from = section.querySelector("[data-overview-from]")!;
-    expect(text(from)).toBe("AI-generated summary, based on Maya’s publications.");
-    expect(from.getAttribute("title")).toBe(`Written by ${overview.model} on Dec 18, 2026. Maya has not reviewed it.`);
+    expect(said(from)).toBe("AI-generated summary, based on Maya’s publications.");
+    expect(text(from.querySelector('[role="tooltip"]'))).toBe(`Written by ${overview.model} on Dec 18, 2026. Maya has not reviewed it.`);
     expect(text(host)).not.toMatch(/unreviewed draft/i);
   });
 
@@ -125,7 +126,7 @@ describe("the Research section", () => {
     expect(research.research.overview!.source).toBe("publications");
     const section = host.querySelector('[data-research-overview="publications"]')!;
     expect(text(section.querySelector("h2 + p"))).toBe(research.research.overview!.text);
-    expect(text(section.querySelector("[data-overview-from]"))).toBe("Written by Atlas from their accepted papers.");
+    expect(said(section.querySelector("[data-overview-from]"))).toBe("Written by Atlas from their accepted papers.");
     expect(text(section)).not.toMatch(/AI-generated/);
 
     const f = facts("maya");
@@ -455,10 +456,10 @@ describe("a theme opened as a chapter", () => {
     expect(text(first)).toContain(written.findings[0]!.text);
     expect(text(first)).toContain(`Why it matters: ${written.findings[0]!.matters}`);
     expect(text(first)).toContain(`${paper(written.findings[0]!.pmid).journal}, ${paper(written.findings[0]!.pmid).year}`);
-    // One quiet line for both, with who wrote them and when a hover away.
+    // One quiet line for both, with who wrote them and when behind its "?".
     const line = section.querySelector("[data-chapter-written]")!;
-    expect(text(line)).toBe("AI-generated questions and findings, based on the papers named.");
-    expect(line.getAttribute("title")).toBe(`Written by ${written.model} on Dec 18, 2026, from the titles and abstracts of this theme’s papers. Maya has not reviewed them.`);
+    expect(said(line)).toBe("AI-generated questions and findings, based on the papers named.");
+    expect(text(line.querySelector('[role="tooltip"]'))).toBe(`Written by ${written.model} on Dec 18, 2026, from the titles and abstracts of this theme’s papers. Maya has not reviewed them.`);
     expect(text(section)).not.toMatch(/unreviewed draft/i);
     // Questions, then findings, then the theme's papers.
     expect(questions.compareDocumentPosition(findings) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -476,21 +477,21 @@ describe("a theme opened as a chapter", () => {
     await click(listButton(host, only.k));
     expect(chapterOf(host)!.querySelector("[data-chapter-questions]")).not.toBeNull();
     expect(chapterOf(host)!.querySelector("[data-chapter-findings]")).toBeNull();
-    expect(text(chapterOf(host)!.querySelector("[data-chapter-written]"))).toBe("AI-generated questions, based on the papers named.");
+    expect(said(chapterOf(host)!.querySelector("[data-chapter-written]"))).toBe("AI-generated questions, based on the papers named.");
   });
 
   it("speaks to the person on their own page", async () => {
     const f = facts("maya");
     const host = await mount(<PersonResearch research={f.research} papers={f.papers} firstName="You" own={OWN} />);
-    expect(text(host.querySelector("[data-overview-from]"))).toBe("AI-generated summary, based on your publications.");
-    expect(host.querySelector("[data-overview-from]")!.getAttribute("title")).toMatch(/You have not reviewed it\.$/);
+    expect(said(host.querySelector("[data-overview-from]"))).toBe("AI-generated summary, based on your publications.");
+    expect(text(host.querySelector('[data-overview-from] [role="tooltip"]'))).toMatch(/You have not reviewed it\.$/);
     expect(text(host.querySelector("[data-readout]"))).toMatch(/papers you led\.$/);
     expect(text(setButton(host, "first"))).toBe(`Behind your opportunities${f.papers.first.length}`);
     const row = f.research.research.rows[0]!;
     await click(listButton(host, row.k));
     const section = chapterOf(host)!;
     expect(text(section.querySelector("[data-chapter-facts]"))).toContain(`You led ${row.led}.`);
-    expect(section.querySelector("[data-chapter-written]")!.getAttribute("title")).toMatch(/You have not reviewed them\.$/);
+    expect(text(section.querySelector('[data-chapter-written] [role="tooltip"]'))).toMatch(/You have not reviewed them\.$/);
     expect(papersLine(section)).toMatch(/your list|you led/);
     expect(Array.from(section.querySelectorAll("th")).map(text)).toEqual(["Year", "Paper", "Your part"]);
     expect(text(host)).not.toMatch(/You’s|\bYou has\b/);

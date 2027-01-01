@@ -24,6 +24,7 @@ import { investigatorPath, isViewAs } from "@/lib/orbit/links/paths";
 import type { RecordChange, RecordForm, RecordList, RecordRow } from "@/lib/orbit/record/model";
 import type { CorrectionField, RecordKind } from "@/lib/orbit/record/rules";
 import { cn } from "@/lib/utils/cn";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 const NOTE_MAX = 600;
 const ADD_MAX = 300;
@@ -261,7 +262,10 @@ const STATE_LOOK: Record<RecordChange["state"], string> = { saved: "text-orbit-v
 function Changes({ changes, saving }: { changes: readonly RecordChange[]; saving: Saving }) {
   return (
     <div data-record-list="changes">
-      <p className="pt-2 text-[14.5px] text-orbit-text">Newest first, with where each one stands.{isViewAs(saving.token) ? "" : " You can undo any that still stands."}</p>
+      <p className="flex items-center gap-2 pt-2 text-[14.5px] text-orbit-text">
+        Newest first, with where each one stands.
+        {isViewAs(saving.token) ? null : <HelpMark about="Undoing one">You can undo any that still stands.</HelpMark>}
+      </p>
       <ul className="mt-3 border-t border-orbit-rule">
         {changes.map((c) => (
           <li key={c.id} data-record-change={c.state} className="flex flex-wrap items-center gap-x-8 gap-y-2 border-b border-orbit-rule py-3.5">

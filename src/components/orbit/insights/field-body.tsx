@@ -8,6 +8,7 @@ import { FieldLists } from "@/components/orbit/insights/field-lists";
 import { chip } from "@/components/orbit/landscape/landscape-screen";
 import type { BridgeRow, FieldTile, FieldView } from "@/lib/orbit/insights/field-view";
 import { cn } from "@/lib/utils/cn";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 /**
  * The Field (Insights spec, section 5): a picture of each field and the same
@@ -179,7 +180,10 @@ function Key({ k }: { k: FieldView["key"] }) {
           </li>
         ) : null}
       </ul>
-      <p className={cn(small, "max-w-[860px] pt-2")}>{k.says}</p>
+      <p className={cn(small, "flex items-center gap-2 pt-2")}>
+        How to read this
+        <HelpMark about="How to read this">{k.says}</HelpMark>
+      </p>
     </section>
   );
 }

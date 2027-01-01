@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { CitedRecord, EvidenceReading, ReadingPoint, ReadingTurn } from "@/lib/orbit/opportunity/model";
 import { TIER_LOOK, type OrbitTier, type TierColor } from "@/lib/orbit/tiers";
 import { cn } from "@/lib/utils/cn";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 /**
  * The assessment as a plain-English answer to "is this person a good fit for
@@ -184,7 +185,10 @@ export function ReadingView({ reading, tier, id }: { reading: EvidenceReading; t
         </section>
       ) : null}
 
-      <p className="text-[13px] text-orbit-muted">This is the stored assessment rewritten in plain English. It says only what the assessment says, and the grade is the assessment’s.</p>
+      <p className="flex items-center gap-2 text-[13px] text-orbit-muted">
+        The stored assessment, rewritten in plain English.
+        <HelpMark about="What that means">It says only what the assessment says, and the grade is the assessment’s.</HelpMark>
+      </p>
     </div>
   );
 }

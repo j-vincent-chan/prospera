@@ -14,6 +14,7 @@ import {
 import { CampusBlock, CampusQuote } from "@/components/orbit/opportunity/campus-block";
 import { button, overline, primary, quiet, STATUS_LOOK } from "@/components/orbit/opportunity/styles";
 import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
+import { HelpMark } from "@/components/orbit/help-mark";
 import { useOrbitToast } from "@/components/orbit/orbit-toast";
 import { PersonAvatar } from "@/components/orbit/person-avatar";
 import { TierMark } from "@/components/orbit/tier-mark";
@@ -507,7 +508,11 @@ export function TodayScreen({ page, strip, community, showSettled = false, open,
 
       <TodayStrip dates={page.dates} parents={page.parents} today={strip.today} view={strip.view} />
 
-      <div role="group" aria-label="Show" className="flex flex-wrap gap-2 border-t border-orbit-rule py-3">
+      <div className="flex flex-wrap items-center gap-2 border-t border-orbit-rule py-3">
+        <HelpMark about="How Today is ordered">
+          Today is ordered by who is waiting on you, then by dates you control, then messages with no answer past the team’s reply window, new opportunities and missing facts. Fit never comes first. Prospera does not read anyone’s mailbox: an answer shows here once it is recorded or comes back through a message’s own links.
+        </HelpMark>
+        <div role="group" aria-label="Show" className="flex flex-wrap items-center gap-2">
         {TODAY_GROUPS.map((g) => {
           const n = counts[g];
           const on = filter === g;
@@ -542,6 +547,7 @@ export function TodayScreen({ page, strip, community, showSettled = false, open,
           Settled{" "}
           <span className="font-orbit-mono text-[11.5px] text-orbit-muted">{history.length}</span>
         </button>
+        </div>
       </div>
 
       {/* Parent announcements belong with the dates, and ask nothing of anyone: they are listed, not counted. They come before the rows, as they do wherever the approach lists a day (owner's request, 2026-12-25). */}
@@ -567,8 +573,9 @@ export function TodayScreen({ page, strip, community, showSettled = false, open,
 
       {filter === "settled" ? (
         <section aria-label="Settled" data-part="settled" className="flex flex-col border-t border-orbit-rule">
-          <p className="max-w-[820px] py-3 text-[13px] text-orbit-muted">
-            What you settled in the last {SETTLED_DAYS} days, newest first. Undo steps back that one change, and only while the record is as you left it.
+          <p className="flex max-w-[820px] items-center gap-2 py-3 text-[13px] text-orbit-muted">
+            What you settled in the last {SETTLED_DAYS} days, newest first.
+            <HelpMark about="What Undo does">Undo steps back that one change, and only while the record is as you left it.</HelpMark>
           </p>
           {history.length ? (
             <ol className="flex flex-col border-b border-orbit-rule">
@@ -640,7 +647,10 @@ export function TodayScreen({ page, strip, community, showSettled = false, open,
           In motion, not your move
           <span className="font-orbit-mono text-[12px] tracking-normal text-orbit-muted">{page.motion.length}</span>
         </h2>
-        <p className="pb-4 pt-1 text-[14px] text-orbit-muted">{page.motion.length ? "Waiting on someone else. Each one returns to the list above when it needs you." : "Nothing is waiting on someone else."}</p>
+        <p className="flex items-center gap-2 pb-4 pt-1 text-[14px] text-orbit-muted">
+          {page.motion.length ? "Waiting on someone else." : "Nothing is waiting on someone else."}
+          {page.motion.length ? <HelpMark about="When one comes back">Each one returns to the list above when it needs you.</HelpMark> : null}
+        </p>
         {page.motion.length ? (
           <ul className="flex flex-col border-b border-orbit-rule">
             {page.motion.map((m) => (
@@ -658,11 +668,6 @@ export function TodayScreen({ page, strip, community, showSettled = false, open,
           </ul>
         ) : null}
       </section>
-
-      <p className="max-w-[900px] pb-6 pt-10 text-[13px] text-orbit-muted">
-        Today is ordered by who is waiting on you, then by dates you control, then messages with no answer past the team’s reply window, new opportunities and missing facts. Fit never comes first. Prospera does not read anyone’s mailbox: an answer shows
-        here once it is recorded or comes back through a message’s own links.
-      </p>
 
       <WriteComposer
         request={writing?.request ?? null}

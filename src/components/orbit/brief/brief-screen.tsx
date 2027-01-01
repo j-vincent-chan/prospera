@@ -19,6 +19,7 @@ import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
 import { CADENCE_WORD, type BriefAction, type BriefPlan, type BriefRow } from "@/lib/orbit/brief/model";
 import { ORBIT_LABELS, opportunityHref, personHref } from "@/lib/orbit/paths";
 import { cn } from "@/lib/utils/cn";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 const GROUPS: Array<{ action: BriefAction; title: string; note: string }> = [
   { action: "send", title: "Would be sent on the next run", note: "Approved, due, and nothing stops it." },
@@ -118,8 +119,9 @@ export function BriefScreen({ plan, community }: { plan: BriefPlan; community: s
     <div className="mx-auto w-full max-w-[1380px]">
       <p className={cn(overline, "m-0 text-orbit-blue")}>The brief · a dry run</p>
       <h1 className="mb-0 mt-2 font-orbit-serif text-[clamp(32px,4.4vw,54px)] font-[520] leading-[1.04] tracking-[-0.03em] text-orbit-ink">Who would get what, and why.</h1>
-      <p className="mb-0 mt-4 max-w-[760px] text-[16px] leading-relaxed text-orbit-text">
-        The brief is one email to an investigator with up to three opportunities: what this office sent them and they have not answered, then what Prospera found. This page only works it out. Nothing here sends an email.
+      <p className="mb-0 mt-4 flex max-w-[760px] items-center gap-2 text-[16px] leading-relaxed text-orbit-text">
+        The brief is one email to an investigator with up to three opportunities. This page only works it out. Nothing here sends an email.
+        <HelpMark about="What goes in one">What this office sent them and they have not answered, then what Prospera found.</HelpMark>
       </p>
 
       {!plan.available ? (

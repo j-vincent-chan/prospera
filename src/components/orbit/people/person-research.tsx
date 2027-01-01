@@ -13,6 +13,7 @@ import type { PapersView } from "@/lib/orbit/people/papers";
 import type { ResearchOverview, ResearchView } from "@/lib/orbit/people/research";
 import { shortDate } from "@/lib/orbit/dates";
 import { cn } from "@/lib/utils/cn";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 const cap = (s: string): string => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
 
@@ -101,8 +102,9 @@ function Overview({ overview, name }: { overview: ResearchOverview; /** Null on 
         Research overview
       </h2>
       <p className="max-w-[76ch] font-orbit-serif text-[clamp(17px,1.45vw,20px)] leading-[1.5] tracking-[-0.005em] text-orbit-ink [text-wrap:pretty]">{overview.text}</p>
-      <p data-overview-from title={wrote} className={small}>
+      <p data-overview-from className={cn(small, "flex items-center gap-2")}>
         {from}
+        <HelpMark about="Who wrote this, and when">{wrote}</HelpMark>
       </p>
     </section>
   );

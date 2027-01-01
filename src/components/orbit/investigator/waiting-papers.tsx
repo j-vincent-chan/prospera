@@ -7,6 +7,7 @@ import { button } from "@/components/orbit/opportunity/styles";
 import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
 import type { WaitingAnswer, WaitingList } from "@/lib/orbit/investigator/waiting";
 import { cn } from "@/lib/utils/cn";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 /**
  * "Is this yours?" on My research: papers under the person's name that
@@ -40,9 +41,12 @@ export function WaitingPapers({ token, list, office, fromAtlas = false, classNam
       </h2>
       {list.rows.length ? (
         <>
-          <p className="mb-0 mt-1.5 max-w-[760px] text-[14.5px] leading-normal text-orbit-text">
-            These papers carry your name, and nothing else confirms they are yours. They are not counted until you say. {office} can see your answer.
-            {fromAtlas ? " The record on this page is kept by Atlas, so your answer does not change it." : ""}
+          <p className="mb-0 mt-1.5 flex max-w-[760px] items-center gap-2 text-[14.5px] leading-normal text-orbit-text">
+            <span>They are not counted until you say. {office} can see your answer.</span>
+            <HelpMark about="Why we are asking">
+              These papers carry your name, and nothing else confirms they are yours.
+              {fromAtlas ? " The record on this page is kept by Atlas, so your answer does not change it." : ""}
+            </HelpMark>
           </p>
           <ul className="m-0 mt-3 list-none border-t border-orbit-rule p-0">
             {list.rows.map((p) => (

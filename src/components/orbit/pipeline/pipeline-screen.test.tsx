@@ -117,7 +117,9 @@ describe("by stage, as the server renders it", () => {
 
   it("lists parked matches apart, and says they are not outcomes", () => {
     const markup = html(<PipelineScreen page={pageOf("stage", true)} />);
-    expect(words(markup)).toContain("Set down for now. A parked match is not counted as an outcome.");
+    // "Set down for now." is on the screen; how it counts is behind the "?".
+    expect(words(markup)).toContain("Set down for now.");
+    expect(words(markup)).toContain("A parked match is not counted as an outcome.");
     const outcome = markup.slice(markup.indexOf('data-stage="outcome"'), markup.indexOf("<details"));
     expect(outcome).not.toContain("Sana Ellis");
   });
