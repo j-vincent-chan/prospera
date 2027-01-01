@@ -5,7 +5,7 @@ import { useId, useMemo, useState, type CSSProperties, type ReactNode } from "re
 import { useMeKey } from "@/components/orbit/investigator/me-key";
 import { button, fold, foldSummary, overline } from "@/components/orbit/opportunity/styles";
 import { countOf } from "@/lib/orbit/dates";
-import { firstToStart, LABEL_SHARE, LANE_NOTE, LANE_WORD, layoutTime, SPAN_WORD, TIME_LANES, type Placed, type TimeFunding, type TimeItem, type TimeLane, type TimeOpen, type TimeSpan } from "@/lib/orbit/investigator/time-layout";
+import { firstToStart, LABEL_SHARE, LANE_NOTE, LANE_WORD, layoutTime, MARK_SHARE, SPAN_WORD, TIME_LANES, type Placed, type TimeFunding, type TimeItem, type TimeLane, type TimeOpen, type TimeSpan } from "@/lib/orbit/investigator/time-layout";
 import { investigatorPath } from "@/lib/orbit/links/paths";
 import { cn } from "@/lib/utils/cn";
 
@@ -25,11 +25,15 @@ import { cn } from "@/lib/utils/cn";
  */
 const ROW = 60;
 const GRANT = 32;
+/** A general date's row: a mark and the award types beside it. */
+const MARK = 34;
 const pct = (x: number): string => `${(x * 100).toFixed(3)}%`;
 const LOOK: Record<TimeLane, { bar: string; end: string; dot: string }> = {
   waiting: { bar: "bg-orbit-blue", end: "bg-orbit-blue", dot: "bg-orbit-blue" },
   found: { bar: "bg-orbit-blue/45", end: "bg-orbit-blue/80", dot: "bg-orbit-blue/45" },
   pursuing: { bar: "bg-orbit-mint/70", end: "bg-orbit-mint", dot: "bg-orbit-mint" },
+  // Gold as the office's pages mark them, and hollow so that it is not taken for a grant.
+  general: { bar: "bg-orbit-gold", end: "bg-orbit-gold", dot: "border border-orbit-gold" },
   funding: { bar: "bg-orbit-gold/60", end: "bg-orbit-gold", dot: "bg-orbit-gold" },
 };
 const chip = "inline-flex min-h-[40px] items-center gap-2 rounded-[7px] border px-3 text-[14px]";
@@ -46,6 +50,19 @@ function Bar({ p, top, on, onPick }: { p: Placed; top: number; on: boolean; onPi
           <span className="flex-none whitespace-pre text-orbit-text">, {item.sub}</span>
         </span>
       </button>
+    );
+  }
+  if (item.kind === "general") {
+    // Near the window's end the words stand before the mark, so that they are not cut off.
+    const before = p.label < p.from;
+    return (
+      <>
+        <span aria-hidden="true" data-general-mark className="absolute w-[2px] bg-orbit-gold" style={{ top: top + 6, height: MARK - 12, left: `calc(${pct(p.from)} - 1px)` }} />
+        <button type="button" data-time-item={item.id} aria-pressed={on} onClick={onPick} title={`${item.title}. ${item.sub}`} className={cn("group absolute flex items-center gap-2 px-2.5", before ? "justify-end text-right" : "text-left")} style={{ top, height: MARK, left: pct(p.label), width: pct(MARK_SHARE) }}>
+          <span className={cn("truncate font-orbit-mono text-[12.5px] font-medium text-orbit-gold group-hover:underline group-hover:underline-offset-4", on && "underline underline-offset-4")}>{item.mark ?? item.title}</span>
+          <span className="sr-only">. {item.sub}</span>
+        </button>
+      </>
     );
   }
   const look = LOOK[item.lane];
@@ -71,10 +88,12 @@ export function MeTimeChart({ time, funding, fix = false, weeks = null }: { time
   const items = useMemo(() => [...time.items, ...(funding?.items ?? [])], [time.items, funding]);
   const away = useMemo(() => (time.weeks ?? []).filter((w) => w.away).map((w) => w.on), [time.weeks]);
   const layout = useMemo(() => layoutTime(items, time.today, span, away), [items, time.today, span, away]);
-  const shown = TIME_LANES.filter((l) => !only || l === only);
+  // The lane of NIH's general dates is there only where there is one to mark: without any, it would be an empty row on everyone's chart.
+  const lanes = useMemo(() => TIME_LANES.filter((l) => l !== "general" || items.some((i) => i.kind === "general")), [items]);
+  const shown = lanes.filter((l) => !only || l === only);
   const drawn = shown.flatMap((l) => layout.lanes[l].placed.map((p) => p.item));
   const chosen = drawn.find((i) => i.id === picked) ?? drawn.find((i) => i.id === firstToStart(drawn)) ?? null;
-  const total = TIME_LANES.reduce((n, l) => n + layout.lanes[l].placed.length, 0);
+  const total = lanes.reduce((n, l) => n + layout.lanes[l].placed.length, 0);
   const later = layout.later.filter((i) => !only || i.lane === only).length;
   const undated = time.undated.filter((i) => !only || i.lane === only).length;
   const rest = [later ? `${countOf(later, "more")} ${later === 1 ? "starts" : "start"} after these ${SPAN_WORD[span]}.` : null, undated ? `${countOf(undated, "opportunity", "opportunities")} ${undated === 1 ? "has" : "have"} no date to draw.` : null].filter(Boolean).join(" ");
@@ -97,7 +116,7 @@ export function MeTimeChart({ time, funding, fix = false, weeks = null }: { time
           <button type="button" aria-pressed={!only} onClick={() => setOnly(null)} className={cn(chip, !only ? "border-orbit-line bg-orbit-raised text-orbit-ink" : "border-transparent text-orbit-text hover:text-orbit-ink")}>
             Everything <span className="font-orbit-mono text-[11.5px] text-orbit-muted">{total}</span>
           </button>
-          {TIME_LANES.map((l) => (
+          {lanes.map((l) => (
             <button key={l} type="button" aria-pressed={only === l} onClick={() => setOnly(only === l ? null : l)} className={cn(chip, only === l ? "border-orbit-line bg-orbit-raised text-orbit-ink" : "border-transparent text-orbit-text hover:text-orbit-ink")}>
               <span aria-hidden="true" className={cn("size-[9px] rounded-[2px]", LOOK[l].dot)} />
               {LANE_WORD[l]} <span className="font-orbit-mono text-[11.5px] text-orbit-muted">{l === "funding" && !funding ? "–" : layout.lanes[l].placed.length}</span>
@@ -124,7 +143,8 @@ export function MeTimeChart({ time, funding, fix = false, weeks = null }: { time
           const note = l === "funding" ? (funding?.note ?? null) : null;
           const grants = lane.placed.filter((p) => isGrant(p.item)).length;
           const dated = lane.rows - grants;
-          const noteTop = dated * ROW + grants * GRANT;
+          const rowHeight = l === "general" ? MARK : ROW;
+          const noteTop = dated * rowHeight + grants * GRANT;
           return (
             <div key={l} role="group" aria-label={LANE_WORD[l]} data-lane={l} className="grid grid-cols-[150px_minmax(0,1fr)] border-t border-orbit-rule">
               <div className="flex flex-col gap-0.5 py-3 pr-3">
@@ -138,7 +158,7 @@ export function MeTimeChart({ time, funding, fix = false, weeks = null }: { time
                 ))}
                 <span aria-hidden="true" data-today className="absolute -inset-y-1.5 w-px bg-orbit-ink/70" style={lines} />
                 {lane.placed.map((p) => (
-                  <Bar key={p.item.id} p={p} top={isGrant(p.item) ? dated * ROW + (p.row - dated) * GRANT : p.row * ROW} on={chosen?.id === p.item.id} onPick={() => setPicked(p.item.id)} />
+                  <Bar key={p.item.id} p={p} top={isGrant(p.item) ? dated * ROW + (p.row - dated) * GRANT : p.row * rowHeight} on={chosen?.id === p.item.id} onPick={() => setPicked(p.item.id)} />
                 ))}
                 {waiting || note || !lane.placed.length ? (
                   <p role={waiting ? "status" : undefined} className="absolute right-0 pl-2.5 pt-2 text-[13.5px] text-orbit-muted" style={{ top: waiting ? 6 : noteTop, ...lines }}>
@@ -149,20 +169,20 @@ export function MeTimeChart({ time, funding, fix = false, weeks = null }: { time
             </div>
           );
         })}
-        <p className="border-t border-orbit-rule pt-2.5 text-[13px] text-orbit-muted">Each bar runs from the day to start writing to the day it is due. What an application usually takes is an estimate. {away.length ? "Striped weeks are the ones you are away. " : ""}{rest}</p>
+        <p className="border-t border-orbit-rule pt-2.5 text-[13px] text-orbit-muted">Each bar runs from the day to start writing to the day it is due. What an application usually takes is an estimate. {layout.lanes.general.placed.length ? "A gold mark is a date for one of NIH’s general announcements, which are open to any field. " : ""}{away.length ? "Striped weeks are the ones you are away. " : ""}{rest}</p>
         {chosen ? (
           <div aria-live="polite" data-time-chosen={chosen.id} className="mt-3 flex flex-wrap items-center gap-x-7 gap-y-3 rounded-[10px] bg-orbit-raised px-6 py-4">
             <div className="flex min-w-0 flex-[1_1_360px] flex-col gap-0.5">
               <p className="text-[15px] font-semibold text-orbit-ink">{chosen.title}</p>
               <p className="text-[14px] text-orbit-text">
-                {isGrant(chosen) ? null : `${chosen.sub.split(" · ")[0]}. `}
+                {isGrant(chosen) || chosen.kind === "general" ? null : `${chosen.sub.split(" · ")[0]}. `}
                 {chosen.said}
               </p>
             </div>
             <p className={cn("font-orbit-serif text-[26px] font-[450] leading-tight tracking-[-0.015em]", chosen.short && !isGrant(chosen) ? "text-orbit-amber" : "text-orbit-ink")}>{chosen.head}</p>
             {chosen.href ? (
               <Link href={chosen.href} prefetch={false} className={button}>
-                Open it<span className="sr-only">: {chosen.title}</span>
+                {chosen.kind === "general" ? "See the list" : "Open it"}<span className="sr-only">: {chosen.title}</span>
               </Link>
             ) : null}
           </div>
@@ -177,7 +197,7 @@ export function MeTimeChart({ time, funding, fix = false, weeks = null }: { time
           Read these dates as a list
         </summary>
         <div className="grid gap-x-10 gap-y-6 pb-4 pt-1 min-[901px]:grid-cols-2">
-          {TIME_LANES.map((l) => {
+          {lanes.map((l) => {
             const dated = items.filter((i) => i.lane === l).sort((a, b) => Number(isGrant(a)) - Number(isGrant(b)) || (a.due ?? "9999").localeCompare(b.due ?? "9999"));
             const none = time.undated.filter((i) => i.lane === l);
             const note = l === "funding" ? (funding ? funding.note : "Reading your grants…") : null;

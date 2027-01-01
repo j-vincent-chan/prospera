@@ -8,7 +8,7 @@ import { act, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { MeTimeChart } from "@/components/orbit/investigator/me-time-chart";
-import { fixtureGrants, fixtureInvestigatorFacts } from "@/lib/orbit/fixtures/investigator";
+import { fixtureGeneralTime, fixtureGrants, fixtureInvestigatorFacts } from "@/lib/orbit/fixtures/investigator";
 import { buildMeFunding, buildMeTime } from "@/lib/orbit/investigator/time";
 import { buildMeToday } from "@/lib/orbit/investigator/today";
 import type { InvestigatorFacts } from "@/lib/orbit/investigator/model";
@@ -89,3 +89,53 @@ describe("the chart", () => {
     expect(with_.querySelector('[data-time-list="funding"]')!.textContent).toContain("Prospera does not hold your grants yet");
   });
 });
+
+describe("NIH's general dates on the chart", () => {
+  const withGeneral = () => {
+    const time = timeOf(facts);
+    return { ...time, items: [...time.items, ...fixtureGeneralTime(facts.today, "me")] };
+  };
+
+  it("have a lane of their own, a mark for each day, and are never what the chart opens on", async () => {
+    const host = await mount(<MeTimeChart time={withGeneral()} funding={await funding()} />);
+    const lane = host.querySelector('[data-lane="general"]')!;
+    expect(lane.textContent).toContain("NIH general dates");
+    expect(lane.textContent).toContain("Open to any field");
+    expect(lane.querySelectorAll("[data-general-mark]")).toHaveLength(3);
+    expect(Array.from(lane.querySelectorAll("[data-time-item]")).map((b) => b.textContent)).toEqual(["R01. Due Feb 5", "P01. Due Feb 12", "R21 · R03. Due Feb 16"]);
+    expect(host.querySelector("[data-time-chosen]")!.textContent).toContain("Start by December 30");
+    expect(host.textContent).toContain("A gold mark is a date for one of NIH’s general announcements");
+  });
+
+  it("a chosen mark says what it is and its day, and leads to the list of them", async () => {
+    const host = await mount(<MeTimeChart time={withGeneral()} funding={await funding()} />);
+    await press(host.querySelector('[data-time-item="general:2027-02-16:due"]'));
+    const chosen = host.querySelector("[data-time-chosen]")!;
+    expect(chosen.textContent).toContain("NIH’s general announcements for the R21 and R03");
+    expect(chosen.textContent).toContain("Prospera matches it to nobody’s record");
+    expect(chosen.textContent).toContain("Due February 16");
+    expect(chosen.textContent).not.toMatch(/working day|Start by/);
+    const link = chosen.querySelector("a")!;
+    expect(link.textContent).toContain("See the list");
+    expect(link.getAttribute("href")).toBe("/orbit/me/opportunities?view=all&list=general");
+  });
+
+  it("can be shown alone, and are in the list of dates in words", async () => {
+    const host = await mount(<MeTimeChart time={withGeneral()} funding={await funding()} />);
+    await press(button(host, "NIH general dates"));
+    expect(host.querySelectorAll("[data-lane]")).toHaveLength(1);
+    expect(bars(host)).toHaveLength(3);
+    const list = host.querySelector('[data-time-list="general"]')!.textContent!;
+    expect(list).toContain("NIH’s general announcement for the R01");
+    expect(list).toContain("Due Feb 5. Open to any field");
+  });
+
+  it("with none to mark there is no lane for them, nor a word about them", async () => {
+    const host = await mount(<MeTimeChart time={timeOf(facts)} funding={await funding()} />);
+    expect(host.querySelector('[data-lane="general"]')).toBeNull();
+    expect(host.querySelector('[data-time-list="general"]')).toBeNull();
+    expect(button(host, "NIH general dates")).toBeUndefined();
+    expect(host.textContent).not.toContain("gold mark");
+  });
+});
+

@@ -8,6 +8,8 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { generalDates, generalNotices, type GeneralDates } from "@/lib/orbit/investigator/general";
+import { buildGeneralTime } from "@/lib/orbit/investigator/general-time";
+import type { TimeItem } from "@/lib/orbit/investigator/time-layout";
 import { noticeUrlsOf } from "@/lib/orbit/investigator/notice-urls";
 import type { SavedNotice } from "@/lib/orbit/investigator/opportunities";
 import { getCatalogIndex } from "@/lib/orbit/opportunities/cached-catalog";
@@ -31,5 +33,15 @@ export async function loadGeneralDates(today: string): Promise<GeneralDates | nu
     return generalDates(index.entries.map((e) => e.notice), today);
   } catch {
     return null;
+  }
+}
+
+/** Their dates as marks on the chart of a person's time (`general-time.ts`). Reads the catalog and nothing else; none where it could not be read. */
+export async function loadGeneralTime(today: string, token: string): Promise<TimeItem[]> {
+  try {
+    const index = await getCatalogIndex("current", today);
+    return buildGeneralTime(index.entries.map((e) => e.notice), today, token);
+  } catch {
+    return [];
   }
 }

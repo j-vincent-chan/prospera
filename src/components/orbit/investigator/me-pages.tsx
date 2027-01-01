@@ -19,10 +19,10 @@ import { loadOwnConnections } from "@/lib/orbit/connections/load";
 import type { PersonPhoto } from "@/lib/orbit/photos";
 import { loadPagePhotos, loadPhotos } from "@/lib/orbit/photos-load";
 import type { RoutingRule } from "@/lib/funding-opportunities/receipt-cycles";
-import { fixtureGrants, fixtureInvestigatorFacts, fixtureMeRecord, fixtureNoticeDetail, fixturePlan, fixturePlanned, fixturePursuitFacts, fixtureResearchFacts, fixtureGeneral, fixtureGeneralDates, fixtureSaved } from "@/lib/orbit/fixtures/investigator";
+import { fixtureGrants, fixtureInvestigatorFacts, fixtureMeRecord, fixtureNoticeDetail, fixturePlan, fixturePlanned, fixturePursuitFacts, fixtureResearchFacts, fixtureGeneral, fixtureGeneralDates, fixtureGeneralTime, fixtureSaved } from "@/lib/orbit/fixtures/investigator";
 import { fixtureRecordFacts } from "@/lib/orbit/fixtures/record";
 import { FIXTURE_ME, fixtureTalk, fixtureTalkKnown } from "@/lib/orbit/fixtures/talk";
-import { loadGeneralDates, loadGeneralNotices } from "@/lib/orbit/investigator/general-load";
+import { loadGeneralDates, loadGeneralNotices, loadGeneralTime } from "@/lib/orbit/investigator/general-load";
 import { loadInvestigatorFacts, loadSavedNotices } from "@/lib/orbit/investigator/load";
 import { buildMePursuits } from "@/lib/orbit/investigator/me-pursuits";
 import { buildMeRecord, type MeRecord } from "@/lib/orbit/investigator/me-record";
@@ -187,7 +187,9 @@ export async function mePage(visit: MeVisit, parts: readonly string[], searchPar
   const o = typeof searchParams?.o === "string" ? searchParams.o : null;
   if (o && facts.cards.some((c) => c.opportunityId === o)) redirect(opportunityPath(token, o, chosen));
   const today = { ...buildMeToday(facts, calendar), ...(plan.state === "unread" ? { unread: true } : {}) };
-  const time = buildMeTime(facts, today, calendar, plan, token);
+  const own = buildMeTime(facts, today, calendar, plan, token);
+  // NIH's general dates are marked on the same chart, in a lane of their own (owner's request, 2026-12-31). The same for everyone.
+  const time = { ...own, items: [...own.items, ...(opened ? await loadGeneralTime(context.today, token) : fixtureGeneralTime(context.today, token))] };
   // Read once the list is ready, and streamed in after it.
   const grants = opened ? loadMeGrants(opened.admin, opened.link, context.today) : fixtureGrants(searchParams?.grants, changes);
   const chart = (
