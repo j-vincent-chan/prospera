@@ -229,7 +229,7 @@ export function OverviewTimeline({ career, papers, lit, order, picked, onPick, l
               </p>
             ) : !drawn.grants.rows ? (
               <p className={gapNote}>
-                <span>{state.grants === "none" ? `None on record. NIH RePORTER${was}.` : "No grant on your record has a date, so none is drawn. They are listed in Grants."}</span>
+                <span>{state.grants === "none" ? `None on record. NIH RePORTER${was}.` : "No grant on your record has a date, so none is drawn. They are listed in Funding."}</span>
               </p>
             ) : null}
           </div>
@@ -246,7 +246,7 @@ export function OverviewTimeline({ career, papers, lit, order, picked, onPick, l
               </p>
             ) : !drawn.studies.rows ? (
               <p className={gapNote}>
-                <span>{state.studies === "none" ? `None on record. ClinicalTrials.gov${was}.` : "No study on your record has a date, so none is drawn. They are listed in Trials."}</span>
+                <span>{state.studies === "none" ? `None on record. ClinicalTrials.gov${was}.` : "No study on your record has a date, so none is drawn. They are listed in Research."}</span>
               </p>
             ) : null}
           </div>
@@ -297,7 +297,7 @@ export function OverviewTimeline({ career, papers, lit, order, picked, onPick, l
       ) : null}
       {drawn.grants.more || drawn.studies.more ? (
         <p data-career-more className="mt-2 text-[13px] text-orbit-muted">
-          {[drawn.grants.more ? `${drawn.grants.more} more ${drawn.grants.more === 1 ? "grant is" : "grants are"} listed in Grants` : null, drawn.studies.more ? `${drawn.studies.more} more ${drawn.studies.more === 1 ? "study is" : "studies are"} listed in Trials` : null].filter(Boolean).join(", and ")}
+          {[drawn.grants.more ? `${drawn.grants.more} more ${drawn.grants.more === 1 ? "grant is" : "grants are"} listed in Funding` : null, drawn.studies.more ? `${drawn.studies.more} more ${drawn.studies.more === 1 ? "study is" : "studies are"} listed in Research` : null].filter(Boolean).join(", and ")}
           . There was no room to draw {drawn.grants.more + drawn.studies.more === 1 ? "it" : "them"} here.
         </p>
       ) : null}

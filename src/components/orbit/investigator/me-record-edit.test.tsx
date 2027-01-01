@@ -1,8 +1,8 @@
 /**
  * @vitest-environment jsdom
  *
- * Correcting your own record where it is listed: the grants under Grants,
- * the studies under Trials and the papers under Research. What a
+ * Correcting your own record where it is listed: the grants under Funding,
+ * and the studies and the papers under Research. What a
  * form says before anything is saved, what it sends when something is, and
  * undoing a change beside its row. Everyone here is invented.
  */
@@ -92,7 +92,7 @@ const AWARD = '[data-award="fixture-award-maya"]';
 const UNDER = '[data-edit-under="fixture-award-maya"]';
 const UNDO_ID = "11111111-1111-4111-8111-111111111111";
 
-describe("Grants", () => {
+describe("Funding", () => {
   it("has Fix beside each grant, with nothing open, and says what Opportunities shows from them", async () => {
     const host = await open("grants");
     expect(host.querySelectorAll("[data-award]")).toHaveLength(2);
@@ -147,7 +147,7 @@ describe("fixing a record beside its row", () => {
     await type(form.querySelector('input[type="date"]'), "2028-08-31");
     await submit(form);
     expect(server.saved).toEqual([{ token: "me", kind: "grant", key: "fixture-award-maya", field: "end_date", value: "2028-08-31", note: null }]);
-    expect(server.toasts[0]!.message).toBe("Saved. Opportunities and your Grants page use it now.");
+    expect(server.toasts[0]!.message).toBe("Saved. Opportunities and your Funding page use it now.");
     expect(server.refreshed).toBe(refreshed + 1);
     expect(host.querySelector("[data-record-fix]")).toBeNull();
     await act(async () => new Promise((done) => setTimeout(done, 5)));
@@ -194,9 +194,9 @@ describe("fixing a record beside its row", () => {
   });
 });
 
-describe("Trials", () => {
+describe("Clinical trials, on Research", () => {
   it("has Fix beside each study, and asks for a missing one by what identifies it", async () => {
-    const host = await open("trials");
+    const host = await openResearch();
     expect(host.querySelectorAll("[data-trial] [data-fix]")).toHaveLength(host.querySelectorAll("[data-trial]").length);
     expect(host.querySelector("[data-award]")).toBeNull();
     expect(host.querySelector("[data-record-funding]")).toBeNull();
@@ -209,10 +209,13 @@ describe("Trials", () => {
   });
 
   it("lists what was asked for here, and not the changes to grants or papers", async () => {
-    const host = await open("trials", { changes: "1" });
-    const changes = Array.from(host.querySelectorAll("[data-record-change]"));
+    const host = await openResearch({ changes: "1" });
+    const changes = Array.from(host.querySelectorAll('[data-record-edit="trial"] [data-record-change]'));
     expect(changes).toHaveLength(1);
     expect(changes[0]!.textContent).toContain("NCT00000099");
+    // Papers and studies are corrected on the same page, and what a change does is said once, at its end.
+    expect(host.querySelectorAll("[data-record-steps]")).toHaveLength(1);
+    expect(host.querySelector('[data-record-edit="trial"] [data-record-steps]')).not.toBeNull();
   });
 });
 

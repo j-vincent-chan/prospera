@@ -232,7 +232,7 @@ export function MeOverviewScreen({ token, page, record, fix, photo, ring, start 
     } else if (lead.action.do === "ask") toQuestion();
   };
 
-  const fixWhere: Array<[string, string]> = [["Research", investigatorPath(token, "research")], ["Grants", investigatorPath(token, "grants")], ["Trials", investigatorPath(token, "trials")]];
+  const fixWhere: Array<[string, string]> = [["Research", investigatorPath(token, "research")], ["Funding", investigatorPath(token, "grants")]];
   const funding = overview.funding;
   const change = overview.change;
 
@@ -473,7 +473,7 @@ export function MeOverviewScreen({ token, page, record, fix, photo, ring, start 
                   Read the evidence&nbsp;<span aria-hidden="true">→</span>
                 </Link>
               ) : null}
-              <p className={cn(fine, "mt-2.5")}>The complete lists are in Research, Grants and Trials.</p>
+              <p className={cn(fine, "mt-2.5")}>The complete lists are in Research and Funding.</p>
             </aside>
           </div>
         ) : (
@@ -523,7 +523,7 @@ export function MeOverviewScreen({ token, page, record, fix, photo, ring, start 
           <Link href={funding.open.href} prefetch={false} data-fk="open-grant" className={cn(textLink, "mt-2")}>
             {funding.open.label}&nbsp;<span aria-hidden="true">→</span>
           </Link>
-          <p className={fine}>Renewal timing and the full funding picture are in Grants.</p>
+          <p className={fine}>Renewal timing and the full funding picture are in Funding.</p>
         </section>
 
         <div className={col}>

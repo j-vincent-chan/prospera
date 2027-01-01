@@ -31,7 +31,7 @@ export const linkPath = (token: string): string => (token === OWN_ACCOUNT ? OWN_
  * address opens on Overview (owner's request, 2026-12-30), so Opportunities
  * has an address of its own, the one its single opportunities sit under.
  */
-export type InvestigatorNavKey = "for-you" | "overview" | "research" | "grants" | "trials" | "collaborators";
+export type InvestigatorNavKey = "for-you" | "overview" | "research" | "grants" | "collaborators";
 /** Pure. Overview where no page is named: it is where the pages open. */
 export const investigatorPath = (token: string, page: InvestigatorNavKey = "overview"): string => `${linkPath(token)}/${page === "for-you" ? "opportunities" : page}`;
 

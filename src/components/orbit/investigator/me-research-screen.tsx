@@ -19,7 +19,7 @@ import type { PersonConnections } from "@/lib/orbit/connections/load";
 import type { MeRecord } from "@/lib/orbit/investigator/me-record";
 import { awardAnchor } from "@/lib/orbit/investigator/me-overview";
 import type { MeResearch } from "@/lib/orbit/investigator/me-research";
-import { ME_TABS, type MeTab } from "@/lib/orbit/investigator/me-tabs";
+import { ME_TABS, TRIALS_ANCHOR, type MeTab } from "@/lib/orbit/investigator/me-tabs";
 import { isViewAs } from "@/lib/orbit/links/paths";
 import type { PersonPhoto } from "@/lib/orbit/photos";
 import { cn } from "@/lib/utils/cn";
@@ -27,7 +27,7 @@ import { cn } from "@/lib/utils/cn";
 /**
  * My research in the Investigator view: the person's own record, laid out
  * as the office's profile of them is (owner's request, 2026-12-30). Four
- * sections: Overview, Research, Funding and trials, and Connections. The
+ * sections: Overview, Research (papers and clinical trials), Funding, and Collaborators. The
  * profile's fifth, Opportunities, is their own Opportunities page.
  *
  * The server decides every count and word about the record
@@ -48,7 +48,7 @@ const NO_START: OverviewStart = { against: null, rec: null };
 
 /**
  * `record` is true where a person can correct their record here (`record/on.ts`); the line about a wrong record then says where.
- * `editing` is what the open section's records are corrected from: their papers under Research, grants under Grants, studies under Trials. Null on the other sections, and where correcting is not on.
+ * `editing` is what the open section's records are corrected from: their papers and studies under Research, grants under Funding. Null on the other sections, and where correcting is not on.
  * `connections` is what the map is drawn from: undefined until the page is asked for with that section open, and null where it could not be read.
  * `photo` is the person's picture beside their name: null where they have none, and the drawing of their themes stands in. On Overview it is theirs to change.
  * Overview with a record is a screen of its own (`me-overview.tsx`).
@@ -58,6 +58,8 @@ export function MeResearchScreen({ token, page, record = false, tab = "overview"
   const after = () => router.refresh();
   const r = page.record;
   const word = TAB_WORD.get(tab) ?? "Overview";
+
+  const studies = r?.funding.trials.rows?.length ?? 0;
 
   const ring = useMemo(() => (r ? glyph(r.fingerprint) : null), [r]);
   const own = (
@@ -109,31 +111,40 @@ export function MeResearchScreen({ token, page, record = false, tab = "overview"
 
       <div id="me-panel" data-tab={tab} className="mt-4 border-t border-orbit-rule pt-[clamp(20px,3vw,36px)]">
         {tab === "research" ? (
-          <Suspense
-            fallback={
-              <p role="status" className={body}>
-                Drawing your themes…
+          <div className="flex flex-col gap-[clamp(40px,5vw,64px)]">
+            {/* The papers can run long, so someone with a study is shown the way past them. */}
+            {studies ? (
+              <p data-jump className="-mt-3 mb-[-28px] text-[15px]">
+                <a href={`#${TRIALS_ANCHOR}`} className="inline-flex min-h-[44px] items-center text-orbit-ink underline decoration-orbit-muted underline-offset-4 hover:decoration-orbit-ink">
+                  {studies === 1 ? "Your clinical trial is below your papers" : `Your ${studies} clinical trials are below your papers`}&nbsp;<span aria-hidden="true">↓</span>
+                </a>
               </p>
-            }
-          >
-            <RecordEditor token={token} page={editing} kind="paper">
-              {(edit, below) => (
-                <div className="flex flex-col gap-6">
-                  <Research research={{ research: r.themes, fingerprint: r.fingerprint }} papers={r.papers} firstName="You" own={PAPER_WORDS} edit={edit} />
-                  {below}
-                </div>
-              )}
+            ) : null}
+            <Suspense
+              fallback={
+                <p role="status" className={body}>
+                  Drawing your themes…
+                </p>
+              }
+            >
+              <RecordEditor token={token} page={editing} kind="paper" steps={false}>
+                {(edit, below) => (
+                  <div className="flex flex-col gap-6">
+                    <Research research={{ research: r.themes, fingerprint: r.fingerprint }} papers={r.papers} firstName="You" own={PAPER_WORDS} edit={edit} />
+                    {below}
+                  </div>
+                )}
+              </RecordEditor>
+            </Suspense>
+            {/* On the same page since 2027-01-01 (owner's request): few people have a study. The one account of what a change does ends the page. */}
+            <RecordEditor token={token} page={editing} kind="trial">
+              {(edit, below) => <PersonFunding funding={r.funding} firstName="You" you show="trials" edit={{ trials: edit }} after={{ trials: below }} />}
             </RecordEditor>
-          </Suspense>
+          </div>
         ) : null}
         {tab === "grants" ? (
           <RecordEditor token={token} page={editing} kind="grant">
             {(edit, below) => <PersonFunding funding={r.funding} firstName="You" you show="grants" edit={{ awards: edit }} after={{ awards: below }} anchor={awardAnchor} />}
-          </RecordEditor>
-        ) : null}
-        {tab === "trials" ? (
-          <RecordEditor token={token} page={editing} kind="trial">
-            {(edit, below) => <PersonFunding funding={r.funding} firstName="You" you show="trials" edit={{ trials: edit }} after={{ trials: below }} />}
           </RecordEditor>
         ) : null}
         {tab === "collaborators" ? <OwnConnections token={token} fingerprint={r.fingerprint} map={connections} coAuthors={coAuthors} papers={r.papers.rows} /> : null}

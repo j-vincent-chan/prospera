@@ -158,9 +158,9 @@ describe("the frame", () => {
   it("has the pages, the way back and what is private, and no My record", async () => {
     const { host } = await mount(<MeTodayScreen token={OWN_ACCOUNT} page={built()} />);
     const nav = host.querySelector('nav[aria-label="Primary"]')!;
-    expect(Array.from(nav.querySelectorAll("a")).map((a) => [a.textContent, a.getAttribute("href"), a.getAttribute("aria-current")])).toEqual([["Overview", "/orbit/me/overview", null], ["Research", "/orbit/me/research", null], ["Grants", "/orbit/me/grants", null], ["Trials", "/orbit/me/trials", null], ["Collaborators", "/orbit/me/collaborators", null], ["Opportunities", "/orbit/me/opportunities", "page"]]);
-    // The phone bar has the same six, three under a shorter word that is still read out in full.
-    expect(Array.from(host.querySelectorAll('nav[aria-label="Primary, phone"] a')).map((a) => [a.textContent, a.getAttribute("aria-label")])).toEqual([["Overview", null], ["Research", null], ["Grants", null], ["Trials", null], ["People", "Collaborators"], ["Opportunities", null]]);
+    expect(Array.from(nav.querySelectorAll("a")).map((a) => [a.textContent, a.getAttribute("href"), a.getAttribute("aria-current")])).toEqual([["Overview", "/orbit/me/overview", null], ["Opportunities", "/orbit/me/opportunities", "page"], ["Research", "/orbit/me/research", null], ["Funding", "/orbit/me/grants", null], ["Collaborators", "/orbit/me/collaborators", null]]);
+    // The phone bar has the same five, one under a shorter word that is still read out in full.
+    expect(Array.from(host.querySelectorAll('nav[aria-label="Primary, phone"] a')).map((a) => [a.textContent, a.getAttribute("aria-label")])).toEqual([["Overview", null], ["Opportunities", null], ["Research", null], ["Funding", null], ["People", "Collaborators"]]);
     // One page, three lists, each an address of its own.
     expect(Array.from(host.querySelectorAll("[data-views] a")).map((a) => [a.textContent, a.getAttribute("href"), a.getAttribute("aria-current")])).toEqual([["Needs you", "/orbit/me/opportunities", "page"], ["All opportunities", "/orbit/me/opportunities?view=all", null], ["Pursuing", "/orbit/me/opportunities?view=pursuing", null]]);
     await press(button(host, "More"));
@@ -171,10 +171,10 @@ describe("the frame", () => {
     expect(host.textContent).not.toContain("My record");
   });
 
-  it("marks Grants while its page is open, and says who sees a correction where one can be made", async () => {
+  it("marks Funding while its page is open, and says who sees a correction where one can be made", async () => {
     server.path = "/orbit/me/grants";
     const { host } = await mount(<p>page</p>, true);
-    expect(host.querySelector('nav[aria-label="Primary"] a[aria-current="page"]')!.textContent).toBe("Grants");
+    expect(host.querySelector('nav[aria-label="Primary"] a[aria-current="page"]')!.textContent).toBe("Funding");
     // A correction goes to the Atlas team as well, and the panel has to say so.
     await press(button(host.querySelector("footer")!, "Who sees what"));
     expect(document.querySelector('[role="dialog"]')!.textContent).toContain("Your office and the Atlas team");

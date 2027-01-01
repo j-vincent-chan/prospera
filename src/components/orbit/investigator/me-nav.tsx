@@ -19,19 +19,20 @@ import { ORBIT_ROOT } from "@/lib/orbit/paths";
  * the field on Opportunities: the words are typed there and never go into an
  * address.
  */
-const LABEL: Record<InvestigatorNavKey | "opportunities", string> = { overview: "Overview", research: "Research", grants: "Grants", trials: "Trials", collaborators: "Collaborators", "for-you": "Opportunities", opportunities: "Opportunities" };
+const LABEL: Record<InvestigatorNavKey | "opportunities", string> = { overview: "Overview", research: "Research", grants: "Funding", collaborators: "Collaborators", "for-you": "Opportunities", opportunities: "Opportunities" };
 
-/** The phone bar's words, where the full name would not fit beside five others. */
+/** The phone bar's words, where the full name would not fit beside the others. */
 const SHORT: Partial<Record<keyof typeof LABEL, string>> = { collaborators: "People" };
 
 /** One opportunity sits under Opportunities, wherever it was opened from. */
 function useLinks(): NavLink[] {
   const token = useMeKey();
   const path = (usePathname() ?? "").replace(/\/$/, "");
-  const keys = [...ME_TABS.map(([id]) => id), "for-you"] as Array<keyof typeof LABEL>;
+  // Opportunities comes right after Overview (owner's request, 2027-01-01).
+  const keys: InvestigatorNavKey[] = ME_TABS.flatMap(([id]): InvestigatorNavKey[] => (id === "overview" ? [id, "for-you"] : [id]));
   // One opportunity's own page is reached from Opportunities, and sits under it.
   return keys.map((id) => {
-    const href = investigatorPath(token, id as InvestigatorNavKey);
+    const href = investigatorPath(token, id);
     return { id, label: LABEL[id], short: SHORT[id], href, current: path === href || (id === "for-you" && path.startsWith(`${href}/`)) };
   });
 }

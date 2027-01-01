@@ -67,7 +67,17 @@ async function draw(id: string, rest: string[] = [], searchParams: Record<string
   const view = rest[0]?.startsWith("view=") ? rest[0].slice(5) : null;
   const parts = view ? ["opportunities"] : rest;
   world.path = `/orbit/as/${[id, ...parts].join("/")}`;
-  return renderToString((await Page({ params: { page: [id, ...parts] }, searchParams: view ? { ...searchParams, view } : searchParams })) as ReactElement).replace(/<!-- -->/g, "");
+  const page = (await Page({ params: { page: [id, ...parts] }, searchParams: view ? { ...searchParams, view } : searchParams })) as ReactElement;
+  // Research draws its themes with code loaded when the section opens: the first drawing asks for it, and the next has it.
+  if (parts[0] === "research") {
+    try {
+      renderToString(page);
+    } catch {
+      await import("@/components/orbit/people/person-research");
+      await new Promise((done) => setTimeout(done, 0));
+    }
+  }
+  return renderToString(page).replace(/<!-- -->/g, "");
 }
 
 /** Nothing to press that would write, and nothing leading to the person's own address. */
@@ -90,7 +100,7 @@ describe("every page, in the invented world", () => {
   });
   const ask = { talk: "1", plan: "1", changes: "1", learned: "1" };
 
-  it.each([["Today", ["opportunities"]], ["All opportunities", ["view=all"]], ["one opportunity", ["opportunities", FIXTURE_NOTICE]], ["Pursuing", ["view=pursuing"]], ["Overview", ["overview"]], ["Grants", ["grants"]], ["Trials", ["trials"]]] as Array<[string, string[]]>)("%s is read only and stays with the person", async (_n, rest) => {
+  it.each([["Today", ["opportunities"]], ["All opportunities", ["view=all"]], ["one opportunity", ["opportunities", FIXTURE_NOTICE]], ["Pursuing", ["view=pursuing"]], ["Overview", ["overview"]], ["Funding", ["grants"]], ["Research", ["research"]]] as Array<[string, string[]]>)("%s is read only and stays with the person", async (_n, rest) => {
     const html = await draw(FIXTURE_MAYA, rest, ask);
     readOnly(html, FIXTURE_MAYA);
     expect(html).not.toContain("There is nothing at this address");
@@ -103,6 +113,7 @@ describe("every page, in the invented world", () => {
     if (rest[0] === "view=all") expect(await draw(FIXTURE_MAYA, rest, { ...ask, interest: "00000000-0000-4000-8000-000000000951" })).toBe(html);
     // Someone looking sees the person's changes to their record, and can make or undo none.
     expect(html).not.toMatch(/data-fix=|Add a missing|>Undo</);
+    if (rest[0] === "research") expect(html).toMatch(/data-paper=[\s\S]*id="profile-trials"[\s\S]*data-trial=/);
     if (rest[0] === "grants") expect(html).toMatch(/data-record-made="fixture-change-1"/);
   });
 
