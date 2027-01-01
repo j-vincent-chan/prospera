@@ -104,7 +104,7 @@ describe("the email", () => {
 
   it("says who sent each one, or that no one has been told", () => {
     expect(email.items.map((i) => i.from)).toEqual(["From Alex Rivera", "Found by Prospera. No one has been told.", "Found by Prospera. No one has been told."]);
-    expect(email.items.map((i) => i.note)).toEqual(["Your answer goes to Alex Rivera in Research Development, and to no one else.", "Private until you say Interested. Then Research Development sees it.", "Private until you say Interested. Then Research Development sees it."]);
+    expect(email.items.map((i) => i.note)).toEqual(["Your answer goes to Alex Rivera in Research Development, and to no one else.", "You choose beside your answer whether Research Development is told.", "You choose beside your answer whether Research Development is told."]);
   });
 
   it("gives the strategist's own line, or one cited record, or nothing: never an invented reason", () => {

@@ -17,7 +17,7 @@ const PARTS: ReadonlyArray<{ heading: string; tone: string; lines: readonly stri
     heading: "Only you",
     tone: "text-orbit-mint",
     lines: [
-      "“Not now” and “Not for me” on something Prospera found, and your reasons.",
+      "Your answer to something Prospera found, when “Tell” your office is turned off beside it. Your reason, either way.",
       "What you mark as outside your work.",
       "What you search for. It is not kept, unless you save a search or ask Prospera to keep looking.",
       "Your saved searches, and the emails Prospera sends you about them.",
@@ -31,7 +31,8 @@ const PARTS: ReadonlyArray<{ heading: string; tone: string; lines: readonly stri
     tone: "text-orbit-blue",
     lines: [
       "Every answer to something a person there sent you, with your reason. With “Not now”, also the day you want it back, if you choose one.",
-      "“Interested”, on anything.",
+      "Your answer to something Prospera found, while “Tell” your office is on beside it. It is on unless you turn it off. “Not now” and “Not for me” answers you gave before this could be chosen stay with you.",
+      "“I’m interested” on something you found by searching.",
       "What you bookmark.",
       "A photo you put up of yourself. It is the picture the office sees beside your name.",
       "Later changes of answer on something you found by searching and said you were interested in.",

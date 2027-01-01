@@ -154,7 +154,7 @@ export function buildBriefEmail(facts: InvestigatorFacts, picked: readonly CardF
       why: whyOf(c),
       takes: takes.length ? takes.join(" ") : null,
       urls: { interested: answerUrl(opts.pageUrl, c.opportunityId, "interested"), not_now: answerUrl(opts.pageUrl, c.opportunityId, "not_now"), not_for_me: answerUrl(opts.pageUrl, c.opportunityId, "not_for_me") },
-      note: c.invitation ? `Your answer goes to ${sender ? `${sender} in ${facts.office}` : facts.office}, and to no one else.` : `Private until you say Interested. Then ${facts.office} sees it.`,
+      note: c.invitation ? `Your answer goes to ${sender ? `${sender} in ${facts.office}` : facts.office}, and to no one else.` : `You choose beside your answer whether ${facts.office} is told.`,
     };
   });
   const often = opts.cadence === "never" ? "" : `You get this ${CADENCE_PHRASE[opts.cadence]}. `;

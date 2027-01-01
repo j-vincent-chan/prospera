@@ -9,7 +9,7 @@
  *   - **Each side sees the same words**, and only "you" differs.
  */
 import { shortDate } from "@/lib/orbit/dates";
-import { cardFor, type CardFacts, type InvestigatorFacts } from "@/lib/orbit/investigator/model";
+import { cardFor, type CardFacts, type InvestigatorFacts, wasTold } from "@/lib/orbit/investigator/model";
 import { placeOf } from "@/lib/orbit/investigator/me-pursuits";
 import { firstNameOf, fromLink, keyOf } from "@/lib/orbit/talk/words";
 
@@ -83,7 +83,7 @@ export function meTalkOf(talk: Talk, me: string, facts: InvestigatorFacts, oppor
   const c = heldBy(facts, opportunityId);
   const sender = strategistOf(c);
   const view = talkView(talk, { investigatorId: me, opportunityId }, "investigator", { person: person.name, office, today });
-  const told = Boolean(c && (c.invitation || c.asked || c.own?.answer === "interested")) || view.lines.length > 0;
+  const told = Boolean(c && (c.invitation || c.asked || (c.own && wasTold(c.own)))) || view.lines.length > 0;
   const readers = sender ? `${sender} and the rest of ${office} can read it.` : `Everyone at ${office} can read it.`;
   return { view, to: sender ? firstNameOf(sender) : office, seen: told ? readers : `${readers} It tells them you are looking at this opportunity.`, tasks: Boolean(c && placeOf(c) === "yes") };
 }

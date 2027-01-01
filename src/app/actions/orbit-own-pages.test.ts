@@ -6,7 +6,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { addDirectionAction, answerCardAction, notMyLinkAction, searchListAction } from "@/app/actions/orbit-investigator-actions";
 import { ELI, FOUND, MAYA, OTHER_TEAM, seed, TEAM } from "@/lib/orbit/investigator/__support__/world";
-import { readSharedInterest } from "@/lib/orbit/investigator/private";
+import { readSharedAnswers } from "@/lib/orbit/investigator/private";
 import { hasInvestigatorView, openAccountPages, resolveAccount } from "@/lib/orbit/links/account";
 import { openLink } from "@/lib/orbit/links/open";
 import { investigatorPath, OWN_ACCOUNT } from "@/lib/orbit/links/paths";
@@ -91,12 +91,12 @@ describe("the word in the token's place", () => {
 });
 
 describe("what their office sees", () => {
-  it("is “Interested”, though no link was ever made for them, and still not a “Not now”", async () => {
+  it("is “Interested”, though no link was ever made for them, and not a “Not now” they kept to themselves", async () => {
     db.tables.investigator_links = [];
     await answerCardAction(PASS);
-    expect(await readSharedInterest(db as never, TEAM, MAYA)).toEqual([]);
+    expect(await readSharedAnswers(db as never, TEAM, MAYA)).toEqual([]);
     await answerCardAction({ ...PASS, answer: "interested", reason: null });
-    expect((await readSharedInterest(db as never, TEAM, MAYA)).map((r) => r.opportunityId)).toEqual([FOUND]);
-    expect(await readSharedInterest(db as never, OTHER_TEAM, MAYA)).toEqual([]);
+    expect((await readSharedAnswers(db as never, TEAM, MAYA)).map((r) => r.opportunityId)).toEqual([FOUND]);
+    expect(await readSharedAnswers(db as never, OTHER_TEAM, MAYA)).toEqual([]);
   });
 });

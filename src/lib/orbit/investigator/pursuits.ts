@@ -11,7 +11,7 @@
  * someone wrote by email, and this page does not offer to send one.
  */
 import { calendarDaysBetween, shortDate } from "@/lib/orbit/dates";
-import { ANSWER_WORD, orderCards, type Answer, type CardFacts, type InvestigatorFacts, type PursuitStage } from "@/lib/orbit/investigator/model";
+import { ANSWER_WORD, orderCards, type Answer, type CardFacts, type InvestigatorFacts, type PursuitStage, wasTold } from "@/lib/orbit/investigator/model";
 
 export type ThreadLine = { who: string; on: string; text: string; mine: boolean };
 
@@ -43,7 +43,7 @@ const STAGE_NEXT: Record<PursuitStage, (office: string) => string> = {
 export function answerOf(c: CardFacts): { value: Answer; on: string | null; note: string | null; shared: boolean } | null {
   if (c.invitation) return c.invitation.answer ? { value: c.invitation.answer, on: c.invitation.answeredAt, note: c.invitation.note?.trim() || null, shared: true } : null;
   if (c.asked) return { value: c.asked.answer, on: c.asked.on, note: c.asked.note?.trim() || null, shared: true };
-  if (c.own) return { value: c.own.answer, on: c.own.answeredAt, note: c.own.answer === "interested" ? null : c.own.reason?.trim() || null, shared: c.own.answer === "interested" };
+  if (c.own) return { value: c.own.answer, on: c.own.answeredAt, note: c.own.answer === "interested" ? null : c.own.reason?.trim() || null, shared: wasTold(c.own) };
   return null;
 }
 
@@ -77,10 +77,10 @@ export function pursuitOf(c: CardFacts, { today, office }: Seen): Pursuit {
   return {
     id: c.opportunityId,
     title: c.notice.title,
-    next: c.stage ? STAGE_NEXT[c.stage](office) : inv ? `${first} has your answer. Nothing is committed, and no next step is recorded yet.` : `${office} was told. Nobody has written to you about it yet.`,
+    next: c.stage ? STAGE_NEXT[c.stage](office) : inv ? `${first} has your answer. Nothing is committed, and no next step is recorded yet.` : a && !a.shared ? `You have not told ${office}, so nobody will write to you about it.` : `${office} was told. Nobody has written to you about it yet.`,
     meta: metaOf(c, today, sender),
     thread,
-    write: inv ? `To write to ${first}, reply to the message ${first} sent you.` : `${office} will write to you by email.`,
+    write: inv ? `To write to ${first}, reply to the message ${first} sent you.` : a && !a.shared ? `To hear from ${office}, change your answer and turn on “Tell ${office}”.` : `${office} will write to you by email.`,
   };
 }
 

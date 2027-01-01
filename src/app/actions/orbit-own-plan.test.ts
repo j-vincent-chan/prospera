@@ -130,6 +130,13 @@ describe("taking back a private answer", () => {
     expect(world.notified).toEqual([]);
   });
 
+  it("goes by who was told, not by which answer it was", async () => {
+    await answerCardAction({ token: OWN_ACCOUNT, opportunityId: FOUND, answer: "not_now", reason: null, tell: true });
+    expect((await takeBackAnswerAction(input(FOUND))).ok).toBe(false);
+    await answerCardAction({ token: OWN_ACCOUNT, opportunityId: FOUND, answer: "interested", reason: null, tell: false });
+    expect(await takeBackAnswerAction(input(FOUND))).toEqual({ ok: true });
+  });
+
   it("does nothing to an answer someone was told of, or to another person's", async () => {
     await answerCardAction({ token: OWN_ACCOUNT, opportunityId: FOUND, answer: "interested", reason: null });
     await putOff(SENT, null);

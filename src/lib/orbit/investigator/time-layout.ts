@@ -11,7 +11,7 @@ import { addDays, calendarDaysBetween } from "@/lib/orbit/dates";
 export const TIME_LANES = ["waiting", "found", "pursuing", "general", "funding"] as const;
 export type TimeLane = (typeof TIME_LANES)[number];
 export const LANE_WORD: Record<TimeLane, string> = { waiting: "Waiting on you", found: "Found for you", pursuing: "Pursuing", general: "NIH general dates", funding: "Your funding" };
-export const LANE_NOTE: Record<TimeLane, string> = { waiting: "Sent by a person", found: "No one is told", pursuing: "You said yes", general: "Open to any field", funding: "NIH grants on record" };
+export const LANE_NOTE: Record<TimeLane, string> = { waiting: "Sent by a person", found: "No one is told until you answer", pursuing: "You said yes", general: "Open to any field", funding: "NIH grants on record" };
 
 export type TimeItem = {
   id: string;
