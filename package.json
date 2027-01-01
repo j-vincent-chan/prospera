@@ -33,6 +33,7 @@
     "fit:missing-profiles": "tsx scripts/fit-missing-profiles.ts",
     "fit:v3": "node --import tsx scripts/fit-v3.ts",
     "fit:v3:readings": "tsx scripts/fit-v3-readings.ts",
+    "fit:early-looks": "tsx scripts/forecast-early-looks.ts",
     "fit:v2": "node --import tsx scripts/fit-v2.ts",
     "fit:inventory": "tsx scripts/fit-inventory.ts",
     "fit:non-nih-inventory": "tsx scripts/fit-non-nih-inventory.ts",
