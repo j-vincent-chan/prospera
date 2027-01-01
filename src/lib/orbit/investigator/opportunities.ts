@@ -60,6 +60,8 @@ export type OppRow = {
   saved?: boolean;
   /** One of NIH's general announcements, with no card of theirs: open to any field, and matched to nobody. */
   general?: true;
+  /** Shown as one of the closest to a search that found nothing: the one part of the search it does not have. */
+  miss?: string;
 };
 
 /** A notice they saved, as the catalog has it now. */
@@ -77,7 +79,31 @@ export type OppSearch = Pick<SearchResult, "query" | "headline" | "notes" | "mor
   changes?: OppChange[];
   /** For a search that was run: the choices that narrow it, each with how many it would leave. */
   narrow?: NarrowGroup[];
+  /** For a search that was run and found nothing: what each part taken away would find, and the closest notices. */
+  none?: OppNone;
 };
+
+/**
+ * A search that found nothing (search redesign, step 5). The search is read
+ * as parts: each filter understood, each topic word, each of the list's own
+ * filters that is on. Nothing has them all, so the page says what taking
+ * any one away would find, and shows the closest notices with the one part
+ * each misses. Every number is the search asked again without that part.
+ */
+export type OppDrop = { /** What the press is called: "Any date", "Without “islet”". */ word: string; /** How many answer without it. */ count: number; /** The words the search becomes. Empty: everything open. */ next: string; /** Where the part is one of the list's filters: the filters left on. The words stay. */ quick?: Quick[] };
+export type OppNone = {
+  parts: number;
+  /** One for every part, filters first, those that would still find nothing among them. None where the search is one part: that is everything open. */
+  drops: OppDrop[];
+  /** Parts that no open notice has even on their own: taking anything else away cannot help. */
+  gone: string[];
+  /** The closest few: each has every part but one, named in `miss`. */
+  near: OppRow[];
+};
+
+/** How many of the closest are shown. */
+const NEAR_SHOWN = 3;
+const ALL_PARTS = ["", "", "both", "all three", "all four", "all five", "all six", "all seven", "all eight"];
 
 /**
  * One choice beside the results. Most are words the search reads as a
@@ -212,14 +238,18 @@ export function searchMyOpportunities(query: string, input: Omit<SearchInput, "c
   const { result, filters } = ask(query, input.quick);
   const total = totalOf(result);
   const shown = input.peek ? result.rows.slice(0, PEEK_SHOWN) : result.rows;
-  const rows = shown.map((r): OppRow => {
+  const toRow = (r: SearchRow): OppRow => {
     const row = rowOf(index.byId.get(r.id)!.notice, byId.get(r.id) ?? null, cards.get(r.id) ?? null, isLimited(r.id), seen);
     // Without a card to open, the search's sentence stands: how it relates to them, or why it cannot be applied to now.
     const said = row.card ? {} : r.canAsk || r.relation !== "none" ? { why: r.relationLine } : { notNow: r.relationLine };
     // A general announcement nothing connects them with is called that, and not "not matched".
     const general = !row.card && r.relation === "none" && r.canAsk ? generalWords(index.byId.get(r.id)!.notice) : null;
     return { ...row, marks: r.marks, canAsk: r.canAsk, ...(input.saved ? { saved: input.saved.has(r.id) } : {}), ...said, ...general };
-  });
+  };
+  const rows = shown.map(toRow);
+  // The search asked again to count. With no words left the count is of everything open, and the order does not matter to a count.
+  const again = (words: string, quick: readonly Quick[] = input.quick) => runOpenSearch(words, { index, limited, today: facts.today, cards: facts.cards, office: facts.office }, narrowBy(quick, "first"), { browse: true });
+  const join = (...parts: string[]) => parts.filter(Boolean).join(" ").slice(0, QUERY_MAX);
 
   // The same search, asked again with one thing different: the list is in memory, so each is a count and nothing is read.
   const changes: OppChange[] = [];
@@ -241,10 +271,8 @@ export function searchMyOpportunities(query: string, input: Omit<SearchInput, "c
 
   // ---- What narrows a search that was run: each choice counted by asking again with it.
   const narrow: NarrowGroup[] = [];
-  if (input.narrow && !input.peek && (result.query || input.browse)) {
-    // With no words left the count is of everything open, and the order does not matter to a count.
-    const again = (words: string, quick: readonly Quick[] = input.quick) => runOpenSearch(words, { index, limited, today: facts.today, cards: facts.cards, office: facts.office }, narrowBy(quick, "first"), { browse: true });
-    const join = (...parts: string[]) => parts.filter(Boolean).join(" ").slice(0, QUERY_MAX);
+  // A search that found nothing has nothing to narrow: it is told what to take away instead (below).
+  if (input.narrow && !input.peek && total > 0 && (result.query || input.browse)) {
     const baseOf = (family: "due" | "sponsor" | "kind") => filters.filter((f) => narrowFamily(f) === family).reduce((q, f) => withoutFilter(q, f.raw), result.query);
     /** One choice made of words: offered only where the search reads the words as one more filter of this group. */
     const choice = (family: "due" | "sponsor" | "kind", base: string, word: string, words: string, single: boolean): NarrowOption | null => {
@@ -283,10 +311,44 @@ export function searchMyOpportunities(query: string, input: Omit<SearchInput, "c
     if (terms.some((o) => o.on || (o.count > 0 && o.count < total))) narrow.push({ name: "Your time and terms", options: terms });
   }
 
+  // ---- A search that found nothing: each part taken away in turn, counted, and the closest notices.
+  let none: OppNone | undefined;
+  if (input.narrow && !input.peek && total === 0 && result.query) {
+    type Part = { part: string; without: string; miss: string; /** The words that say this part alone. */ raw: string; quick?: Quick };
+    const parts: Part[] = [
+      ...filters.map((f): Part => ({ part: `“${f.label}”`, without: withoutWord(f, filters), miss: `Misses “${f.label}”`, raw: f.raw })),
+      ...(result.keep ? result.keep.split(" ") : []).map((w): Part => ({ part: `“${w}”`, without: `Without “${w}”`, miss: `Does not say “${w}”`, raw: w })),
+      ...input.quick.map((q): Part => ({ part: `“${QUICK_WORD[q]}”`, without: `Without “${QUICK_WORD[q]}”`, miss: `Does not pass “${QUICK_WORD[q]}”`, raw: "", quick: q })),
+    ];
+    // One part alone: taking it away is everything open, which the page offers in its own words.
+    const found = (parts.length > 1 ? parts : []).map((p) => {
+      const taken = p.quick ? result.query : withoutFilter(result.query, p.raw);
+      // Words that could not be lifted out as typed (a comma against them): the search is put together from the other parts.
+      const next = p.quick || taken !== result.query ? taken : join(...parts.filter((x) => x !== p).map((x) => x.raw));
+      const quick = p.quick ? input.quick.filter((x) => x !== p.quick) : [...input.quick];
+      const r = again(next, quick);
+      return { p, r, drop: { word: p.without, count: r.all.length, next, ...(p.quick ? { quick } : {}) } satisfies OppDrop };
+    });
+    // The closest: from the part whose leaving finds fewest first, one from each, then round again.
+    const from = found.filter((f) => f.drop.count > 0).sort((a, b) => a.drop.count - b.drop.count);
+    const near: OppRow[] = [];
+    for (let i = 0; near.length < NEAR_SHOWN && from.some((f) => f.r.result.rows.length > i); i += 1)
+      for (const f of from) {
+        const row = f.r.result.rows[i];
+        if (row && near.length < NEAR_SHOWN && !near.some((n) => n.id === row.id)) near.push({ ...toRow(row), miss: f.p.miss });
+      }
+    none = {
+      parts: parts.length,
+      drops: found.map((f) => f.drop),
+      gone: parts.filter((p) => again(p.raw, p.quick ? [p.quick] : []).all.length === 0).map((p) => p.part),
+      near,
+    };
+  }
+
   return {
     query: result.query,
     ...(input.browse && !result.query ? { browse: true } : {}),
-    headline: result.headline,
+    headline: none && none.parts > 1 ? `No open or forecast notice has ${ALL_PARTS[none.parts] ?? `all ${none.parts}`} parts.` : result.headline,
     // What was understood is shown as filters that can be taken away, so it is not said twice.
     notes: result.notes.filter((n) => !n.startsWith("Understood: ")),
     more: total - rows.length,
@@ -295,5 +357,6 @@ export function searchMyOpportunities(query: string, input: Omit<SearchInput, "c
     rows,
     ...(input.peek ? { changes: changes.slice(0, CHANGES_MAX) } : {}),
     ...(narrow.length ? { narrow } : {}),
+    ...(none ? { none } : {}),
   };
 }

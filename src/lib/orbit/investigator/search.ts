@@ -146,7 +146,8 @@ export function runOpenSearch(rawQuery: string, input: SearchInput, narrow?: (no
 
   const notes: string[] = [];
   if (filters.length) notes.push(`Understood: ${filters.map((f) => f.label).join(", ")}.`);
-  for (const c of run.corrected) notes.push(`Nothing open uses “${c.from}”. Searched for “${c.to}” instead.`);
+  // A word only a forecast uses comes back as its own closest word: there is nothing to say about that.
+  for (const c of run.corrected) if (c.to.toLowerCase() !== c.from.toLowerCase()) notes.push(`Nothing open uses “${c.from}”. Searched for “${c.to}” instead.`);
   if (run.partial) notes.push("Nothing open holds every word. These come closest.");
 
   return { result: { query, headline, notes, rows, more: Math.max(0, total - rows.length), keep: parsed.words.length ? parsed.words.join(" ") : null }, filters, all: ordered };
