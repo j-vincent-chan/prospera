@@ -8,16 +8,19 @@
  */
 import { addDays, calendarDaysBetween } from "@/lib/orbit/dates";
 
-export const TIME_LANES = ["waiting", "found", "pursuing", "funding"] as const;
+export const TIME_LANES = ["waiting", "found", "pursuing", "general", "funding"] as const;
 export type TimeLane = (typeof TIME_LANES)[number];
-export const LANE_WORD: Record<TimeLane, string> = { waiting: "Waiting on you", found: "Found for you", pursuing: "Pursuing", funding: "Your funding" };
-export const LANE_NOTE: Record<TimeLane, string> = { waiting: "Sent by a person", found: "No one is told", pursuing: "You said yes", funding: "NIH grants on record" };
+export const LANE_WORD: Record<TimeLane, string> = { waiting: "Waiting on you", found: "Found for you", pursuing: "Pursuing", general: "NIH general dates", funding: "Your funding" };
+export const LANE_NOTE: Record<TimeLane, string> = { waiting: "Sent by a person", found: "No one is told", pursuing: "You said yes", general: "Open to any field", funding: "NIH grants on record" };
 
 export type TimeItem = {
   id: string;
   lane: TimeLane;
-  kind: "opportunity" | "renewal" | "grant" | "shared";
+  /** `general`: a day NIH's general announcements are due (`general-time.ts`). A mark, not a bar. */
+  kind: "opportunity" | "renewal" | "grant" | "shared" | "general";
   title: string;
+  /** What stands beside a general date's mark: "R21 · R03". */
+  mark?: string;
   href: string | null;
   /** The day it is due, or the day a grant ends. Null for a program with no end date on record. */
   due: string | null;
@@ -43,8 +46,10 @@ const MONTHS = 13;
 const SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 /** The share of the plot kept for a bar's words, so that no two run over each other. */
 export const LABEL_SHARE = 0.26;
+/** The share kept for the award types beside a general date's mark. */
+export const MARK_SHARE = 0.13;
 
-export type Placed = { item: TimeItem; row: number; /** Where the bar starts and ends. */ from: number; to: number; /** False where it runs on past the window. */ ends: boolean; /** Where its words start. */ label: number };
+export type Placed = { item: TimeItem; row: number; /** Where the bar starts and ends. */ from: number; to: number; /** False where it runs on past the window. */ ends: boolean; /** Where its words start. For a general date near the window's end, where they end: they stand before the mark. */ label: number };
 export type TimeLayout = {
   columns: Array<{ label: string; x: number }>;
   today: number;
@@ -88,6 +93,17 @@ export function layoutTime(items: readonly TimeItem[], today: string, span: Time
       if (row < 0) row = taken.length;
       taken[row] = Math.max(to, label + LABEL_SHARE) + 0.008;
       lanes[lane].placed.push({ item, row, from, to, ends: item.due! < w.to, label });
+    }
+    // A general date is a day, not a stretch to write in: a mark where it falls, its award types beside it. One past the window is in the list and not drawn.
+    for (const item of mine.filter((i) => i.kind === "general").sort((a, b) => a.due!.localeCompare(b.due!) || a.id.localeCompare(b.id))) {
+      if (item.due! >= w.to) continue;
+      const x = at(item.due!);
+      // Near the window's end there is no room after the mark, so its words stand before it.
+      const label = x > 1 - MARK_SHARE ? x - MARK_SHARE : x;
+      let row = taken.findIndex((end) => end <= label);
+      if (row < 0) row = taken.length;
+      taken[row] = label + MARK_SHARE + 0.008;
+      lanes[lane].placed.push({ item, row, from: x, to: x, ends: true, label });
     }
     let rows = taken.length;
     // A grant is running today, so it is always in the window. Each has a row to itself.

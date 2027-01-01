@@ -7,7 +7,7 @@ import { addDays, workingDaysBetween } from "@/lib/orbit/dates";
 import { fixtureGrants, fixtureInvestigatorFacts, fixturePursuitFacts } from "@/lib/orbit/fixtures/investigator";
 import type { CardFacts, InvestigatorFacts } from "@/lib/orbit/investigator/model";
 import { buildMeFunding, buildMeTime } from "@/lib/orbit/investigator/time";
-import { firstToStart, LABEL_SHARE, layoutTime, TIME_LANES, type TimeItem } from "@/lib/orbit/investigator/time-layout";
+import { firstToStart, LABEL_SHARE, layoutTime, MARK_SHARE, TIME_LANES, type TimeItem } from "@/lib/orbit/investigator/time-layout";
 import { buildMeToday } from "@/lib/orbit/investigator/today";
 import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
 import { timingOf } from "@/lib/orbit/opportunity/model";
@@ -175,6 +175,30 @@ describe("where it stands on the chart", () => {
     expect(firstToStart([item("b", "2027-01-04", "2027-02-01"), item("a", "2027-01-02", "2027-03-01")])).toBe("a");
     expect(firstToStart([item("b", "2026-12-22", "2027-02-01"), item("a", null, "2027-03-01")])).toBe("a");
     expect(firstToStart([])).toBeNull();
-    expect(TIME_LANES).toHaveLength(4);
+    expect(TIME_LANES).toHaveLength(5);
+  });
+
+  it("marks a general date where it falls, with room for its words, and leaves one past the window to the list", () => {
+    const mark = (due: string): TimeItem => ({ id: `general:${due}`, lane: "general", kind: "general", title: "NIH’s general announcement for the R01", mark: "R01", href: "/x", due, start: null, short: false, sub: "Due", head: "Due", said: "" });
+    for (const span of ["weeks", "months"] as const) {
+      const days = Array.from({ length: 14 }, (_, i) => addDays(TODAY, 3 + i * 8));
+      const l = layoutTime(days.map(mark), TODAY, span);
+      const { placed, rows } = l.lanes.general;
+      expect(placed).toHaveLength(14);
+      for (const p of placed) {
+        expect(p.from).toBe(p.to);
+        expect(p.row).toBeLessThan(rows);
+        // The words start at the mark, or end at it where the window ends.
+        expect(p.label === p.from || Math.abs(p.label + MARK_SHARE - p.from) < 1e-9).toBe(true);
+        expect(p.label).toBeGreaterThanOrEqual(0);
+        expect(p.label + MARK_SHARE).toBeLessThanOrEqual(1.0001);
+        for (const q of placed) if (p !== q && p.row === q.row) expect(p.label + MARK_SHARE <= q.label || q.label + MARK_SHARE <= p.label).toBe(true);
+      }
+      expect(l.later).toEqual([]);
+    }
+    // A year and a half away is in neither window, and is not counted as one to start later.
+    const far = layoutTime([mark(addDays(TODAY, 540))], TODAY, "months");
+    expect(far.lanes.general.placed).toEqual([]);
+    expect(far.later).toEqual([]);
   });
 });

@@ -23,6 +23,8 @@ import { buildWaysIn, type WaysIn } from "@/lib/orbit/investigator/ways-in";
 import { fixtureSavedSearches } from "@/lib/orbit/fixtures/saved-searches";
 import type { HolidayCalendar } from "@/lib/orbit/dates";
 import { generalDates, generalNotices, type GeneralDates } from "@/lib/orbit/investigator/general";
+import { buildGeneralTime } from "@/lib/orbit/investigator/general-time";
+import type { TimeItem } from "@/lib/orbit/investigator/time-layout";
 import type { Order, Quick } from "@/lib/orbit/investigator/opp-order";
 import { NO_PLAN, savedIds, type MePlan, type NoticeNote } from "@/lib/orbit/investigator/plan";
 import { searchMyOpportunities, type OppSearch, type SavedNotice } from "@/lib/orbit/investigator/opportunities";
@@ -151,6 +153,9 @@ export function fixtureGeneral(today: string): SavedNotice[] {
 
 /** Their next dates on the invented day, as `loadGeneralDates` gives the real ones. */
 export const fixtureGeneralDates = (today: string): GeneralDates | null => generalDates(FIXTURE_EXTRAS.parents, today);
+
+/** Their dates as marks on the chart, as `loadGeneralTime` gives the real ones. */
+export const fixtureGeneralTime = (today: string, token: string): TimeItem[] => buildGeneralTime(FIXTURE_EXTRAS.parents, today, token);
 
 /** The invented notice's own text, as `loadNoticeDetail` gives a real one. */
 export function fixtureNoticeDetail(id: string): NoticeDetail {
