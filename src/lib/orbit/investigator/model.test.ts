@@ -89,15 +89,19 @@ describe("what it would take", () => {
 describe("what happens next", () => {
   it("on an invitation, every answer goes to the sender and their team", () => {
     const c = only(card({ invitation: invitation() }));
-    expect(c.next).toEqual({ interested: "Alex is told today. Nothing is committed.", not_now: "Alex is told. Nothing else happens.", not_for_me: "Alex is told this one is not for you." });
+    // Someone asked, so there is no choice of whether they are told.
+    expect(c.tell).toBeNull();
     expect(c.goesTo).toBe("Your answer goes to Alex Rivera and their team at Research Development, and to no one else.");
     expect(c.reasonLabel).toBe("A reason, if you like. Alex will see it.");
   });
 
-  it("on anything else, only Interested is shared", () => {
+  it("on anything else, one switch says whether the office is told, and it starts on", () => {
     const c = only(card());
-    expect(c.next).toEqual({ interested: "Research Development is told you are interested. Nothing is committed.", not_now: "Kept for you. No one is told.", not_for_me: "Kept for you. No one is told." });
-    expect(c.goesTo).toBe("“Interested” is shared with Research Development. “Not now” and “Not for me” are kept for you alone.");
+    expect(c.tell).toEqual({ label: "Tell Research Development", on: true });
+    expect(c.goesTo).toBeNull();
+    // Once answered it stands where they left it, and where they answered before it could be chosen, by the rule of that day.
+    const on = (own: { answer: "interested" | "not_now"; told?: boolean }) => only(card({ own: { reason: null, answeredAt: "2026-12-10T10:00:00Z", ...own } })).tell!.on;
+    expect([on({ answer: "not_now" }), on({ answer: "interested" }), on({ answer: "not_now", told: true }), on({ answer: "interested", told: false })]).toEqual([false, true, true, false]);
     expect(c.reasonLabel).toBe("A reason, if you like. Only you will see it.");
   });
 });
@@ -106,6 +110,8 @@ describe("an answer already given", () => {
   it("says what was answered, when, and who was told", () => {
     expect(only(card({ invitation: invitation({ answer: "not_for_me", answeredAt: "2026-12-19T10:00:00Z", note: "Outside my work" }) })).answer).toEqual({ value: "not_for_me", word: "Not for me", said: "You answered Not for me on Dec 19. Alex was told.", reason: "Outside my work", outside: false });
     expect(only(card({ own: { answer: "not_now", reason: "Too close to my renewal", answeredAt: "2026-12-10T10:00:00Z" } })).answer).toEqual({ value: "not_now", word: "Not now", said: "You answered Not now on Dec 10. No one was told.", reason: "Too close to my renewal", outside: false });
+    expect(only(card({ own: { answer: "not_now", reason: null, answeredAt: "2026-12-10T10:00:00Z", told: true } })).answer?.said).toBe("You answered Not now on Dec 10. Research Development was told.");
+    expect(only(card({ own: { answer: "interested", reason: null, answeredAt: "2026-12-10T10:00:00Z", told: false } })).answer?.said).toBe("You answered Interested on Dec 10. No one was told.");
     expect(only(card({ own: { answer: "interested", reason: null, answeredAt: "2026-12-10T10:00:00Z" } })).answer?.said).toBe("You answered Interested on Dec 10. Research Development was told.");
   });
 

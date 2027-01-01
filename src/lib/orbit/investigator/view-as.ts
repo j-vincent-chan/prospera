@@ -17,8 +17,9 @@ import type { OrbitContext } from "@/lib/orbit/context";
 import { FIXTURE_PEOPLE } from "@/lib/orbit/fixtures/data";
 import { loadInvestigatorFacts } from "@/lib/orbit/investigator/load";
 import type { CardFacts, InvestigatorFacts } from "@/lib/orbit/investigator/model";
+import { wasTold } from "@/lib/orbit/investigator/model";
 import { answerOf } from "@/lib/orbit/investigator/pursuits";
-import { readSharedInterest } from "@/lib/orbit/investigator/private";
+import { readSharedAnswers } from "@/lib/orbit/investigator/private";
 import { loadMyResearch, type ResearchFacts } from "@/lib/orbit/investigator/research";
 import type { PagePerson } from "@/lib/orbit/links/account";
 import { createServiceRoleClient } from "@/lib/supabase/admin-service";
@@ -37,9 +38,9 @@ export async function openViewAs(context: OrbitContext): Promise<SupabaseClient 
 /** Whether the header offers it. In fixtures mode it does, so that it can be looked at. */
 export const canViewAs = async (context: OrbitContext): Promise<boolean> => context.fixtures || (await openViewAs(context).catch(() => null)) !== null;
 
-/** Pure. Only what the office may know: "Interested" without a reason, and nothing else the person answered or planned for themselves. */
+/** Pure. Only what the office may know: an answer they chose to tell it, without the reason, and nothing else they answered or planned for themselves. */
 export function withoutPrivate(facts: InvestigatorFacts): InvestigatorFacts {
-  const open = (c: CardFacts): CardFacts => ({ ...c, plan: undefined, own: c.own?.answer === "interested" ? { answer: "interested", reason: null, answeredAt: c.own.answeredAt } : null });
+  const open = (c: CardFacts): CardFacts => ({ ...c, plan: undefined, own: c.own && wasTold(c.own) ? { answer: c.own.answer, reason: null, answeredAt: c.own.answeredAt, told: true } : null });
   // What was kept only for a private answer goes with it.
   return { ...facts, cards: facts.cards.map(open), ...(facts.kept ? { kept: facts.kept.map(open).filter((c) => answerOf(c) || c.stage) } : {}) };
 }
@@ -51,10 +52,10 @@ export function researchWithoutPrivate(facts: ResearchFacts): ResearchFacts {
 
 /** `kept`: also what they answered on notices that have closed since, for Pursuits. */
 export async function loadFactsAs(admin: SupabaseClient, person: PagePerson, today: string, opts: { kept?: boolean } = {}): Promise<InvestigatorFacts | null> {
-  const [facts, interest] = await Promise.all([loadInvestigatorFacts(admin, person, today, { own: false, ...(opts.kept ? { kept: true } : {}) }), readSharedInterest(admin, person.teamId, person.investigatorId)]);
+  const [facts, answers] = await Promise.all([loadInvestigatorFacts(admin, person, today, { own: false, ...(opts.kept ? { kept: true } : {}) }), readSharedAnswers(admin, person.teamId, person.investigatorId)]);
   if (!facts) return null;
-  const said = new Map(interest.map((i) => [i.opportunityId, i.on]));
-  return withoutPrivate({ ...facts, cards: facts.cards.map((c) => { const on = said.get(c.opportunityId); return on ? { ...c, own: { answer: "interested", reason: null, answeredAt: on } } : c; }) });
+  const said = new Map(answers.map((a) => [a.opportunityId, a]));
+  return withoutPrivate({ ...facts, cards: facts.cards.map((c) => { const a = said.get(c.opportunityId); return a ? { ...c, own: { answer: a.answer, reason: null, answeredAt: a.on, told: true } } : c; }) });
 }
 
 export async function loadResearchAs(admin: SupabaseClient, person: PagePerson, today: string): Promise<ResearchFacts | null> {

@@ -22,6 +22,7 @@
  */
 import { shortDate } from "@/lib/orbit/dates";
 import type { CardFacts } from "@/lib/orbit/investigator/model";
+import { wasTold } from "@/lib/orbit/investigator/model";
 import { listedOpen, noticeStanding, passesFilter, type CatalogEntry, type CatalogIndex, type CatalogNotice } from "@/lib/orbit/opportunities/catalog";
 import { factsLine, money } from "@/lib/orbit/opportunities/model";
 import { parseSearch, type SearchFilter } from "@/lib/orbit/search/parse";
@@ -75,7 +76,7 @@ function relationOf(card: CardFacts | undefined, today: string, office: string):
     const yes = card.asked.answer === "interested";
     return { relation: yes ? "said_yes" : "none", relationLine: yes ? `You said you are interested on ${shortDate(card.asked.on, today)}. ${office} was told.` : `You asked about this, then changed your answer. It is on your Today page.`, canAsk: false, onPage: true };
   }
-  if (card.own?.answer === "interested") return { relation: "said_yes", relationLine: `You said you are interested on ${shortDate(card.own.answeredAt, today)}. ${office} was told.`, canAsk: false, onPage: true };
+  if (card.own?.answer === "interested") return { relation: "said_yes", relationLine: `You said you are interested on ${shortDate(card.own.answeredAt, today)}. ${wasTold(card.own) ? `${office} was told.` : "No one was told."}`, canAsk: false, onPage: true };
   return { relation: "found", relationLine: `Close to your record. It is on your Today page.`, canAsk: false, onPage: true };
 }
 

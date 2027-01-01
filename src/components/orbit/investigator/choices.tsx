@@ -2,7 +2,9 @@
 
 /**
  * The three answers to one opportunity (spec section 10): Interested, Not
- * now and Not for me, each saying what happens next.
+ * now and Not for me. On something nobody sent, one switch over all three
+ * says whether the office is told (owner's request, 2027-01-01). It is on
+ * unless the person turns it off, and it stands where they left it.
  *
  * Nothing is written until the person presses "Send my answer" or "Save my
  * answer". Choosing one of the three only shows what it would do.
@@ -21,6 +23,7 @@ export function Choices({ card, token, picked, onDone, stacked = false }: { card
   const { pending, write } = useOrbitWrite();
   const [choice, setChoice] = useState<Answer | null>(picked ?? card.answer?.value ?? null);
   const [reason, setReason] = useState(card.answer?.reason ?? "");
+  const [tell, setTell] = useState(card.tell?.on ?? true);
   const [outside, setOutside] = useState(card.answer?.outside ?? false);
   // A day that has come is behind them: the field starts empty.
   const chosenDay = card.plan && !card.plan.due ? (card.plan.back ?? "") : "";
@@ -30,16 +33,16 @@ export function Choices({ card, token, picked, onDone, stacked = false }: { card
   const badDay = Boolean(offer && day && (day < offer.min || day > offer.max));
   const marksOutside = card.canMarkOutside && choice === "not_for_me";
   const withReason = choice === "not_now" || choice === "not_for_me";
-  const unchanged = choice === card.answer?.value && (reason.trim() || null) === (card.answer?.reason ?? null) && (!marksOutside || outside === (card.answer?.outside ?? false)) && (choice !== "not_now" || day === chosenDay);
+  const unchanged = choice === card.answer?.value && (!card.tell || tell === card.tell.on) && (reason.trim() || null) === (card.answer?.reason ?? null) && (!marksOutside || outside === (card.answer?.outside ?? false)) && (choice !== "not_now" || day === chosenDay);
 
   const send = () => {
     if (!choice) return;
     write(
-      () => answerCardAction({ token, opportunityId: card.id, answer: choice, reason: withReason ? reason.trim() || null : null, outside: marksOutside && outside, ...(card.plan ? { bringBackOn: day || null } : {}) }),
+      () => answerCardAction({ token, opportunityId: card.id, answer: choice, reason: withReason ? reason.trim() || null : null, outside: marksOutside && outside, ...(card.tell ? { tell } : {}), ...(card.plan ? { bringBackOn: day || null } : {}) }),
       () => {
         onDone();
         const returns = day ? ` It comes back to Today on ${shortDate(day)}.` : "";
-        return { message: card.shared ? `Sent: ${ANSWER_WORD[choice]}.${returns}` : choice === "interested" ? "Saved, and shared: Interested." : `Saved for you alone: ${ANSWER_WORD[choice]}.${returns}` };
+        return { message: card.shared ? `Sent: ${ANSWER_WORD[choice]}.${returns}` : card.tell && tell ? `Saved, and shared: ${ANSWER_WORD[choice]}.${returns}` : `Saved for you alone: ${ANSWER_WORD[choice]}.${returns}` };
       },
     );
   };
@@ -57,13 +60,10 @@ export function Choices({ card, token, picked, onDone, stacked = false }: { card
         {ANSWERS.map((a) => {
           const on = choice === a;
           return (
-            <div key={a} className="flex flex-col">
-              <button type="button" aria-pressed={on} onClick={() => setChoice(a)} className={cn(button, "w-full", on && "bg-orbit-raised ring-2 ring-orbit-ink")}>
-                {on ? <span aria-hidden>✓</span> : null}
-                {ANSWER_WORD[a]}
-              </button>
-              <p className="mb-0 mt-1.5 text-[13.5px] leading-snug text-orbit-muted">{card.next[a]}</p>
-            </div>
+            <button key={a} type="button" aria-pressed={on} onClick={() => setChoice(a)} className={cn(button, "w-full", on && "bg-orbit-raised ring-2 ring-orbit-ink")}>
+              {on ? <span aria-hidden>✓</span> : null}
+              {ANSWER_WORD[a]}
+            </button>
           );
         })}
       </div>
@@ -106,7 +106,17 @@ export function Choices({ card, token, picked, onDone, stacked = false }: { card
         </label>
       ) : null}
 
-      <p className="mb-0 mt-4 text-[14px] leading-normal text-orbit-text">{card.goesTo}</p>
+      {card.goesTo ? <p className="mb-0 mt-4 text-[14px] leading-normal text-orbit-text">{card.goesTo}</p> : null}
+      {card.tell ? (
+        <div className="mt-3 flex justify-end">
+          <button type="button" role="switch" aria-checked={tell} data-tell={tell ? "on" : "off"} onClick={() => setTell(!tell)} className="inline-flex min-h-[44px] items-center gap-3 text-right text-[14.5px] text-orbit-text hover:text-orbit-ink">
+            {card.tell.label}
+            <span aria-hidden="true" className={cn("relative h-[22px] w-[38px] flex-none rounded-full border", tell ? "border-orbit-blue bg-orbit-blue" : "border-orbit-muted")}>
+              <span className={cn("absolute top-[3px] size-3.5 rounded-full", tell ? "right-[3px] bg-orbit-ground" : "left-[3px] bg-orbit-muted")} />
+            </span>
+          </button>
+        </div>
+      ) : null}
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
         <button type="button" disabled={!choice || pending || unchanged || badDay} onClick={send} className={primary}>
           {pending ? "Saving…" : card.shared ? "Send my answer" : "Save my answer"}
@@ -116,7 +126,6 @@ export function Choices({ card, token, picked, onDone, stacked = false }: { card
             Keep my answer as it is
           </button>
         ) : null}
-        {!choice ? <span className="text-[13.5px] text-orbit-muted">Choose one of the three first. Nothing is sent until you press this.</span> : null}
       </div>
     </div>
   );

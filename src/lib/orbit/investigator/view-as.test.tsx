@@ -75,10 +75,17 @@ describe("what is seen", () => {
     }
   });
 
+  it("includes a “Not now” they chose to tell the office, without the reason", async () => {
+    start({ investigator_private_answers: answered("not_now", "PRIVATE-REASON").map((r) => ({ ...r, told_office: true })) });
+    const facts = await loadFactsAs(db as never, PERSON, TODAY);
+    expect(facts!.cards.find((c) => c.opportunityId === FOUND)!.own).toMatchObject({ answer: "not_now", reason: null, told: true });
+    expect(JSON.stringify(facts)).not.toContain("PRIVATE-REASON");
+  });
+
   it("includes “Interested”, which the office is told", async () => {
     start({ investigator_private_answers: answered("interested") });
     const facts = await loadFactsAs(db as never, PERSON, TODAY);
-    expect(facts!.cards.find((c) => c.opportunityId === FOUND)!.own).toEqual({ answer: "interested", reason: null, answeredAt: "2026-12-20T10:00:00Z" });
+    expect(facts!.cards.find((c) => c.opportunityId === FOUND)!.own).toEqual({ answer: "interested", reason: null, answeredAt: "2026-12-20T10:00:00Z", told: true });
     expect(buildPursuits(facts!).yes.map((p) => p.id)).toEqual([FOUND]);
   });
 

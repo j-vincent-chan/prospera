@@ -59,7 +59,7 @@ import { addDirection, DIRECTION_MAX, removeDirection, setDirectionShared } from
 import { changeAskedAnswer, recordSearchInterest } from "@/lib/orbit/investigator/interest";
 import { loadInvestigatorFacts } from "@/lib/orbit/investigator/load";
 import { addNoticeUrls } from "@/lib/orbit/investigator/notice-urls";
-import { ANSWERS, backWindow, cardFor, REASON_MAX, toResponse } from "@/lib/orbit/investigator/model";
+import { ANSWER_WORD, ANSWERS, backWindow, cardFor, REASON_MAX, toResponse, wasTold } from "@/lib/orbit/investigator/model";
 import { ORDERS, QUICK } from "@/lib/orbit/investigator/opp-order";
 import { searchMyOpportunities, type OppSearch } from "@/lib/orbit/investigator/opportunities";
 import { calendarOf, CHECK_ANSWERS, CHECK_CODES, dueBack, savedIds, weeksAhead, withBookmarks, withPlan, type MePlan } from "@/lib/orbit/investigator/plan";
@@ -96,6 +96,8 @@ const answerInput = z.object({
   opportunityId: z.string().uuid(),
   answer: z.enum(ANSWERS),
   reason: z.string().max(REASON_MAX).nullable(),
+  /** On something nobody sent: whether the office is told. A page from before this could be chosen sends none, and keeps what it said then: only "Interested" is told. */
+  tell: z.boolean().optional(),
   /** With "Not for me" on something nobody sent: it is outside their work. */
   outside: z.boolean().optional(),
   /** With "Not now", the day to bring it back, or null for none. */
@@ -183,30 +185,32 @@ const answer = orbitAction(async (input: z.input<typeof answerInput>): Promise<R
     return { ok: true };
   }
 
-  // An answer to something nobody sent. It is theirs alone, unless it is "Interested".
+  // An answer to something nobody sent. The person chose whether the office is told of it. Their reason is never passed on.
   const before = card.own?.answer ?? null;
-  const saved = await writeOwnAnswer(admin, { investigatorId: link.investigatorId, opportunityId: v.opportunityId, answer: v.answer, reason, outside: v.outside === true });
+  const knew = Boolean(card.own && wasTold(card.own));
+  const told = v.tell ?? wasTold({ answer: v.answer });
+  const saved = await writeOwnAnswer(admin, { investigatorId: link.investigatorId, opportunityId: v.opportunityId, answer: v.answer, reason, outside: v.outside === true, told });
   if (!saved) {
     await putBack();
     return { ok: false, error: NOT_SAVED };
   }
-  if (v.answer === "interested" && before !== "interested") {
+  if (told && !(knew && before === v.answer)) {
     try {
       const { notifyImmediate } = await import("@/lib/notifications/digest");
       await notifyImmediate(admin, {
         teamId: link.teamId,
         eventType: "pi_reply",
-        key: `orbit_interest:${link.investigatorId}:${v.opportunityId}`,
-        subject: `${facts.person.name} is interested in ${card.notice.title}`,
-        text: `${facts.person.name} said they are interested in ${card.notice.title}, from their own page. Nobody had written to them about it.`,
+        key: v.answer === "interested" ? `orbit_interest:${link.investigatorId}:${v.opportunityId}` : `orbit_answer:${link.investigatorId}:${v.opportunityId}:${v.answer}`,
+        subject: v.answer === "interested" ? `${facts.person.name} is interested in ${card.notice.title}` : `${facts.person.name} answered ${ANSWER_WORD[v.answer]}: ${card.notice.title}`,
+        text: `${facts.person.name} ${v.answer === "interested" ? "said they are interested in" : `answered ${ANSWER_WORD[v.answer]} to`} ${card.notice.title}, from their own page. Nobody had written to them about it.`,
         href: `/orbit/people/${link.investigatorId}`,
       });
     } catch {
       // Notifications are best-effort.
     }
   }
-  // A strategist's page shows "Interested" and nothing else, so it is refreshed only when that changes.
-  if (v.answer === "interested" || before === "interested") revalidatePath(`/orbit/people/${link.investigatorId}`);
+  // A strategist's page shows what the office was told and nothing else, so it is refreshed only when that changes.
+  if (told || knew) revalidatePath(`/orbit/people/${link.investigatorId}`);
   return { ok: true };
 });
 
@@ -531,7 +535,7 @@ export async function leavePutOffAction(input: z.input<typeof ownNotice>): Promi
   return leave(input);
 }
 
-/** Takes back a "Not now" or "Not for me" that nobody else was told of. An answer to a person, and "Interested", cannot be unsaid: they are changed instead. */
+/** Takes back an answer nobody was told of. One someone was told of cannot be unsaid: it is changed instead. */
 const takeBack = orbitAction(async (input: z.input<typeof ownNotice>): Promise<Result> => {
   const parsed = ownNotice.safeParse(input);
   if (!parsed.success) return { ok: false, error: PLAN_NOT_SAVED };

@@ -123,6 +123,54 @@ describe("an answer to something nobody sent", () => {
   });
 });
 
+describe("the switch that says whether the office is told", () => {
+  const say = (answer: "interested" | "not_now" | "not_for_me", tell: boolean) => answerCardAction({ token: TOKEN, opportunityId: FOUND, answer, reason: REASON, tell });
+
+  it("on: the office is told of any of the three, once, and never the reason", async () => {
+    expect(await say("not_now", true)).toEqual({ ok: true });
+    expect(db.tables.investigator_private_answers).toEqual([expect.objectContaining({ answer: "not_now", reason: REASON, told_office: true })]);
+    expect(world.notified).toEqual([expect.objectContaining({ teamId: TEAM, eventType: "pi_reply", subject: "Maya Chen answered Not now: Memory T cells in chronic disease" })]);
+    expect(world.revalidated).toEqual([`/orbit/people/${MAYA}`]);
+    await say("not_now", true);
+    expect(world.notified).toHaveLength(1);
+    await say("not_for_me", true);
+    expect(world.notified).toHaveLength(2);
+    expect(JSON.stringify(world.notified) + everythingSaid()).not.toContain("PRIVATE-REASON");
+  });
+
+  it("off: no one is told, of “Interested” either", async () => {
+    for (const answer of ["not_now", "not_for_me", "interested"] as const) expect(await say(answer, false)).toEqual({ ok: true });
+    expect(db.tables.investigator_private_answers).toEqual([expect.objectContaining({ answer: "interested", told_office: false })]);
+    expect([world.notified, world.revalidated]).toEqual([[], []]);
+  });
+
+  it("turned on later, the same answer is told then; turned off, the office's page stops showing it", async () => {
+    await say("interested", false);
+    await say("interested", true);
+    expect(world.notified).toHaveLength(1);
+    world.revalidated = [];
+    await say("not_now", false);
+    expect(world.notified).toHaveLength(1);
+    expect(world.revalidated).toEqual([`/orbit/people/${MAYA}`]);
+  });
+
+  it("is refused, not dropped, where the choice cannot be kept", async () => {
+    const real = db.from.bind(db);
+    db.from = ((table: string) => {
+      const q = real(table) as Record<string, unknown>;
+      const upsert = q.upsert as (row: Record<string, unknown>, o: unknown) => unknown;
+      if (table === "investigator_private_answers") q.upsert = (row: Record<string, unknown>, o: unknown) => ("told_office" in row ? Promise.resolve({ data: null, error: { message: "Could not find the 'told_office' column" } }) : upsert(row, o));
+      return q;
+    }) as never;
+    expect((await say("interested", false)).ok).toBe(false);
+    expect((await say("not_now", true)).ok).toBe(false);
+    expect(db.tables.investigator_private_answers ?? []).toEqual([]);
+    expect(world.notified).toEqual([]);
+    // What the older rule would have done anyway is still saved.
+    expect(await say("not_now", false)).toEqual({ ok: true });
+  });
+});
+
 describe("an answer to a message a strategist sent", () => {
   it("goes through the response path the email's buttons use, with the third value", async () => {
     expect(await answerCardAction({ token: TOKEN, opportunityId: SENT, answer: "not_for_me", reason: "Outside my work" })).toEqual({ ok: true });

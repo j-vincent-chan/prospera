@@ -221,7 +221,25 @@ describe("the page", () => {
     await press(button(host, "Not for me"));
     expect(host.querySelector("textarea")).toBeTruthy();
     expect(host.textContent).toContain("It is outside my work.");
-    expect(host.textContent).toContain("Kept for you. No one is told.");
+    expect(host.textContent).toContain("Only you will see it.");
+  });
+
+  it("has one switch for telling the office, on at first, and nothing written under the three answers", async () => {
+    const host = await mount((await open(["opportunities", found])) as ReactElement);
+    const tell = () => host.querySelector<HTMLButtonElement>("[role='switch']")!;
+    expect([tell().textContent, tell().getAttribute("aria-checked")]).toEqual(["Tell Fixtures team", "true"]);
+    expect(host.querySelector("[aria-label='Your answer']")!.textContent).toBe("InterestedNot nowNot for me");
+    await press(button(host, "Not for me"));
+    await press(tell());
+    expect(tell().getAttribute("aria-checked")).toBe("false");
+    await press(button(host, "Save my answer"));
+    expect(server.sent).toEqual([expect.objectContaining({ answer: "not_for_me", tell: false })]);
+  });
+
+  it("has no switch where someone asked: the answer is for them", async () => {
+    const host = await mount((await open(["opportunities", sent])) as ReactElement);
+    expect(host.querySelector("[role='switch']")).toBeNull();
+    expect(host.textContent).toContain("Your answer goes to");
   });
 
   it("an answer that is refused leaves the choices open", async () => {

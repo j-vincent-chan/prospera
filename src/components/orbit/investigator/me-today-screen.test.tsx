@@ -104,14 +104,14 @@ describe("answering in the row", () => {
     expect(document.body.textContent).toContain("could not be saved");
   });
 
-  it("says a found one is kept for the person alone", async () => {
+  it("lets the person say whether the office is told of a found one", async () => {
     const page = built();
     const { host } = await mount(<MeTodayScreen token={OWN_ACCOUNT} page={page} />);
     await press(button(host, `Found for you ${page.rows.found.length}`));
     const id = page.rows.found[0]!.id;
     await press(button(rowOf(host, id), "Answer"));
     await press(button(rowOf(host, id), "Not for me"));
-    expect(rowOf(host, id).textContent).toContain("Kept for you. No one is told.");
+    expect(rowOf(host, id).querySelector("[role='switch']")!.getAttribute("aria-checked")).toBe("true");
     expect(rowOf(host, id).textContent).toContain("It is outside my work.");
     expect(button(rowOf(host, id), "Save my answer")).toBeTruthy();
   });

@@ -89,16 +89,16 @@ export function PersonLinkSection({ investigatorId, firstName, link }: { investi
             {link.links.length || made ? "Make another link" : "Make a personal link"}
           </button>
 
-          {link.interest.length ? (
+          {link.answers.length ? (
             <div className="mt-5">
-              <h3 className="text-[15px] font-semibold text-orbit-ink">Said “Interested” from their own page</h3>
+              <h3 className="text-[15px] font-semibold text-orbit-ink">Answered from their own page</h3>
               <ul className="m-0 mt-1 list-none p-0">
-                {link.interest.map((i) => (
-                  <li key={i.href} className="border-t border-orbit-rule py-2 text-[14.5px] text-orbit-text">
+                {link.answers.map((i) => (
+                  <li key={i.href} data-answered={i.word} className="border-t border-orbit-rule py-2 text-[14.5px] text-orbit-text">
                     <Link href={i.href} className="inline-flex min-h-[44px] items-center font-semibold text-orbit-ink hover:text-orbit-ink hover:underline hover:underline-offset-4">
                       {i.title}
                     </Link>
-                    <span className="block text-orbit-muted">{i.on}. Nobody had written to them about it.</span>
+                    <span className="block text-orbit-muted">{i.word} · {i.on}. Nobody had written to them about it.</span>
                   </li>
                 ))}
               </ul>

@@ -16,8 +16,8 @@
  *   - **What it would take is stored facts only:** dates, the amount, the
  *     clinical trial rule, a limit for each institution. No advice.
  *   - **Every answer says what happens next, truthfully.** An answer to a
- *     message goes to the sender and their team. On anything else, only
- *     "Interested" is shared.
+ *     message goes to the sender and their team. On anything else the person
+ *     chooses, with one switch, whether the office is told (`tell`).
  */
 import { addDays, calendarDaysBetween, countOf, shortDate } from "@/lib/orbit/dates";
 import type { CheckAnswers } from "@/lib/orbit/investigator/plan";
@@ -61,7 +61,12 @@ export type PrivateFact = {
   answeredAt: string;
   /** With "Not for me": they said it is outside their work. Private, and used only to order their own page. */
   outside?: boolean;
+  /** Whether they chose to tell the office. Null or absent where they answered before that could be chosen. */
+  told?: boolean | null;
 };
+
+/** Pure. Whether the office was told of an answer to something nobody sent. Before it could be chosen, "Interested" was shared and nothing else. */
+export const wasTold = (own: Pick<PrivateFact, "answer" | "told">): boolean => own.told ?? own.answer === "interested";
 
 /** They found the notice by searching from their own page and said they are interested. The office was told then. */
 export type AskedFact = {
@@ -139,10 +144,12 @@ export type Card = {
   later: string | null;
   /** Every answer on this card goes to the office: someone sent it, or the person asked about it themselves. */
   shared: boolean;
-  /** "Outside my work" can be said here: only on something nobody sent, where the answer stays private. */
+  /** "Outside my work" can be said here: only on something nobody sent. Never shared, whoever is told of the answer. */
   canMarkOutside: boolean;
-  next: Record<Answer, string>;
-  goesTo: string;
+  /** The switch over an answer to something nobody sent: whether the office is told. `on` is how it stands now. Null where every answer goes to the office. */
+  tell: { label: string; on: boolean } | null;
+  /** Who an answer goes to, where that is not theirs to choose. */
+  goesTo: string | null;
   reasonLabel: string;
   /** Present only where the person's own plans are kept. */
   plan?: CardPlan;
@@ -223,14 +230,14 @@ function cardOf(c: CardFacts, facts: InvestigatorFacts, moved: ReadonlyMap<strin
     const a = c.asked.answer;
     answer = { value: a, word: ANSWER_WORD[a], said: a === "interested" ? `You found this by searching and said you are interested on ${shortDate(c.asked.on, today)}. ${office} was told.` : `You found this by searching. You changed your answer to ${ANSWER_WORD[a]} on ${shortDate(c.asked.on, today)}. ${office} was told.`, reason: c.asked.note?.trim() || null, outside: false };
   } else if (!inv && c.own) {
-    const shared = c.own.answer === "interested";
-    answer = { value: c.own.answer, word: ANSWER_WORD[c.own.answer], said: `You answered ${ANSWER_WORD[c.own.answer]} on ${shortDate(c.own.answeredAt, today)}. ${shared ? `${office} was told.` : "No one was told."}`, reason: shared ? null : c.own.reason?.trim() || null, outside: c.own.answer === "not_for_me" && c.own.outside === true };
+    const shared = wasTold(c.own);
+    answer = { value: c.own.answer, word: ANSWER_WORD[c.own.answer], said: `You answered ${ANSWER_WORD[c.own.answer]} on ${shortDate(c.own.answeredAt, today)}. ${shared ? `${office} was told.` : "No one was told."}`, reason: c.own.answer === "interested" ? null : c.own.reason?.trim() || null, outside: c.own.answer === "not_for_me" && c.own.outside === true };
   }
 
-  // Their own earlier answer, shown back to them when someone writes later. The sender is not shown it; only "Interested" was ever shared.
+  // Their own earlier answer, shown back to them when someone writes later.
   const earlier =
     inv && !inv.answer && c.own
-      ? `Before this was sent, you answered ${ANSWER_WORD[c.own.answer]} on ${shortDate(c.own.answeredAt, today)}. ${c.own.answer === "interested" ? `${office} was told then.` : `That stayed with you. ${first} has not seen it.`}`
+      ? `Before this was sent, you answered ${ANSWER_WORD[c.own.answer]} on ${shortDate(c.own.answeredAt, today)}. ${wasTold(c.own) ? `${office} was told then.` : `That stayed with you. ${first} has not seen it.`}`
       : null;
 
   return {
@@ -247,12 +254,8 @@ function cardOf(c: CardFacts, facts: InvestigatorFacts, moved: ReadonlyMap<strin
     later: moved.get(c.opportunityId) ?? null,
     shared: Boolean(inv || c.asked),
     canMarkOutside: !inv && !c.asked,
-    next: inv
-      ? { interested: `${first} is told today. Nothing is committed.`, not_now: `${first} is told. Nothing else happens.`, not_for_me: `${first} is told this one is not for you.` }
-      : c.asked
-        ? { interested: `${office} already knows. Nothing is committed.`, not_now: `${office} is told you would rather not for now.`, not_for_me: `${office} is told this one is not for you after all.` }
-        : { interested: `${office} is told you are interested. Nothing is committed.`, not_now: "Kept for you. No one is told.", not_for_me: "Kept for you. No one is told." },
-    goesTo: inv ? `Your answer goes to ${sender ? `${sender} and their team at ${office}` : office}, and to no one else.` : c.asked ? `You told ${office} you are interested, so a change of answer goes to ${office} too, and to no one else.` : `“Interested” is shared with ${office}. “Not now” and “Not for me” are kept for you alone.`,
+    tell: inv || c.asked ? null : { label: `Tell ${office}`, on: c.own ? wasTold(c.own) : true },
+    goesTo: inv ? `Your answer goes to ${sender ? `${sender} and their team at ${office}` : office}, and to no one else.` : c.asked ? `You told ${office} you are interested, so a change of answer goes to ${office} too, and to no one else.` : null,
     reasonLabel: inv ? `A reason, if you like. ${first} will see it.` : c.asked ? `A reason, if you like. ${office} will see it.` : "A reason, if you like. Only you will see it.",
     ...(c.plan ? { plan: planOf(c, answer, first, today) } : {}),
   };
@@ -281,7 +284,7 @@ function planOf(c: CardFacts, answer: CardAnswer | null, first: string, today: s
     due,
     // On what someone sent, they are told of the answer, and the day is part of it. On anything else it stays with the person.
     offer: days ? { ...days, seen: c.invitation ? `${first} will see this day with your answer.` : "Only you will see this day." } : null,
-    canTakeBack: Boolean(!c.invitation && !c.asked && answer && answer.value !== "interested"),
+    canTakeBack: Boolean(!c.invitation && !c.asked && c.own && !wasTold(c.own)),
   };
 }
 

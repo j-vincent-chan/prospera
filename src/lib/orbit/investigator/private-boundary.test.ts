@@ -15,7 +15,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
-import { readSharedInterest } from "@/lib/orbit/investigator/private";
+import { readSharedAnswers } from "@/lib/orbit/investigator/private";
 import { memoryDb } from "@/lib/outreach/__support__/memory-db";
 
 const ROOT = join(__dirname, "../../../..");
@@ -119,13 +119,17 @@ describe("who can reach a private answer", () => {
     expect(naming("sendTransactionalTextEmail").filter((p) => p.includes("brief"))).toEqual(["src/lib/orbit/brief/run.ts"]);
   });
 
-  it("what a strategist is offered asks for “Interested” rows and no reason", () => {
+  it("what a strategist is offered asks for the answers the person chose to tell, and no reason", () => {
     const text = sources.find((f) => f.path === "src/lib/orbit/investigator/private.ts")!.text;
-    const shared = text.slice(text.indexOf("export async function readSharedInterest"));
-    expect(shared).toContain('.select("opportunity_id, answered_at")');
-    expect(shared).toContain('.eq("answer", "interested")');
-    expect(shared).not.toMatch(/reason/);
-    expect(naming("readSharedInterest")).toEqual(["src/lib/orbit/investigator/private.ts", "src/lib/orbit/investigator/strategist.ts", "src/lib/orbit/investigator/view-as.ts"]);
+    const shared = text.slice(text.indexOf("export async function readSharedAnswers"));
+    expect(shared.match(/\.select\(/g)).toHaveLength(1);
+    expect(shared).toContain('.select("opportunity_id, answer, answered_at")');
+    expect(shared).toContain('.eq("told_office", true)');
+    // Every other read there is of "Interested" alone: the rule from before it could be chosen.
+    expect(shared.match(/rows\(\)\.(?!eq\("told_office", true\))[^\n]*/g)!.every((r) => r.includes('.eq("answer", "interested")'))).toBe(true);
+    expect(shared).toContain("teamHasLinked");
+    expect(shared).not.toMatch(/, reason|outside_work/);
+    expect(naming("readSharedAnswers")).toEqual(["src/lib/orbit/investigator/private.ts", "src/lib/orbit/investigator/strategist.ts", "src/lib/orbit/investigator/view-as.ts"]);
   });
 
   it("the links table is named by its store, and in words on the screen that says it is not set up", () => {
@@ -434,13 +438,13 @@ describe("what a strategist's read returns", () => {
   });
 
   it("is the “Interested” notice and its day, and nothing of the other two", async () => {
-    const got = await readSharedInterest(memoryDb(rows()) as never, TEAM, MAYA);
-    expect(got).toEqual([{ opportunityId: "n-interested", on: "2026-12-20T10:00:00Z" }]);
+    const got = await readSharedAnswers(memoryDb(rows()) as never, TEAM, MAYA);
+    expect(got).toEqual([{ opportunityId: "n-interested", answer: "interested", on: "2026-12-20T10:00:00Z" }]);
     const text = JSON.stringify(got);
     for (const hidden of ["n-not-now", "n-not-for-me", "PRIVATE-REASON", "not_now", "not_for_me", "reason"]) expect(text).not.toContain(hidden);
   });
 
   it("is nothing for an office that never gave the person a link", async () => {
-    expect(await readSharedInterest(memoryDb(rows()) as never, "another-team", MAYA)).toEqual([]);
+    expect(await readSharedAnswers(memoryDb(rows()) as never, "another-team", MAYA)).toEqual([]);
   });
 });

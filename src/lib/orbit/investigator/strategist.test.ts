@@ -48,8 +48,20 @@ describe("a person's link, as their office sees it", () => {
 
   it("shows what the person said “Interested” on, and nothing of a private answer", async () => {
     const got = await loadPersonLink(context(), MAYA, "immunox");
-    expect(got.interest).toEqual([{ title: "Memory T cells in chronic disease", on: "Dec 20", href: "/orbit/opportunities/n-1?community=immunox" }]);
+    expect(got.answers).toEqual([{ title: "Memory T cells in chronic disease", word: "Interested", on: "Dec 20", href: "/orbit/opportunities/n-1?community=immunox" }]);
     expect(JSON.stringify(got)).not.toMatch(/PRIVATE|not_for_me|n-2/);
+  });
+
+  it("shows a “Not now” or “Not for me” only where they chose to tell the office, and never the reason", async () => {
+    const rows = (world.db as ReturnType<typeof memoryDb>).tables;
+    rows.funding_opportunities!.push({ id: "n-3", title: "Islet repair" });
+    rows.investigator_private_answers!.push({ investigator_id: MAYA, opportunity_id: "n-3", answer: "not_now", reason: "PRIVATE-WORDS", answered_at: "2026-12-21T09:00:00Z", told_office: true });
+    const got = await loadPersonLink(context(), MAYA, null);
+    expect(got.answers.map((a) => [a.title, a.word, a.on])).toEqual([["Islet repair", "Not now", "today"], ["Memory T cells in chronic disease", "Interested", "Dec 20"]].map(([t, w, d], i) => [t, w, i ? d : got.answers[0]!.on]));
+    expect(JSON.stringify(got)).not.toMatch(/PRIVATE|n-2/);
+    // “Interested”, with the switch off, is theirs alone too.
+    rows.investigator_private_answers![0]!.told_office = false;
+    expect((await loadPersonLink(context(), MAYA, null)).answers.map((a) => a.word)).toEqual(["Not now"]);
   });
 
   it("shows what the person bookmarked to their own office, and to no other", async () => {
@@ -57,21 +69,21 @@ describe("a person's link, as their office sees it", () => {
     expect(got.bookmarks).toEqual([{ title: "Memory T cells in chronic disease", on: "Dec 19", href: "/orbit/opportunities/n-1?community=immunox" }]);
     // An office that never gave the person a link, and has no account of theirs, is told nothing.
     const other = await loadPersonLink(context({ team: { id: "team-other", name: "Elsewhere", archived: false } }), MAYA, null);
-    expect([other.bookmarks, other.interest]).toEqual([[], []]);
+    expect([other.bookmarks, other.answers]).toEqual([[], []]);
     // Nothing of the private plan comes with it: not the old private save, a check or a day.
     expect(JSON.stringify(got)).not.toMatch(/2027-01-05|room|n-2/);
   });
 
   it("says links are not set up when there is no service client", async () => {
     world.db = null;
-    expect(await loadPersonLink(context(), MAYA, null)).toEqual({ available: false, days: 60, links: [], interest: [], bookmarks: [], directions: [] });
+    expect(await loadPersonLink(context(), MAYA, null)).toEqual({ available: false, days: 60, links: [], answers: [], bookmarks: [], directions: [] });
   });
 
   it("reads nothing in fixtures mode, and shows the invented link on the invented person", async () => {
     world.db = null;
     const maya = FIXTURE_PEOPLE.find((p) => p.key === "maya")!;
     const got = await loadPersonLink(context({ fixtures: true }), maya.id, null);
-    expect([got.available, got.links.length, got.interest]).toEqual([true, 1, []]);
+    expect([got.available, got.links.length, got.answers]).toEqual([true, 1, []]);
     expect((await loadPersonLink(context({ fixtures: true }), FIXTURE_PEOPLE[1]!.id, null)).links).toEqual([]);
   });
 });
