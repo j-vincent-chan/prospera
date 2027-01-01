@@ -5,7 +5,8 @@
  */
 import { describe, expect, it } from "vitest";
 import { fixtureCatalog } from "@/lib/orbit/fixtures/catalog";
-import { fixtureInvestigatorFacts, fixtureNoticeDetail } from "@/lib/orbit/fixtures/investigator";
+import { fixtureGeneral, fixtureInvestigatorFacts, fixtureNoticeDetail } from "@/lib/orbit/fixtures/investigator";
+import { GENERAL_WHY } from "@/lib/orbit/investigator/general";
 import { buildMeOpportunities, PEEK_SHOWN, searchMyOpportunities, type OppRow } from "@/lib/orbit/investigator/opportunities";
 import { buildMeOpportunity } from "@/lib/orbit/investigator/opportunity";
 import { narrowAndOrder, type OppFacts, type Order, type Quick } from "@/lib/orbit/investigator/opp-order";
@@ -35,6 +36,50 @@ describe("a person's own matches", () => {
       expect(time.text).toContain(`usually takes ${r.usual}`);
       expect(time.status === "settled").toBe(r.facts.spare! >= 0);
     }
+  });
+});
+
+describe("NIH's general announcements", () => {
+  const general = fixtureGeneral(facts.today);
+  const page = buildMeOpportunities(facts, "ucsf", [], general);
+
+  it("are a list of their own, the next date first, and none of them is called a match", () => {
+    expect(buildMeOpportunities(facts, "ucsf").general).toBeNull();
+    expect(page.general!.map((r) => r.id)).toEqual(general.map((g) => g.notice.id));
+    expect(page.general!.length).toBeGreaterThan(3);
+    for (const r of page.general!) expect(r).toMatchObject({ general: true, why: GENERAL_WHY, tone: "none", card: null, canAsk: true, cited: 0, saved: false });
+    expect(page.general![0]).toMatchObject({ title: "NIH Research Project Grant (Parent R01 Clinical Trial Not Allowed)", date: "Due Feb 5" });
+    // The person's own matches are as they were.
+    expect(page.rows).toEqual(buildMeOpportunities(facts, "ucsf").rows);
+  });
+
+  it("show no tier, score or reason, as everywhere on the investigator's side", () => {
+    for (const r of page.general!) expect(Object.keys(r).filter((k) => /tier|score|grade|gap|reason/i.test(k))).toEqual([]);
+  });
+
+  it("carry no bookmark where bookmarks are not kept, and the bookmark where one is", () => {
+    expect(buildMeOpportunities(facts, "ucsf", null, general).general!.every((r) => !("saved" in r))).toBe(true);
+    const kept = buildMeOpportunities(facts, "ucsf", [general[1]], general);
+    expect(kept.general!.map((r) => r.saved)).toEqual(general.map((_, i) => i === 1));
+    // Under Bookmarked it is called what it is, too.
+    expect(kept.saved![0]).toMatchObject({ general: true, why: GENERAL_WHY, saved: true });
+  });
+
+  it("one the office sent them keeps its own card", () => {
+    const sent = facts.cards.find((c) => c.invitation)!;
+    const row = buildMeOpportunities(facts, "ucsf", [], [{ notice: sent.notice, noticeUrl: null, limited: false }]).general![0];
+    expect(row.card).not.toBeNull();
+    expect(row.general).toBeUndefined();
+  });
+
+  it("found by searching, one is called general and not “not matched”", () => {
+    const withParent = buildCatalogIndex([...notices, general[0].notice]);
+    const found = searchMyOpportunities("Parent R01", { index: withParent, limited, facts, calendar: "ucsf", quick: [], order: "first" }).rows.find((r) => r.id === general[0].notice.id)!;
+    expect(found).toMatchObject({ general: true, why: GENERAL_WHY, canAsk: true });
+    // Any other result nothing connects them with reads as before.
+    const other = search("rural").rows.find((r) => !r.card && r.canAsk)!;
+    expect(other.general).toBeUndefined();
+    expect(other.why).toBe("Not matched to your record.");
   });
 });
 

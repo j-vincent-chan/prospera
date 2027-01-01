@@ -11,6 +11,7 @@ import { OrbitPanel } from "@/components/orbit/orbit-panel";
 import { button, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
 import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
 import type { TeamCalendar } from "@/lib/orbit/dates";
+import { GENERAL_NOTE, GENERAL_OPENED } from "@/lib/orbit/investigator/general";
 import type { MeOpportunities, OppRow, OppSearch } from "@/lib/orbit/investigator/opportunities";
 import { narrowAndOrder, ORDER_WORD, ORDERS, QUICK, QUICK_WORD, type Order, type Quick } from "@/lib/orbit/investigator/opp-order";
 import { opportunityFromList, pursuitsPath } from "@/lib/orbit/links/paths";
@@ -30,14 +31,18 @@ import { cn } from "@/lib/utils/cn";
  * interest by its id, and the words came with the page. Their own matches
  * are narrowed here; a search is narrowed on the server, over everything
  * that matched. Opening a row or comparing writes nothing.
+ *
+ * "General NIH" (owner's request, 2026-12-31) lists NIH's parent
+ * announcements, which are matched to nobody: the same list for everyone,
+ * by next date. It is offered only where there is one to list.
  */
 const label = cn(overline, "text-orbit-muted");
 const pill = "inline-flex min-h-[44px] items-center gap-2 rounded-full border px-4 text-[14px] font-[580]";
 const chip = "inline-flex min-h-[44px] items-center gap-2 rounded-full border px-3.5 text-[14px] font-[560] hover:bg-orbit-raised";
 const cols = "min-[901px]:grid-cols-[28px_minmax(0,2.3fr)_minmax(0,1.6fr)_minmax(0,0.9fr)_minmax(0,1.5fr)_44px]";
 const COMPARE_MAX = 3;
-type Show = "all" | "sent" | "saved";
-const SHOW_WORD: Record<Show, string> = { all: "For you", sent: "Sent to you", saved: "Bookmarked" };
+type Show = "all" | "sent" | "saved" | "general";
+const SHOW_WORD: Record<Show, string> = { all: "For you", sent: "Sent to you", saved: "Bookmarked", general: "General NIH" };
 const TRIAL_WORD: Record<OppRow["facts"]["trial"], string> = { required: "Required", allowed: "Allowed, not required", not_allowed: "Not allowed", unknown: "Not on file" };
 
 function Marked({ title, marks }: { title: string; marks: OppRow["marks"] }) {
@@ -107,7 +112,7 @@ function Opened({ row, office, token, said, saved, onSaved, onAnswered, onSaid }
   if (!card)
     return (
       <div className="flex flex-col gap-3">
-        <p className="max-w-[760px] text-[15.5px] text-orbit-text">{said ? `You said you are interested. ${office} was told.` : (row.notNow ?? "Prospera has not connected this with your record. That is not a judgment that it does not fit: read the notice, and say so if you are interested.")}</p>
+        <p className="max-w-[760px] text-[15.5px] text-orbit-text">{said ? `You said you are interested. ${office} was told.` : (row.notNow ?? (row.general ? GENERAL_OPENED : "Prospera has not connected this with your record. That is not a judgment that it does not fit: read the notice, and say so if you are interested."))}</p>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
           {said ? (
             <Link href={pursuitsPath(token)} prefetch={false} className={quiet}>
@@ -255,7 +260,7 @@ function Compare({ rows, open, onClose }: { rows: readonly OppRow[]; open: boole
   );
 }
 
-export function MeOpportunitiesScreen({ token, page, calendar, start = null }: { token: string; page: MeOpportunities; calendar: TeamCalendar; /** The words of the interest of theirs the page was opened from: the search it begins on. */ start?: string | null }) {
+export function MeOpportunitiesScreen({ token, page, calendar, start = null, list = null }: { token: string; page: MeOpportunities; calendar: TeamCalendar; /** The words of the interest of theirs the page was opened from: the search it begins on. */ start?: string | null; /** Opened from the line of NIH's next dates: the page begins on that list. */ list?: "general" | null }) {
   const { pending, write } = useOrbitWrite();
   const looking = useLooking();
   const held = useMeSearch();
@@ -264,7 +269,7 @@ export function MeOpportunitiesScreen({ token, page, calendar, start = null }: {
   const [result, setResult] = useState<OppSearch | null>(null);
   const [searching, setSearching] = useState(Boolean(start));
   const [problem, setProblem] = useState<string | null>(null);
-  const [show, setShow] = useState<Show>("all");
+  const [show, setShow] = useState<Show>(list === "general" && page.general?.length ? "general" : "all");
   /** Saved, or not any more, since the page was read. A search's rows are not read again after a press. */
   const [savedHere, setSavedHere] = useState<ReadonlyMap<string, boolean>>(() => new Map());
   const [order, setOrder] = useState<Order>("first");
@@ -347,9 +352,9 @@ export function MeOpportunitiesScreen({ token, page, calendar, start = null }: {
   const matches = useMemo(() => {
     const at = new Map(places.map((id, i) => [id, i]));
     const held = [...page.rows].sort((a, b) => (at.get(a.id) ?? Infinity) - (at.get(b.id) ?? Infinity) || 0);
-    const from = show === "saved" ? (page.saved ?? []) : show === "sent" ? held.filter((r) => r.card?.invited) : held;
+    const from = show === "general" ? (page.general ?? []) : show === "saved" ? (page.saved ?? []) : show === "sent" ? held.filter((r) => r.card?.invited) : held;
     return narrowAndOrder(from, (r) => r.facts, quick, order);
-  }, [page.rows, page.saved, places, show, quick, order]);
+  }, [page.rows, page.saved, page.general, places, show, quick, order]);
   const savedOf = (r: OppRow): boolean | null => (r.saved == null ? null : (savedHere.get(r.id) ?? r.saved));
 
   const rows = result ? result.rows : matches;
@@ -442,9 +447,9 @@ export function MeOpportunitiesScreen({ token, page, calendar, start = null }: {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3 pt-4">
         {result ? null : (
           <div role="group" aria-label="Show" className="flex flex-wrap gap-2">
-            {(page.saved ? (["all", "sent", "saved"] as const) : (["all", "sent"] as const)).map((s) => (
+            {(["all", "sent", "saved", "general"] as const).filter((s) => (s === "saved" ? page.saved != null : s === "general" ? Boolean(page.general?.length) : true)).map((s) => (
               <button key={s} type="button" aria-pressed={show === s} onClick={() => setShow(s)} className={cn(pill, show === s ? "border-orbit-ink text-orbit-ink" : "border-orbit-line text-orbit-text hover:text-orbit-ink")}>
-                {SHOW_WORD[s]} <span className="font-orbit-mono text-[11.5px] text-orbit-muted">{s === "saved" ? page.saved!.length : s === "sent" ? page.rows.filter((r) => r.card?.invited).length : page.rows.length}</span>
+                {SHOW_WORD[s]} <span className="font-orbit-mono text-[11.5px] text-orbit-muted">{s === "general" ? page.general!.length : s === "saved" ? page.saved!.length : s === "sent" ? page.rows.filter((r) => r.card?.invited).length : page.rows.length}</span>
               </button>
             ))}
           </div>
@@ -454,12 +459,17 @@ export function MeOpportunitiesScreen({ token, page, calendar, start = null }: {
           <select value={order} onChange={(e) => change({ order: e.target.value as Order })} className="min-h-[44px] min-w-[180px] cursor-pointer rounded-[7px] border border-orbit-line bg-orbit-ground px-3 py-2 text-[15px] font-semibold text-orbit-ink hover:bg-orbit-raised max-[900px]:text-[16px]">
             {ORDERS.map((o) => (
               <option key={o} value={o}>
-                {o === "first" ? (result ? (result.browse ? "Open now, soonest first" : "Closest to your words") : "What needs you first") : ORDER_WORD[o]}
+                {o === "first" ? (result ? (result.browse ? "Open now, soonest first" : "Closest to your words") : show === "general" ? "Next date first" : "What needs you first") : ORDER_WORD[o]}
               </option>
             ))}
           </select>
         </label>
       </div>
+      {show === "general" && !result ? (
+        <p data-general-note className="max-w-[900px] pt-3 text-[14.5px] text-orbit-text">
+          {GENERAL_NOTE}
+        </p>
+      ) : null}
       <div className="flex flex-wrap items-center gap-2 pb-4 pt-3">
         {QUICK.map((q) => {
           const on = quick.includes(q);

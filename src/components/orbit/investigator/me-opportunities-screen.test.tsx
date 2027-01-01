@@ -483,6 +483,63 @@ describe("the search field", () => {
   });
 });
 
+describe("NIH's general announcements", () => {
+  it("are a list of their own under All opportunities, by next date, and say what they are", async () => {
+    const host = await mount();
+    const mine = ids(host);
+    await press(button(host, /^General NIH/));
+    expect(host.querySelector("[data-general-note]")!.textContent).toContain("Parent R01");
+    const rows = Array.from(host.querySelectorAll("[data-row]"));
+    expect(rows.length).toBe(6);
+    expect(rows.map((r) => r.getAttribute("data-row")).some((id) => mine.includes(id!))).toBe(false);
+    expect(rows[0].textContent).toContain("NIH Research Project Grant (Parent R01 Clinical Trial Not Allowed)");
+    expect(rows[0].textContent).toContain("Due Feb 5");
+    expect(rows.every((r) => r.textContent!.includes("Open to any field"))).toBe(true);
+    // Small business awards are a company's to apply for, and are not listed.
+    expect(host.textContent).not.toContain("Small Business");
+    // The order is by date until another is asked for.
+    expect(Array.from(host.querySelectorAll("option")).map((o) => o.textContent)).toContain("Next date first");
+  });
+
+  it("their next dates are a line on the first list, and it leads to the list of them", async () => {
+    const host = await mount("today");
+    const line = host.querySelector("[data-general-line]")!;
+    expect(line.textContent).toContain("NIH general announcements");
+    expect(Array.from(line.querySelectorAll("span.whitespace-nowrap")).map((x) => x.textContent)).toEqual(["R01 Feb 5", "P01 Feb 12", "R21 Feb 16", "R03 Feb 16"]);
+    const link = line.querySelector("a")!;
+    expect(link.textContent).toContain("All 6");
+    expect(link.getAttribute("href")).toBe("/orbit/me/opportunities?view=all&list=general");
+    // The line is the first list's alone: the list of them is one press away on the second.
+    expect((await mount()).querySelector("[data-general-line]")).toBeNull();
+  });
+
+  it("opened from that line, the page begins on them", async () => {
+    const host = await mount({ list: "general" });
+    expect(button(host, /^General NIH/)!.getAttribute("aria-pressed")).toBe("true");
+    expect(host.querySelector("[data-general-note]")).not.toBeNull();
+    expect(host.querySelectorAll("[data-row]").length).toBe(6);
+  });
+
+  it("an opened one says it is matched to nobody, and “I'm interested” tells the office only when pressed", async () => {
+    const host = await mount();
+    await press(button(host, /^General NIH/));
+    const first = host.querySelector("[data-row]")!;
+    await press(first.querySelector("button[aria-expanded]"));
+    expect(first.textContent).toContain("Prospera matches it to nobody’s record");
+    expect(server.interested).toEqual([]);
+    await press(Array.from(first.querySelectorAll("button")).find((b) => b.textContent!.startsWith("I’m interested")));
+    expect(server.interested).toEqual([{ token: "me", opportunityId: first.getAttribute("data-row") }]);
+  });
+
+  it("the filters narrow them as they narrow any list", async () => {
+    const host = await mount();
+    await press(button(host, /^General NIH/));
+    await press(button(host, "Time enough to write"));
+    // The two Parent R01s are a day short of the thirty an R01 usually takes, and the one with no date cannot be counted to.
+    expect(ids(host).length).toBe(3);
+  });
+});
+
 describe("the list", () => {
   it("opens a row in place, and answers there in two presses", async () => {
     const host = await mount();

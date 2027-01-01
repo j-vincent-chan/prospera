@@ -53,6 +53,10 @@ export type MeView = (typeof ME_VIEWS)[number];
 export const meViewOf = (value: string | string[] | undefined): MeView => ME_VIEWS.find((v) => v === value) ?? "today";
 /** Every match, with search. */
 export const opportunitiesPath = (token: string): string => `${investigatorPath(token, "for-you")}?${VIEW_PARAM}=all`;
+/** Every match, opened on NIH's general announcements: the list the line of their next dates leads to. */
+export const LIST_PARAM = "list";
+export const GENERAL_LIST = "general" as const;
+export const generalPath = (token: string): string => `${opportunitiesPath(token)}&${LIST_PARAM}=${GENERAL_LIST}`;
 /**
  * Every match, opened on what is open for one of the person's own interests
  * ("What I want to explore next"). The address names the interest by its

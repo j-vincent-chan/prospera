@@ -19,9 +19,10 @@ import { loadOwnConnections } from "@/lib/orbit/connections/load";
 import type { PersonPhoto } from "@/lib/orbit/photos";
 import { loadPagePhotos, loadPhotos } from "@/lib/orbit/photos-load";
 import type { RoutingRule } from "@/lib/funding-opportunities/receipt-cycles";
-import { fixtureGrants, fixtureInvestigatorFacts, fixtureMeRecord, fixtureNoticeDetail, fixturePlan, fixturePlanned, fixturePursuitFacts, fixtureResearchFacts, fixtureSaved } from "@/lib/orbit/fixtures/investigator";
+import { fixtureGrants, fixtureInvestigatorFacts, fixtureMeRecord, fixtureNoticeDetail, fixturePlan, fixturePlanned, fixturePursuitFacts, fixtureResearchFacts, fixtureGeneral, fixtureGeneralDates, fixtureSaved } from "@/lib/orbit/fixtures/investigator";
 import { fixtureRecordFacts } from "@/lib/orbit/fixtures/record";
 import { FIXTURE_ME, fixtureTalk, fixtureTalkKnown } from "@/lib/orbit/fixtures/talk";
+import { loadGeneralDates, loadGeneralNotices } from "@/lib/orbit/investigator/general-load";
 import { loadInvestigatorFacts, loadSavedNotices } from "@/lib/orbit/investigator/load";
 import { buildMePursuits } from "@/lib/orbit/investigator/me-pursuits";
 import { buildMeRecord, type MeRecord } from "@/lib/orbit/investigator/me-record";
@@ -43,7 +44,7 @@ import { loadMeGrants } from "@/lib/orbit/investigator/time-load";
 import { buildMeToday } from "@/lib/orbit/investigator/today";
 import { loadFactsAs, loadResearchAs, researchWithoutPrivate, withoutPrivate } from "@/lib/orbit/investigator/view-as";
 import type { OpenedPerson } from "@/lib/orbit/links/account";
-import { FROM_LIST, FROM_PURSUITS, INTEREST_PARAM, investigatorPath, isViewAs, meViewOf, OPPORTUNITY_PAGES, opportunityPath, PURSUIT_PARAM, VIEW_PARAM } from "@/lib/orbit/links/paths";
+import { FROM_LIST, FROM_PURSUITS, GENERAL_LIST, INTEREST_PARAM, investigatorPath, isViewAs, LIST_PARAM, meViewOf, OPPORTUNITY_PAGES, opportunityPath, PURSUIT_PARAM, VIEW_PARAM } from "@/lib/orbit/links/paths";
 import type { GrantsAnswer } from "@/lib/orbit/people/atlas-source";
 import { loadRecordFacts } from "@/lib/orbit/record/load";
 import { recordOn } from "@/lib/orbit/record/on";
@@ -150,7 +151,7 @@ export async function mePage(visit: MeVisit, parts: readonly string[], searchPar
   // The person's own address opens on Overview (owner's request, 2026-12-30). An answer link from the brief, and a link to one of Opportunities' lists from when that page was here, lead to Opportunities with what they asked for.
   if (!name) {
     const kept = new URLSearchParams();
-    for (const key of ["o", "a", VIEW_PARAM, PURSUIT_PARAM, INTEREST_PARAM]) {
+    for (const key of ["o", "a", VIEW_PARAM, PURSUIT_PARAM, INTEREST_PARAM, LIST_PARAM]) {
       const value = searchParams?.[key];
       if (typeof value === "string") kept.set(key, value);
     }
@@ -200,13 +201,18 @@ export async function mePage(visit: MeVisit, parts: readonly string[], searchPar
   let list: ReactNode = null;
   // What they bookmarked, as the catalog has it now. Null where bookmarks are not kept for them.
   const saved = view === "today" || plan.state !== "ready" || plan.noBookmarks ? null : opened ? await loadSavedNotices(opened.admin, savedIds(plan), context.today) : fixtureSaved(plan);
-  const listed = view === "today" ? null : buildMeOpportunities(facts, calendar, saved);
+  // NIH's general announcements, for the list of them under All opportunities (owner's request, 2026-12-31). The same for everyone, so someone looking sees them too.
+  const general = view !== "all" ? null : opened ? await loadGeneralNotices(opened.admin, context.today) : fixtureGeneral(context.today);
+  // Their next dates, as a line on the front list that leads to that list: three steps in, nobody would come across it.
+  const generalNext = view !== "today" ? null : opened ? await loadGeneralDates(context.today) : fixtureGeneralDates(context.today);
+  const listed = view === "today" ? null : buildMeOpportunities(facts, calendar, saved, general);
   if (view === "all") {
     // Opened from one of their own interests: the list starts on what is open for its words. Someone looking at their pages runs no search for them.
     const interest = searchParams?.[INTEREST_PARAM];
     const wanted = !looking && typeof interest === "string" ? interest : null;
     const words = !wanted ? null : opened ? await loadInterestWords(opened.admin, opened.link, wanted) : (fixtureResearchFacts().directions?.find((d) => d.id === wanted)?.body ?? null);
-    list = <MeOpportunitiesScreen key={words ? `interest:${wanted}` : "list"} token={token} page={listed!} calendar={context.calendar} start={words} />;
+    const onGeneral = searchParams?.[LIST_PARAM] === GENERAL_LIST;
+    list = <MeOpportunitiesScreen key={words ? `interest:${wanted}` : onGeneral ? GENERAL_LIST : "list"} token={token} page={listed!} calendar={context.calendar} start={words} list={onGeneral ? GENERAL_LIST : null} />;
   }
   if (view === "pursuing") {
     // `kept`: also what they answered on notices that have closed since. No other list asks for those.
@@ -222,7 +228,7 @@ export async function mePage(visit: MeVisit, parts: readonly string[], searchPar
   const searches = looking ? null : opened ? await readOwnSavedSearches(opened.admin, opened.link.investigatorId) : fixtureSavedSearches(searchParams?.searches);
   const alerts = { on: searchAlertsOn(), reaches: !opened ? true : searches?.length ? await alertReaches(opened.admin, opened.link.investigatorId) : false };
   return (
-    <MeTodayScreen token={token} page={today} chart={chart} talkUnread={talk.state === "unread"} talks={meTalkRows(talk, me, facts, titles)} view={view} searches={searches} alerts={alerts} calendar={context.calendar}>
+    <MeTodayScreen token={token} page={today} chart={chart} talkUnread={talk.state === "unread"} talks={meTalkRows(talk, me, facts, titles)} view={view} searches={searches} alerts={alerts} calendar={context.calendar} general={generalNext}>
       {list}
     </MeTodayScreen>
   );

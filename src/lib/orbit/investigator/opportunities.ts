@@ -8,18 +8,24 @@
  *     notices in the same order as the older Search page, and a notice that
  *     cannot be applied to now says why in the same sentence.
  *
+ * NIH's general announcements (`general.ts`) are a third list, the same
+ * for everyone. Wherever one is shown without a card of the person's own,
+ * the row says what it is and not that it was "not matched".
+ *
  * A date, the working days to it and what one usually takes come from the
  * rules the opportunity's own page uses, so the list and the page agree.
  * As everywhere on the investigator's side: no tier, no score, no gap, and
  * no reason why something is not a match.
  */
 import { shortDate, type HolidayCalendar } from "@/lib/orbit/dates";
+import { GENERAL_WHY } from "@/lib/orbit/investigator/general";
 import { buildInvestigatorPage, type Card, type CardFacts, type InvestigatorFacts } from "@/lib/orbit/investigator/model";
 import { narrowAndOrder, QUICK, QUICK_WORD, type OppFacts, type Order, type Quick } from "@/lib/orbit/investigator/opp-order";
 import { runOpenSearch, type SearchInput, type SearchResult, type SearchRow } from "@/lib/orbit/investigator/search";
 import { buildMeToday } from "@/lib/orbit/investigator/today";
 import { noticeStanding, type CatalogNotice } from "@/lib/orbit/opportunities/catalog";
 import { money } from "@/lib/orbit/opportunities/model";
+import { isParentAnnouncement } from "@/lib/orbit/opportunities/parent";
 import { timingOf } from "@/lib/orbit/opportunity/model";
 import { RUNUP_DAYS } from "@/lib/orbit/runup";
 import type { SearchFilter } from "@/lib/orbit/search/parse";
@@ -52,12 +58,14 @@ export type OppRow = {
   cited: number;
   /** They saved it. Absent where saving is not kept. */
   saved?: boolean;
+  /** One of NIH's general announcements, with no card of theirs: open to any field, and matched to nobody. */
+  general?: true;
 };
 
 /** A notice they saved, as the catalog has it now. */
 export type SavedNotice = { notice: CatalogNotice; noticeUrl: string | null; limited: boolean };
 
-export type MeOpportunities = { office: string; rows: OppRow[]; empty: string | null; /** What they saved, the latest first, also where nothing connects it with them. Null where saving is not kept. */ saved: OppRow[] | null; /** Weeks away are left out of the days counted. */ away: boolean };
+export type MeOpportunities = { office: string; rows: OppRow[]; empty: string | null; /** What they saved, the latest first, also where nothing connects it with them. Null where saving is not kept. */ saved: OppRow[] | null; /** NIH's general announcements, the next date first: the same for everyone. Null where they were not read. */ general: OppRow[] | null; /** Weeks away are left out of the days counted. */ away: boolean };
 
 export type OppSearch = Pick<SearchResult, "query" | "headline" | "notes" | "more" | "keep"> & {
   /** Everything open or forecast, asked for with no words. */
@@ -134,8 +142,11 @@ function rowOf(n: CatalogNotice, c: CardFacts | null, card: Card | null, limited
   };
 }
 
-/** Pure. The person's own matches, and what they saved. */
-export function buildMeOpportunities(facts: InvestigatorFacts, calendar: HolidayCalendar, saved: readonly SavedNotice[] | null = null): MeOpportunities {
+/** Pure. What a row with no card says where the notice is one of NIH's general announcements. */
+const generalWords = (n: CatalogNotice): Pick<OppRow, "why" | "general"> | null => (isParentAnnouncement(n.title, n.scope) ? { why: GENERAL_WHY, general: true } : null);
+
+/** Pure. The person's own matches, what they saved, and NIH's general announcements. */
+export function buildMeOpportunities(facts: InvestigatorFacts, calendar: HolidayCalendar, saved: readonly SavedNotice[] | null = null, general: readonly SavedNotice[] | null = null): MeOpportunities {
   const today = buildMeToday(facts, calendar);
   const byId = new Map(facts.cards.map((c) => [c.opportunityId, c]));
   const rows = [...today.rows.waiting, ...today.rows.back, ...today.rows.found, ...today.rows.answered].map((r) => {
@@ -147,9 +158,12 @@ export function buildMeOpportunities(facts: InvestigatorFacts, calendar: Holiday
     const n = s.notice;
     const closed = n.bucket === "closed";
     const standing = closed ? (noticeStanding(n).source === "open" ? "The dates on the sponsor’s listing need checking." : "It cannot be applied to now.") : null;
-    return { ...rowOf(n, null, null, s.limited, { today: facts.today, calendar }), noticeUrl: s.noticeUrl, canAsk: n.bucket === "open", notNow: standing, saved: true };
+    return { ...rowOf(n, null, null, s.limited, { today: facts.today, calendar }), ...generalWords(n), noticeUrl: s.noticeUrl, canAsk: n.bucket === "open", notNow: standing, saved: true };
   };
-  return { office: facts.office, rows, empty: today.empty, saved: saved ? saved.map((s) => mine.get(s.notice.id) ?? keptRow(s)) : null, away: typeof calendar !== "string" };
+  // A general announcement the office sent them, or that they asked about, keeps its own card.
+  const kept = saved ? new Set(saved.map((s) => s.notice.id)) : null;
+  const generalRow = (s: SavedNotice): OppRow => ({ ...rowOf(s.notice, null, null, s.limited, { today: facts.today, calendar }), why: GENERAL_WHY, general: true, noticeUrl: s.noticeUrl, canAsk: s.notice.bucket === "open", ...(kept ? { saved: kept.has(s.notice.id) } : {}) });
+  return { office: facts.office, rows, empty: today.empty, saved: saved ? saved.map((s) => mine.get(s.notice.id) ?? keptRow(s)) : null, general: general ? general.map((s) => mine.get(s.notice.id) ?? generalRow(s)) : null, away: typeof calendar !== "string" };
 }
 
 /** Pure. A search, narrowed and ordered over everything that matched and not only over the rows shown. */
@@ -170,7 +184,9 @@ export function searchMyOpportunities(query: string, input: Omit<SearchInput, "c
     const row = rowOf(index.byId.get(r.id)!.notice, byId.get(r.id) ?? null, cards.get(r.id) ?? null, isLimited(r.id), seen);
     // Without a card to open, the search's sentence stands: how it relates to them, or why it cannot be applied to now.
     const said = row.card ? {} : r.canAsk || r.relation !== "none" ? { why: r.relationLine } : { notNow: r.relationLine };
-    return { ...row, marks: r.marks, canAsk: r.canAsk, ...(input.saved ? { saved: input.saved.has(r.id) } : {}), ...said };
+    // A general announcement nothing connects them with is called that, and not "not matched".
+    const general = !row.card && r.relation === "none" && r.canAsk ? generalWords(index.byId.get(r.id)!.notice) : null;
+    return { ...row, marks: r.marks, canAsk: r.canAsk, ...(input.saved ? { saved: input.saved.has(r.id) } : {}), ...said, ...general };
   });
 
   // The same search, asked again with one thing different: the list is in memory, so each is a count and nothing is read.
