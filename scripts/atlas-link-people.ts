@@ -16,8 +16,8 @@
  *
  * Reads Prospera's copy of Atlas (`atlas_investigators`) and Prospera's
  * `investigators`. It never connects to Atlas, makes no model calls and
- * changes no investigator record: the only table it writes is
- * `atlas_person_links`.
+ * creates a person only with --new. New links also check for a missing
+ * dated Fit profile. Unlinking never deletes a grading record.
  */
 import { readFileSync } from "node:fs";
 import { config } from "dotenv";
@@ -25,6 +25,7 @@ import { createClient } from "@supabase/supabase-js";
 import { supabaseCopyStore } from "../src/lib/atlas-share/copy-store";
 import { linkPeople, linkSummary, type AtlasPerson, type Unsettled } from "../src/lib/atlas-share/link";
 import { planNewPeople } from "../src/lib/atlas-share/new-people";
+import { afterInvestigatorAdd } from "../src/lib/fit/v3/profile-gaps";
 
 config({ path: ".env.local", quiet: true });
 
@@ -89,6 +90,7 @@ async function main() {
     const { error } = await db.from("atlas_person_links").upsert({ person_id: personId, investigator_id: investigatorId, method: "manual", detail: "Linked by hand", linked_at: new Date().toISOString() }, { onConflict: "person_id" });
     if (error) throw new Error(/atlas_person_links_investigator_id_key|duplicate key/i.test(error.message) ? `${investigator.full_name} is already linked to another Atlas person. Remove that link first (--unset).` : error.message);
     console.log(`Linked ${person.name ?? personId} (Atlas ${personId}) to ${investigator.full_name} (Prospera ${investigatorId}).`);
+    await afterInvestigatorAdd(db, [investigatorId]);
     return;
   }
 
@@ -106,6 +108,7 @@ async function main() {
     const made = plan.create[0];
     if (!made) throw new Error(plan.held[0]?.reason ?? "No record could be planned.");
     const id = await store.createPerson(made);
+    await afterInvestigatorAdd(db, [id]);
     console.log(`Made a Prospera record for ${made.name} (Atlas ${personId}): ${id}.`);
     return;
   }
@@ -141,6 +144,7 @@ async function main() {
 
   if (apply) {
     await store.insertLinks(report.proposed);
+    await afterInvestigatorAdd(db, report.proposed.map((link) => link.investigator_id));
     console.log(`\nStored ${report.proposed.length} new link${report.proposed.length === 1 ? "" : "s"}.`);
   }
 }

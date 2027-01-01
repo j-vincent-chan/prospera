@@ -30,6 +30,7 @@
     "orbit:people-check": "tsx scripts/orbit-people-atlas-check.ts",
     "fit:evidence-compare": "tsx scripts/fit-evidence-compare.ts",
     "fit:evidence-switch": "tsx scripts/fit-evidence-switch.ts",
+    "fit:missing-profiles": "tsx scripts/fit-missing-profiles.ts",
     "fit:v3": "node --import tsx scripts/fit-v3.ts",
     "fit:v3:readings": "tsx scripts/fit-v3-readings.ts",
     "fit:v2": "node --import tsx scripts/fit-v2.ts",

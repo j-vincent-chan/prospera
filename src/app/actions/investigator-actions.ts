@@ -5,6 +5,7 @@ import { randomBytes } from "crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { sendBiosketchRequestEmail } from "@/lib/email/send-investigator-emails";
+import { afterInvestigatorAdd } from "@/lib/fit/v3/profile-gaps";
 import { buildSelfDeclaredColumns, mergeImportedMaterials, parseDegrees, readSelfDeclaredAxes, selfDeclaredInputSchema } from "@/lib/fit/self-declared";
 import { normalizeProfilesUrlName } from "@/lib/ingestion/ucsf-profiles/client";
 import { importRowSchema, orcidWarning, type ImportRowInput } from "@/lib/investigators/import-mapping";
@@ -472,6 +473,7 @@ export async function saveInvestigatorAction(
     const outcomes = await withTimeout(refreshInvestigatorSources(guard.admin, id, ["profiles", "orcid", "reporter", "pubmed"]), 50_000);
     refreshSummary = outcomes ? summarizeOutcomes(outcomes) : "Fetching continues in the background; the nightly refresh finishes anything left.";
   }
+  if (created) await afterInvestigatorAdd(guard.admin, [id]);
   revalidateInvestigator(id);
   return { ok: true, id, fullName, created, refreshSummary };
 }
@@ -550,6 +552,7 @@ export async function restoreInvestigatorAction(investigatorId: string): Promise
   if (!id.success) return { ok: false, error: "Invalid investigator." };
   const { error } = await guard.admin.from("investigators").update({ archived_at: null, archived_by: null }).eq("id", id.data);
   if (error) return { ok: false, error: error.message };
+  await afterInvestigatorAdd(guard.admin, [id.data]);
   revalidateInvestigator(id.data);
   return { ok: true };
 }
@@ -600,6 +603,7 @@ export async function importInvestigatorRowsAction(input: {
   };
 
   const result: ImportResult = { created: 0, updated: 0, errors: [], warnings: [], ids: [] };
+  const addedIds: string[] = [];
   for (const raw of input.rows) {
     const parsed = importRowSchema.safeParse(raw);
     if (!parsed.success) {
@@ -678,6 +682,7 @@ export async function importInvestigatorRowsAction(input: {
         continue;
       }
       id = (inserted as { id: string }).id;
+      addedIds.push(id);
       result.created += 1;
     }
 
@@ -702,6 +707,7 @@ export async function importInvestigatorRowsAction(input: {
     result.ids.push(id);
   }
 
+  if (addedIds.length) await afterInvestigatorAdd(guard.admin, addedIds);
   revalidatePath("/investigators");
   revalidateDirectory();
   return { ok: true, ...result };

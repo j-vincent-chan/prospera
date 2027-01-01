@@ -8,6 +8,23 @@ The initial cohort is frozen in `fit_v3_jobs`. Each unique open federal announce
 
 The browser intake shares a sponsor document across the candidates for that notice. Each assessment carries a token for the specific public evidence and direct rubric. Prospera verifies the token, source references and a contiguous sponsor quotation. It stores the original model label, timestamp, judgment, eligibility, gap and cited records. Check scientific interpretation manually. A missing assessment carries no grade.
 
+### First Fit profile for a new investigator
+
+The directory follows the latest share. Fit keeps dated evidence so a new paper cannot silently replace the input to an existing grade. A new investigator can have a directory record before a link or a dated profile exists.
+
+With the Atlas evidence setting, Prospera checks the returned investigator IDs after manual additions, restores, CSV and Signal imports, and new links. The existing daily share sync and the applied sync script also check the full active roster after successful linking, including an unchanged copy. This catches late links, late evidence and interrupted fills. A failed Fit check leaves the completed import in place. The sync response includes aggregate `fitProfiles` counts or a `retry` or `skipped` state. Dry runs, held copies and failed links never fill profiles.
+
+* The check reads Prospera's own synchronized tables. It requires a unique link, a matching source version, and at least one accepted publication, grant family or trial. Unlinked people and people without evidence remain separate counts. Neither condition assigns a grade.
+* The service inserts at most 50 new dated profiles per transaction. It preserves every existing row, checks the source and links again, and defers unfinished grading work. If a later batch fails, rerunning skips committed profiles. A conflict needs the underlying link checked.
+* For the people ready to fill, `history` compares each active assessment's scientific input and award screen on the original screening date. `same`, `changed` and `unverified` describe the inputs only. Changed and unverifiable assessments keep their historical evidence keys. No grade or outreach decision is transferred to the new input.
+* Fit uses the public record text and award references. It ignores topic vectors for a different text version. New rows have `embedding_deferred` set so routine embedding refreshes make no paid request for them. Inventory preparation checks for late gaps without writing. An automatic run stops before selection if a missing profile is ready, in conflict, awaiting a grading result or changed during the read.
+
+**Release and verification.** The migration `20270127100000_fit_v3_missing_profiles.sql` adds a flag and a service-only insert function. Applying the migration alone creates no profiles. Use the normal migration process before the matching application release. Ensure the embedding safeguard is running before filling any profiles. The first successful link reconciliation can fill the backlog.
+
+`npm run fit:missing-profiles` previews counts using the Prospera service connection. Once a fill is authorized, `npm run fit:missing-profiles -- --apply` runs the same check and inserts eligible missing rows. Preview again to confirm zero remaining ready rows on an unchanged roster. A failed batch can be retried safely. To stop automatic additions, disable the new check at its callers while retaining the embedding safeguard and the saved profiles.
+
+The fill never calls `fit_v3_sync`, sends grades, changes a restriction, or enables a scheduler. Do not use a full evidence refresh or shortlist sync to fill gaps. Before separately resuming paid work or replacing an active shortlist, compare every protected grade and outreach restriction, including older evidence versions and closed notices.
+
 ### Operating the browser intake
 
 Use a private directory outside the repository and run from the application root. Prefer an existing inventory when resuming. Never overwrite it. The commands below use the default sibling directory `Fit-v3 launch`.
