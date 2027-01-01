@@ -719,19 +719,23 @@ describe("NIH's general announcements", () => {
     expect(Array.from(host.querySelectorAll("option")).map((o) => o.textContent)).toContain("Next date first");
   });
 
-  it("their next dates are a line on the first list, and it leads to the list of them", async () => {
+  it("their next dates are a block on the first list, by day, and it leads to the list of them", async () => {
     const host = await mount("today");
-    const line = host.querySelector("[data-general-line]")!;
-    expect(line.textContent).toContain("NIH general announcements");
-    expect(Array.from(line.querySelectorAll("span.whitespace-nowrap")).map((x) => x.textContent)).toEqual(["R01 Feb 5", "P01 Feb 12", "R21 Feb 16", "R03 Feb 16"]);
-    const link = line.querySelector("a")!;
-    expect(link.textContent).toContain("All 6");
+    const block = host.querySelector("[data-general-dates]")!;
+    expect(block.querySelector("h2")!.textContent).toBe("NIH general announcements");
+    expect(block.textContent).toContain("Open to any field");
+    const days = Array.from(block.querySelectorAll("[data-general-day]"));
+    expect(days.map((d) => d.getAttribute("data-general-day"))).toEqual(["2027-02-05", "2027-02-12", "2027-02-16"]);
+    expect(days.map((d) => Array.from(d.querySelectorAll("[data-general-award]")).map((x) => x.textContent))).toEqual([["R01Research Project Grant"], ["P01Research Program Projects"], ["R21Exploratory/Developmental Research Grant Program", "R03Small Research Grant Program"]]);
+    expect(days[2].querySelector("[data-general-when]")!.textContent).toContain("two due");
+    const link = block.querySelector("a")!;
+    expect(link.textContent).toContain("See all 6");
     expect(link.getAttribute("href")).toBe("/orbit/me/opportunities?view=all&list=general");
-    // The line is the first list's alone: the list of them is one press away on the second.
-    expect((await mount()).querySelector("[data-general-line]")).toBeNull();
+    // The block is the first list's alone: the list of them is one press away on the second.
+    expect((await mount()).querySelector("[data-general-dates]")).toBeNull();
   });
 
-  it("opened from that line, the page begins on them", async () => {
+  it("opened from that block, the page begins on them", async () => {
     const host = await mount({ list: "general" });
     expect(button(host, /^General NIH/)!.getAttribute("aria-pressed")).toBe("true");
     expect(host.querySelector("[data-general-note]")).not.toBeNull();
