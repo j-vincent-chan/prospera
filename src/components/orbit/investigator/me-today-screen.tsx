@@ -15,6 +15,7 @@ import type { MeRow, MeToday } from "@/lib/orbit/investigator/today";
 import { EarlierMessages, WaitingMessages } from "@/components/orbit/talk/me-messages";
 import type { MeTalkRow } from "@/lib/orbit/talk/model";
 import { generalPath, investigatorPath, opportunitiesPath, opportunityPath, pursuitPath, pursuitsPath, type MeView } from "@/lib/orbit/links/paths";
+import { COMING_LINE, COMING_NOTE, COMING_OVER, type MeComing } from "@/lib/orbit/investigator/coming";
 import { GENERAL_LINE, GENERAL_OVER, GENERAL_SOON, type GeneralDates } from "@/lib/orbit/investigator/general";
 import { keepPlaces } from "@/lib/orbit/today-settle";
 import { headlineOf } from "@/lib/orbit/today-words";
@@ -44,7 +45,7 @@ const EMPTY: Record<MeGroup, string> = {
 type Rows = Record<MeGroup, MeRow[]>;
 
 /** `chart` is the person's time and money, which the server may still be finishing when the list is already here. */
-type Props = { /** Which of the three lists is open, and the list itself where it is not the first. */ view?: MeView; children?: ReactNode; token: string; page: MeToday; chart?: ReactNode; /** Every conversation with the office. */ talks?: readonly MeTalkRow[]; /** The conversations could not be read. */ talkUnread?: boolean; /** Their saved searches. Null where saving is not kept. */ searches?: readonly SavedSearch[] | null; alerts?: SearchAlerts; /** Which holidays the page counts with: the search field counts days as the list does. */ calendar?: TeamCalendar; /** The next dates of NIH's general announcements. Null where there are none, or off the first list. */ general?: GeneralDates | null };
+type Props = { /** Which of the three lists is open, and the list itself where it is not the first. */ view?: MeView; children?: ReactNode; token: string; page: MeToday; chart?: ReactNode; /** Every conversation with the office. */ talks?: readonly MeTalkRow[]; /** The conversations could not be read. */ talkUnread?: boolean; /** Their saved searches. Null where saving is not kept. */ searches?: readonly SavedSearch[] | null; alerts?: SearchAlerts; /** Which holidays the page counts with: the search field counts days as the list does. */ calendar?: TeamCalendar; /** The next dates of NIH's general announcements. Null where there are none, or off the first list. */ general?: GeneralDates | null; /** Forecasts an early look flags for them. Null where there are none, or they were not read. */ coming?: MeComing | null };
 
 /** The search field and the list that shows its results share what was asked for. */
 export function MeTodayScreen(props: Props) {
@@ -57,7 +58,7 @@ export function MeTodayScreen(props: Props) {
 
 const NO_ALERTS: SearchAlerts = { on: false, reaches: false };
 
-function MeToday_({ token, page, chart = null, talks = [], talkUnread = false, view = "today", children = null, searches = null, alerts = NO_ALERTS, calendar = "ucsf", general = null }: Props) {
+function MeToday_({ token, page, chart = null, talks = [], talkUnread = false, view = "today", children = null, searches = null, alerts = NO_ALERTS, calendar = "ucsf", general = null, coming = null }: Props) {
   const looking = useLooking();
   /** A search's results are on screen: the lists' line, with the field on it, comes straight after the heading. */
   const { showing } = useMeSearch();
@@ -293,6 +294,38 @@ function MeToday_({ token, page, chart = null, talks = [], talkUnread = false, v
           )}
         </>
       )}
+
+      {/* Forecasts an early look flags for them: not open, not assessed, and so not among the matches below. A block of their own, under their own list: what needs them comes first. */}
+      {coming ? (
+        <section data-coming aria-labelledby="me-coming" className="mt-10 flex flex-col gap-[18px] rounded-[10px] bg-orbit-panel px-6 pb-6 pt-[22px] max-[900px]:px-4 max-[900px]:pb-4">
+          <div className="flex min-w-0 flex-col gap-1">
+            <p className={cn(overline, "text-orbit-blue")}>{COMING_OVER}</p>
+            <h2 id="me-coming" className="font-orbit-serif text-[26px] font-[450] leading-[1.18] tracking-[-0.025em] text-orbit-ink">{COMING_LINE}</h2>
+            <p className="max-w-[820px] pt-1 text-[14.5px] text-orbit-text">{COMING_NOTE}</p>
+          </div>
+          <ul className="flex flex-col border-t border-orbit-rule">
+            {coming.rows.map((r) => (
+              <li key={r.id} data-coming-row={r.id} className="flex flex-col gap-x-8 gap-y-1 border-b border-orbit-rule py-3.5 min-[901px]:flex-row min-[901px]:items-baseline min-[901px]:justify-between">
+                <div className="min-w-0">
+                  <h3 className="break-words text-[16.5px] font-semibold leading-[1.35] text-orbit-ink">
+                    {r.noticeUrl ? (
+                      <a href={r.noticeUrl} target="_blank" rel="noreferrer" className="hover:underline hover:underline-offset-4">
+                        {r.title}
+                        <span className="sr-only"> (the sponsor’s forecast, in a new tab)</span>
+                      </a>
+                    ) : (
+                      r.title
+                    )}
+                  </h3>
+                  <p className="mt-0.5 text-[13px] text-orbit-muted">{r.source}</p>
+                </div>
+                <p data-coming-when className={cn("flex-none whitespace-nowrap font-orbit-mono text-[12px] font-medium uppercase tracking-[0.04em]", r.overdue ? "text-orbit-amber" : "text-orbit-muted")}>{r.when}</p>
+              </li>
+            ))}
+          </ul>
+          {coming.more ? <p className="text-[14px] text-orbit-muted">and {coming.more} more, further off</p> : null}
+        </section>
+      ) : null}
 
       <section aria-labelledby="me-motion" className="flex flex-col pt-12">
         <h2 id="me-motion" className="flex items-baseline gap-3 font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">

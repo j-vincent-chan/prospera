@@ -9,7 +9,7 @@
  * valid, so both can be looked at.
  */
 import { FIXTURE_NOTICES, FIXTURE_PEOPLE, FIXTURE_TEAM, FIXTURE_TODAY, FIXTURE_VIEWER, type FixturePersonKey } from "@/lib/orbit/fixtures/data";
-import { FIXTURE_EXTRAS, fixtureCatalog } from "@/lib/orbit/fixtures/catalog";
+import { FIXTURE_EXTRAS, FIXTURE_FORECAST, fixtureCatalog } from "@/lib/orbit/fixtures/catalog";
 import { fixturePageFacts } from "@/lib/orbit/fixtures/opportunity";
 import { fixtureStoredDetails } from "@/lib/orbit/fixtures/raise";
 import { fixtureCorrections } from "@/lib/orbit/fixtures/record";
@@ -22,6 +22,7 @@ import type { ResearchFacts } from "@/lib/orbit/investigator/research";
 import { buildWaysIn, type WaysIn } from "@/lib/orbit/investigator/ways-in";
 import { fixtureSavedSearches } from "@/lib/orbit/fixtures/saved-searches";
 import type { HolidayCalendar } from "@/lib/orbit/dates";
+import type { ComingNotice } from "@/lib/orbit/investigator/coming";
 import { generalDates, generalNotices, type GeneralDates } from "@/lib/orbit/investigator/general";
 import { buildGeneralTime } from "@/lib/orbit/investigator/general-time";
 import type { TimeItem } from "@/lib/orbit/investigator/time-layout";
@@ -149,6 +150,12 @@ export function fixtureSaved(plan: MePlan): SavedNotice[] {
 /** NIH's general announcements on the invented day, as `loadGeneralNotices` gives the real ones. */
 export function fixtureGeneral(today: string): SavedNotice[] {
   return generalNotices(FIXTURE_EXTRAS.parents, today).map((notice) => ({ notice, noticeUrl: null, limited: false }));
+}
+
+/** The forecasts an early look flags for the invented person, as `loadComing` gives the real ones. */
+export function fixtureComing(): ComingNotice[] {
+  const story = fixtureCatalog().notices.find((n) => n.id === FIXTURE_FORECAST.id);
+  return [FIXTURE_EXTRAS.forecast, ...(story ? [story] : [])].map((notice) => ({ notice, noticeUrl: null }));
 }
 
 /** Their next dates on the invented day, as `loadGeneralDates` gives the real ones. */

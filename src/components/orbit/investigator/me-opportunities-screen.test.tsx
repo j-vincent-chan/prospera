@@ -797,3 +797,25 @@ describe("the list", () => {
     expect(panel.textContent).toContain("Prospera does not rank them for you.");
   });
 });
+
+describe("forecasts an early look flags", () => {
+  it("are a block on the first list, under the person's own list, saying what an early look is and is not", async () => {
+    const host = await mount("today");
+    const block = host.querySelector("[data-coming]")!;
+    expect(block.querySelector("h2")!.textContent).toBe("Forecasts that may fit your work");
+    expect(block.textContent).toContain("Coming soon");
+    expect(block.textContent).toContain("That is an early look, not a full assessment, and it says nothing about eligibility.");
+    const rows = Array.from(block.querySelectorAll("[data-coming-row]"));
+    expect(rows.map((r) => r.querySelector("h3")!.textContent)).toEqual(["A shared atlas of human islet tissue", "Imaging methods for islet immunity"]);
+    expect(rows.map((r) => r.querySelector("[data-coming-when]")!.textContent)).toEqual(["Expected to open about Jan 15", "Expected to open about Mar 15"]);
+    expect(rows[0]!.textContent).toContain("NIH · NIDDK · U24");
+    // No grade, no reason and nothing to answer: it is not a match yet.
+    expect(block.textContent).not.toMatch(/Strong|Moderate|close fit|Likely|worth checking/i);
+    expect(block.querySelector("button")).toBeNull();
+    // What needs them comes first: the block is under their own rows.
+    expect(block.compareDocumentPosition(host.querySelector("[data-row]")!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+  });
+  it("is the first list's alone", async () => {
+    expect((await mount()).querySelector("[data-coming]")).toBeNull();
+  });
+});
