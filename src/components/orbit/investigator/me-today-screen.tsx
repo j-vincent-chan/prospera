@@ -13,7 +13,8 @@ import type { Card } from "@/lib/orbit/investigator/model";
 import type { MeRow, MeToday } from "@/lib/orbit/investigator/today";
 import { EarlierMessages, WaitingMessages } from "@/components/orbit/talk/me-messages";
 import type { MeTalkRow } from "@/lib/orbit/talk/model";
-import { investigatorPath, opportunitiesPath, opportunityPath, pursuitPath, pursuitsPath, type MeView } from "@/lib/orbit/links/paths";
+import { generalPath, investigatorPath, opportunitiesPath, opportunityPath, pursuitPath, pursuitsPath, type MeView } from "@/lib/orbit/links/paths";
+import { GENERAL_LINE, type GeneralDates } from "@/lib/orbit/investigator/general";
 import { keepPlaces } from "@/lib/orbit/today-settle";
 import { headlineOf } from "@/lib/orbit/today-words";
 import { cn } from "@/lib/utils/cn";
@@ -42,7 +43,7 @@ const EMPTY: Record<MeGroup, string> = {
 type Rows = Record<MeGroup, MeRow[]>;
 
 /** `chart` is the person's time and money, which the server may still be finishing when the list is already here. */
-type Props = { /** Which of the three lists is open, and the list itself where it is not the first. */ view?: MeView; children?: ReactNode; token: string; page: MeToday; chart?: ReactNode; /** Every conversation with the office. */ talks?: readonly MeTalkRow[]; /** The conversations could not be read. */ talkUnread?: boolean; /** Their saved searches. Null where saving is not kept. */ searches?: readonly SavedSearch[] | null; alerts?: SearchAlerts };
+type Props = { /** Which of the three lists is open, and the list itself where it is not the first. */ view?: MeView; children?: ReactNode; token: string; page: MeToday; chart?: ReactNode; /** Every conversation with the office. */ talks?: readonly MeTalkRow[]; /** The conversations could not be read. */ talkUnread?: boolean; /** Their saved searches. Null where saving is not kept. */ searches?: readonly SavedSearch[] | null; alerts?: SearchAlerts; /** The next dates of NIH's general announcements. Null where there are none, or off the first list. */ general?: GeneralDates | null };
 
 /** The search bar and the list that shows its results share what was asked for. */
 export function MeTodayScreen(props: Props) {
@@ -55,7 +56,7 @@ export function MeTodayScreen(props: Props) {
 
 const NO_ALERTS: SearchAlerts = { on: false, reaches: false };
 
-function MeToday_({ token, page, chart = null, talks = [], talkUnread = false, view = "today", children = null, searches = null, alerts = NO_ALERTS }: Props) {
+function MeToday_({ token, page, chart = null, talks = [], talkUnread = false, view = "today", children = null, searches = null, alerts = NO_ALERTS, general = null }: Props) {
   const looking = useLooking();
   /** A search's results are on screen: they sit under the bar, with nothing between. */
   const { showing } = useMeSearch();
@@ -232,6 +233,20 @@ function MeToday_({ token, page, chart = null, talks = [], talkUnread = false, v
         children
       ) : (
         <>
+      {/* NIH's general announcements are matched to nobody, so no list here would ever raise one. Their next dates are said once, and lead to the list of them (owner's question, 2026-12-31). */}
+      {general ? (
+        <p data-general-line className="flex flex-wrap items-baseline gap-x-5 gap-y-1 border-t border-orbit-rule py-3 text-[14px] text-orbit-text">
+          <span className={cn(overline, "text-orbit-gold")}>{GENERAL_LINE}</span>
+          {general.dates.map((d) => (
+            <span key={d.award} className="whitespace-nowrap">
+              <span className="font-semibold text-orbit-ink">{d.award}</span> {d.opens ? "opens " : ""}{d.said}
+            </span>
+          ))}
+          <Link href={generalPath(token)} prefetch={false} scroll={false} className={cn(quiet, "ml-auto whitespace-nowrap")}>
+            {general.dates.length ? `All ${general.total}` : `See all ${general.total}`}<span className="sr-only"> of NIH’s general announcements</span>
+          </Link>
+        </p>
+      ) : null}
       {page.empty ? null : (
         <>
           <div role="group" aria-label="Show" className="flex flex-wrap gap-2 border-t border-orbit-rule py-3">

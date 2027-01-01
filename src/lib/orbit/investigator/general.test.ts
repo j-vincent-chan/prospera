@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { FIXTURE_EXTRAS } from "@/lib/orbit/fixtures/catalog";
-import { generalNotices, leftOutOfGeneral } from "@/lib/orbit/investigator/general";
+import { generalDates, generalNotices, leftOutOfGeneral } from "@/lib/orbit/investigator/general";
 import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
 
 const TODAY = "2026-12-31";
@@ -66,5 +66,34 @@ describe("the list", () => {
     const forecast = notice(5, "NIH Specialized Center Grant (Parent P50)", { bucket: "forecasted", due: null, opens: "2027-01-11" });
     const stale = notice(6, "NIH Research Project Grant (Parent R01 Clinical Trial Required)", { due: "2026-10-05" });
     expect(generalNotices([stale, R01, forecast], TODAY).map((n) => n.id)).toEqual([forecast.id, R01.id, stale.id]);
+  });
+});
+
+describe("the line of next dates", () => {
+  it("says each award type once, the nearest first, and how many the list holds", () => {
+    const line = generalDates(FIXTURE_EXTRAS.parents, TODAY)!;
+    expect(line.dates.map((d) => `${d.award} ${d.said}`)).toEqual(["R01 Feb 5", "P01 Feb 12", "R21 Feb 16", "R03 Feb 16"]);
+    expect(line.dates.every((d) => !d.opens)).toBe(true);
+    // The undated one is in the list and not on the line.
+    expect(line.total).toBe(6);
+  });
+
+  it("reads the award type from NIH's designation, says a forecast opens, and gives a far date its year", () => {
+    const soon = notice(7, "NIH Specialized Center Grant (Parent P50)", { code: null, bucket: "forecasted", due: null, opens: "2027-01-11" });
+    const far = notice(8, "Investigator-Focused Award (Parent R35)", { code: null, bucket: "forecasted", due: null, opens: "2027-12-06" });
+    const supplement = notice(9, "Administrative Supplements to Existing NIH Grants and Cooperative Agreements (Parent Admin Supp Clinical Trial Optional)", { code: "Administrative", due: "2027-01-25" });
+    const line = generalDates([far, supplement, soon], TODAY)!;
+    expect(line.dates).toEqual([
+      { award: "P50", date: "2027-01-11", said: "Jan 11", opens: true },
+      { award: "R35", date: "2027-12-06", said: "Dec 6, 2027", opens: true },
+    ]);
+    expect(line.total).toBe(3);
+  });
+
+  it("holds at most five, and is nothing where there is no general announcement", () => {
+    const many = ["R01", "R03", "R13", "R21", "R25", "P01", "P50"].map((a, i) => notice(10 + i, `An award (Parent ${a})`, { code: a, due: `2027-02-${String(10 + i)}` }));
+    expect(generalDates(many, TODAY)!.dates.map((d) => d.award)).toEqual(["R01", "R03", "R13", "R21", "R25"]);
+    expect(generalDates(many, TODAY)!.total).toBe(7);
+    expect(generalDates([notice(20, "Islet biology in type 1 diabetes (R01 Clinical Trial Optional)")], TODAY)).toBeNull();
   });
 });

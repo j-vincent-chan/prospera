@@ -255,7 +255,7 @@ function Compare({ rows, open, onClose }: { rows: readonly OppRow[]; open: boole
   );
 }
 
-export function MeOpportunitiesScreen({ token, page, calendar, start = null }: { token: string; page: MeOpportunities; calendar: TeamCalendar; /** The words of the interest of theirs the page was opened from: the search it begins on. */ start?: string | null }) {
+export function MeOpportunitiesScreen({ token, page, calendar, start = null, list = null }: { token: string; page: MeOpportunities; calendar: TeamCalendar; /** The words of the interest of theirs the page was opened from: the search it begins on. */ start?: string | null; /** Opened from the line of NIH's next dates: the page begins on that list. */ list?: "general" | null }) {
   const { pending, write } = useOrbitWrite();
   const looking = useLooking();
   const held = useMeSearch();
@@ -263,7 +263,7 @@ export function MeOpportunitiesScreen({ token, page, calendar, start = null }: {
   const [result, setResult] = useState<OppSearch | null>(null);
   const [searching, setSearching] = useState(Boolean(start));
   const [problem, setProblem] = useState<string | null>(null);
-  const [show, setShow] = useState<Show>("all");
+  const [show, setShow] = useState<Show>(list === "general" && page.general?.length ? "general" : "all");
   /** Saved, or not any more, since the page was read. A search's rows are not read again after a press. */
   const [savedHere, setSavedHere] = useState<ReadonlyMap<string, boolean>>(() => new Map());
   const [quick, setQuick] = useState<readonly Quick[]>([]);

@@ -20,7 +20,7 @@ import { applyCorrections } from "@/lib/orbit/record/rules";
 import type { RecordAnswer } from "@/lib/orbit/investigator/me-research";
 import type { ResearchFacts } from "@/lib/orbit/investigator/research";
 import type { HolidayCalendar } from "@/lib/orbit/dates";
-import { generalNotices } from "@/lib/orbit/investigator/general";
+import { generalDates, generalNotices, type GeneralDates } from "@/lib/orbit/investigator/general";
 import type { Order, Quick } from "@/lib/orbit/investigator/opp-order";
 import { NO_PLAN, savedIds, type MePlan, type NoticeNote } from "@/lib/orbit/investigator/plan";
 import { searchMyOpportunities, type OppSearch, type SavedNotice } from "@/lib/orbit/investigator/opportunities";
@@ -146,6 +146,9 @@ export function fixtureSaved(plan: MePlan): SavedNotice[] {
 export function fixtureGeneral(today: string): SavedNotice[] {
   return generalNotices(FIXTURE_EXTRAS.parents, today).map((notice) => ({ notice, noticeUrl: null, limited: false }));
 }
+
+/** Their next dates on the invented day, as `loadGeneralDates` gives the real ones. */
+export const fixtureGeneralDates = (today: string): GeneralDates | null => generalDates(FIXTURE_EXTRAS.parents, today);
 
 /** The invented notice's own text, as `loadNoticeDetail` gives a real one. */
 export function fixtureNoticeDetail(id: string): NoticeDetail {

@@ -7,7 +7,7 @@
  * without the list.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { generalNotices } from "@/lib/orbit/investigator/general";
+import { generalDates, generalNotices, type GeneralDates } from "@/lib/orbit/investigator/general";
 import { noticeUrlsOf } from "@/lib/orbit/investigator/notice-urls";
 import type { SavedNotice } from "@/lib/orbit/investigator/opportunities";
 import { getCatalogIndex } from "@/lib/orbit/opportunities/cached-catalog";
@@ -19,6 +19,16 @@ export async function loadGeneralNotices(admin: SupabaseClient, today: string): 
     const notices = generalNotices(index.entries.map((e) => e.notice), today);
     const urlOf = await noticeUrlsOf(admin, notices.map((n) => n.id)).catch(() => new Map<string, string | null>());
     return notices.map((notice) => ({ notice, noticeUrl: urlOf.get(notice.id) ?? null, limited: overlays.has(notice.id) }));
+  } catch {
+    return null;
+  }
+}
+
+/** Their next dates alone, for the line on the front of Opportunities. Reads the catalog and nothing else. */
+export async function loadGeneralDates(today: string): Promise<GeneralDates | null> {
+  try {
+    const index = await getCatalogIndex("current", today);
+    return generalDates(index.entries.map((e) => e.notice), today);
   } catch {
     return null;
   }
