@@ -162,9 +162,11 @@ export async function mePage(visit: MeVisit, parts: readonly string[], searchPar
   // Fixtures mode refuses every write, so `?answered=` is how an answered card is looked at there.
   const answered = typeof searchParams?.answered === "string" && isAnswer(searchParams.answered) ? searchParams.answered : null;
   const detail = one && opened ? loadNoticeDetail(opened.admin, opened.link.teamId, one).catch(() => NO_DETAIL) : null;
+  // Fixtures mode has one invented person, who always has matches: `?matches=0` is how a day with nothing matched is looked at there.
+  const none = searchParams?.matches === "0";
   // Read first: what they asked to have back by today is one of the cards.
   const plan = await planFor(visit, searchParams?.plan);
-  const read = looking ? (opened ? await loadFactsAs(opened.admin, opened.link, context.today) : withoutPrivate(fixtureInvestigatorFacts({ answered }))) : opened ? await loadInvestigatorFacts(opened.admin, opened.link, context.today, { back: dueBack(plan, context.today) }) : fixturePlanned(fixtureInvestigatorFacts({ answered }), plan);
+  const read = looking ? (opened ? await loadFactsAs(opened.admin, opened.link, context.today) : withoutPrivate(fixtureInvestigatorFacts({ answered, none }))) : opened ? await loadInvestigatorFacts(opened.admin, opened.link, context.today, { back: dueBack(plan, context.today) }) : fixturePlanned(fixtureInvestigatorFacts({ answered, none }), plan);
   if (!read) return null;
   const facts = withPlan(read, plan);
   const calendar = calendarOf(context.calendar, plan);

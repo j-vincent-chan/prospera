@@ -50,7 +50,7 @@ export function MeSearchLink() {
     <Link
       href={`${opportunitiesPath(token)}#${SEARCH_FIELD}`}
       prefetch={false}
-      // Already on the page: the address changes nothing, so the field is focused here.
+      // Already on the page: the address changes nothing, so the field is focused here. It sits on the lists' line, under the chart, and focusing it brings it into view.
       onClick={() => document.getElementById(SEARCH_FIELD)?.focus()}
       className="inline-flex min-h-[44px] shrink-0 items-center justify-center whitespace-nowrap rounded-[7px] border border-orbit-line px-[9px] py-1.5 text-[14px] font-semibold text-orbit-ink hover:bg-orbit-raised hover:text-orbit-ink min-[901px]:px-[17px] min-[901px]:py-2 min-[901px]:text-[15px]"
     >

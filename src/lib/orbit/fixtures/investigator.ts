@@ -40,7 +40,7 @@ const SENT = new Set(["contacted", "replied_interested", "replied_not_now", "rep
  * answered card cannot be produced by pressing. With it, the first card that
  * was sent carries that answer.
  */
-export function fixtureInvestigatorFacts(opts: { answered?: Answer | null; person?: FixturePersonKey; /** A looking aid: the first found card is marked outside the person's work. */ learned?: boolean } = {}): InvestigatorFacts {
+export function fixtureInvestigatorFacts(opts: { answered?: Answer | null; person?: FixturePersonKey; /** A looking aid: the first found card is marked outside the person's work. */ learned?: boolean; /** A looking aid: nothing was sent to them or found for them, the day Opportunities has nothing to list. */ none?: boolean } = {}): InvestigatorFacts {
   const maya = FIXTURE_PEOPLE.find((p) => p.key === (opts.person ?? "maya"))!;
   const cards: CardFacts[] = [];
   const stored = fixtureStoredDetails(maya.id);
@@ -74,7 +74,7 @@ export function fixtureInvestigatorFacts(opts: { answered?: Answer | null; perso
       if (record) for (const c of cards) if (c !== found && !c.invitation) c.cited = [record, ...c.cited.filter((x) => x.title !== record.title)];
     }
   }
-  return { today: FIXTURE_TODAY, person: { name: maya.name }, office: FIXTURE_TEAM.name, cards };
+  return { today: FIXTURE_TODAY, person: { name: maya.name }, office: FIXTURE_TEAM.name, cards: opts.none ? [] : cards };
 }
 
 /**
