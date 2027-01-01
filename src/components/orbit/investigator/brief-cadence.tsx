@@ -9,6 +9,7 @@ import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
 import { CADENCES, CADENCE_WORD, type Cadence } from "@/lib/orbit/brief/model";
 import { isViewAs } from "@/lib/orbit/links/paths";
 import { cn } from "@/lib/utils/cn";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 export function BriefCadence({ token, cadence, office, title = sectionTitle }: { token: string; cadence: Cadence; office: string; title?: string }) {
   const { pending, write } = useOrbitWrite();
@@ -29,8 +30,9 @@ export function BriefCadence({ token, cadence, office, title = sectionTitle }: {
       <h2 id="brief-heading" className={title}>
         How often the brief comes
       </h2>
-      <p className="mb-0 mt-2 text-[15px] leading-normal text-orbit-text">
-        The brief is one email from {office} with up to three opportunities. It is sent only after someone there has looked at your first one. How often would you like it?
+      <p className="mb-0 mt-2 flex items-center gap-2 text-[15px] leading-normal text-orbit-text">
+        The brief is one email from {office} with up to three opportunities. How often would you like it?
+        <HelpMark about="When the first one comes">It is sent only after someone there has looked at your first one.</HelpMark>
       </p>
       <div role="group" aria-label="How often the brief comes" className="mt-3 flex flex-wrap gap-2.5">
         {CADENCES.map((c) => {

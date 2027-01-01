@@ -7,6 +7,7 @@ import { oppAddress } from "@/lib/orbit/opportunities/address";
 import { DEFAULT_REQUEST } from "@/lib/orbit/opportunities/request";
 import { COMMUNITY_PARAM } from "@/lib/orbit/paths";
 import { QUERY_MAX } from "@/lib/orbit/search/query";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 /**
  * The header's search button. It opens a panel with one field, and the
@@ -65,7 +66,10 @@ export function OrbitSearchButton() {
             autoFocus
             className="min-h-[44px] w-full rounded-[7px] border border-orbit-line bg-orbit-ground px-[13px] py-[9px] text-[16px] text-orbit-ink placeholder:text-orbit-muted"
           />
-          <p className="text-[14px] text-orbit-text">Plain words work: “R01 due before March”, “early-career over $150k”. People and pursuits are not searched from here yet.</p>
+          <p className="flex items-center gap-2 text-[14px] text-orbit-text">
+            Plain words work: “R01 due before March”, “early-career over $150k”.
+            <HelpMark about="What is not searched">People and pursuits are not searched from here yet.</HelpMark>
+          </p>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <button type="submit" disabled={!q.trim()} className="inline-flex min-h-[44px] items-center justify-center rounded-[7px] bg-orbit-act px-[17px] py-2 text-[15px] font-semibold text-orbit-act-ink hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45">
               Search opportunities

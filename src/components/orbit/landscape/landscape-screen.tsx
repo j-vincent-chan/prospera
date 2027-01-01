@@ -10,6 +10,7 @@ import { ORBIT_LABELS } from "@/lib/orbit/paths";
 import type { AwardsView, CommunityView, ConnectionsView, GapsView, LandscapePage, Placed, ThemesView } from "@/lib/orbit/landscape/model";
 import { expandRing, type SmallRing } from "@/lib/orbit/ring";
 import { cn } from "@/lib/utils/cn";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 /** Rows of a gap list shown at first. A directory holds hundreds of people. */
 export const GAP_STEP = 40;
@@ -75,11 +76,16 @@ function CommunityBody({ body }: { body: CommunityView }) {
           </ul>
         </div>
       ) : null}
-      {body.notes.map((n) => (
-        <p key={n} className={small}>
-          {n}
+      {body.notes.length ? (
+        <p className={cn(small, "flex items-center gap-2")}>
+          How to read this
+          {body.notes.map((n) => (
+            <HelpMark key={n} about="How to read this">
+              {n}
+            </HelpMark>
+          ))}
         </p>
-      ))}
+      ) : null}
       <details className={cn(fold, "mt-6 border-b")}>
         <summary className={foldSummary}>The same facts as a table, {countOf(body.table.length, "person", "people")}</summary>
         <table role="table" className="mb-4 w-full border-separate border-spacing-0 max-[900px]:block">

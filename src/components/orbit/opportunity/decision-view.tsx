@@ -7,6 +7,7 @@ import { TIER_LOOK, type TierColor } from "@/lib/orbit/tiers";
 import { cn } from "@/lib/utils/cn";
 import { ARCS, chevron, heading } from "./notice-view";
 import { button, lines, overline, primary, quiet } from "./styles";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 /**
  * The parts of an opportunity's page that answer "is this worth pursuing,
@@ -50,7 +51,8 @@ export function VoiceKey() {
       </span>
       <span className="inline-flex items-center gap-2">
         <ProsperaMark />
-        Prospera’s own reading, some of it by AI, always on a blue panel
+        Prospera’s own reading
+        <HelpMark about="Prospera’s own reading">Some of it is written by AI. It is always on a blue panel.</HelpMark>
       </span>
     </p>
   );

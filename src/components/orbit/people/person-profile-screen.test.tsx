@@ -59,6 +59,7 @@ import { groupToRaise } from "@/lib/orbit/people/raise";
 import { raiseFactsOf } from "@/lib/orbit/people/raise-facts";
 import { PROFILE_THEME_RGB, withProfileColors } from "@/lib/orbit/people/profile-colors";
 import { buildResearch } from "@/lib/orbit/people/research";
+import { said } from "@/components/orbit/__support__/said";
 
 const person = (key: string) => FIXTURE_PEOPLE.find((p) => p.key === key)!;
 
@@ -285,7 +286,9 @@ describe("the redesigned profile", () => {
     const early = FIXTURE_NOTICES.find((n) => n.key === "early")!;
     const write = button(host, "Write to Sana")!;
     expect(write.getAttribute("data-write")).toBe(early.id);
-    expect(text(host.querySelector('[data-header="full"]'))).toContain(`Write to Sana opens a message about “${early.title}”. Nothing is sent until you press Send.`);
+    const header = host.querySelector('[data-header="full"]')!;
+    expect(said(header)).toContain(`Write to Sana opens a message about “${early.title}”.`);
+    expect(Array.from(header.querySelectorAll('[role="tooltip"]')).map(text)).toContain("Nothing is sent until you press Send.");
     await click(write);
     expect(asks.composer).toEqual([{ opportunityId: early.id, people: [person("sana").id] }]);
     await click(button(host, "See what to raise with Sana"));

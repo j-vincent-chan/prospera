@@ -18,6 +18,7 @@ import type { WaysIn } from "@/lib/orbit/investigator/ways-in";
 import { opportunitiesPath, opportunityFromList, viewAsId, type MeView } from "@/lib/orbit/links/paths";
 import { QUERY_MAX, withoutFilter } from "@/lib/orbit/search/query";
 import { cn } from "@/lib/utils/cn";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 /**
  * The search field of Opportunities, on the line of its three lists (owner's
@@ -204,8 +205,9 @@ function Saved({ office, alerts, run }: { office: string; alerts: SearchAlerts; 
               </li>
             ))}
           </ul>
-          <p data-alert-line className="py-2 text-[13.5px] text-orbit-muted">
-            {alertLine(alerts, office)} Only you can see your saved searches.
+          <p data-alert-line className="flex items-center gap-2 py-2 text-[13.5px] text-orbit-muted">
+            {alertLine(alerts, office)}
+            <HelpMark about="Who sees them">Only you can see your saved searches.</HelpMark>
           </p>
         </div>
       ) : null}

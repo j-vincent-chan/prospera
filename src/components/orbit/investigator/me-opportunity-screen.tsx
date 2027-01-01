@@ -19,6 +19,7 @@ import type { MeCheck, MeCheckStatus, MeOpportunity } from "@/lib/orbit/investig
 import { type FROM_OVERVIEW, overviewPath } from "@/lib/orbit/investigator/me-overview";
 import { type FROM_LIST, type FROM_PURSUITS, investigatorPath, opportunitiesPath, pursuitsPath } from "@/lib/orbit/links/paths";
 import { cn } from "@/lib/utils/cn";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 /**
  * One opportunity in the Investigator view (investigator plan, step 2): is
@@ -73,7 +74,10 @@ function Ring({ page, reasons, reading, onRead }: { page: MeOpportunity; /** How
           <button type="button" aria-haspopup="dialog" aria-expanded={reading} data-fk="evidence" onClick={onRead} className={cn(button, "w-full")}>
             Read the evidence
           </button>
-          <p className="text-center text-[13.5px] text-orbit-muted">{reasons === 1 ? "One reason" : `${reasons} reasons`} Prospera connected this with your work, each with the notice’s own words.</p>
+          <p className="flex items-center justify-center gap-2 text-center text-[13.5px] text-orbit-muted">
+            {reasons === 1 ? "One reason" : `${reasons} reasons`} Prospera connected this with your work
+            <HelpMark about="What each reason holds">Each one quotes the notice’s own words.</HelpMark>
+          </p>
         </div>
       ) : null}
       <a href="#me-answer" className={cn(primary, "mt-2 min-[1101px]:hidden")}>
@@ -118,7 +122,10 @@ function Checks({ checks, id }: { checks: readonly MeCheck[]; id: string }) {
       <h2 id="me-checks" className={heading}>
         Six checks
       </h2>
-      <p className="pb-4 pt-1 text-[15px] text-orbit-muted">Prospera fills in what the notice and your record settle. The rest only you know.{checks.some((c) => c.ask) ? " Answer them here if it helps you decide: only you see what you say." : ""}</p>
+      <p className="flex items-center gap-2 pb-4 pt-1 text-[15px] text-orbit-muted">
+        Prospera fills in what the notice and your record settle. The rest only you know.
+        {checks.some((c) => c.ask) ? <HelpMark about="Answering them yourself">Answer them here if it helps you decide: only you see what you say.</HelpMark> : null}
+      </p>
       <ul className="flex flex-col border-b border-orbit-rule">
         {checks.map((c) => (
           <li key={c.key} data-check={c.key} data-status={c.status} className="flex gap-3.5 border-t border-orbit-rule py-4">

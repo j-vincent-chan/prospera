@@ -1,5 +1,6 @@
 import type { RunwayChart } from "@/lib/orbit/people/research";
 import { cn } from "@/lib/utils/cn";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 /**
  * The funding runway as a chart (owner's request, 2026-12-25): one bar for
@@ -106,7 +107,10 @@ export function RunwayChartView({ chart }: { chart: RunwayChart }) {
         <p className="border-t border-orbit-rule pt-3 text-[14px] text-orbit-muted">No NIH award is running with an end date on record.</p>
       )}
 
-      <p className="max-w-[76ch] pt-3 text-[13px] text-orbit-muted">End dates are the ones NIH RePORTER lists. A renewal under review, and money from foundations or industry, are not in the record.</p>
+      <p className="flex max-w-[76ch] items-center gap-2 pt-3 text-[13px] text-orbit-muted">
+        End dates are the ones NIH RePORTER lists.
+        <HelpMark about="What is not in the record">A renewal under review, and money from foundations or industry, are not in the record.</HelpMark>
+      </p>
     </section>
   );
 }

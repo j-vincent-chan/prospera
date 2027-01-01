@@ -15,6 +15,7 @@ import { DIRECTION_MAX } from "@/lib/orbit/investigator/direction-limits";
 import type { ResearchPage } from "@/lib/orbit/investigator/research";
 import { interestPath, isViewAs } from "@/lib/orbit/links/paths";
 import { cn } from "@/lib/utils/cn";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 const rule = "border-t border-orbit-rule";
 
@@ -45,8 +46,9 @@ export function DirectionsPart({ token, page, after, className = "mt-12", title 
       <h2 id="headed-heading" className={title}>
         {heading}
       </h2>
-      <p className="mb-0 mt-1.5 max-w-[760px] text-[14.5px] leading-normal text-orbit-text">
-        Your record looks back. This looks forward, in your own words. It never changes how your record is read, and Prospera does not match on it yet: it shows you what is open for each one when you come here.
+      <p className="mb-0 mt-1.5 flex max-w-[760px] items-center gap-2 text-[14.5px] leading-normal text-orbit-text">
+        Your record looks back. This looks forward, in your own words.
+        <HelpMark about="What it changes">It never changes how your record is read, and Prospera does not match on it yet: it shows you what is open for each one when you come here.</HelpMark>
       </p>
 
       {!d.available ? (
@@ -136,7 +138,10 @@ export function LearnedPart({ token, page, after, className = "mt-12", title = s
       ) : (
         <p className={cn(rule, "mb-0 mt-3 max-w-[760px] pt-3 text-[15px] leading-normal text-orbit-text")}>Nothing yet. If you say something is outside your work, others that rest on the same records of yours come later, and you can clear that here.</p>
       )}
-      <p className="mb-0 mt-2 text-[13.5px] text-orbit-muted">Only you can see this. It changes the order of your own page and nothing else.</p>
+      <p className="mb-0 mt-2 flex items-center gap-2 text-[13.5px] text-orbit-muted">
+        Only you can see this.
+        <HelpMark about="What it changes">It changes the order of your own page and nothing else.</HelpMark>
+      </p>
     </section>
   );
 }

@@ -12,6 +12,7 @@ import { useSubmitTransition } from "@/lib/hooks/use-submit-transition";
 import type { WriteMode } from "@/lib/orbit/write/mode";
 import type { Composer, ComposerPerson } from "@/lib/orbit/write/model";
 import { cn } from "@/lib/utils/cn";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 /**
  * Writing to people (spec §6): one panel for one message to one or several
@@ -291,8 +292,9 @@ export function WriteComposer({ request, onClose, onSent }: Props) {
                   To {people[0]!.name} <span className="font-normal text-orbit-muted">· {people[0]!.email}</span>
                 </label>
                 <textarea id={`${id}-body`} value={draft.body} onChange={(e) => set({ body: e.target.value })} className={area} aria-describedby={`${id}-body-s`} />
-                <p id={`${id}-body-s`} className="text-[13px] text-orbit-muted">
-                  A plain starting text. Everything in this box is sent, and nothing else.
+                <p id={`${id}-body-s`} className="flex items-center gap-2 text-[13px] text-orbit-muted">
+                  A plain starting text.
+                  <HelpMark about="What is sent">Everything in this box is sent, and nothing else.</HelpMark>
                 </p>
               </div>
             ) : (
@@ -311,7 +313,10 @@ export function WriteComposer({ request, onClose, onSent }: Props) {
                     {p.name} <span className="break-all font-normal text-orbit-muted">· {p.email}</span>
                   </h3>
                   <Part rows label={`Why ${p.firstName}`} source={p.why.source} missing={draft.why[p.id]?.trim() ? null : "Still to write."} value={draft.why[p.id] ?? ""} onChange={(v) => set({ why: { ...draft.why, [p.id]: v } })} />
-                  <p className="text-[13px] text-orbit-muted">As {p.firstName} will receive it. The two buttons do nothing in this preview.</p>
+                  <p className="flex items-center gap-2 text-[13px] text-orbit-muted">
+                    As {p.firstName} will receive it.
+                    <HelpMark about="The two buttons">They do nothing in this preview.</HelpMark>
+                  </p>
                   <OutreachEmailPreview html={previews.get(p.id) ?? ""} title={`The message as ${p.name} will receive it`} />
                 </section>
               ))
@@ -322,8 +327,9 @@ export function WriteComposer({ request, onClose, onSent }: Props) {
               Look again on
             </label>
             <input id={`${id}-date`} type="date" value={draft.lookAgain} min={composer.lookAgain.min} onChange={(e) => set({ lookAgain: e.target.value })} className={cn(field, "max-w-[220px]")} aria-describedby={`${id}-date-s`} />
-            <p id={`${id}-date-s`} className="text-[13px] text-orbit-muted">
-              The day shown is the team’s usual wait for an answer. Choose another and it is kept on the match.
+            <p id={`${id}-date-s`} className="flex items-center gap-2 text-[13px] text-orbit-muted">
+              The team’s usual wait for an answer.
+              <HelpMark about="Choosing another day">Choose another and it is kept on the match.</HelpMark>
             </p>
           </section>
 

@@ -12,6 +12,7 @@ import type { CitedRecord, EvidenceAccount, PersonRow, SetAsideReason } from "@/
 import { isoToday } from "@/lib/funding-opportunities/receipt-cycles";
 import { OUTSIDE_WAY_LABEL, OUTSIDE_WAYS, type OutsideWay } from "@/lib/outreach/outside-contact";
 import { cn } from "@/lib/utils/cn";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 /**
  * The evidence behind one match (spec §5): what speaks for it, what speaks
@@ -482,7 +483,10 @@ export function EvidencePanel({
                   Record their answer
                 </button>
               </div>
-              <p className="text-[13px] text-orbit-muted">An answer by email reaches your inbox, not Prospera. The two buttons in the message record themselves.</p>
+              <p className="flex items-center gap-2 text-[13px] text-orbit-muted">
+                An answer by email reaches your inbox, not Prospera.
+                <HelpMark about="What records itself" align="end">The two buttons in the message record themselves.</HelpMark>
+              </p>
             </div>
           ) : (
             <fieldset className="flex flex-col gap-1">

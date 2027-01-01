@@ -10,6 +10,7 @@ import type { FingerprintPerson } from "@/lib/orbit/atlas/geometry";
 import type { CoAuthorsView } from "@/lib/orbit/coauthors/model";
 import type { PersonConnections } from "@/lib/orbit/connections/load";
 import { cn } from "@/lib/utils/cn";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 const MAP_READING = "Reading your connections…";
 const MAP_UNREAD = "Your connections could not be read just now, so the map is not drawn. Please try again in a little while.";
@@ -57,7 +58,10 @@ export function OwnConnections({ token, fingerprint, map, coAuthors, papers }: {
         </p>
       ) : (
         <div className="flex flex-col gap-5">
-          <p className={cn(note, "max-w-[80ch]")}>Only investigators in the communities Prospera holds: the ones you have published with, and the ones whose work is close to yours. Select someone to see what joins you.</p>
+          <p className={cn(note, "flex max-w-[80ch] items-center gap-2")}>
+            Select someone to see what joins you.
+            <HelpMark about="Who is on this map">Only investigators in the communities Prospera holds: the ones you have published with, and the ones whose work is close to yours.</HelpMark>
+          </p>
           <LazyPersonMap pack={map.pack} scope={map.scope} ego={map.ego} fingerprint={fingerprint} read={read} />
         </div>
       )}

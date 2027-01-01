@@ -6,6 +6,7 @@ import { MARK_SHAPES, markColumns, markSize, timelineLanes, type TimelineBar } f
 import type { CareerView } from "@/lib/orbit/people/career";
 import type { PapersView } from "@/lib/orbit/people/papers";
 import { cn } from "@/lib/utils/cn";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 /**
  * Overview's drawing of the person's work over time (owner's design,
@@ -291,8 +292,11 @@ export function OverviewTimeline({ career, papers, lit, order, picked, onPick, l
         ) : null}
       </ul>
       {Object.keys(tints).length ? (
-        <p data-grant-tint-note className="mt-2 max-w-[86ch] text-[13px] leading-[1.45] text-orbit-muted">
-          A grant of yours is drawn in the colour of the leading theme among the papers that acknowledge it. A grant drawn plain has no leading theme yet.
+        <p data-grant-tint-note className="mt-2 flex max-w-[86ch] items-center gap-2 text-[13px] leading-[1.45] text-orbit-muted">
+          What a grant’s colour means
+          <HelpMark about="What a grant’s colour means">
+            A grant of yours is drawn in the colour of the leading theme among the papers that acknowledge it. A grant drawn plain has no leading theme yet.
+          </HelpMark>
         </p>
       ) : null}
       {drawn.grants.more || drawn.studies.more ? (

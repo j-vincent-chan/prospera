@@ -20,6 +20,7 @@ import { GENERAL_LINE, GENERAL_OVER, GENERAL_SOON, type GeneralDates } from "@/l
 import { keepPlaces } from "@/lib/orbit/today-settle";
 import { headlineOf } from "@/lib/orbit/today-words";
 import { cn } from "@/lib/utils/cn";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 /**
  * An investigator's Today (investigator plan, step 1), in the strategists'
@@ -352,8 +353,14 @@ function MeToday_({ token, page, chart = null, talks = [], talkUnread = false, v
 
       <EarlierMessages rows={talks} />
 
-      <p className="max-w-[900px] pb-2 pt-10 text-[13px] text-orbit-muted">
-        What a person sent you comes first: close dates, then whoever has waited longest. Days “to spare” are the working days left beyond what an application usually takes, which is an estimate.{page.away ? " Weeks you marked as away are left out of every count." : ""}{page.unread ? " Your weeks away and saved opportunities could not be read just now, so no week is left out." : ""} Opening anything here tells no one.
+      <p className="flex max-w-[900px] items-center gap-2 pb-2 pt-10 text-[13px] text-orbit-muted">
+        Opening anything here tells no one.
+        <HelpMark about="How this is ordered">
+          What a person sent you comes first: close dates, then whoever has waited longest. Days “to spare” are the working days left beyond what an application usually takes, which is an estimate.
+          {page.away ? " Weeks you marked as away are left out of every count." : ""}
+        </HelpMark>
+        {/* Something could not be read, so a count may be wrong: that stays on the screen. */}
+        {page.unread ? <span>Your weeks away and saved opportunities could not be read just now, so no week is left out.</span> : null}
       </p>
     </div>
   );

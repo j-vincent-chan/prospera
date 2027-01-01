@@ -7,6 +7,7 @@ import { countOf, type HolidayCalendar } from "@/lib/orbit/dates";
 import type { MorningNotice } from "@/lib/orbit/morning/model";
 import { reminderScope } from "@/lib/orbit/morning/words";
 import { cn } from "@/lib/utils/cn";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 export type Together = { chosen: readonly string[]; date: string; error: string | null };
 
@@ -74,7 +75,10 @@ export function MorningTogether({ calls, value, today, calendar, pending, onChan
         <button type="button" className={link} onClick={onClose}>
           Cancel
         </button>
-        <span className="min-w-0 flex-[1_1_220px] text-[13px] text-orbit-muted">A reminder is only yours. No meeting is created and no one is notified.</span>
+        <span className="inline-flex min-w-0 flex-[1_1_220px] items-center gap-2 text-[13px] text-orbit-muted">
+          A reminder is only yours.
+          <HelpMark about="What a reminder does not do">No meeting is created and no one is notified.</HelpMark>
+        </span>
       </div>
     </div>
   );

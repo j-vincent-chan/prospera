@@ -17,6 +17,7 @@ import { ORBIT_LABELS, ORBIT_ROOT, withCommunity } from "@/lib/orbit/paths";
 import type { PersonPage } from "@/lib/orbit/people/model";
 import { grantRoleWord, grantStatusWord, PERSON_TABS, RUNWAY_CAVEAT, type PersonTab, type ResearchView, type Runway } from "@/lib/orbit/people/research";
 import { cn } from "@/lib/utils/cn";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 const h2 = "font-orbit-serif text-[21px] font-[500] leading-[1.3] tracking-[-0.012em] text-orbit-ink";
 const body = "text-[15px] leading-[1.55] text-orbit-text";
@@ -256,7 +257,9 @@ export function Research({ research }: { research: ResearchView }) {
             <span>{r.years[r.years.length - 1]}</span>
           </p>
         ) : null}
-        <p className={small}>In each strip a cell is a year, left to right, and stronger colour means more {word} papers.</p>
+        <p className={cn(small, "flex items-center gap-2")}>
+          <HelpMark about="How to read the strips">In each strip a cell is a year, left to right, and stronger colour means more {word} papers.</HelpMark>
+        </p>
       </div>
 
       <div className="flex flex-col items-center gap-3">
@@ -287,7 +290,10 @@ export function Research({ research }: { research: ResearchView }) {
         <p aria-live="polite" className="min-h-[1.5em] text-center text-[14px] text-orbit-ink">
           {readout}
         </p>
-        <p className={cn(small, "max-w-[52ch] text-center")}>Angle is theme. Rings are years, with the oldest at the centre. The brightest dashes are papers they led, as first or last author.</p>
+        <p className={cn(small, "flex max-w-[52ch] items-center justify-center gap-2 text-center")}>
+          How to read this
+          <HelpMark about="How to read the drawing">Angle is theme. Rings are years, with the oldest at the centre. The brightest dashes are papers they led, as first or last author.</HelpMark>
+        </p>
         <div role="group" aria-label="Show papers by authorship" className="flex flex-wrap justify-center gap-x-5">
           {(
             [
@@ -482,7 +488,10 @@ export function Grants({ research }: { research: ResearchView }) {
           </tbody>
         </table>
       ) : null}
-      <p className={small}>{g.runway ? "" : `${RUNWAY_CAVEAT} `}No dollar amounts are held or shown.</p>
+      <p className={cn(small, "flex items-center gap-2")}>
+        No dollar amounts are held or shown.
+        {g.runway ? null : <HelpMark about="What the runway leaves out">{RUNWAY_CAVEAT}</HelpMark>}
+      </p>
     </div>
   );
 }
@@ -530,7 +539,9 @@ export function Trials({ research }: { research: ResearchView }) {
           </tbody>
         </table>
       ) : null}
-      <p className={small}>A study start describes the study, not the person’s part in it.</p>
+      <p className={cn(small, "flex items-center gap-2")}>
+        <HelpMark about="What a study start means">A study start describes the study, not the person’s part in it.</HelpMark>
+      </p>
     </div>
   );
 }

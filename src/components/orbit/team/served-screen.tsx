@@ -6,6 +6,7 @@ import { button, overline } from "@/components/orbit/opportunity/styles";
 import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
 import type { ServedPage } from "@/lib/orbit/served-load";
 import { cn } from "@/lib/utils/cn";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 /**
  * Which communities each member of the team serves. One row for each
@@ -34,8 +35,11 @@ export function ServedScreen({ page }: { page: ServedPage }) {
         <p className={cn(overline, "text-orbit-blue")}>Team · {page.team}</p>
         <h1 className="max-w-[1100px] text-balance font-orbit-serif text-orbit-h1 font-[450] text-orbit-ink">Communities each person serves</h1>
         <p className="max-w-[820px] text-orbit-lead text-orbit-text">Tick the communities a person works with. They then see only those in Orbit, and the others are hidden from them.</p>
-        <p className="max-w-[820px] text-[14px] text-orbit-muted">
-          No ticks means every community, including any added later. This is what a person is shown, not a permission: the records stay the team’s, and the classic screens are unchanged. Only the team’s owner and admins can change this.
+        <p className="flex max-w-[820px] items-center gap-2 text-[14px] text-orbit-muted">
+          No ticks means every community, including any added later.
+          <HelpMark about="What this does and does not do">
+            This is what a person is shown, not a permission: the records stay the team’s, and the classic screens are unchanged. Only the team’s owner and admins can change this.
+          </HelpMark>
         </p>
         {page.ready ? null : (
           <p role="note" className="max-w-[820px] text-[14px] text-orbit-amber">

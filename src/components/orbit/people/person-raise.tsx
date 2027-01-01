@@ -16,6 +16,7 @@ import { MADE_WORDS, dateLine, type LeftOut, type MadePart, type MadeView, type 
 import type { RaiseDetail } from "@/lib/orbit/people/raise-facts";
 import type { OrbitState } from "@/lib/orbit/state";
 import { cn } from "@/lib/utils/cn";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 /** A conversation where the next move is the office's. The word says so too, so the color is not the only sign. */
 const NEEDS_OFFICE: ReadonlySet<OrbitState> = new Set<OrbitState>(["question", "interested", "address_failed"]);
@@ -129,7 +130,12 @@ export function RaiseEvidence({ row, loaded }: { row: RaiseRow; loaded: Loaded |
           {row.general ? null : (
             <div className={part}>
               <h4 className={partHead}>Who could help</h4>
-              {detail?.helpers.length ? <p className="text-[13px] text-orbit-muted">Also in range for this notice. Prospera does not say that either fills what is missing.</p> : null}
+              {detail?.helpers.length ? (
+                <p className="flex items-center gap-2 text-[13px] text-orbit-muted">
+                  Also in range for this notice.
+                  <HelpMark about="What that does not mean">Prospera does not say that either fills what is missing.</HelpMark>
+                </p>
+              ) : null}
               {detail?.helpers.length ? (
                 <ul className="flex flex-col gap-1.5">
                   {detail.helpers.map((h) => (
@@ -325,7 +331,12 @@ function Made({ made, leftOut, more, firstName, leads }: { made: MadeView; leftO
           {more > 0 ? <p className="pb-3 text-[13px] text-orbit-muted">{more} more are not named here.</p> : null}
         </details>
       ) : null}
-      <p className="max-w-[860px] text-[13px] text-orbit-muted">Notices that are not close to {firstName}’s science, or no longer open, are counted and not named. Anything this office set aside is in the list below.{leads ? " A possible lead in the list above is counted as not close." : ""}</p>
+      <p className="flex max-w-[860px] items-center gap-2 text-[13px] text-orbit-muted">
+        Anything this office set aside is in the list below.
+        <HelpMark about="What is counted and not named">
+          Notices that are not close to {firstName}’s science, or no longer open, are counted and not named.{leads ? " A possible lead in the list above is counted as not close." : ""}
+        </HelpMark>
+      </p>
     </section>
   );
 }

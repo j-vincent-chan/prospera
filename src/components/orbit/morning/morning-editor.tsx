@@ -8,6 +8,7 @@ import { cutoffOf, fieldsOf, leavesToday, REPLY_WORD, SUGGESTED_ACTIONS, type Mo
 import type { MorningNotice } from "@/lib/orbit/morning/model";
 import { deadlineReadBack, REMINDER_IS_YOURS } from "@/lib/orbit/morning/words";
 import { cn } from "@/lib/utils/cn";
+import { HelpMark } from "@/components/orbit/help-mark";
 
 const REPLIES: readonly Reply[] = ["unchecked", "asked", "open", "passed", "selected"];
 
@@ -112,7 +113,10 @@ export function MorningEditor({ notice: n, draft: d, today, calendar, dirty, mai
                   </label>
                 ))}
               </div>
-              <p className={hint}>The reply is the team’s record. The note, actions and reminder below are only yours.</p>
+              <p className={cn(hint, "flex items-center gap-2")}>
+                The reply is the team’s record.
+                <HelpMark about="Who sees the rest">The note, actions and reminder below are only yours.</HelpMark>
+              </p>
             </fieldset>
             {f.reply === "open" ? (
               <div className="animate-orbit-in">
