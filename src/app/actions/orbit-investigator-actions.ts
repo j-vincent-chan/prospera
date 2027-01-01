@@ -283,7 +283,7 @@ export async function searchListAction(input: z.input<typeof listInput>): Promis
   const parsed = listInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: "That search could not be read. Try fewer words." };
   const { token, query, quick, order, calendar, browse, peek } = parsed.data;
-  if (orbitFixtures()) return { ok: true, result: fixtureListSearch(query, { quick, order, calendar, browse, peek }) };
+  if (orbitFixtures()) return { ok: true, result: fixtureListSearch(query, { quick, order, calendar, browse, peek, narrow: !peek }) };
   const opened = await openPages(token);
   if (!opened) return { ok: false, error: NOT_OPENED };
   const today = isoToday();
@@ -291,7 +291,7 @@ export async function searchListAction(input: z.input<typeof listInput>): Promis
   const [read, catalog] = await Promise.all([loadInvestigatorFacts(opened.admin, opened.link, today, { back: dueBack(plan, today) }), loadOpenCatalog(opened.admin, today)]);
   const facts = read ? withPlan(read, plan) : null;
   if (!facts || !catalog.index) return { ok: false, error: NOT_READ };
-  const result = searchMyOpportunities(query, { index: catalog.index, limited: catalog.limited, facts, calendar: calendarOf(calendar, plan), quick, order, browse, peek, ...(plan.state === "ready" && !plan.noBookmarks ? { saved: new Set(savedIds(plan)) } : {}) });
+  const result = searchMyOpportunities(query, { index: catalog.index, limited: catalog.limited, facts, calendar: calendarOf(calendar, plan), quick, order, browse, peek, narrow: !peek, ...(plan.state === "ready" && !plan.noBookmarks ? { saved: new Set(savedIds(plan)) } : {}) });
   await addNoticeUrls(opened.admin, result.rows);
   return { ok: true, result };
 }

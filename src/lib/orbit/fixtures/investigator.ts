@@ -163,7 +163,7 @@ let index: CatalogIndex | null = null;
 const fixtureIndex = (): CatalogIndex => (index ??= buildCatalogIndex(fixtureCatalog().notices));
 
 /** The invented catalog, searched as the Opportunities page searches. */
-export const fixtureListSearch = (query: string, how: { quick: readonly Quick[]; order: Order; calendar: HolidayCalendar; browse?: boolean; peek?: boolean }): OppSearch => searchMyOpportunities(query, { index: fixtureIndex(), limited: new Set(Array.from(fixtureCatalog().limited.keys())), facts: fixtureInvestigatorFacts(), saved: new Set<string>(), ...how });
+export const fixtureListSearch = (query: string, how: { quick: readonly Quick[]; order: Order; calendar: HolidayCalendar; browse?: boolean; peek?: boolean; narrow?: boolean }): OppSearch => searchMyOpportunities(query, { index: fixtureIndex(), limited: new Set(Array.from(fixtureCatalog().limited.keys())), facts: fixtureInvestigatorFacts(), saved: new Set<string>(), ...how });
 
 /** The invented person's ways into everything open. Someone looking at their pages is given no saved searches. */
 export function fixtureWaysIn(how: { calendar: HolidayCalendar; looking?: boolean }): WaysIn {

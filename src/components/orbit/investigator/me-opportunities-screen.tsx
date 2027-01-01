@@ -13,7 +13,7 @@ import { button, overline, primary, quiet } from "@/components/orbit/opportunity
 import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
 import type { TeamCalendar } from "@/lib/orbit/dates";
 import { GENERAL_NOTE, GENERAL_OPENED } from "@/lib/orbit/investigator/general";
-import type { MeOpportunities, OppRow, OppSearch } from "@/lib/orbit/investigator/opportunities";
+import type { MeOpportunities, NarrowGroup, OppRow, OppSearch } from "@/lib/orbit/investigator/opportunities";
 import { narrowAndOrder, ORDER_WORD, ORDERS, QUICK, QUICK_WORD, type Order, type Quick } from "@/lib/orbit/investigator/opp-order";
 import { opportunityFromList, pursuitsPath } from "@/lib/orbit/links/paths";
 import { withoutFilter } from "@/lib/orbit/search/query";
@@ -36,6 +36,12 @@ import { cn } from "@/lib/utils/cn";
  * "General NIH" (owner's request, 2026-12-31) lists NIH's parent
  * announcements, which are matched to nobody: the same list for everyone,
  * by next date. It is offered only where there is one to list.
+ *
+ * A search that was run has a column beside it that narrows it (search
+ * redesign, step 4): when it is due, who funds it, the kind of award, and
+ * the list's own filters, each with how many it would leave. All but the
+ * last are words: ticking one changes the words in the field, so a choice
+ * made here and one typed there are the same thing.
  *
  * Where nothing has been matched to the person, the page is not left empty:
  * it is filled with the ways into everything open, each with its number
@@ -207,6 +213,44 @@ function Opened({ row, office, token, said, saved, onSaved, onAnswered, onSaid }
   );
 }
 
+/**
+ * The choices that narrow a search. On a wide screen it is a column that
+ * stays in view beside the results; on a narrow one it is closed behind a
+ * button, so the results are not pushed down the page.
+ */
+function Narrow({ groups, busy, onWords, onQuick }: { groups: readonly NarrowGroup[]; /** The list is waiting for the server: a second press would be lost. */ busy: boolean; onWords: (next: string) => void; onQuick: (quick: Quick) => void }) {
+  const [open, setOpen] = useState(false);
+  const on = groups.reduce((n, g) => n + g.options.filter((o) => o.on).length, 0);
+  return (
+    <aside aria-label="Narrow the results" data-narrow className="pt-4 min-[1101px]:sticky min-[1101px]:top-3 min-[1101px]:w-[250px] min-[1101px]:flex-none min-[1101px]:pt-5">
+      <button type="button" aria-expanded={open} aria-controls="me-narrow" onClick={() => setOpen((v) => !v)} className={cn(button, "min-[1101px]:hidden")}>
+        Narrow the results{on ? ` · ${on} on` : ""}
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className={cn("transition-transform motion-reduce:transition-none", open && "rotate-180")}>
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </button>
+      <div id="me-narrow" className={cn("flex-col gap-5 max-[1100px]:pt-4 min-[1101px]:flex", open ? "flex" : "hidden")}>
+        {groups.map((g) => (
+          <fieldset key={g.name} data-narrow-group={g.name} disabled={busy} className="min-w-0 disabled:opacity-60">
+            <legend className={cn(overline, "pb-1 text-orbit-ink")}>{g.name}</legend>
+            {g.options.map((o) => {
+              const none = !o.on && !o.count;
+              return (
+                <label key={o.quick ?? o.word} className={cn("flex min-h-[44px] items-center gap-2.5 text-[14.5px]", none ? "text-orbit-muted" : "cursor-pointer", o.on ? "font-semibold text-orbit-ink" : !none && "text-orbit-text hover:text-orbit-ink")}>
+                  <input type="checkbox" checked={o.on} disabled={none} onChange={() => (o.quick ? onQuick(o.quick) : onWords(o.next ?? ""))} className="size-[18px] flex-none accent-orbit-blue disabled:opacity-40" />
+                  <span className="min-w-0 flex-1">{o.word}</span>
+                  <span className="whitespace-nowrap font-orbit-mono text-[12.5px] font-normal text-orbit-muted">{o.count.toLocaleString("en-US")}</span>
+                </label>
+              );
+            })}
+          </fieldset>
+        ))}
+        <p className="text-[13px] text-orbit-muted">Each number is how many there are of that kind, with the other groups as they stand.</p>
+      </div>
+    </aside>
+  );
+}
+
 const COMPARED: ReadonlyArray<[string, (r: OppRow) => string]> = [
   ["Date", (r) => r.date],
   ["Working days left", (r) => (r.facts.rolling ? "No deadline" : r.days == null ? "No date to count to" : String(r.days))],
@@ -375,6 +419,9 @@ export function MeOpportunitiesScreen({ token, page, calendar, start = null, lis
   const isPicked = (id: string) => picked.some((p) => p.id === id);
   const pick = (r: OppRow) => setPicked((now) => (now.some((p) => p.id === r.id) ? now.filter((p) => p.id !== r.id) : now.length < COMPARE_MAX ? [...now, r] : now));
 
+  /** A search that was run has its choices in a column beside it, the list's own filters among them. */
+  const narrowing = Boolean(result?.narrow?.length);
+
   const showPills = (
     <div role="group" aria-label="Show" className="flex flex-wrap gap-2">
       {(["all", "sent", "saved", "general"] as const).filter((s) => (s === "saved" ? page.saved != null : s === "general" ? Boolean(page.general?.length) : true)).map((s) => (
@@ -480,7 +527,9 @@ export function MeOpportunitiesScreen({ token, page, calendar, start = null, lis
           )}
         </>
       ) : (
-        <>
+        <div className={cn(narrowing && "flex flex-col min-[1101px]:flex-row min-[1101px]:items-start min-[1101px]:gap-x-12")}>
+          {narrowing ? <Narrow groups={result!.narrow!} busy={searching} onWords={(next) => (next ? search(next) : askFor("", true))} onQuick={(q) => change({ quick: quick.includes(q) ? quick.filter((x) => x !== q) : [...quick, q] })} /> : null}
+          <div className="min-w-0 flex-1">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3 pt-4">
         {result ? null : showPills}
         <label className="flex items-center gap-2.5 text-[14px] text-orbit-muted min-[901px]:ml-auto">
@@ -500,7 +549,7 @@ export function MeOpportunitiesScreen({ token, page, calendar, start = null, lis
         </p>
       ) : null}
       <div className="flex flex-wrap items-center gap-2 pb-4 pt-3">
-        {QUICK.map((q) => {
+        {(narrowing ? [] : QUICK).map((q) => {
           const on = quick.includes(q);
           return (
             <button key={q} type="button" aria-pressed={on} onClick={() => change({ quick: on ? quick.filter((x) => x !== q) : [...quick, q] })} className={cn(chip, on ? "border-orbit-blue bg-orbit-raised text-orbit-ink" : "border-orbit-line text-orbit-text")}>
@@ -597,7 +646,8 @@ export function MeOpportunitiesScreen({ token, page, calendar, start = null, lis
         </div>
       )}
 
-        </>
+          </div>
+        </div>
       )}
 
       {picked.length ? (

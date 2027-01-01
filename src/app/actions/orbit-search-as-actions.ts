@@ -37,13 +37,13 @@ export async function searchAsAction(raw: z.input<typeof input>): Promise<{ ok: 
   const { person, query, quick, order, calendar, browse, peek } = parsed.data;
   const context = await getOrbitContext().catch(() => null);
   if (!context) return { ok: false, error: "These pages could not be opened. Please reload and try again." };
-  if (context.fixtures || orbitFixtures()) return { ok: true, result: fixtureListSearch(query, { quick, order, calendar, browse, peek }) };
+  if (context.fixtures || orbitFixtures()) return { ok: true, result: fixtureListSearch(query, { quick, order, calendar, browse, peek, narrow: !peek }) };
   const admin = await openViewAs(context).catch(() => null);
   if (!admin || !(await viewableName(admin, person))) return { ok: false, error: "These pages could not be opened. Please reload and try again." };
   const today = isoToday();
   const [facts, catalog] = await Promise.all([loadFactsAs(admin, { investigatorId: person, teamId: context.team.id }, today), loadOpenCatalog(admin, today)]);
   if (!facts || !catalog.index) return { ok: false, error: "The list of opportunities could not be read just now. Please try again." };
-  const result = searchMyOpportunities(query, { index: catalog.index, limited: catalog.limited, facts, calendar: calendarOf(calendar, NO_PLAN), quick, order, browse, peek });
+  const result = searchMyOpportunities(query, { index: catalog.index, limited: catalog.limited, facts, calendar: calendarOf(calendar, NO_PLAN), quick, order, browse, peek, narrow: !peek });
   await addNoticeUrls(admin, result.rows);
   return { ok: true, result };
 }

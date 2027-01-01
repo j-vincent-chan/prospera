@@ -25,12 +25,12 @@ vi.mock("@/app/actions/orbit-investigator-actions", async () => {
     waysInAction: async (input: { token: string; calendar: "ucsf" }) => (server.ways.push(input), server.waysFail ? { ok: false, error: "not read" } : { ok: true, ways: fixtureWaysIn({ calendar: input.calendar }) }),
     searchListAction: async (input: { query: string; quick: []; order: "first"; calendar: "ucsf"; peek?: boolean }) => {
       // What the field asks as the words are typed is kept apart from a search that is run.
-      if (input.peek) return server.peeks.push(input), { ok: true, result: fixtureListSearch(input.query, input) };
+      if (input.peek) return server.peeks.push(input), { ok: true, result: fixtureListSearch(input.query, { ...input, narrow: !input.peek }) };
       server.searches.push(input);
       const hold = server.hold;
       server.hold = null;
       if (hold) await hold;
-      return { ok: true, result: fixtureListSearch(input.query, input) };
+      return { ok: true, result: fixtureListSearch(input.query, { ...input, narrow: !input.peek }) };
     },
     answerCardAction: async (input: unknown) => (server.sent.push(input), { ok: true }),
     interestedAction: async (input: unknown) => (server.interested.push(input), { ok: true }),
@@ -46,7 +46,7 @@ vi.mock("@/app/actions/orbit-search-as-actions", async () => {
   // The search someone looking at a person's pages runs: a read, with nothing of the person's own kept.
   return {
     waysInAsAction: async (input: { person: string; calendar: "ucsf" }) => (server.waysAs.push(input), { ok: true, ways: fixtureWaysIn({ calendar: input.calendar, looking: true }) }),
-    searchAsAction: async (input: { person: string; query: string; quick: []; order: "first"; calendar: "ucsf"; peek?: boolean }) => ((input.peek ? server.peeks : server.searchesAs).push(input), { ok: true, result: fixtureListSearch(input.query, input) }),
+    searchAsAction: async (input: { person: string; query: string; quick: []; order: "first"; calendar: "ucsf"; peek?: boolean }) => ((input.peek ? server.peeks : server.searchesAs).push(input), { ok: true, result: fixtureListSearch(input.query, { ...input, narrow: !input.peek }) }),
   };
 });
 vi.mock("@/app/actions/auth", () => ({ signOut: async () => {} }));
@@ -121,6 +121,12 @@ const press = async (el: Element | null | undefined) => {
   await act(async () => {});
 };
 const button = (host: Element, word: string | RegExp) => Array.from(host.querySelectorAll("button")).find((b) => (typeof word === "string" ? b.textContent!.replace(/[✓+]/g, "").trim() === word : word.test(b.getAttribute("aria-label") ?? b.textContent!)));
+/** A box in the column that narrows a search's results. */
+const box = (host: Element, group: string, word: string) => {
+  const found = Array.from(host.querySelectorAll(`[data-narrow-group="${group}"] label`)).find((l) => l.querySelector("span")!.textContent === word);
+  if (!found) throw new Error(`no box “${word}” under ${group}`);
+  return found.querySelector("input")!;
+};
 const ids = (host: Element) => Array.from(host.querySelectorAll("[data-row]")).map((r) => r.getAttribute("data-row")!);
 async function search(host: Element, words: string) {
   const field = host.querySelector<HTMLInputElement>('input[type="search"]')!;
@@ -189,8 +195,61 @@ describe("searching", () => {
   it("a filter or an order asks the server again, over everything that matched", async () => {
     const host = await mount();
     await search(host, "diabetes");
-    await press(button(host, "$250,000 or more"));
+    // Beside a search's results the list's filters are boxes in the column, not chips above the list.
+    expect(button(host, "$250,000 or more")).toBeUndefined();
+    await press(box(host, "Your time and terms", "$250,000 or more"));
     expect(server.searches.at(-1)).toMatchObject({ query: "diabetes", quick: ["amount"] });
+    expect(box(host, "Your time and terms", "$250,000 or more").checked).toBe(true);
+  });
+
+  /** The number beside a box, and the number in a search's headline. */
+  const beside = (host: Element, group: string, word: string) => Number(box(host, group, word).closest("label")!.textContent!.replace(/,/g, "").match(/(\d+)$/)![1]);
+  const headline = (host: Element) => Number(host.querySelector("h2[role=status]")!.textContent!.replace(/,/g, "").match(/\d+/)![0]);
+  const words = (host: Element) => host.querySelector<HTMLInputElement>('input[type="search"]')!.value;
+
+  it("a column beside the results narrows them: a box changes the words in the field, and finds the number it showed", async () => {
+    const host = await mount();
+    // Their own matches have no column: it belongs to a search.
+    expect(host.querySelector("[data-narrow]")).toBeNull();
+    await search(host, "R01 due before March");
+    expect(Array.from(host.querySelectorAll("[data-narrow-group]")).map((g) => g.getAttribute("data-narrow-group"))).toEqual(["Due", "Kind of award", "Your time and terms"]);
+    // What was typed is ticked here too.
+    expect(box(host, "Kind of award", "R01").checked).toBe(true);
+
+    // When it is due is one choice at a time: a month takes the place of what was typed.
+    const february = beside(host, "Due", "In February");
+    await press(box(host, "Due", "In February"));
+    expect(words(host)).toBe("R01 due in February");
+    expect(server.searches.at(-1)).toMatchObject({ query: "R01 due in February", quick: [] });
+    expect(headline(host)).toBe(february);
+    expect(box(host, "Due", "In February").checked).toBe(true);
+    await press(box(host, "Due", "In March"));
+    expect(words(host)).toBe("R01 due in March");
+    expect(box(host, "Due", "In February").checked).toBe(false);
+
+    // Kinds of award add up: a second one widens the search, and unticking takes its word out again.
+    await press(box(host, "Kind of award", "R21"));
+    expect(words(host)).toBe("R01 due in March R21");
+    expect(box(host, "Kind of award", "R01").checked && box(host, "Kind of award", "R21").checked).toBe(true);
+    await press(box(host, "Kind of award", "R01"));
+    expect(words(host)).toBe("due in March R21");
+    // The chips over the results say the same thing, and take the same words away.
+    await press(host.querySelector('[aria-label="Remove R21"]'));
+    expect(words(host)).toBe("due in March");
+    expect(box(host, "Kind of award", "R21").checked).toBe(false);
+  });
+
+  it("the last box unticked leaves everything open, and not the person's own list", async () => {
+    const host = await mount({ matches: "0" });
+    await press(host.querySelector('[data-fk="browse-all"]'));
+    const nih = beside(host, "Sponsor", "NIH");
+    await press(box(host, "Sponsor", "NIH"));
+    expect(words(host)).toBe("NIH");
+    expect(headline(host)).toBe(nih);
+    await press(box(host, "Sponsor", "NIH"));
+    expect(server.searches.at(-1)).toEqual({ token: "me", query: "", quick: [], order: "first", calendar: "ucsf", browse: true });
+    expect(words(host)).toBe("");
+    expect(host.querySelector("[data-narrow]")).not.toBeNull();
   });
 
   it("shows the latest search, even when an earlier one answers after it", async () => {
@@ -488,7 +547,8 @@ describe("the search field", () => {
     await press(host.querySelector('[data-fk="run-search"]'));
     expect(server.searches).toEqual([{ token: "me", query: "R01", quick: ["time"], order: "first", calendar: "ucsf" }]);
     expect(host.querySelector('h2[role="status"]')!.textContent).toMatch(new RegExp(`^${enough} opportunit`));
-    expect(button(host, "Time enough to write")!.getAttribute("aria-pressed")).toBe("true");
+    // The filter put on in the field's panel is on in the column beside the results.
+    expect(box(host, "Your time and terms", "Time enough to write").checked).toBe(true);
   });
 
   it("a search can be saved from the panel, and one that finds nothing says which part to take away", async () => {
