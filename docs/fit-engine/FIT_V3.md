@@ -209,7 +209,9 @@ The readings were tuned on Claude Opus 5.6 at medium effort. Try a cheaper model
 
 ## Early looks at forecasts
 
-Fit-v3 grades a notice only once it is open and the sponsor's full text is on file, so a forecast has no grade. An early look answers a smaller question from the forecast's short summary: is this a notice to flag to this person now, to watch for when it opens? It is one of the four grade words and one sentence (`src/lib/fit/v3/early-look.ts`). It has no evidence, no quotation and no eligibility reading, and it is not a Fit-v3 grade: it is kept in `forecast_early_looks`, and `fit_v3_jobs` and the result views know nothing of it. Nothing reads the table yet.
+Fit-v3 grades a notice only once it is open and the sponsor's full text is on file, so a forecast has no grade. An early look answers a smaller question from the forecast's short summary: is this a notice to flag to this person now, to watch for when it opens? It is one of the four grade words and one sentence (`src/lib/fit/v3/early-look.ts`). It has no evidence, no quotation and no eligibility reading, and it is not a Fit-v3 grade: it is kept in `forecast_early_looks`, and `fit_v3_jobs` and the result views know nothing of it.
+
+One page reads the table: a notice's page in Orbit (`src/lib/orbit/opportunity/load.ts`), and only while nobody has been assessed against the notice. There it lists the people flagged Strong or Moderate as "People to watch when this opens", in words no assessment uses ("Likely close fit", "May be worth checking"), with the look's one sentence and no decision to record. An assessment replaces it. A parent announcement shows none.
 
 Early looks are collected through browser chats, so nothing is charged. `npm run fit:early-looks -- plan` counts the forecasts listed, the early looks on file by grade, and the stale ones. `accept <folder> [--apply]` checks each reply against what its request asked and saves those that pass. A pair is left out when its notice is no longer a forecast, when the sponsor has revised the summary, when the person has left the directory, or when the sentence names the person. Keep the folder outside the repository.
 

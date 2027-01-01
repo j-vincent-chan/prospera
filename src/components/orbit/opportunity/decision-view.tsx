@@ -187,7 +187,7 @@ export function FitPanel({ page, chosen, onChoose, action, onEvidence }: { page:
       <CheckRing checks={checks} row={chosen} />
       <RingKey checks={checks} />
       <p aria-live="polite" className="line-clamp-6 text-[15.5px] leading-[1.5] text-orbit-ink">
-        {chosen ? chosen.evidence.reason : rows.length ? "The checks that are the same for everyone are filled in already. Choose a person to see the rest." : (page.people.note ?? page.people.heading)}
+        {chosen ? chosen.evidence.reason : rows.length ? "The checks that are the same for everyone are filled in already. Choose a person to see the rest." : (page.people.panel ?? page.people.note ?? page.people.heading)}
       </p>
       {chosen ? (
         // The evidence is the rest of the reason above it, so its button sits under the reason and not among the next steps.

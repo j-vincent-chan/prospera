@@ -108,6 +108,7 @@ import type { OrbitContext } from "@/lib/orbit/context";
 import example from "@/lib/fit/v3/example.json";
 import type { Reading, StoredAnswer } from "@/lib/fit/v3/reader";
 import { readingRow } from "@/lib/fit/v3/readings";
+import { earlyLookKey, noticeText } from "@/lib/fit/v3/early-look";
 import { fitAccount } from "@/lib/orbit/opportunity/account";
 import { FIXTURE_COMMUNITIES, FIXTURE_NOTICES, FIXTURE_PEOPLE, FIXTURE_TEAM, FIXTURE_TODAY, FIXTURE_VIEWER } from "@/lib/orbit/fixtures/data";
 import { loadOpportunity, loadOpportunityFacts, RULED_OUT_LIMIT } from "@/lib/orbit/opportunity/load";
@@ -626,5 +627,82 @@ describe("the plain-English reading", () => {
     world.tables.fit_v3_readings = [stored("omar")];
     await load();
     expect(world.extraAsks).toEqual([]);
+  });
+});
+
+describe("early looks at a forecast", () => {
+  const summaryKey = earlyLookKey(noticeText({ title: "An invented notice about islet immunity", agency: "National Institutes of Health", description: "An invented summary of what the notice funds." }));
+  const look = (key: string, grade: string, over: Record<string, unknown> = {}) => ({ opportunity_id: NOTICE, investigator_id: person(key).id, grade, why: `An early reason for ${key}.`, notice_key: summaryKey, person_key: "b".repeat(24), at: "2026-12-18T09:00:00Z", ...over });
+  const forecast = () => {
+    world.tables.funding_catalog = [noticeRow({ status: "forecasted", forecasted: true, close_date: null, next_due: null, receipt_cycles: null })];
+    world.fit = fitOf([], "unscored");
+  };
+
+  it("lists the people flagged on a forecast, with the look's own sentence, and counts everyone looked at", async () => {
+    forecast();
+    world.tables.forecast_early_looks = [look("maya", "Moderate"), look("sana", "Strong"), look("theo", "Poor"), look("eli", "Exploratory")];
+    const facts = (await loadOpportunityFacts(context(), NOTICE, null))!;
+    expect(facts.matching).toBe("unassessed");
+    expect(facts.early).toEqual({
+      looks: [
+        { id: person("maya").id, name: person("maya").name, role: "An invented department · Associate Professor", grade: "Moderate", why: "An early reason for maya." },
+        { id: person("sana").id, name: person("sana").name, role: "An invented department · Associate Professor", grade: "Strong", why: "An early reason for sana." },
+      ],
+      looked: 4,
+      on: "2026-12-18T09:00:00Z",
+      revised: false,
+    });
+    const page = (await load())!;
+    expect(page.people.heading).toBe("People to watch when this opens");
+    expect(page.early!.rows.map((r) => r.word)).toEqual(["Likely close fit", "May be worth checking"]);
+    expect(page.canDecide).toBe(false);
+  });
+  it("asks for one notice's looks and nothing else", async () => {
+    forecast();
+    await load();
+    const read = world.reads.find((r) => r.table === "forecast_early_looks")!;
+    expect(read.columns).toBe("investigator_id, grade, why, notice_key, at");
+    expect(read.filters).toEqual({ opportunity_id: NOTICE });
+  });
+  it("leaves out a person who is no longer in the directory", async () => {
+    forecast();
+    world.tables.investigators = directory("maya");
+    world.tables.forecast_early_looks = [look("maya", "Strong"), look("sana", "Strong")];
+    const facts = (await loadOpportunityFacts(context(), NOTICE, null))!;
+    expect(facts.early!.looks.map((l) => l.name)).toEqual([person("maya").name]);
+    expect(facts.early!.looked).toBe(2);
+  });
+  it("says when the sponsor's summary no longer reads as it did", async () => {
+    forecast();
+    world.tables.forecast_early_looks = [look("maya", "Strong", { notice_key: "c".repeat(24) })];
+    expect((await loadOpportunityFacts(context(), NOTICE, null))!.early!.revised).toBe(true);
+  });
+  it("gives way to assessments: a notice with people in range shows none", async () => {
+    world.tables.forecast_early_looks = [look("sana", "Strong")];
+    const page = (await load())!;
+    expect(page.early).toBeNull();
+    expect((await loadOpportunityFacts(context(), NOTICE, null))!.early).toBeNull();
+  });
+  it("stands on a notice that has opened and has no assessment yet", async () => {
+    world.fit = fitOf([], "unscored");
+    world.tables.forecast_early_looks = [look("sana", "Strong")];
+    expect((await load())!.people.heading).toBe("People flagged while this was a forecast");
+  });
+  it("shows the page as it was where the table is not there, or nothing is on file", async () => {
+    forecast();
+    expect((await load())!.people.heading).toBe("Not assessed yet");
+    world.failing.forecast_early_looks = "Could not find the table 'public.forecast_early_looks' in the schema cache";
+    const page = (await load())!;
+    expect(page.people.heading).toBe("Not assessed yet");
+    expect(page.early).toBeNull();
+  });
+  it("does not read them for a notice with assessments, a closed notice or a team with no assessments", async () => {
+    await load();
+    world.tables.funding_catalog = [noticeRow({ status: "closed", close_date: "2026-01-05", next_due: null })];
+    await load();
+    world.tables.funding_catalog = [noticeRow()];
+    world.engine = "legacy";
+    await load();
+    expect(world.reads.filter((r) => r.table === "forecast_early_looks")).toEqual([]);
   });
 });

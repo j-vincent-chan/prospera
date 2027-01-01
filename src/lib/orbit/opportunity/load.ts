@@ -25,12 +25,18 @@
  * The one new table is `limited_submission_checks`. It is read tolerantly:
  * without it the campus process simply shows as not asked.
  *
+ * A notice nobody has been assessed against may have early looks on file
+ * (`forecast_early_looks`, made from a forecast's short summary). They are
+ * read tolerantly too, and only for such a notice: an assessment replaces
+ * them.
+ *
  * Nothing here writes, sends, or calls a model. In fixtures mode there is no
  * database at all, and the invented page is built instead.
  */
 import { isTargetedScope } from "@/lib/funding-opportunities/announcement-scope";
 import { fitAccount } from "@/lib/orbit/opportunity/account";
 import { directEvidence } from "@/lib/fit/v3/display";
+import { earlyLookKey, noticeText } from "@/lib/fit/v3/early-look";
 import type { Reading } from "@/lib/fit/v3/reader";
 import { currentReading } from "@/lib/fit/v3/readings";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -52,7 +58,7 @@ import { CATALOG_SOURCE, codesOf, toCatalogNotice } from "@/lib/orbit/opportunit
 import { loadScopeMembers } from "@/lib/orbit/opportunities/load";
 import { isCheckState, type CampusCheck, type PublishedOverlay } from "@/lib/orbit/opportunity/campus";
 import { detectInstitutionLimit } from "@/lib/orbit/opportunity/limited-detect";
-import { buildOpportunityPage, type Matching, type OpportunityPage, type PageFacts, type PersonFacts, type PersonRecipient, type ThreadLine } from "@/lib/orbit/opportunity/model";
+import { buildOpportunityPage, type EarlyFacts, type Matching, type OpportunityPage, type PageFacts, type PersonFacts, type PersonRecipient, type ThreadLine } from "@/lib/orbit/opportunity/model";
 import { awardYearOf, readAtlasAwardYears } from "@/lib/orbit/people/atlas-source";
 import { peopleAtlasOn } from "@/lib/orbit/people/atlas-on";
 import { scopeCommunity } from "@/lib/orbit/served";
@@ -265,6 +271,18 @@ async function loadThreads(db: SupabaseClient, context: OrbitContext, opportunit
   return out;
 }
 
+type EarlyLookRow = { investigator_id: string; grade: string; why: string; notice_key: string; at: string };
+
+/** Every early look on file for one notice, whatever its grade. Empty on a database without the table. */
+async function loadEarlyLooks(db: SupabaseClient, opportunityId: string): Promise<EarlyLookRow[]> {
+  const { data, error } = await db.from("forecast_early_looks").select("investigator_id, grade, why, notice_key, at").eq("opportunity_id", opportunityId).order("investigator_id").limit(200);
+  if (error) {
+    warn("early looks", error.message);
+    return [];
+  }
+  return (data ?? []) as EarlyLookRow[];
+}
+
 // ---------------------------------------------------------------------------
 // The page
 // ---------------------------------------------------------------------------
@@ -310,6 +328,11 @@ async function loadLive(context: OrbitContext, id: string, communitySlug: string
     loadScopeMembers(db, context, community),
   ]);
 
+  const matching = matchingOf(notice.bucket, engine, fit);
+  // An early look stands only while nobody has been assessed against the notice, so it is read only then.
+  const earlyLooks = matching === "unassessed" ? await loadEarlyLooks(db, id) : [];
+  const flaggedEarly = earlyLooks.filter((l) => l.grade === "Strong" || l.grade === "Moderate");
+
   const matches = fit?.matches ?? [];
   const inRange = new Set(matches.map((m) => m.investigatorId));
   // People the office put on the notice in Outreach whom the list above does not hold.
@@ -322,7 +345,7 @@ async function loadLive(context: OrbitContext, id: string, communitySlug: string
   // The award record is Atlas's wherever the People pages are, so a person's year is the same on both.
   const fromAtlas = peopleAtlasOn(context);
   const [people, lastFunded, atlasYears, flags, threads, extraFit, poorDetail, readings] = await Promise.all([
-    loadPeople(db, Array.from(new Set([...listed, ...poorIds, ...consults.map((c) => c.id)]))),
+    loadPeople(db, Array.from(new Set([...listed, ...poorIds, ...consults.map((c) => c.id), ...flaggedEarly.map((l) => l.investigator_id)]))),
     fromAtlas ? Promise.resolve(null) : loadLastFunded(db, listed),
     fromAtlas && listed.length ? readAtlasAwardYears(db) : Promise.resolve(null),
     loadFlags(db, id, Array.from(inRange)),
@@ -396,7 +419,19 @@ async function loadLive(context: OrbitContext, id: string, communitySlug: string
     });
   }
 
-  const matching = matchingOf(notice.bucket, engine, fit);
+  const summaryKey = earlyLooks.length ? earlyLookKey(noticeText({ title: row.title, agency: row.agency, description: row.description })) : null;
+  const early: EarlyFacts | null = earlyLooks.length
+    ? {
+        looks: flaggedEarly.flatMap((l) => {
+          const p = people.byId.get(l.investigator_id);
+          return p ? [{ id: l.investigator_id, name: p.full_name, role: roleOf(l.investigator_id, null), grade: l.grade as "Strong" | "Moderate", why: l.why }] : [];
+        }),
+        looked: earlyLooks.length,
+        on: earlyLooks.reduce<string | null>((latest, l) => (!latest || l.at > latest ? l.at : latest), null),
+        revised: earlyLooks.some((l) => l.notice_key !== summaryKey),
+      }
+    : null;
+
   const facts: PageFacts = {
     today,
     calendar: context.calendar,
@@ -433,6 +468,7 @@ async function loadLive(context: OrbitContext, id: string, communitySlug: string
     outreachLinks: context.classicAvailable,
     itemId: outreach.itemId,
     community: community && members ? { label: community.label, members } : null,
+    early,
   };
   return facts;
 }
