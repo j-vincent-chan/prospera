@@ -206,3 +206,12 @@ select outcome, count(*) from fit_v3_ledger where job_key like 'reading/%' and p
 ```
 
 The readings were tuned on Claude Opus 5.6 at medium effort. Try a cheaper model on real pairs before setting it here.
+
+## Early looks at forecasts
+
+Fit-v3 grades a notice only once it is open and the sponsor's full text is on file, so a forecast has no grade. An early look answers a smaller question from the forecast's short summary: is this a notice to flag to this person now, to watch for when it opens? It is one of the four grade words and one sentence (`src/lib/fit/v3/early-look.ts`). It has no evidence, no quotation and no eligibility reading, and it is not a Fit-v3 grade: it is kept in `forecast_early_looks`, and `fit_v3_jobs` and the result views know nothing of it. Nothing reads the table yet.
+
+Early looks are collected through browser chats, so nothing is charged. `npm run fit:early-looks -- plan` counts the forecasts listed, the early looks on file by grade, and the stale ones. `accept <folder> [--apply]` checks each reply against what its request asked and saves those that pass. A pair is left out when its notice is no longer a forecast, when the sponsor has revised the summary, when the person has left the directory, or when the sentence names the person. Keep the folder outside the repository.
+
+The instructions use Fit-v3's own definitions of the four grades. They were tried on 2027-01-01 before anything was built: 240 pairs on open NIH notices that already had a Fit-v3 grade, each notice shown as its summary alone. Against the 135 grades Fit-v3 passes for showing, 21 of the 22 Strong pairs were flagged Strong or Moderate, 41 of the 46 flagged pairs were Strong or Moderate, and no early Strong was below Moderate. About one good pair in five was graded a step too low. Eligibility is not read: an early Strong says the science fits, not that the person qualifies.
+
