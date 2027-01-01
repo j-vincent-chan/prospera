@@ -7,6 +7,7 @@ import { useLooking, useMeKey } from "@/components/orbit/investigator/me-key";
 import { Choices } from "@/components/orbit/investigator/choices";
 import { SaveButton, TakeBack } from "@/components/orbit/investigator/me-plan";
 import { askSearch, useMeSearch } from "@/components/orbit/investigator/me-search";
+import { WaysFull } from "@/components/orbit/investigator/me-ways-in";
 import { OrbitPanel } from "@/components/orbit/orbit-panel";
 import { button, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
 import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
@@ -35,6 +36,10 @@ import { cn } from "@/lib/utils/cn";
  * "General NIH" (owner's request, 2026-12-31) lists NIH's parent
  * announcements, which are matched to nobody: the same list for everyone,
  * by next date. It is offered only where there is one to list.
+ *
+ * Where nothing has been matched to the person, the page is not left empty:
+ * it is filled with the ways into everything open, each with its number
+ * (search redesign, step 3; `me-ways-in.tsx`).
  */
 const label = cn(overline, "text-orbit-muted");
 const pill = "inline-flex min-h-[44px] items-center gap-2 rounded-full border px-4 text-[14px] font-[580]";
@@ -265,7 +270,7 @@ export function MeOpportunitiesScreen({ token, page, calendar, start = null, lis
   const looking = useLooking();
   const held = useMeSearch();
   // The filters that are on are shared with the field, which counts with them as the words are typed.
-  const { ask, submit: askFor, clear: forget, setBusy, setShowing, saved: savedSearches, setSaved: setSavedSearches, quick, setQuick } = held;
+  const { ask, submit: askFor, clear: forget, setBusy, setShowing, saved: savedSearches, setSaved: setSavedSearches, quick, setQuick, ways, waysFailed, wantWays } = held;
   const [result, setResult] = useState<OppSearch | null>(null);
   const [searching, setSearching] = useState(Boolean(start));
   const [problem, setProblem] = useState<string | null>(null);
@@ -357,16 +362,34 @@ export function MeOpportunitiesScreen({ token, page, calendar, start = null, lis
   }, [page.rows, page.saved, page.general, places, show, quick, order]);
   const savedOf = (r: OppRow): boolean | null => (r.saved == null ? null : (savedHere.get(r.id) ?? r.saved));
 
+  // Nothing has been matched to them: the ways into everything open stand where their list would.
+  const unmatched = !result && !page.rows.length && show === "all";
+  useEffect(() => {
+    if (unmatched) wantWays(token, calendar);
+  }, [unmatched, wantWays, token, calendar]);
+  /** The list's own controls are for a list: with none, and the ways in on the page, they are left out. */
+  const waysOn = unmatched && !waysFailed;
+
   const rows = result ? result.rows : matches;
   const total = result ? result.rows.length + result.more : matches.length;
   const isPicked = (id: string) => picked.some((p) => p.id === id);
   const pick = (r: OppRow) => setPicked((now) => (now.some((p) => p.id === r.id) ? now.filter((p) => p.id !== r.id) : now.length < COMPARE_MAX ? [...now, r] : now));
 
+  const showPills = (
+    <div role="group" aria-label="Show" className="flex flex-wrap gap-2">
+      {(["all", "sent", "saved", "general"] as const).filter((s) => (s === "saved" ? page.saved != null : s === "general" ? Boolean(page.general?.length) : true)).map((s) => (
+        <button key={s} type="button" aria-pressed={show === s} onClick={() => setShow(s)} className={cn(pill, show === s ? "border-orbit-ink text-orbit-ink" : "border-orbit-line text-orbit-text hover:text-orbit-ink")}>
+          {SHOW_WORD[s]} <span className="font-orbit-mono text-[11.5px] text-orbit-muted">{s === "general" ? page.general!.length : s === "saved" ? page.saved!.length : s === "sent" ? page.rows.filter((r) => r.card?.invited).length : page.rows.length}</span>
+        </button>
+      ))}
+    </div>
+  );
+
   return (
     <div className="flex flex-col">
       {/* The page's own heading is Opportunities': this is one of its three lists. */}
       {/* A search's own headline stands in its place while results are shown. */}
-      {result ? null : <h2 className="pb-5 pt-7 font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">What fits your work, and your time.</h2>}
+      {result || waysOn ? null : <h2 className="pb-5 pt-7 font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">What fits your work, and your time.</h2>}
 
       {result ? (
         <div className="flex min-h-[52px] flex-wrap items-center gap-x-4 gap-y-1 pt-1.5 text-[14px] text-orbit-muted">
@@ -444,16 +467,22 @@ export function MeOpportunitiesScreen({ token, page, calendar, start = null, lis
         </div>
       ) : null}
 
+      {waysOn ? (
+        <>
+          {/* What they bookmarked, and NIH's general announcements, are still theirs to reach with nothing matched. */}
+          {page.saved?.length || page.general?.length ? <div className="pt-5">{showPills}</div> : null}
+          {ways ? (
+            <WaysFull ways={ways} office={page.office} saved={looking ? null : savedSearches} go={search} browse={() => askFor("", true)} />
+          ) : (
+            <p role="status" data-ways="asking" className="min-h-[240px] pt-9 text-[15px] text-orbit-muted">
+              Counting what is open…
+            </p>
+          )}
+        </>
+      ) : (
+        <>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3 pt-4">
-        {result ? null : (
-          <div role="group" aria-label="Show" className="flex flex-wrap gap-2">
-            {(["all", "sent", "saved", "general"] as const).filter((s) => (s === "saved" ? page.saved != null : s === "general" ? Boolean(page.general?.length) : true)).map((s) => (
-              <button key={s} type="button" aria-pressed={show === s} onClick={() => setShow(s)} className={cn(pill, show === s ? "border-orbit-ink text-orbit-ink" : "border-orbit-line text-orbit-text hover:text-orbit-ink")}>
-                {SHOW_WORD[s]} <span className="font-orbit-mono text-[11.5px] text-orbit-muted">{s === "general" ? page.general!.length : s === "saved" ? page.saved!.length : s === "sent" ? page.rows.filter((r) => r.card?.invited).length : page.rows.length}</span>
-              </button>
-            ))}
-          </div>
-        )}
+        {result ? null : showPills}
         <label className="flex items-center gap-2.5 text-[14px] text-orbit-muted min-[901px]:ml-auto">
           Order
           <select value={order} onChange={(e) => change({ order: e.target.value as Order })} className="min-h-[44px] min-w-[180px] cursor-pointer rounded-[7px] border border-orbit-line bg-orbit-ground px-3 py-2 text-[15px] font-semibold text-orbit-ink hover:bg-orbit-raised max-[900px]:text-[16px]">
@@ -568,6 +597,9 @@ export function MeOpportunitiesScreen({ token, page, calendar, start = null, lis
         </div>
       )}
 
+        </>
+      )}
+
       {picked.length ? (
         <div role="region" aria-label="Compare" className="sticky bottom-[70px] z-20 mt-5 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[10px] border border-orbit-line bg-orbit-panel px-4 py-2.5 shadow-[0_12px_32px_rgba(3,6,13,0.7)] min-[901px]:bottom-3">
           <p role="status" className="mr-auto text-[15px] font-semibold text-orbit-ink">
@@ -584,7 +616,7 @@ export function MeOpportunitiesScreen({ token, page, calendar, start = null, lis
       ) : null}
       <Compare rows={picked} open={comparing} onClose={() => setComparing(false)} />
 
-      <p className="max-w-[900px] pb-2 pt-9 text-[13px] text-orbit-muted">The days one usually takes are a working assumption: 30 for an R01 or larger, 15 for a smaller one, 5 for a letter.{page.away ? " Weeks you marked as away on Today are left out of the days counted." : ""} Opening or comparing anything here tells no one.</p>
+      {waysOn ? null : <p className="max-w-[900px] pb-2 pt-9 text-[13px] text-orbit-muted">The days one usually takes are a working assumption: 30 for an R01 or larger, 15 for a smaller one, 5 for a letter.{page.away ? " Weeks you marked as away on Today are left out of the days counted." : ""} Opening or comparing anything here tells no one.</p>}
     </div>
   );
 }

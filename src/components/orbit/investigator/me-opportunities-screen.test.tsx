@@ -9,7 +9,7 @@ import { cloneElement, act, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
-const server = vi.hoisted(() => ({ searches: [] as Array<Record<string, unknown>>, peeks: [] as Array<Record<string, unknown>>, searchesAs: [] as Array<Record<string, unknown>>, sent: [] as unknown[], interested: [] as unknown[], hold: null as null | Promise<void>, pushed: [] as string[], kept: [] as unknown[], dropped: [] as unknown[], alerts: [] as unknown[] }));
+const server = vi.hoisted(() => ({ searches: [] as Array<Record<string, unknown>>, peeks: [] as Array<Record<string, unknown>>, searchesAs: [] as Array<Record<string, unknown>>, sent: [] as unknown[], interested: [] as unknown[], hold: null as null | Promise<void>, pushed: [] as string[], kept: [] as unknown[], dropped: [] as unknown[], alerts: [] as unknown[], ways: [] as Array<Record<string, unknown>>, waysAs: [] as Array<Record<string, unknown>>, waysFail: false }));
 // The map of My research is read on the server, by code a browser test cannot load.
 vi.mock("@/lib/orbit/connections/load", () => ({ loadOwnConnections: async () => null }));
 vi.mock("@/lib/orbit/coauthors/load", () => ({ loadOwnCoAuthors: async () => null }));
@@ -19,8 +19,10 @@ vi.mock("@/lib/orbit/record/load", () => ({ loadRecordFacts: async () => null })
 // The page is run outside a server here, where React has no per-request cache.
 vi.mock("react", async (original) => ({ ...(await original<typeof import("react")>()), cache: (fn: unknown) => fn }));
 vi.mock("@/app/actions/orbit-investigator-actions", async () => {
-  const { fixtureListSearch } = await import("@/lib/orbit/fixtures/investigator");
+  const { fixtureListSearch, fixtureWaysIn } = await import("@/lib/orbit/fixtures/investigator");
   return {
+    // The ways into everything open: a read that carries no words.
+    waysInAction: async (input: { token: string; calendar: "ucsf" }) => (server.ways.push(input), server.waysFail ? { ok: false, error: "not read" } : { ok: true, ways: fixtureWaysIn({ calendar: input.calendar }) }),
     searchListAction: async (input: { query: string; quick: []; order: "first"; calendar: "ucsf"; peek?: boolean }) => {
       // What the field asks as the words are typed is kept apart from a search that is run.
       if (input.peek) return server.peeks.push(input), { ok: true, result: fixtureListSearch(input.query, input) };
@@ -40,9 +42,12 @@ vi.mock("@/app/actions/orbit-investigator-actions", async () => {
   };
 });
 vi.mock("@/app/actions/orbit-search-as-actions", async () => {
-  const { fixtureListSearch } = await import("@/lib/orbit/fixtures/investigator");
+  const { fixtureListSearch, fixtureWaysIn } = await import("@/lib/orbit/fixtures/investigator");
   // The search someone looking at a person's pages runs: a read, with nothing of the person's own kept.
-  return { searchAsAction: async (input: { person: string; query: string; quick: []; order: "first"; calendar: "ucsf"; peek?: boolean }) => ((input.peek ? server.peeks : server.searchesAs).push(input), { ok: true, result: fixtureListSearch(input.query, input) }) };
+  return {
+    waysInAsAction: async (input: { person: string; calendar: "ucsf" }) => (server.waysAs.push(input), { ok: true, ways: fixtureWaysIn({ calendar: input.calendar, looking: true }) }),
+    searchAsAction: async (input: { person: string; query: string; quick: []; order: "first"; calendar: "ucsf"; peek?: boolean }) => ((input.peek ? server.peeks : server.searchesAs).push(input), { ok: true, result: fixtureListSearch(input.query, input) }),
+  };
 });
 vi.mock("@/app/actions/auth", () => ({ signOut: async () => {} }));
 vi.mock("next/navigation", () => ({
@@ -91,8 +96,9 @@ async function mount(at: string | Record<string, string> = "all", more: Record<s
     await act(async () => root.unmount());
     host.remove();
     vi.unstubAllGlobals();
-    server.searches.length = server.peeks.length = server.searchesAs.length = server.sent.length = server.interested.length = server.pushed.length = server.kept.length = server.dropped.length = server.alerts.length = 0;
+    server.searches.length = server.peeks.length = server.searchesAs.length = server.sent.length = server.interested.length = server.pushed.length = server.kept.length = server.dropped.length = server.alerts.length = server.ways.length = server.waysAs.length = 0;
     server.hold = null;
+    server.waysFail = false;
   });
   const draw = (page: ReactElement) =>
     act(async () =>
@@ -270,7 +276,9 @@ describe("the search field", () => {
       const panel = (await used(host))!;
       expect(panel.querySelector("[data-saved-searches]"), view).toBeNull();
       expect(panel.querySelector("[data-search-kept]")!.textContent, view).toMatch(/^What you search for is not kept, and .+ does not see it, unless you save a search: a saved search is kept for you alone\.$/);
-      expect(Array.from(panel.querySelectorAll("button")).map((b) => b.textContent), view).toEqual(["R01 due before March", "over $300k", "early career", "foundations", "Browse everything open", "Search"]);
+      // Their own ways in come first, then the examples; nothing of anyone's is saved here.
+      expect(Array.from(panel.querySelectorAll("button:not([data-way]):not([data-way-theme])")).map((b) => b.textContent), view).toEqual(["R01 due before March", "over $300k", "early career", "foundations", expect.stringMatching(/^Browse all [\d,]+$/), "Search"]);
+      expect(panel.querySelectorAll("[data-way], [data-way-theme]").length, view).toBeGreaterThan(2);
     }
   });
 
@@ -320,6 +328,106 @@ describe("the search field", () => {
     await press(host.querySelector('[data-fk="browse-all"]'));
     expect(server.searches).toEqual([{ token: "me", query: "", quick: [], order: "first", calendar: "ucsf", browse: true }]);
     expect(ids(host).length).toBeGreaterThan(5);
+  });
+
+  /** The number a way in shows, and the number in a search's headline. */
+  const shown = (el: Element | null | undefined) => Number(el!.textContent!.replace(/,/g, "").match(/\d+/g)!.pop());
+  const found = (host: Element) => Number(host.querySelector("h2[role=status]")!.textContent!.replace(/,/g, "").match(/\d+/)![0]);
+
+  it("with nothing matched, the page is filled with the ways into everything open, and each one finds the number it shows", async () => {
+    const host = await mount({ matches: "0" });
+    // Asked for once, with no words in the request.
+    expect(server.ways).toEqual([{ token: "me", calendar: "ucsf" }]);
+    const ways = host.querySelector('[data-ways="full"]')!;
+    expect(ways.querySelector("h2")!.textContent).toBe("Look through everything that is open.");
+    expect(ways.querySelector("[data-ways-total]")!.textContent).toMatch(/^[\d,]+ open/);
+    // The list's own controls are for a list, and there is none.
+    expect(host.textContent).not.toContain("What fits your work, and your time.");
+    expect(button(host, "Time enough to write")).toBeUndefined();
+    // The field says how much there is to search.
+    expect(field(host).placeholder).toMatch(/^Search all [\d,]+ open notices$/);
+
+    // One of their own themes: its name goes in the field as words, and the search finds what the card said.
+    const theme = ways.querySelector("[data-way-theme]")!;
+    expect(theme.textContent).toContain("Type 1 diabetes");
+    expect(theme.textContent).toMatch(/of your papers/);
+    const themed = Number(theme.textContent!.match(/(\d+) open notice/)![1]);
+    await press(theme);
+    expect(server.searches.at(-1)).toMatchObject({ query: "type 1 diabetes" });
+    expect(field(host).value).toBe("type 1 diabetes");
+    expect(found(host)).toBe(themed);
+    expect(host.querySelector("[data-ways]")).toBeNull();
+
+    // Cleared, the ways in are back, and were not asked for again.
+    await press(button(host, "Clear, and show what fits you"));
+    expect(server.ways).toHaveLength(1);
+    for (const at of ['[data-way="due in February"]', '[data-way="NIH"]', '[data-way="R01"]', '[data-way="early career"]', "[data-way-saved]"]) {
+      const way = host.querySelector(`[data-ways="full"] ${at}`)!;
+      const said = shown(way);
+      await press(way);
+      expect([at, found(host)]).toEqual([at, said]);
+      await press(button(host, "Clear, and show what fits you"));
+    }
+    // A month's bar says its number to someone who cannot see its height.
+    expect(host.querySelector('[data-way="due in February"]')!.getAttribute("aria-label")).toMatch(/^Due in February: [\d,]+ notices$/);
+  });
+
+  it("with nothing matched, NIH's general announcements are still one press away, and the ways in come back after", async () => {
+    const host = await mount({ matches: "0" });
+    const general = Array.from(host.querySelectorAll('[aria-label="Show"] button')).find((b) => b.textContent!.startsWith("General NIH"));
+    await press(general);
+    expect(host.querySelector("[data-ways]")).toBeNull();
+    expect(ids(host).length).toBeGreaterThan(0);
+    await press(Array.from(host.querySelectorAll('[aria-label="Show"] button')).find((b) => b.textContent!.startsWith("For you")));
+    expect(host.querySelector('[data-ways="full"]')).not.toBeNull();
+    expect(server.ways).toHaveLength(1);
+  });
+
+  it("where the ways in cannot be read, the page says so plainly and still leads to everything open", async () => {
+    server.waysFail = true;
+    const host = await mount({ matches: "0" });
+    expect(host.querySelector("[data-ways]")).toBeNull();
+    expect(host.textContent).toContain("Nothing here yet.");
+    await press(host.querySelector('[data-fk="browse-all"]'));
+    expect(ids(host).length).toBeGreaterThan(5);
+  });
+
+  it("before a word is typed the field offers their own ways in, asked for when it is first used", async () => {
+    const host = await mount("all");
+    // A page that is only read does not ask.
+    expect(server.ways).toEqual([]);
+    await act(async () => field(host).focus());
+    await act(async () => {});
+    expect(server.ways).toEqual([{ token: "me", calendar: "ucsf" }]);
+    const panel = host.querySelector("[data-search-panel]")!;
+    const short = panel.querySelector('[data-ways="short"]')!;
+    expect(short.querySelector("[data-way-theme]")!.textContent).toMatch(/Type 1 diabetes.*\d+ open/);
+    expect(Array.from(short.querySelectorAll("[data-way]")).map((b) => b.getAttribute("data-way"))).toEqual(["due in January", "due in February", "due in March"]);
+    expect(host.querySelector("[data-open-count]")!.textContent).toMatch(/^[\d,]+ open$/);
+    // Their saved searches say how many each finds today.
+    expect(panel.querySelector("[data-saved-search]")!.textContent).toMatch(/islet\d+/);
+    expect(button(panel, /^Browse all [\d,]+$/)).toBeDefined();
+
+    const month = short.querySelector('[data-way="due in January"]')!;
+    const said = shown(month);
+    await press(month);
+    expect(host.querySelector("[data-search-panel]")).toBeNull();
+    expect(field(host).value).toBe("due in January");
+    expect(found(host)).toBe(said);
+    // Used again: what came the first time is still there, and is not asked for twice.
+    await act(async () => field(host).click());
+    expect(server.ways).toHaveLength(1);
+  });
+
+  it("someone looking at their pages is given the ways in without the person's saved searches", async () => {
+    const as = viewAsToken("00000000-0000-4000-8000-000000000001");
+    const host = await mount({ matches: "0" }, {}, as);
+    expect(server.ways).toEqual([]);
+    expect(server.waysAs).toEqual([{ person: "00000000-0000-4000-8000-000000000001", calendar: "ucsf" }]);
+    const ways = host.querySelector('[data-ways="full"]')!;
+    expect(ways.querySelector("[data-way-theme]")).not.toBeNull();
+    expect(ways.querySelector("[data-way-saved]")).toBeNull();
+    expect(ways.textContent).not.toContain("Your saved searches");
   });
 
   /** The typing pauses, and the server's answer is drawn. */
@@ -451,7 +559,7 @@ describe("the search field", () => {
     // Their saved searches are in the field's panel, not on the page at rest.
     expect(host.querySelector("[data-saved-search]")).toBeNull();
     await used(host);
-    expect(Array.from(host.querySelectorAll("[data-saved-search]")).map((b) => b.textContent!.replace(/: run this saved search$/, ""))).toEqual(["islet", "R01 due before March"]);
+    expect(Array.from(host.querySelectorAll("[data-saved-search]")).map((b) => b.textContent!.replace(/: run this saved search$/, ""))).toEqual([expect.stringMatching(/^islet\d+$/), expect.stringMatching(/^R01 due before March\d+$/)]);
     await typed(host, "kidney");
     await press(host.querySelector('[data-fk="run-search"]'));
     expect(server.kept).toEqual([]);

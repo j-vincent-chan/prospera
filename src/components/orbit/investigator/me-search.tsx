@@ -3,16 +3,18 @@
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
-import { removeSavedSearchAction, saveSearchAction, searchListAction, setSearchAlertAction } from "@/app/actions/orbit-investigator-actions";
-import { searchAsAction } from "@/app/actions/orbit-search-as-actions";
+import { removeSavedSearchAction, saveSearchAction, searchListAction, setSearchAlertAction, waysInAction } from "@/app/actions/orbit-investigator-actions";
+import { searchAsAction, waysInAsAction } from "@/app/actions/orbit-search-as-actions";
 import { useLooking, useMeKey } from "@/components/orbit/investigator/me-key";
 import { SEARCH_FIELD } from "@/components/orbit/investigator/me-nav";
+import { WaysShort } from "@/components/orbit/investigator/me-ways-in";
 import { overline, primary, quiet } from "@/components/orbit/opportunity/styles";
 import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
 import type { TeamCalendar } from "@/lib/orbit/dates";
 import { QUICK_WORD, type Order, type Quick } from "@/lib/orbit/investigator/opp-order";
 import type { OppRow, OppSearch } from "@/lib/orbit/investigator/opportunities";
 import type { SavedSearch } from "@/lib/orbit/investigator/saved-searches";
+import type { WaysIn } from "@/lib/orbit/investigator/ways-in";
 import { opportunitiesPath, opportunityFromList, viewAsId, type MeView } from "@/lib/orbit/links/paths";
 import { QUERY_MAX, withoutFilter } from "@/lib/orbit/search/query";
 import { cn } from "@/lib/utils/cn";
@@ -27,7 +29,10 @@ import { cn } from "@/lib/utils/cn";
  * open to look through, the person's saved searches, and what is kept. Once
  * there are words it shows what they are understood as, how many notices
  * answer them, the first few, and what one press would change, each with the
- * number it would find (step 2).
+ * number it would find (step 2). Before a word is typed it offers the
+ * person's own ways in, each with its number (step 3, `me-ways-in.tsx`):
+ * they are asked for the first time the field is used, and kept while the
+ * pages are open.
  *
  * The words are held here, in the page's memory, while the pages are open.
  * They go to the server in a request's body and are never put in an
@@ -58,6 +63,12 @@ type Held = {
   /** The list's own filters that are on. The field counts with them, so what it says is what the list will show. */
   quick: readonly Quick[];
   setQuick: (quick: readonly Quick[]) => void;
+  /** The ways into everything open, with their numbers. Null until they are asked for and have come. */
+  ways: WaysIn | null;
+  /** They were asked for and could not be read. */
+  waysFailed: boolean;
+  /** Asks for them once. The field does when it is first used, and the list does where it is empty. */
+  wantWays: (token: string, calendar: TeamCalendar) => void;
 };
 
 /**
@@ -67,6 +78,12 @@ type Held = {
 export function askSearch(token: string, what: { query: string; quick: Quick[]; order: Order; calendar: TeamCalendar; browse?: boolean; peek?: boolean }): Promise<{ ok: true; result: OppSearch } | { ok: false; error: string }> {
   const person = viewAsId(token);
   return person ? searchAsAction({ person, ...what }) : searchListAction({ token, ...what });
+}
+
+/** The ways in, for the person or for someone looking at their pages (who is checked again there). It carries no words. */
+export function askWays(token: string, calendar: TeamCalendar): Promise<{ ok: true; ways: WaysIn } | { ok: false; error: string }> {
+  const person = viewAsId(token);
+  return person ? waysInAsAction({ person, calendar }) : waysInAction({ token, calendar });
 }
 
 const Search = createContext<Held | null>(null);
@@ -87,7 +104,20 @@ export function MeSearchProvider({ children }: { children: ReactNode }) {
     setQuery("");
     setAsk(null);
   }, []);
-  const held = useMemo<Held>(() => ({ query, setQuery, ask, submit, clear, busy, setBusy, showing, setShowing, saved, setSaved, quick, setQuick }), [query, ask, submit, clear, busy, showing, saved, quick]);
+  const [ways, setWays] = useState<WaysIn | null>(null);
+  const [waysFailed, setWaysFailed] = useState(false);
+  const wanted = useRef(false);
+  const wantWays = useCallback((token: string, calendar: TeamCalendar) => {
+    if (wanted.current) return;
+    wanted.current = true;
+    setWaysFailed(false);
+    // A failure is not kept against the next time the field is used.
+    const failed = () => (setWaysFailed(true), void (wanted.current = false));
+    askWays(token, calendar)
+      .then((r) => (r.ok ? setWays(r.ways) : failed()))
+      .catch(failed);
+  }, []);
+  const held = useMemo<Held>(() => ({ query, setQuery, ask, submit, clear, busy, setBusy, showing, setShowing, saved, setSaved, quick, setQuick, ways, waysFailed, wantWays }), [query, ask, submit, clear, busy, showing, saved, quick, ways, waysFailed, wantWays]);
   return <Search.Provider value={held}>{children}</Search.Provider>;
 }
 
@@ -124,14 +154,16 @@ function Saved({ office, alerts, run }: { office: string; alerts: SearchAlerts; 
   const { pending, write } = useOrbitWrite();
   const [managing, setManaging] = useState(false);
   const saved = s.saved ?? [];
+  const found = s.ways?.saved ?? null;
   if (!saved.length) return null;
   return (
     <div data-saved-searches className="flex flex-col gap-2 pt-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <span className={cn(overline, "text-orbit-muted")}>Saved searches</span>
+        <span className={cn(overline, "text-orbit-muted max-[900px]:w-full")}>Your saved searches</span>
         {saved.map((x) => (
           <button key={x.id} type="button" data-saved-search={x.id} onClick={() => run(x.query)} className={chip}>
             {x.query}
+            {found?.[x.id] != null ? <span className="font-orbit-mono text-[11.5px] text-orbit-muted">{found[x.id]!.toLocaleString("en-US")}</span> : null}
             <span className="sr-only">: run this saved search</span>
           </button>
         ))}
@@ -235,6 +267,11 @@ export function MeSearchBar({ view, office, searches, alerts, calendar }: { /** 
     }, PEEK_WAIT);
     return () => clearTimeout(timer);
   }, [open, typing, words, quick, token, calendar]);
+  // The ways in are asked for the first time the field is used, and not before: a page that is only read does not pay for them.
+  const { wantWays, ways } = s;
+  useEffect(() => {
+    if (open) wantWays(token, calendar);
+  }, [open, wantWays, token, calendar]);
   /** The answer on screen is for the words as they stand now, not for what was there a moment ago. */
   const fresh = peek != null && peek.query === words;
   const total = peek ? peek.rows.length + peek.more : 0;
@@ -338,7 +375,7 @@ export function MeSearchBar({ view, office, searches, alerts, calendar }: { /** 
           onClick={() => setOpen(true)}
           autoComplete="off"
           aria-controls={open ? PANEL : undefined}
-          placeholder={open ? "Topic, sponsor, award, month or amount" : "Search everything open"}
+          placeholder={open ? "Topic, sponsor, award, month or amount" : ways ? `Search all ${ways.open.toLocaleString("en-US")} open notices` : "Search everything open"}
           className="h-[42px] min-w-0 flex-1 bg-transparent text-[15px] text-orbit-ink placeholder:text-orbit-muted focus-visible:!outline-none max-[900px]:text-[16px]"
         />
         {open || s.query ? null : (
@@ -349,6 +386,10 @@ export function MeSearchBar({ view, office, searches, alerts, calendar }: { /** 
         {s.busy ? (
           <span role="status" className="flex-none pr-1.5 text-[13px] text-orbit-muted">
             Searching…
+          </span>
+        ) : open && !s.query && ways ? (
+          <span data-open-count className="flex-none whitespace-nowrap pr-1.5 text-[13px] text-orbit-muted max-[600px]:hidden">
+            {ways.open.toLocaleString("en-US")} open
           </span>
         ) : null}
       </form>
@@ -414,15 +455,16 @@ export function MeSearchBar({ view, office, searches, alerts, calendar }: { /** 
             </div>
           ) : (
             <>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-[14px] text-orbit-muted">
-                <span className={cn(overline, "text-orbit-muted")}>Try</span>
+              {ways ? <WaysShort ways={ways} go={run} /> : null}
+              {looking ? null : <Saved office={office} alerts={alerts} run={run} />}
+              <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-0.5 text-[14px] text-orbit-muted", Boolean(ways || (!looking && s.saved?.length)) && "pt-2")}>
+                <span className={cn(overline, "text-orbit-muted")}>{ways ? "Or just type. Try" : "Try"}</span>
                 {TRY.map((t) => (
                   <button key={t} type="button" onClick={() => run(t)} className={quiet}>
                     {t}
                   </button>
                 ))}
               </div>
-              {looking ? null : <Saved office={office} alerts={alerts} run={run} />}
             </>
           )}
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-orbit-rule pt-2.5">
@@ -448,7 +490,7 @@ export function MeSearchBar({ view, office, searches, alerts, calendar }: { /** 
               )
             ) : (
               <button type="button" data-fk="browse" onClick={() => run("", true)} className={cn(quiet, "font-semibold")}>
-                Browse everything open
+                {ways ? `Browse all ${(ways.open + ways.forecast).toLocaleString("en-US")}` : "Browse everything open"}
               </button>
             )}
             <button type="button" data-fk="run-search" disabled={s.busy || !words} onClick={() => run(s.query)} className={cn(primary, "ml-auto")}>

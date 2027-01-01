@@ -213,7 +213,27 @@ describe("who can reach a private answer", () => {
 
   it("the Opportunities list is built from the person's own cards and the open catalog, and nothing from the assessment", () => {
     for (const path of ["src/lib/orbit/investigator/opportunities.ts", "src/lib/orbit/investigator/opp-order.ts", "src/components/orbit/investigator/me-opportunities-screen.tsx"]) expect(sources.find((f) => f.path === path)!.text, path).not.toMatch(/supabase|@\/lib\/fit|orbit\/tiers|opportunity\/load"|decision-view"|\.from\(/);
-    expect(naming("searchMyOpportunities")).toEqual(["src/app/actions/orbit-investigator-actions.ts", "src/app/actions/orbit-search-as-actions.ts", "src/lib/orbit/fixtures/investigator.ts", "src/lib/orbit/investigator/opportunities.ts"]);
+    expect(naming("searchMyOpportunities")).toEqual(["src/app/actions/orbit-investigator-actions.ts", "src/app/actions/orbit-search-as-actions.ts", "src/lib/orbit/fixtures/investigator.ts", "src/lib/orbit/investigator/opportunities.ts", "src/lib/orbit/investigator/ways-in.ts"]);
+  });
+
+  it("the ways into everything open are counted from the person's own record and the open catalog, carry no words of theirs, and give someone looking no saved search", () => {
+    const text = (path: string) => sources.find((f) => f.path === path)!.text;
+    // Counting is pure: searches over the catalog in memory, and nothing from the assessment.
+    expect(text("src/lib/orbit/investigator/ways-in.ts")).not.toMatch(/supabase|@\/lib\/fit|orbit\/tiers|(?<!Array)\.from\(|fetch\(|console\./);
+    expect(naming("buildWaysIn")).toEqual(["src/app/actions/orbit-investigator-actions.ts", "src/app/actions/orbit-search-as-actions.ts", "src/lib/orbit/fixtures/investigator.ts", "src/lib/orbit/investigator/ways-in.ts"]);
+    // The person's own: who they are comes from the pages' key, and the request names no theme and no search.
+    const own = text("src/app/actions/orbit-investigator-actions.ts");
+    expect(own).toContain('const waysInput = z.object({ token: pagesKey, calendar: z.enum(["ucsf", "us_federal", "none"]) });');
+    expect(own).toContain("loadMeRecord(opened.admin, opened.link, today)");
+    expect(own).toContain("readOwnSavedSearches(opened.admin, opened.link.investigatorId)");
+    // Someone looking: checked as the page checks them before anything is read, and handed no saved search.
+    const as = text("src/app/actions/orbit-search-as-actions.ts");
+    const ways = as.slice(as.indexOf("export async function waysInAsAction"));
+    expect(ways.indexOf("viewableName(admin, person)")).toBeGreaterThan(0);
+    expect(ways.indexOf("viewableName(admin, person)")).toBeLessThan(ways.indexOf("loadMeRecord("));
+    expect(ways).toContain("saved: null");
+    // The drawing keeps nothing, and puts nothing in an address: a press hands words to the search field.
+    expect(text("src/components/orbit/investigator/me-ways-in.tsx")).not.toMatch(/localStorage|sessionStorage|document\.cookie|router\.|href=|Action\(/);
   });
 
   it("a saved search is the person's alone: no office screen, export or matching reads it, and only the scheduled route can send its email", () => {
@@ -221,7 +241,8 @@ describe("who can reach a private answer", () => {
     const live = (word: RegExp) => sources.filter((f) => !isTest(f.path) && word.test(f.text)).map((f) => f.path).sort();
     // The table is named by its store, and read besides only by the alert's run.
     expect(live(/investigator_saved_searches|SAVED_SEARCHES_TABLE/)).toEqual(["src/lib/orbit/investigator/saved-searches.ts", "src/lib/orbit/search-alerts/run.ts"]);
-    expect(live(/readOwnSavedSearches\b/)).toEqual(["src/components/orbit/investigator/me-pages.tsx", "src/lib/orbit/investigator/saved-searches.ts"]);
+    // Read for the person's own pages, and by their own request for the ways in, which counts what each finds.
+    expect(live(/readOwnSavedSearches\b/)).toEqual(["src/app/actions/orbit-investigator-actions.ts", "src/components/orbit/investigator/me-pages.tsx", "src/lib/orbit/investigator/saved-searches.ts"]);
     // Someone looking at the person's pages is given none.
     expect(text("src/components/orbit/investigator/me-pages.tsx")).toContain("const searches = looking ? null : opened ? await readOwnSavedSearches(opened.admin, opened.link.investigatorId)");
     // Every read and write names the person the caller resolved, and nothing logs the words.
@@ -258,7 +279,8 @@ describe("who can reach a private answer", () => {
   });
 
   it("My research reads one person's own record, from the account's stored row or the link, and brings no word for a fit to the page", () => {
-    expect(naming("loadMeRecord")).toEqual(["src/components/orbit/investigator/me-pages.tsx", "src/lib/orbit/investigator/me-research-load.ts"]);
+    // The two requests for the ways into Opportunities read it too, for the themes' names (guarded above).
+    expect(naming("loadMeRecord")).toEqual(["src/app/actions/orbit-investigator-actions.ts", "src/app/actions/orbit-search-as-actions.ts", "src/components/orbit/investigator/me-pages.tsx", "src/lib/orbit/investigator/me-research-load.ts"]);
     expect(naming("buildMeResearch")).toEqual(["src/components/orbit/investigator/me-pages.tsx", "src/components/orbit/investigator/me-research-screen.tsx", "src/lib/orbit/investigator/me-research.ts"]);
     const text = (path: string) => sources.find((f) => f.path === path)!.text;
     const page = text("src/components/orbit/investigator/me-pages.tsx");

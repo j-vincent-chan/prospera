@@ -19,6 +19,8 @@ import type { ResearchRecord } from "@/lib/orbit/people/research";
 import { applyCorrections } from "@/lib/orbit/record/rules";
 import type { RecordAnswer } from "@/lib/orbit/investigator/me-research";
 import type { ResearchFacts } from "@/lib/orbit/investigator/research";
+import { buildWaysIn, type WaysIn } from "@/lib/orbit/investigator/ways-in";
+import { fixtureSavedSearches } from "@/lib/orbit/fixtures/saved-searches";
 import type { HolidayCalendar } from "@/lib/orbit/dates";
 import { generalDates, generalNotices, type GeneralDates } from "@/lib/orbit/investigator/general";
 import type { Order, Quick } from "@/lib/orbit/investigator/opp-order";
@@ -162,6 +164,12 @@ const fixtureIndex = (): CatalogIndex => (index ??= buildCatalogIndex(fixtureCat
 
 /** The invented catalog, searched as the Opportunities page searches. */
 export const fixtureListSearch = (query: string, how: { quick: readonly Quick[]; order: Order; calendar: HolidayCalendar; browse?: boolean; peek?: boolean }): OppSearch => searchMyOpportunities(query, { index: fixtureIndex(), limited: new Set(Array.from(fixtureCatalog().limited.keys())), facts: fixtureInvestigatorFacts(), saved: new Set<string>(), ...how });
+
+/** The invented person's ways into everything open. Someone looking at their pages is given no saved searches. */
+export function fixtureWaysIn(how: { calendar: HolidayCalendar; looking?: boolean }): WaysIn {
+  const record = fixtureMeRecord();
+  return buildWaysIn({ index: fixtureIndex(), limited: new Set(Array.from(fixtureCatalog().limited.keys())), facts: fixtureInvestigatorFacts(), calendar: how.calendar, record: record.state === "ready" ? record.record : null, saved: how.looking ? null : fixtureSavedSearches() });
+}
 
 /**
  * The invented "My research". `learned` is a looking aid: fixtures mode
