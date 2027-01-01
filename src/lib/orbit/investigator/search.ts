@@ -99,10 +99,10 @@ export const searchOpen = (rawQuery: string, input: SearchInput): SearchResult =
  * show: the Opportunities page narrows and reorders all of them there, before
  * the list is cut to `SEARCH_SHOWN`. Without it the order is the search's own.
  */
-export function runOpenSearch(rawQuery: string, input: SearchInput, narrow?: (notices: CatalogNotice[]) => CatalogNotice[], how: { /** With no words: everything open or forecast, to look through (owner's request, 2026-12-31). */ browse?: boolean; /** Of what answers the search, only these notices: the alert job asks for those that arrived since it last looked. */ only?: ReadonlySet<string>; /** Nothing where a word had to be corrected or not every word was found: an alert is sent for what was asked, not for what comes closest. */ strict?: boolean } = {}): { result: SearchResult; filters: SearchFilter[] } {
+export function runOpenSearch(rawQuery: string, input: SearchInput, narrow?: (notices: CatalogNotice[]) => CatalogNotice[], how: { /** With no words: everything open or forecast, to look through (owner's request, 2026-12-31). */ browse?: boolean; /** Of what answers the search, only these notices: the alert job asks for those that arrived since it last looked. */ only?: ReadonlySet<string>; /** Nothing where a word had to be corrected or not every word was found: an alert is sent for what was asked, not for what comes closest. */ strict?: boolean } = {}): { result: SearchResult; filters: SearchFilter[]; /** Every notice that answered, in order: the rows are the first of these. Read to count what narrowing would leave. */ all: CatalogNotice[] } {
   const query = rawQuery.replace(/\s+/g, " ").trim().slice(0, QUERY_MAX);
   const browsing = !query && how.browse === true;
-  if (!query && !browsing) return { result: { query, ...EMPTY }, filters: [] };
+  if (!query && !browsing) return { result: { query, ...EMPTY }, filters: [], all: [] };
   const { index, today } = input;
 
   // No directory: nobody can be named from this page.
@@ -149,5 +149,5 @@ export function runOpenSearch(rawQuery: string, input: SearchInput, narrow?: (no
   for (const c of run.corrected) notes.push(`Nothing open uses “${c.from}”. Searched for “${c.to}” instead.`);
   if (run.partial) notes.push("Nothing open holds every word. These come closest.");
 
-  return { result: { query, headline, notes, rows, more: Math.max(0, total - rows.length), keep: parsed.words.length ? parsed.words.join(" ") : null }, filters };
+  return { result: { query, headline, notes, rows, more: Math.max(0, total - rows.length), keep: parsed.words.length ? parsed.words.join(" ") : null }, filters, all: ordered };
 }

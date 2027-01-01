@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { fixtureCatalog } from "@/lib/orbit/fixtures/catalog";
-import { fixtureGeneral, fixtureInvestigatorFacts, fixtureNoticeDetail } from "@/lib/orbit/fixtures/investigator";
+import { fixtureGeneral, fixtureInvestigatorFacts, fixtureListSearch, fixtureNoticeDetail } from "@/lib/orbit/fixtures/investigator";
 import { GENERAL_WHY } from "@/lib/orbit/investigator/general";
 import { buildMeOpportunities, PEEK_SHOWN, searchMyOpportunities, type OppRow } from "@/lib/orbit/investigator/opportunities";
 import { buildMeOpportunity } from "@/lib/orbit/investigator/opportunity";
@@ -194,6 +194,71 @@ describe("a search as its words are typed", () => {
     expect(peek("R01 R21 diabetes").changes!.filter((c) => !c.quick)).toEqual([]);
     // Nothing is offered that would leave no words at all: that is looking through everything.
     expect(peek("NIH").changes!.every((c) => c.quick)).toBe(true);
+  });
+});
+
+describe("what narrows a search that was run", () => {
+  const run = (query: string, how: { quick?: Quick[]; browse?: boolean; narrow?: boolean; peek?: boolean } = {}) => fixtureListSearch(query, { quick: how.quick ?? [], order: "first", calendar: "ucsf", browse: how.browse, peek: how.peek, narrow: how.narrow ?? true });
+  const totalOf = (r: { rows: unknown[]; more: number }) => r.rows.length + r.more;
+  const group = (r: ReturnType<typeof run>, name: string) => r.narrow!.find((g) => g.name === name)!;
+  const option = (r: ReturnType<typeof run>, name: string, word: string) => group(r, name).options.find((o) => o.word === word)!;
+
+  it("is asked for, and is not worked out for a count or as the words are typed", () => {
+    expect(run("cancer").narrow!.map((g) => g.name)).toEqual(["Due", "Sponsor", "Kind of award", "Your time and terms"]);
+    expect(run("cancer", { narrow: false }).narrow).toBeUndefined();
+    expect(run("cancer", { peek: true }).narrow).toBeUndefined();
+  });
+
+  it("a box that is not ticked finds the number beside it", () => {
+    for (const [query, browse] of [["cancer", false], ["R01 due before March", false], ["", true]] as const) {
+      const r = run(query, { browse });
+      for (const g of r.narrow!)
+        for (const o of g.options.filter((x) => !x.on)) {
+          // Where its group already has a box ticked and the boxes add up, the number is of this one alone, not of the two together.
+          if (!g.single && g.options.some((x) => x.on)) continue;
+          const after = o.quick ? run(r.query, { quick: [o.quick], browse }) : run(o.next!, { browse: true });
+          expect([query, g.name, o.word, totalOf(after)]).toEqual([query, g.name, o.word, o.count]);
+        }
+    }
+  });
+
+  it("ticks what the words already say, and unticking takes those words out", () => {
+    const r = run("NIH R01 R21 due in February");
+    expect(option(r, "Due", "In February")).toMatchObject({ on: true, next: "NIH R01 R21" });
+    expect(option(r, "Sponsor", "NIH")).toMatchObject({ on: true, next: "R01 R21 due in February" });
+    expect(option(r, "Kind of award", "R01")).toMatchObject({ on: true, next: "NIH R21 due in February" });
+    expect(option(r, "Kind of award", "R21")).toMatchObject({ on: true, next: "NIH R01 due in February" });
+    // The numbers in a group say how the results divide: they hold still as its boxes are ticked.
+    expect(option(r, "Kind of award", "R01").count + option(r, "Kind of award", "R21").count).toBe(totalOf(r));
+    expect(option(r, "Due", "In February").count).toBe(totalOf(r));
+  });
+
+  it("when it is due is one choice at a time, and takes the place of a date typed by hand", () => {
+    const r = run("R01 due before March");
+    expect(group(r, "Due").single).toBe(true);
+    // "Due before March" is not one of the months, so no box is ticked.
+    expect(group(r, "Due").options.every((o) => !o.on)).toBe(true);
+    expect(option(r, "Due", "In January").next).toBe("R01 due in January");
+    const then = run("R01 due in January");
+    expect(option(then, "Due", "In February").next).toBe("R01 due in February");
+    expect(option(then, "Due", "In January")).toMatchObject({ on: true, next: "R01" });
+  });
+
+  it("the list's own filters are boxes of their own, and the last word unticked leaves everything open", () => {
+    const r = run("R01", { quick: ["time"] });
+    expect(option(r, "Your time and terms", "Time enough to write")).toMatchObject({ on: true, quick: "time", count: totalOf(r) });
+    expect(option(r, "Kind of award", "R01").next).toBe("");
+    // Every count in the column is made with the list's filter on.
+    const open = run("R01");
+    expect(option(r, "Due", "Later").count).toBeLessThanOrEqual(option(open, "Due", "Later").count);
+  });
+
+  it("offers no choice the search would not read as that choice, and none that would find nothing", () => {
+    for (const query of ["cancer", "islet", "R01 due before March"]) {
+      const r = run(query);
+      for (const g of r.narrow!) for (const o of g.options) if (!o.on && !o.quick) expect([query, o.word, o.count > 0]).toEqual([query, o.word, true]);
+      for (const g of r.narrow!.filter((x) => x.name !== "Your time and terms")) expect(g.options.length).toBeGreaterThan(1);
+    }
   });
 });
 

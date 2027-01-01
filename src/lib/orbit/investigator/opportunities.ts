@@ -29,7 +29,7 @@ import { isParentAnnouncement } from "@/lib/orbit/opportunities/parent";
 import { timingOf } from "@/lib/orbit/opportunity/model";
 import { RUNUP_DAYS } from "@/lib/orbit/runup";
 import type { SearchFilter } from "@/lib/orbit/search/parse";
-import { withoutFilter } from "@/lib/orbit/search/query";
+import { QUERY_MAX, withoutFilter } from "@/lib/orbit/search/query";
 
 export type OppRow = {
   id: string;
@@ -75,7 +75,30 @@ export type OppSearch = Pick<SearchResult, "query" | "headline" | "notes" | "mor
   rows: OppRow[];
   /** Asked for as the words are typed (`peek`): what one press would change, and how many would answer then. */
   changes?: OppChange[];
+  /** For a search that was run: the choices that narrow it, each with how many it would leave. */
+  narrow?: NarrowGroup[];
 };
+
+/**
+ * One choice beside the results. Most are words the search reads as a
+ * filter: pressing one changes the words (`next`), so the field shows what
+ * is asked, and a choice typed by hand is ticked here as well. The last
+ * group is the list's own filters (`quick`), which are not words.
+ *
+ * `count` is how many answer with this choice and every other group as it
+ * stands, whatever else is ticked in its own group. So the numbers in a
+ * group do not change as its boxes are ticked, and a group read down says
+ * how the results divide.
+ */
+export type NarrowOption = { word: string; count: number; on: boolean; /** The words the search becomes when this is pressed. Empty: everything open. */ next?: string; quick?: Quick };
+export type NarrowGroup = { name: string; /** One at a time: choosing another takes the first away. */ single?: boolean; options: NarrowOption[] };
+
+/** No more choices than this in a group, so the column stays a column. */
+const NARROW_MAX = 5;
+const MONTHS_AHEAD = 4;
+const MONTH = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"] as const;
+/** Which group of choices a filter belongs to. Filters of the other kinds are shown above the results only. */
+const narrowFamily = (f: SearchFilter): "due" | "sponsor" | "kind" | null => (f.kind === "due" ? "due" : f.kind === "sponsor" || f.kind === "institute" || f.kind === "foundations" ? "sponsor" : f.kind === "mechanism" ? "kind" : null);
 
 /**
  * One press that changes a search, with the number it would find. Either a
@@ -167,13 +190,22 @@ export function buildMeOpportunities(facts: InvestigatorFacts, calendar: Holiday
 }
 
 /** Pure. A search, narrowed and ordered over everything that matched and not only over the rows shown. */
-export function searchMyOpportunities(query: string, input: Omit<SearchInput, "cards" | "office" | "today"> & { facts: InvestigatorFacts; calendar: HolidayCalendar; quick: readonly Quick[]; order: Order; /** What they saved. Absent where saving is not kept. */ saved?: ReadonlySet<string>; /** With no words: everything open or forecast. */ browse?: boolean; /** Asked as the words are typed: the first few rows, and what one press would change. */ peek?: boolean }): OppSearch {
+export function searchMyOpportunities(query: string, input: Omit<SearchInput, "cards" | "office" | "today"> & { facts: InvestigatorFacts; calendar: HolidayCalendar; quick: readonly Quick[]; order: Order; /** What they saved. Absent where saving is not kept. */ saved?: ReadonlySet<string>; /** With no words: everything open or forecast. */ browse?: boolean; /** Asked as the words are typed: the first few rows, and what one press would change. */ peek?: boolean; /** Asked for a search that is run and shown: the choices that narrow it, each counted. Left off where only a number is wanted, since it asks the search again for every choice. */ narrow?: boolean }): OppSearch {
   const { facts, index, limited } = input;
   const seen: Seen = { today: facts.today, calendar: input.calendar };
   const byId = new Map(facts.cards.map((c) => [c.opportunityId, c]));
   const cards = new Map(buildInvestigatorPage(facts).cards.map((c) => [c.id, c]));
   const isLimited = (id: string) => limited.has(id) || Boolean(byId.get(id)?.limited);
-  const narrowBy = (quick: readonly Quick[]) => (notices: CatalogNotice[]) => narrowAndOrder(notices, (n) => factsOf(n, isLimited(n.id), timeOf(n, byId.get(n.id)?.limited?.internalDue ?? null, seen)), quick, input.order);
+  // A notice's facts are worked out once, however many times the search is asked again to count.
+  const known = new Map<string, OppFacts>();
+  const factsFor = (n: CatalogNotice): OppFacts => {
+    const had = known.get(n.id);
+    if (had) return had;
+    const f = factsOf(n, isLimited(n.id), timeOf(n, byId.get(n.id)?.limited?.internalDue ?? null, seen));
+    known.set(n.id, f);
+    return f;
+  };
+  const narrowBy = (quick: readonly Quick[], order: Order = input.order) => (notices: CatalogNotice[]) => narrowAndOrder(notices, factsFor, quick, order);
   const ask = (words: string, quick: readonly Quick[]) => runOpenSearch(words, { index, limited, today: facts.today, cards: facts.cards, office: facts.office }, narrowBy(quick), { browse: input.browse });
   const totalOf = (r: SearchResult) => r.rows.length + r.more;
 
@@ -207,6 +239,50 @@ export function searchMyOpportunities(query: string, input: Omit<SearchInput, "c
     }
   }
 
+  // ---- What narrows a search that was run: each choice counted by asking again with it.
+  const narrow: NarrowGroup[] = [];
+  if (input.narrow && !input.peek && (result.query || input.browse)) {
+    // With no words left the count is of everything open, and the order does not matter to a count.
+    const again = (words: string, quick: readonly Quick[] = input.quick) => runOpenSearch(words, { index, limited, today: facts.today, cards: facts.cards, office: facts.office }, narrowBy(quick, "first"), { browse: true });
+    const join = (...parts: string[]) => parts.filter(Boolean).join(" ").slice(0, QUERY_MAX);
+    const baseOf = (family: "due" | "sponsor" | "kind") => filters.filter((f) => narrowFamily(f) === family).reduce((q, f) => withoutFilter(q, f.raw), result.query);
+    /** One choice made of words: offered only where the search reads the words as one more filter of this group. */
+    const choice = (family: "due" | "sponsor" | "kind", base: string, word: string, words: string, single: boolean): NarrowOption | null => {
+      const r = again(join(base, words));
+      const read = r.filters.filter((f) => narrowFamily(f) === family);
+      if (read.length !== 1 || r.filters.length !== filters.filter((f) => narrowFamily(f) !== family).length + 1) return null;
+      const mine = filters.find((f) => narrowFamily(f) === family && f.label === read[0]!.label);
+      const count = r.all.length;
+      if (!mine && !count) return null;
+      return { word, count, on: Boolean(mine), next: mine ? withoutFilter(result.query, mine.raw) : join(single ? base : result.query, words) };
+    };
+    const most = (of: (n: CatalogNotice) => readonly string[], base: string): string[] => {
+      const n = new Map<string, number>();
+      for (const notice of again(base).all) for (const key of of(notice)) n.set(key, (n.get(key) ?? 0) + 1);
+      return [...n.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([key]) => key);
+    };
+    const group = (name: string, family: "due" | "sponsor" | "kind", each: ReadonlyArray<[word: string, words: string]>, single = false): void => {
+      const base = baseOf(family);
+      const options: NarrowOption[] = [];
+      for (const [word, words] of each) {
+        if (options.length >= NARROW_MAX && !filters.some((f) => narrowFamily(f) === family)) break;
+        const o = choice(family, base, word, words, single);
+        if (o && !options.some((x) => x.word === o.word) && (options.length < NARROW_MAX || o.on)) options.push(o);
+      }
+      // One choice that is not on divides nothing.
+      if (options.length > 1 || options.some((o) => o.on)) narrow.push({ name, ...(single ? { single: true } : {}), options });
+    };
+
+    const month = Number(facts.today.slice(5, 7)) - 1;
+    const ahead = MONTH.map((_, i) => MONTH[(month + i) % 12]!).slice(0, MONTHS_AHEAD);
+    group("Due", "due", [...ahead.map((m): [string, string] => [`In ${m}`, `due in ${m}`]), ["Later", `due after ${ahead[ahead.length - 1]}`]], true);
+    group("Sponsor", "sponsor", [...most((n) => [n.funder], baseOf("sponsor")).map((s): [string, string] => [s, s]), ["Foundations and societies", "foundations"]]);
+    group("Kind of award", "kind", most((n) => index.byId.get(n.id)?.codes ?? [], baseOf("kind")).map((c): [string, string] => [c, c]));
+    // The list's own filters: each narrows on its own, so its number is what ticking it would leave.
+    const terms = QUICK.map((q): NarrowOption => ({ word: QUICK_WORD[q], on: input.quick.includes(q), quick: q, count: input.quick.includes(q) ? total : again(result.query, [...input.quick, q]).all.length }));
+    if (terms.some((o) => o.on || (o.count > 0 && o.count < total))) narrow.push({ name: "Your time and terms", options: terms });
+  }
+
   return {
     query: result.query,
     ...(input.browse && !result.query ? { browse: true } : {}),
@@ -218,5 +294,6 @@ export function searchMyOpportunities(query: string, input: Omit<SearchInput, "c
     filters: filters.map((f) => ({ label: f.label, raw: f.raw })),
     rows,
     ...(input.peek ? { changes: changes.slice(0, CHANGES_MAX) } : {}),
+    ...(narrow.length ? { narrow } : {}),
   };
 }
