@@ -72,11 +72,13 @@ export type BriefInput = {
   matching: Matching;
   lead: string | null;
   rows: readonly PersonRow[];
+  /** How many people early looks flag, on a notice nobody has been assessed against. Absent where no early look is on file. */
+  early?: { flagged: number } | null;
   institution: string;
 };
 
 /** What the funder's side of the page needs: the notice, and nothing about any person. */
-export type NoticeInput = Omit<BriefInput, "rows" | "matching" | "lead">;
+export type NoticeInput = Omit<BriefInput, "rows" | "matching" | "lead" | "early">;
 
 const WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
 const count = (n: number): string => WORDS[n] ?? String(n);
@@ -126,7 +128,7 @@ export function institutionListed(applicantTypes: string | null | undefined): bo
 // ---------------------------------------------------------------------------
 
 function callOf(input: BriefInput, large: boolean): Call | null {
-  const { notice, timing, today, rows, matching, reading, block, cap } = input;
+  const { notice, timing, today, rows, matching, reading, block, cap, early } = input;
   if (notice.bucket === "closed") return null;
   const n = (tier: PersonRow["tier"]) => rows.filter((r) => r.tier === tier).length;
   const close = n("close_fit"), check = n("worth_checking"), leads = n("possible_lead");
@@ -135,7 +137,9 @@ function callOf(input: BriefInput, large: boolean): Call | null {
 
   let first: string;
   let worth = false;
-  if (matching !== "ready") first = matching === "unassessed" ? "Nobody has been read against this yet." : "There is no reading to go on.";
+  // An early look is not a reading, so it never says a notice is worth pursuing. It says who to watch.
+  if (matching === "unassessed" && early) first = early.flagged ? `An early look flags ${lower(count(early.flagged))} ${early.flagged === 1 ? "person" : "people"} to watch.` : "An early look flags nobody to watch.";
+  else if (matching !== "ready") first = matching === "unassessed" ? "Nobody has been read against this yet." : "There is no reading to go on.";
   else if (!inRange) first = "Nobody here is in range.";
   else {
     worth = true;

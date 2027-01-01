@@ -38,6 +38,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => void (wor
 import { OpportunityScreen } from "@/components/orbit/opportunity/opportunity-screen";
 import { OrbitSurfaceProvider } from "@/components/orbit/orbit-surface";
 import { OrbitToastProvider } from "@/components/orbit/orbit-toast";
+import { FIXTURE_FORECAST } from "@/lib/orbit/fixtures/catalog";
 import { FIXTURE_NOTICES, FIXTURE_PEOPLE } from "@/lib/orbit/fixtures/data";
 import { fixturePageFacts } from "@/lib/orbit/fixtures/opportunity";
 import { buildOpportunityPage, type OpportunityPage, type PageFacts } from "@/lib/orbit/opportunity/model";
@@ -714,5 +715,41 @@ describe("the evidence panel", () => {
   it("ignores an address that names someone who is not on the page", async () => {
     await mount(screen(pageFor("tolerance"), "00000000-0000-4000-8000-00000000ffff"));
     expect(dialog()).toBeNull();
+  });
+});
+
+describe("early looks at a forecast", () => {
+  const forecastPage = (over: Partial<PageFacts> = {}) => buildOpportunityPage({ ...fixturePageFacts(FIXTURE_FORECAST.id, { community: null, includeLeads: false })!, ...over });
+  const render = (over: Partial<PageFacts> = {}) => renderToString(screen(forecastPage(over))).replace(/<!-- -->/g, "");
+
+  it("lists who to watch, says it is not an assessment, and offers no decision", () => {
+    const markup = render();
+    const text = words(markup);
+    expect(text).toContain("People to watch when this opens");
+    expect(text).toContain("An early look from the sponsor’s short summary, not a full assessment. It reads the science only, not eligibility.");
+    expect(text).toContain("Sana Ellis");
+    expect(text).toContain("Likely close fit");
+    expect(text).toContain("May be worth checking");
+    expect(text).toContain("Images local immune tolerance in human tissue; imaging inside living islets is not on record.");
+    expect(text).not.toContain("Not assessed yet");
+    // No tier's word or shape, and nothing to shortlist, write or open.
+    expect(text).not.toMatch(/Close fit(?! )|Worth checking/);
+    expect(markup).not.toContain("bg-orbit-mint");
+    expect(text).not.toMatch(/Shortlist|Read evidence|Write to/);
+  });
+  it("links each person to their own page", () => {
+    const markup = render();
+    expect(markup).toContain(`href="/orbit/people/${person("sana").id}"`);
+  });
+  it("shows no table where nobody was flagged, and says how many were looked at", () => {
+    const f = fixturePageFacts(FIXTURE_FORECAST.id, { community: null, includeLeads: false })!;
+    const markup = render({ early: { ...f.early!, looks: [] } });
+    expect(markup).not.toContain("data-early-looks");
+    expect(words(markup)).toContain("Nobody flagged to watch yet");
+  });
+  it("leaves a forecast with nothing on file as it was", () => {
+    const markup = render({ early: null });
+    expect(markup).not.toContain("data-early-looks");
+    expect(words(markup)).toContain("Not assessed yet");
   });
 });

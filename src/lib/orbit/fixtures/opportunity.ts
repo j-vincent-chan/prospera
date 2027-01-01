@@ -12,7 +12,7 @@ import type { FitAccount } from "@/lib/orbit/opportunity/account";
 import type { AboutFacts } from "@/lib/orbit/opportunity/about";
 import type { CatalogNotice } from "@/lib/orbit/opportunities/catalog";
 import { yearOf, type BeatEvidence } from "@/lib/outreach/beats";
-import { fixtureCatalog, fixtureExtra, FIXTURE_EXTRAS } from "@/lib/orbit/fixtures/catalog";
+import { fixtureCatalog, fixtureExtra, FIXTURE_EXTRAS, FIXTURE_FORECAST } from "@/lib/orbit/fixtures/catalog";
 import { FIXTURE_COMMUNITIES, FIXTURE_MATCHES, FIXTURE_NOTICES, FIXTURE_PEOPLE, FIXTURE_TEAM, FIXTURE_TODAY, FIXTURE_VIEWER, type FixtureNoticeKey, type FixturePersonKey } from "@/lib/orbit/fixtures/data";
 import { fixtureAssessed, fixtureCatalogIndex, FIXTURE_WATCHED } from "@/lib/orbit/fixtures/opportunities";
 import type { CampusCheck, PublishedOverlay } from "@/lib/orbit/opportunity/campus";
@@ -312,6 +312,11 @@ const EXTRA_PEOPLE: Record<string, ReadonlyArray<readonly [FixturePersonKey, "st
     ["eli", "moderate", "His islet injury experiments fit the resource, although he has not run a shared resource before."],
   ],
 };
+/** Early looks at the story's forecast, which nobody has been assessed against: two people flagged, of five looked at. */
+const EARLY_LOOKS: ReadonlyArray<readonly [FixturePersonKey, "Strong" | "Moderate", string]> = [
+  ["sana", "Strong", "Images local immune tolerance in human tissue; imaging inside living islets is not on record."],
+  ["maya", "Moderate", "Studies immune tolerance in type 1 diabetes with cell assays; has not published an imaging method."],
+];
 const NOTICE_KEY = new Map(FIXTURE_NOTICES.map((n) => [n.id, n.key]));
 const recipientId = (notice: FixtureNoticeKey, person: FixturePersonKey) => `00000000-0000-4000-8000-0000006${String(FIXTURE_NOTICES.findIndex((n) => n.key === notice)).padStart(2, "0")}${String(FIXTURE_PEOPLE.findIndex((p) => p.key === person)).padStart(3, "0")}`;
 
@@ -441,5 +446,9 @@ export function fixturePageFacts(id: string, opts: { community: string | null; i
     outreachLinks: false,
     itemId: null,
     community: community ? { label: community.label, members: new Set(FIXTURE_PEOPLE.filter((p) => p.communities.includes(community.slug)).map((p) => p.id)) } : null,
+    early:
+      id === FIXTURE_FORECAST.id
+        ? { looks: EARLY_LOOKS.map(([personKey, grade, why]) => ({ id: PERSON.get(personKey)!.id, name: PERSON.get(personKey)!.name, role: PERSON.get(personKey)!.role, grade, why })), looked: 5, on: "2026-12-18", revised: false }
+        : null,
   };
 }

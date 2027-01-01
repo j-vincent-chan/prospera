@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { FIXTURE_NOTICES, FIXTURE_PEOPLE, FIXTURE_TODAY } from "@/lib/orbit/fixtures/data";
 import { fixturePageFacts } from "@/lib/orbit/fixtures/opportunity";
 import type { FitAccount } from "@/lib/orbit/opportunity/account";
-import { accountOf, buildOpportunityPage, citedKind, leadOf, restsOn, SET_ASIDE_REASONS, type CitedRecord, type PageFacts, type PersonFacts } from "@/lib/orbit/opportunity/model";
+import { FIXTURE_FORECAST } from "@/lib/orbit/fixtures/catalog";
+import { accountOf, buildOpportunityPage, citedKind, EARLY_LOOK_NOTE, EARLY_WORD, leadOf, restsOn, SET_ASIDE_REASONS, type CitedRecord, type EarlyFacts, type PageFacts, type PersonFacts } from "@/lib/orbit/opportunity/model";
 
 const id = (key: string) => FIXTURE_NOTICES.find((n) => n.key === key)!.id;
 const person = (key: string) => FIXTURE_PEOPLE.find((p) => p.key === key)!;
@@ -435,5 +436,72 @@ describe("about this opportunity, on the page", () => {
   });
   it("says how people come to be on the ruled-out list", () => {
     expect(buildOpportunityPage(facts("tolerance")).ruledOut.note).toContain("among the closest in the directory to its subject");
+  });
+});
+
+describe("early looks at a forecast", () => {
+  const forecast = (over: Partial<PageFacts> = {}) => buildOpportunityPage({ ...fixturePageFacts(FIXTURE_FORECAST.id, { community: null, includeLeads: false })!, ...over });
+  const looks: EarlyFacts = { looks: [{ id: person("maya").id, name: "Maya Chen", role: null, grade: "Moderate", why: "A reason for Maya." }, { id: person("sana").id, name: "Sana Ellis", role: "Pathology", grade: "Strong", why: "A reason for Sana." }], looked: 14, on: "2026-12-18T09:00:00Z", revised: false };
+
+  it("lists who to watch, the likelier first, in words no assessment uses", () => {
+    const p = forecast({ early: looks });
+    expect(p.people.heading).toBe("People to watch when this opens");
+    expect(p.people.note).toBe(`${EARLY_LOOK_NOTE} Made Dec 18. Each person is assessed in full once the notice opens.`);
+    expect(p.early!.rows).toEqual([
+      { id: person("sana").id, name: "Sana Ellis", role: "Pathology", word: "Likely close fit", strong: true, why: "A reason for Sana." },
+      { id: person("maya").id, name: "Maya Chen", role: null, word: "May be worth checking", strong: false, why: "A reason for Maya." },
+    ]);
+    expect(Object.values(EARLY_WORD).some((w) => ["Close fit", "Worth checking", "Possible lead"].includes(w))).toBe(false);
+    // The top of the page says the same thing, and never that the notice is worth pursuing.
+    expect(p.brief.call!.headline).toBe("An early look flags two people to watch.");
+    expect(p.people.panel).toBe("Two people are flagged by an early look at the sponsor’s short summary, listed below. Nobody has been assessed in full yet.");
+    // An early look puts nobody in range and opens no decision.
+    expect(p.people.rows).toEqual([]);
+    expect(p.canDecide).toBe(false);
+  });
+  it("says so when the sponsor has revised the summary since", () => {
+    expect(forecast({ early: { ...looks, revised: true } }).people.note).toContain("The sponsor has revised the summary since, and nobody has been looked at again.");
+  });
+  it("says nobody was flagged, and how many were looked at, which is not the same as not assessed", () => {
+    const p = forecast({ early: { ...looks, looks: [] } });
+    expect(p.people.heading).toBe("Nobody flagged to watch yet");
+    expect(p.people.note).toContain("flagged nobody, of the 14 people whose records are closest to its subject");
+    expect(p.brief.call!.headline).toBe("An early look flags nobody to watch.");
+    expect(p.people.panel).toBeNull();
+    expect(p.early).toBeNull();
+  });
+  it("keeps to the chosen community", () => {
+    const f = fixturePageFacts(FIXTURE_FORECAST.id, { community: "diabetes-center", includeLeads: false })!;
+    const p = buildOpportunityPage({ ...f, early: looks });
+    expect(p.early!.rows.map((r) => r.name)).toEqual(["Maya Chen"]);
+    const none = buildOpportunityPage({ ...f, early: { ...looks, looks: looks.looks.filter((l) => l.name !== "Maya Chen") } });
+    expect(none.people.heading).toBe(`Nobody flagged to watch yet in ${f.community!.label}`);
+  });
+  it("stands on a notice that has opened until it is assessed, and says it came from the forecast", () => {
+    const f = fixturePageFacts(FIXTURE_FORECAST.id, { community: null, includeLeads: false })!;
+    const p = buildOpportunityPage({ ...f, notice: { ...f.notice, bucket: "open" }, early: looks });
+    expect(p.people.heading).toBe("People flagged while this was a forecast");
+    expect(p.people.note).toContain("This notice has opened and has not been assessed in full yet, so these stand until it is.");
+  });
+  it("gives way to an assessment, and is never shown on a closed notice", () => {
+    expect(page("tolerance", { early: looks }).early).toBeNull();
+    expect(page("tolerance", { early: looks }).people.heading).not.toMatch(/watch|forecast/);
+    expect(forecast({ early: looks, matching: "closed" }).early).toBeNull();
+    expect(forecast({ early: looks, matching: "unavailable" }).early).toBeNull();
+  });
+  it("is not shown for a parent announcement, which recommends nobody by design", () => {
+    const f = fixturePageFacts(FIXTURE_FORECAST.id, { community: null, includeLeads: false })!;
+    const p = buildOpportunityPage({ ...f, notice: { ...f.notice, title: "NIH Research Project Grant (Parent R01 Clinical Trial Not Allowed)" }, early: looks });
+    expect(p.early).toBeNull();
+    expect(p.people.heading).not.toBe("People to watch when this opens");
+  });
+  it("leaves a forecast with nothing on file as it was", () => {
+    const p = forecast({ early: null });
+    expect(p.people.heading).toBe("Not assessed yet");
+    expect(p.early).toBeNull();
+    expect(p.brief.call!.headline).toBe("Nobody has been read against this yet.");
+  });
+  it("shows two invented early looks on the story's forecast", () => {
+    expect(forecast().early!.rows.map((r) => [r.name, r.word])).toEqual([["Sana Ellis", "Likely close fit"], ["Maya Chen", "May be worth checking"]]);
   });
 });

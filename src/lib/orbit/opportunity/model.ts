@@ -159,6 +159,27 @@ export type PageFacts = {
   /** The notice's Outreach item, once it has one. */
   itemId: string | null;
   community: { label: string; members: ReadonlySet<string> } | null;
+  /** Early looks on file for a notice with no assessment yet (`forecast_early_looks`). Absent where there are none, or the table is not there. */
+  early?: EarlyFacts | null;
+};
+
+/** One person an early look flags: the grade word it gave and its one sentence. */
+export type EarlyLookFacts = { id: string; name: string; role: string | null; grade: "Strong" | "Moderate"; why: string };
+
+/**
+ * What is on file from early looks at one notice. An early look is made from
+ * the sponsor's short summary while the notice is a forecast. It is not an
+ * assessment: it has no evidence and no eligibility reading.
+ */
+export type EarlyFacts = {
+  /** The people flagged Strong or Moderate who are still in the directory. */
+  looks: readonly EarlyLookFacts[];
+  /** How many people were looked at, whatever the answer. */
+  looked: number;
+  /** The day of the latest look. */
+  on: string | null;
+  /** The sponsor's summary no longer reads as it did when the looks were made. */
+  revised: boolean;
 };
 
 // ---------------------------------------------------------------------------
@@ -280,6 +301,9 @@ export type PersonRow = {
   evidence: Evidence;
 };
 
+/** One person an early look flags. `word` is never a tier's own word, so it cannot be taken for an assessment. */
+export type EarlyRow = { id: string; name: string; role: string | null; word: string; strong: boolean; why: string };
+
 export type OpportunityPage = {
   id: string;
   title: string;
@@ -303,12 +327,16 @@ export type OpportunityPage = {
     heading: string;
     /** Said under the heading: why nobody is listed, or which community is shown. */
     note: string | null;
+    /** Said in the panel beside the title in place of the note, where the note is about a list further down. */
+    panel?: string | null;
     /** A value that is the same for everyone, said once. */
     same: string | null;
     showFit: boolean;
     showStands: boolean;
     rows: PersonRow[];
   };
+  /** People an early look flags, on a notice with no assessment yet. Null where there is none to show. */
+  early: { rows: EarlyRow[] } | null;
   /** Set aside or snoozed, with Bring back. */
   put: PersonRow[];
   /** `considered` is what brought the person up for this notice. `note` says how anyone comes to be read against a notice at all. */
@@ -725,6 +753,45 @@ const EMPTY_NOTE: Record<Exclude<Matching, "ready">, { heading: string; note: st
   unassessed: { heading: "Not assessed yet", note: "Nobody has been read against this notice yet. That is not the same as nobody fitting it." },
 };
 
+/** What an early look's grade is called. Not a tier's word: "Close fit" is said only of an assessment. */
+export const EARLY_WORD = { Strong: "Likely close fit", Moderate: "May be worth checking" } as const;
+
+/** Said wherever an early look is shown. */
+export const EARLY_LOOK_NOTE = "An early look from the sponsor’s short summary, not a full assessment. It reads the science only, not eligibility.";
+
+/**
+ * Pure. The early looks for a notice nobody has been assessed against: who
+ * is flagged, and what the section says. Null where none is on file, where
+ * the notice has assessments (they replace an early look), and for a parent
+ * announcement, which recommends nobody by design.
+ */
+function earlyOf(facts: PageFacts, members: ReadonlySet<string> | null): { heading: string; note: string; panel: string | null; rows: EarlyRow[] } | null {
+  const e = facts.early;
+  const n = facts.notice;
+  if (!e || !e.looked || facts.matching !== "unassessed" || isParentAnnouncement(n.title, n.scope)) return null;
+  const forecast = n.bucket === "forecasted";
+  const inCommunity = facts.community ? ` in ${facts.community.label}` : "";
+  const flagged = e.looks.filter((l) => !members || members.has(l.id));
+  const rows = [...flagged.filter((l) => l.grade === "Strong"), ...flagged.filter((l) => l.grade !== "Strong")].map((l) => ({ id: l.id, name: l.name, role: l.role, word: EARLY_WORD[l.grade], strong: l.grade === "Strong", why: l.why }));
+  const made = e.on ? ` Made ${shortDate(e.on.slice(0, 10), facts.today)}.` : "";
+  const next = !forecast
+    ? " This notice has opened and has not been assessed in full yet, so these stand until it is."
+    : e.revised
+      ? " The sponsor has revised the summary since, and nobody has been looked at again."
+      : " Each person is assessed in full once the notice opens.";
+  if (rows.length) {
+    const who = `${NUMBER_WORDS[rows.length] ?? String(rows.length)} ${rows.length === 1 ? "person is" : "people are"}`;
+    return {
+      heading: forecast ? "People to watch when this opens" : "People flagged while this was a forecast",
+      note: `${EARLY_LOOK_NOTE}${made}${next}`,
+      panel: `${who} flagged${inCommunity} by an early look at the sponsor’s short summary, listed below. Nobody has been assessed in full yet.`,
+      rows,
+    };
+  }
+  const looked = `${e.looked} ${e.looked === 1 ? "person" : "people"}`;
+  return { heading: `Nobody flagged to watch yet${inCommunity}`, note: `An early look from the sponsor’s short summary flagged nobody${inCommunity}, of the ${looked} whose records are closest to its subject. It is not a full assessment.${made}${next}`, panel: null, rows };
+}
+
 /** Pure. The page for one opportunity. */
 export function buildOpportunityPage(facts: PageFacts): OpportunityPage {
   const n = facts.notice;
@@ -795,6 +862,9 @@ export function buildOpportunityPage(facts: PageFacts): OpportunityPage {
     heading = `Nobody is in range${inCommunity}`;
     note = put.length ? "Everyone in range has been set aside or snoozed." : ruledOut.length ? "Everyone who was read against this notice was ruled out." : facts.community ? `Nobody in ${facts.community.label} has been placed in range for this notice.` : "Nobody has been placed in range for this notice.";
   }
+  // Where nobody has been assessed and early looks are on file, the section says what they found.
+  const early = earlyOf(facts, members);
+  if (early) ({ heading, note } = early);
   // A parent announcement has nobody recommended for it by design. Its page says why, where the list would be.
   if (!rows.length && !put.length && isParentAnnouncement(n.title, n.scope) && (facts.matching === "ready" || facts.matching === "unassessed")) ({ heading, note } = PARENT_PAGE);
 
@@ -811,11 +881,12 @@ export function buildOpportunityPage(facts: PageFacts): OpportunityPage {
     kindNotes,
     campus: campusPayload(n, campus, { cap, viewerName: facts.viewer.name, office: facts.office, today }),
     askedThemselves: facts.askedThemselves.filter((a) => !members || members.has(a.id)).map((a) => ({ id: a.id, line: `${a.name} found this and asked about it, ${shortDate(a.on.slice(0, 10), today)}.`, note: a.note?.trim() || null })),
-    people: { heading, note, same: sameParts.length ? sameParts.join(" ") : null, showFit: !sameTier, showStands: !sameState, rows },
+    people: { heading, note, panel: early?.panel ?? null, same: sameParts.length ? sameParts.join(" ") : null, showFit: !sameTier, showStands: !sameState, rows },
+    early: early?.rows.length ? { rows: early.rows } : null,
     put,
     ruledOut: { rows: ruledOut, more: facts.ruledOutMore, note: RULED_OUT_NOTE },
     about: aboutOf(n, facts.summary, lead, facts.about, today),
-    brief: buildBrief({ today, calendar: facts.calendar, notice: n, about: facts.about ?? null, reading: facts.reading ?? null, cycles: facts.cycles ?? [], timing, routing: facts.routing, block, cap, matching: facts.matching, lead, rows, institution: "UCSF" }),
+    brief: buildBrief({ today, calendar: facts.calendar, notice: n, about: facts.about ?? null, reading: facts.reading ?? null, cycles: facts.cycles ?? [], timing, routing: facts.routing, block, cap, matching: facts.matching, lead, rows, early: early ? { flagged: early.rows.length } : null, institution: "UCSF" }),
     reasons: [...SET_ASIDE_REASONS],
     canDecide: facts.canDecide,
   };

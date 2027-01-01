@@ -270,6 +270,48 @@ export function OpportunityScreen({ page, listHref, initialEvidence, community =
           </ul>
         ) : null}
 
+        {page.early ? (
+          <div className={cn(panel, "mt-3")} data-early-looks>
+            <p className="flex items-center gap-2 pb-3 text-[13.5px] text-orbit-muted">
+              <ProsperaMark />
+              Early look and why are Prospera’s reading of the forecast’s summary against each person’s record.
+            </p>
+            <table role="table" aria-label="People an early look flags" className="w-full border-separate border-spacing-0 max-[900px]:block">
+              <thead role="rowgroup" className="max-[900px]:hidden">
+                <tr role="row">
+                  <th role="columnheader" scope="col" className={cn(th, "w-[24%]")}>
+                    Person
+                  </th>
+                  <th role="columnheader" scope="col" className={cn(th, "w-[19%]")}>
+                    Early look
+                  </th>
+                  <th role="columnheader" scope="col" className={th}>
+                    Why
+                  </th>
+                </tr>
+              </thead>
+              <tbody role="rowgroup" className="max-[900px]:block">
+                {page.early.rows.map((row) => (
+                  <tr key={row.id} role="row" className="max-[900px]:flex max-[900px]:flex-col max-[900px]:border-b max-[900px]:border-orbit-rule max-[900px]:py-3.5">
+                    <th role="rowheader" scope="row" className={cn(td, "text-left font-normal")}>
+                      <Link href={personHref(row.id, community)} className="inline-flex min-h-[28px] items-center text-[15px] font-[620] text-orbit-ink hover:text-orbit-ink hover:underline hover:underline-offset-4 max-[900px]:min-h-[44px]">
+                        {row.name}
+                      </Link>
+                      {row.role ? <span className="block text-[13px] text-orbit-muted">{row.role}</span> : null}
+                    </th>
+                    <td role="cell" data-l="Early look" className={cn(td, labelled)}>
+                      <span className={cn("font-semibold", row.strong ? "text-orbit-ink" : "text-orbit-text")}>{row.word}</span>
+                    </td>
+                    <td role="cell" className={cn(td, "text-orbit-text")}>
+                      {row.why}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : null}
+
         {selectable.length ? (
           <div
             className={cn(
