@@ -229,7 +229,7 @@ export function MeTimeChart({ time, funding, fix = false, weeks = null }: { time
         <p className="border-t border-orbit-rule pt-2.5 text-[14px] text-orbit-text">
           Is a grant missing, or its end date wrong?{" "}
           <Link href={investigatorPath(token, "grants")} prefetch={false} className="text-orbit-blue underline underline-offset-4 max-[900px]:inline-flex max-[900px]:min-h-[44px] max-[900px]:items-center">
-            Fix it under Grants
+            Fix it under Funding
           </Link>
         </p>
       ) : null}

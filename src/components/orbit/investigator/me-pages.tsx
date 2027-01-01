@@ -30,7 +30,7 @@ import { buildMePursuits } from "@/lib/orbit/investigator/me-pursuits";
 import { buildMeRecord, type MeRecord } from "@/lib/orbit/investigator/me-record";
 import { AGAINST_PARAM, FROM_OVERVIEW, RECORD_PARAM } from "@/lib/orbit/investigator/me-overview";
 import { buildMeResearch } from "@/lib/orbit/investigator/me-research";
-import { isMeTab, type MeTab } from "@/lib/orbit/investigator/me-tabs";
+import { isMeTab, TRIALS_ANCHOR, type MeTab } from "@/lib/orbit/investigator/me-tabs";
 import { loadMeRecord } from "@/lib/orbit/investigator/me-research-load";
 import { isAnswer } from "@/lib/orbit/investigator/model";
 import { buildMeOpportunities } from "@/lib/orbit/investigator/opportunities";
@@ -109,14 +109,14 @@ const photoFor = async (opened: OpenedPerson | null, look: string | string[] | u
 };
 
 /** Which records each section lists, and so which can be corrected there. */
-const EDITED: Partial<Record<MeTab, RecordKind>> = { research: "paper", grants: "grant", trials: "trial" };
-/** The page sends the browser only the list its section shows. */
-const onlyKind = (page: MeRecord, kind: RecordKind): MeRecord => ({
+const EDITED: Partial<Record<MeTab, readonly RecordKind[]>> = { research: ["paper", "trial"], grants: ["grant"] };
+/** The page sends the browser only the lists its section shows. */
+const onlyKinds = (page: MeRecord, kinds: readonly RecordKind[]): MeRecord => ({
   ...page,
-  papers: kind === "paper" ? page.papers : { ...page.papers, rows: [] },
-  grants: kind === "grant" ? page.grants : { ...page.grants, rows: [] },
-  trials: kind === "trial" ? page.trials : { ...page.trials, rows: [] },
-  funding: kind === "grant" ? page.funding : null,
+  papers: kinds.includes("paper") ? page.papers : { ...page.papers, rows: [] },
+  grants: kinds.includes("grant") ? page.grants : { ...page.grants, rows: [] },
+  trials: kinds.includes("trial") ? page.trials : { ...page.trials, rows: [] },
+  funding: kinds.includes("grant") ? page.funding : null,
 });
 
 /** The page at one address under the person's own, or null where there is none. */
@@ -128,17 +128,20 @@ export async function mePage(visit: MeVisit, parts: readonly string[], searchPar
   // Fixtures mode refuses every write, so `?changes=1` is how a person's own corrections are looked at there, on every page they reach.
   const changes = searchParams?.changes === "1";
 
+  // Trials was a page of its own until 2027-01-01, and links to it may be in an email or a bookmark.
+  if (name === "trials" && !one) redirect(`${investigatorPath(token, "research")}#${TRIALS_ANCHOR}`);
+
   if (isMeTab(name)) {
     if (parts.length > 1) return null;
     const tab = name;
-    // The section's own records can be corrected in place, where correcting is on: papers under Research, grants under Grants, studies under Trials.
-    const kind = recordOn() ? EDITED[tab] : undefined;
+    // The section's own records can be corrected in place, where correcting is on: papers and studies under Research, grants under Funding.
+    const kinds = recordOn() ? EDITED[tab] : undefined;
     const picture = photoFor(opened, searchParams?.photo);
     const [facts, answer, source] = opened
-      ? await Promise.all([looking ? loadResearchAs(opened.admin, opened.link, context.today) : loadMyResearch(opened.admin, opened.link, context.today), loadMeRecord(opened.admin, opened.link, context.today), kind ? loadRecordFacts(opened.admin, opened.link, context.today).catch(() => null) : null])
-      : [fixtureResearchFacts({ learned: searchParams?.learned === "1" }), fixtureMeRecord(searchParams?.record, searchParams?.papers, changes), kind ? fixtureRecordFacts({ changes, look: searchParams?.record }) : null];
+      ? await Promise.all([looking ? loadResearchAs(opened.admin, opened.link, context.today) : loadMyResearch(opened.admin, opened.link, context.today), loadMeRecord(opened.admin, opened.link, context.today), kinds ? loadRecordFacts(opened.admin, opened.link, context.today).catch(() => null) : null])
+      : [fixtureResearchFacts({ learned: searchParams?.learned === "1" }), fixtureMeRecord(searchParams?.record, searchParams?.papers, changes), kinds ? fixtureRecordFacts({ changes, look: searchParams?.record }) : null];
     if (!facts) return null;
-    const editing = kind && source && answer.state === "ready" ? onlyKind(buildMeRecord(source, context.calendar), kind) : null;
+    const editing = kinds && source && answer.state === "ready" ? onlyKinds(buildMeRecord(source, context.calendar), kinds) : null;
     // The map is read only where the page is asked for with its section open, and only for someone who has a record to stand at its centre.
     const connections = tab === "collaborators" && answer.state === "ready" ? await loadOwnConnections(opened?.admin ?? null, opened?.link.investigatorId ?? FIXTURE_ME).catch(() => null) : undefined;
     // Overview colours each grant by the theme of the papers that acknowledge it, so it alone reads which grants their papers name.

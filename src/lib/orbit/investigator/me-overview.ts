@@ -17,7 +17,7 @@
  *     the match was made. Nothing here judges one, and no reason is given:
  *     the reasons were written for the office.
  *   - **Funding** is said by the same rule as everywhere else
- *     (`ownFundingWords`), so Overview and Grants cannot disagree.
+ *     (`ownFundingWords`), so Overview and Funding cannot disagree.
  *   - **A grant's theme** is the leading theme among the papers that
  *     acknowledge it (`grant-themes.ts`). It colours the grant, and its row
  *     says it in words.
@@ -27,7 +27,7 @@
  * stored title, date or count.
  */
 import { calendarDaysBetween, countOf, shortDate } from "@/lib/orbit/dates";
-import type { MeTab } from "@/lib/orbit/investigator/me-tabs";
+import { TRIALS_ANCHOR, type MeTab } from "@/lib/orbit/investigator/me-tabs";
 import type { CardFacts } from "@/lib/orbit/investigator/model";
 import { investigatorPath, opportunitiesPath, opportunityPath } from "@/lib/orbit/links/paths";
 import { awardTypesOf, sharedAward } from "@/lib/orbit/people/award-kind";
@@ -51,7 +51,7 @@ export const AGAINST_PARAM = "against";
 export const RECORD_PARAM = "rec";
 /** The opportunity page was opened from Overview, and its way back leads there. */
 export const FROM_OVERVIEW = "overview" as const;
-/** Where an award's row is on Grants, for a link that opens that grant. */
+/** Where an award's row is on Funding, for a link that opens that grant. */
 export const awardAnchor = (key: string): string => `award-${key.replace(/[^A-Za-z0-9_-]/g, "-")}`;
 
 /** Pure. Overview with an opportunity chosen, and a record under it. */
@@ -92,7 +92,7 @@ export type OverviewRecord = {
   /** The section it lives in, and the link there. */
   tab: Exclude<MeTab, "overview" | "collaborators">;
   where: string;
-  /** On Grants, the award's own row. */
+  /** Where it is on that page: an award's own row on Funding, the studies on Research. */
   anchor: string | null;
   /** A grant of their own: its theme and how many of their papers it rests on, or why it has none. Absent where the papers' grants have not been read. */
   theme?: string;
@@ -130,7 +130,7 @@ export function awardRecord(g: GrantRow, theme?: string | null): OverviewRecord 
     source: g.number ? `NIH RePORTER ${g.number}` : "NIH RePORTER",
     href: g.href,
     tab: "grants",
-    where: shared ? "Open this program in Grants" : `Open this ${type || "grant"} in Grants`,
+    where: shared ? "Open this program in Funding" : `Open this ${type || "grant"} in Funding`,
     anchor: awardAnchor(g.key),
   };
 }
@@ -146,9 +146,9 @@ export function trialRecord(t: TrialRow, today: string): OverviewRecord {
     role: t.role,
     source: `ClinicalTrials.gov ${t.nct}`,
     href: /^NCT\d+$/i.test(t.nct) ? `https://clinicaltrials.gov/study/${t.nct}` : null,
-    tab: "trials",
-    where: "Open your studies in Trials",
-    anchor: null,
+    tab: "research",
+    where: "Open your studies in Research",
+    anchor: TRIALS_ANCHOR,
   };
 }
 
@@ -264,7 +264,7 @@ export function buildMeOverview(input: { token: string; today: string; office: s
   const newest = [...input.papers].filter((p) => !p.note && p.year != null).sort((a, b) => Number(b.led) - Number(a.led) || b.year! - a.year! || a.pmid.localeCompare(b.pmid));
   const current = [...running.slice(0, 2), ...newest.map((p) => `p:${p.pmid}`)].slice(0, CURRENT_SHOWN);
 
-  // ---- Funding, by the rule the Grants page says it with.
+  // ---- Funding, by the rule the Funding page says it with.
   const words = ownFundingWords("", funding, today, true);
   const horizon = Math.max(1, ...[...funding.running, ...funding.shared].map((g) => (g.end ? calendarDaysBetween(today, g.end) : 0)));
   const types = (key: string): string => awardTypesOf(input.grants?.find((g) => g.key === key)?.number).join("/");
@@ -288,7 +288,7 @@ export function buildMeOverview(input: { token: string; today: string; office: s
     shared: words.shared,
     bars: fundingBars,
     until: lastEnd ? monthYear(lastEnd) : null,
-    open: first ? { href: `${investigatorPath(token, "grants")}#${awardAnchor(first.key)}`, label: `Open ${funding.running.length === 1 ? "this" : "the first"} ${firstType} in Grants` } : { href: investigatorPath(token, "grants"), label: "Open Grants" },
+    open: first ? { href: `${investigatorPath(token, "grants")}#${awardAnchor(first.key)}`, label: `Open ${funding.running.length === 1 ? "this" : "the first"} ${firstType} in Funding` } : { href: investigatorPath(token, "grants"), label: "Open Funding" },
   };
 
   // ---- None is said apart from missing, lane by lane.
@@ -321,7 +321,7 @@ export function buildMeOverview(input: { token: string; today: string; office: s
       sub: `“${open.title}”. ${open.meta}.`,
       action: { do: "show", id: open.id, label: n === 1 ? "Show the record behind this opportunity" : `Show the ${n} records behind this opportunity` },
       // The sentence that names their own grant leads to it. The opportunity itself is one press away once its records are shown.
-      second: beforeOwn && own ? { href: `${investigatorPath(token, "grants")}#${awardAnchor(own.key)}`, label: `Open your ${ownWord} in Grants` } : { href: opportunityFromOverview(token, open.id), label: "Open the opportunity" },
+      second: beforeOwn && own ? { href: `${investigatorPath(token, "grants")}#${awardAnchor(own.key)}`, label: `Open your ${ownWord} in Funding` } : { href: opportunityFromOverview(token, open.id), label: "Open the opportunity" },
     };
   } else if (input.waiting > 0) {
     const n = input.waiting;
@@ -345,7 +345,7 @@ export function buildMeOverview(input: { token: string; today: string; office: s
   } else if (input.grants == null || input.trials == null || thin) {
     const missing = [input.grants == null ? "your grants" : null, input.trials == null ? "your studies" : null].filter((s): s is string => s != null);
     const has = counted ? `Prospera has ${counted === 1 ? "one" : numberWord(counted).toLowerCase()} of your papers so far` : "Prospera has none of your papers yet";
-    const toGrants = { href: investigatorPath(token, "grants"), label: "Add a missing grant in Grants" };
+    const toGrants = { href: investigatorPath(token, "grants"), label: "Add a missing grant in Funding" };
     lead = {
       rule: "missing",
       eyebrow: "Your record so far",

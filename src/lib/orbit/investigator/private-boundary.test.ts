@@ -340,7 +340,7 @@ describe("who can reach a private answer", () => {
     expect(text("src/components/orbit/investigator/me-pages.tsx")).toContain("loadRecordFacts(opened.admin, opened.link, context.today)");
     expect(text("src/lib/orbit/record/load.ts")).toContain("readAtlasRecord(admin, link.investigatorId, { alone: true })");
     // With the setting off no record is read for correcting, and no section is handed one.
-    expect(text("src/components/orbit/investigator/me-pages.tsx")).toContain("const kind = recordOn() ? EDITED[tab] : undefined;");
+    expect(text("src/components/orbit/investigator/me-pages.tsx")).toContain("const kinds = recordOn() ? EDITED[tab] : undefined;");
     const screen = text("src/components/orbit/investigator/me-record-edit.tsx");
     // The office's profile draws the same tables, and hands them nothing to correct with.
     expect(naming("RecordEditor")).toEqual(["src/components/orbit/investigator/me-record-edit.tsx", "src/components/orbit/investigator/me-research-screen.tsx"]);

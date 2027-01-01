@@ -2,8 +2,8 @@
 
 /**
  * Correcting your own record where it is shown (owner's request,
- * 2026-12-30): the papers under Research, the grants under Grants and the
- * studies under Trials each have "Fix" beside every row, a way to
+ * 2026-12-30): the papers and studies under Research and
+ * the grants under Funding each have "Fix" beside every row, a way to
  * ask for a missing one, and the changes made so far. Before that it was a
  * page of its own, "My record" (investigator plan, step 7).
  *
@@ -34,7 +34,7 @@ const label = "block text-[14px] text-orbit-text";
 const chip = "inline-flex min-h-[44px] items-center rounded-full border px-[17px] text-[14.5px] font-[560]";
 const WORD: Record<RecordKind, string> = { paper: "paper", grant: "grant", trial: "study" };
 /** Where a change shows once it is saved. */
-const SAVED: Record<RecordKind, string> = { grant: "Saved. Opportunities and your Grants page use it now.", paper: "Saved. Your Research page uses it now.", trial: "Saved. Your Trials page uses it now." };
+const SAVED: Record<RecordKind, string> = { grant: "Saved. Opportunities and your Funding page use it now.", paper: "Saved. Your Research page uses it now.", trial: "Saved. Your Research page uses it now." };
 const UNDONE = "Undone. Your pages show the source’s value again.";
 
 /** Puts the person back where they were once a form closes: its button is gone. */
@@ -295,7 +295,7 @@ const MANY: Record<RecordKind, string> = { paper: "papers", grant: "grants", tri
  * Under it: asking for a missing one, what Opportunities shows from the
  * grants, the changes so far, and what happens to a change.
  */
-export function RecordEditor({ token, page, kind, children }: { token: string; /** Null where correcting is not on, or the record could not be read. */ page: MeRecord | null; kind: RecordKind; children: (edit: RowEdit | undefined, after: ReactNode) => ReactNode }) {
+export function RecordEditor({ token, page, kind, steps = true, children }: { /** False on a second editor on the same page: what happens to a change is said once. */ steps?: boolean; token: string; /** Null where correcting is not on, or the record could not be read. */ page: MeRecord | null; kind: RecordKind; children: (edit: RowEdit | undefined, after: ReactNode) => ReactNode }) {
   const saving: Saving = { token, ...useOrbitWrite() };
   const id = useId();
   const [open, setOpen] = useState<string | null>(null);
@@ -361,7 +361,7 @@ export function RecordEditor({ token, page, kind, children }: { token: string; /
         <p role="note" className="text-[14.5px] text-orbit-amber">
           {page.cannotKeep}
         </p>
-      ) : canSave ? (
+      ) : canSave && list.rows?.length ? (
         <p className="max-w-[76ch] text-[14.5px] leading-normal text-orbit-text">
           Is something here wrong? Press Fix beside it. {page.who}
         </p>
@@ -376,7 +376,7 @@ export function RecordEditor({ token, page, kind, children }: { token: string; /
           <Changes changes={changes} saving={saving} />
         </section>
       ) : null}
-      {canSave || changes.length ? (
+      {steps && (canSave || changes.length) ? (
         <details data-record-steps className={cn(fold, "mt-7 border-b")}>
           <summary className={foldSummary}>
             <span aria-hidden="true" className="text-orbit-muted group-open:rotate-90">

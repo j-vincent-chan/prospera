@@ -53,7 +53,7 @@ const AFFECTS: Partial<Record<RecordKind, Partial<Record<CorrectionField, string
   grant: {
     end_date: "The funding bar on Opportunities and your career line move to the new date, and so does the advice about when to renew. The date NIH lists stays on file beside yours.",
     counted_as: "Whether Opportunities shows this award as your own funding or as a shared program. A shared program is not counted toward the date your own funding ends.",
-    not_mine: "This award leaves Opportunities and your Grants page, and your funding dates are worked out without it. It stays listed under your changes, where you can undo this.",
+    not_mine: "This award leaves Opportunities and your Funding page, and your funding dates are worked out without it. It stays listed under your changes, where you can undo this.",
   },
   paper: { not_mine: "This paper stops being counted as yours: in your counts, your themes and your career line. It stays listed under your changes, where you can undo this." },
 };

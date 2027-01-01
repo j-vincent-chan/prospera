@@ -61,7 +61,7 @@ describe("what Overview leads with", () => {
     expect(o.lead.sub).toContain(`“${first.title}”`);
     expect(o.lead.action).toEqual({ do: "show", id: first.id, label: `Show the ${first.keys.length} records behind this opportunity` });
     // The sentence names their own grant, so the second way on is that grant.
-    expect(o.lead.second).toEqual({ href: `/orbit/me/grants#${awardAnchor("fixture-award-maya")}`, label: "Open your R01 in Grants" });
+    expect(o.lead.second).toEqual({ href: `/orbit/me/grants#${awardAnchor("fixture-award-maya")}`, label: "Open your R01 in Funding" });
   });
 
   it("sets the due date against their own grant only where there is one such grant ending after it", () => {
@@ -86,7 +86,7 @@ describe("what Overview leads with", () => {
     const ending = overview({ ...answered, waiting: [] });
     expect(ending.lead.rule).toBe("ending");
     expect(ending.lead.text).toBe(ending.funding.own);
-    expect(ending.lead.action).toEqual({ do: "open", href: `/orbit/me/grants#${awardAnchor("fixture-award-maya")}`, label: "Open this R01 in Grants" });
+    expect(ending.lead.action).toEqual({ do: "open", href: `/orbit/me/grants#${awardAnchor("fixture-award-maya")}`, label: "Open this R01 in Funding" });
 
     const far = record();
     const quiet = overview({ ...answered, waiting: [] }, { ...far, grants: far.grants!.map((g) => ({ ...g, end: g.end ? `2031${g.end.slice(4)}` : g.end })) });
@@ -111,7 +111,7 @@ describe("what Overview leads with", () => {
     expect(few.overview.lead.text).toBe("Prospera has two of your papers so far, and your grants have not been loaded yet.");
     expect(few.overview.lead.sub).toMatch(/^That is missing information, not a judgement of your work\./);
     expect(few.overview.lead.action).toEqual({ do: "open", href: "/orbit/me/research", label: "Check the 2 papers in Research" });
-    expect(few.overview.lead.second).toEqual({ href: "/orbit/me/grants", label: "Add a missing grant in Grants" });
+    expect(few.overview.lead.second).toEqual({ href: "/orbit/me/grants", label: "Add a missing grant in Funding" });
     expect(few.overview.funding.state).toBe("missing");
     expect(few.overview.funding.own).toMatch(/not loaded yet.*That is missing, not zero\.$/);
     // Grants were never read, and studies were read and there are none: each lane says which.
@@ -130,7 +130,7 @@ describe("the records behind an opportunity", () => {
     const kinds = o.keys.map((k) => k[0]);
     expect(kinds).toEqual([...kinds].sort((a, b) => "pgt".indexOf(a!) - "pgt".indexOf(b!)));
     const grant = r.overview.bars[o.keys.find((k) => k.startsWith("g:"))!]!;
-    expect(grant).toMatchObject({ kind: "Grant", tab: "grants", where: "Open this R01 in Grants", anchor: awardAnchor("fixture-award-maya") });
+    expect(grant).toMatchObject({ kind: "Grant", tab: "grants", where: "Open this R01 in Funding", anchor: awardAnchor("fixture-award-maya") });
     expect(grant.line).toMatch(/^Your grant · R01/);
     expect(grant.date).toMatch(/to August 2027$/);
     expect(grant.source).toMatch(/^NIH RePORTER R01/);
@@ -143,7 +143,7 @@ describe("the records behind an opportunity", () => {
     expect(paperRecord(paper)).toMatchObject({ key: `p:${paper.pmid}`, kind: "Paper", line: `Paper · ${paper.year} · ${paper.theme}`, title: paper.title, role: paper.part, source: `PubMed ${paper.pmid}`, tab: "research" });
     const rec = record();
     expect(awardRecord(rec.grants!.find((g) => /^P30/.test(g.number ?? ""))!)).toMatchObject({ kind: "Shared program", line: expect.stringMatching(/^Shared grant · P30/) });
-    expect(trialRecord(rec.trials![0]!, FIXTURE_TODAY)).toMatchObject({ kind: "Study", tab: "trials", line: expect.stringMatching(/^Study · /) });
+    expect(trialRecord(rec.trials![0]!, FIXTURE_TODAY)).toMatchObject({ kind: "Study", tab: "research", anchor: "profile-trials", line: expect.stringMatching(/^Study · /) });
   });
 
   it("before anything is chosen the list holds what is running now, then the newest papers they led", () => {
@@ -162,7 +162,7 @@ describe("the records behind an opportunity", () => {
 });
 
 describe("funding in a sentence", () => {
-  it("says their own grant apart from a shared program that outlasts it, by the Grants page's own rule", () => {
+  it("says their own grant apart from a shared program that outlasts it, by the Funding page's own rule", () => {
     const r = page().record!;
     const f = r.overview.funding;
     expect(f.state).toBe("ready");
@@ -174,7 +174,7 @@ describe("funding in a sentence", () => {
     // On one scale: the shared program is the longest, and their own grant is shorter.
     expect(f.bars[1]!.width).toBe(1);
     expect(f.bars[0]!.width).toBeLessThan(0.5);
-    expect(f.open).toEqual({ href: `/orbit/me/grants#${awardAnchor("fixture-award-maya")}`, label: "Open this R01 in Grants" });
+    expect(f.open).toEqual({ href: `/orbit/me/grants#${awardAnchor("fixture-award-maya")}`, label: "Open this R01 in Funding" });
   });
 
   it("with no grant on record it says none, and that the source was read", () => {

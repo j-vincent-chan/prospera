@@ -86,8 +86,8 @@ describe("the same counts as the office's profile", () => {
   });
 
   it("has the profile's sections without Opportunities, and an address names one", () => {
-    expect(ME_TABS).toEqual([["overview", "Overview"], ["research", "Research"], ["grants", "Grants"], ["trials", "Trials"], ["collaborators", "Collaborators"]]);
-    expect(["grants", "opportunities", undefined, "record"].map((v) => isMeTab(v))).toEqual([true, false, false, false]);
+    expect(ME_TABS).toEqual([["overview", "Overview"], ["research", "Research"], ["grants", "Funding"], ["collaborators", "Collaborators"]]);
+    expect(["grants", "opportunities", undefined, "record", "trials"].map((v) => isMeTab(v))).toEqual([true, false, false, false, false]);
   });
 });
 

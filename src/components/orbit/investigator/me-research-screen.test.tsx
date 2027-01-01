@@ -185,7 +185,7 @@ describe("My research", () => {
     const order = ["Your work over time", "From the Grants lane", "Is this paper yours?", "How my work has changed", "What I want to explore next"].map((h) => host.textContent!.indexOf(h));
     expect(order.every((at) => at >= 0)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));
-    // Their own grant apart from the shared program, and the way to that grant on Grants.
+    // Their own grant apart from the shared program, and the way to that grant on Funding.
     expect(Array.from(host.querySelectorAll("[data-funding-bar]"), (b) => b.getAttribute("data-funding-bar"))).toEqual(["own", "shared"]);
     expect(host.querySelector('[data-fk="open-grant"]')!.getAttribute("href")).toMatch(/^\/orbit\/me\/grants#award-/);
     // A paper is one mark, shaped by its theme, and a paper that waits for their answer is drawn apart.
@@ -239,16 +239,23 @@ describe("My research", () => {
     expect(host.querySelector("[data-change]")!.getAttribute("data-change")).toBe("none");
   });
 
-  it("Grants and Trials are pages of their own, each with its half of the record", async () => {
+  it("Funding is a page of its own, and the clinical trials are on Research under the papers", async () => {
     const grants = await mount(await open({}, "grants"));
     expect(grants.querySelector("#me-panel")!.getAttribute("data-tab")).toBe("grants");
     expect(grants.querySelector('[data-header="compact"]')).not.toBeNull();
     for (const h of ["When the grants end", "Your own grants", "Programs you help run", "NIH awards", "Your part"]) expect(grants.textContent, h).toContain(h);
     expect(grants.querySelector("#profile-trials")).toBeNull();
     expect(grants.querySelector('[data-note="bridge"]')).toBeNull();
-    const trials = await mount(await open({}, "trials"));
-    expect(Array.from(trials.querySelectorAll("#me-panel h2"), (h) => h.textContent)).toEqual(["Clinical trials"]);
-    expect(trials.textContent).not.toContain("When the grants end");
+    const research = await mount(await open({}, "research"));
+    const studies = research.querySelector("#profile-trials")!;
+    expect(studies.querySelectorAll("[data-trial]").length).toBeGreaterThan(0);
+    expect(research.querySelector("[data-jump] a")!.getAttribute("href")).toBe("#profile-trials");
+    expect(Array.from(research.querySelectorAll("#me-panel h2"), (h) => h.textContent).pop()).toBe("Clinical trials");
+    expect(research.textContent).not.toContain("When the grants end");
+  });
+
+  it("the old address of Trials leads to the studies on Research", async () => {
+    await expect(open({}, "trials")).rejects.toThrow("REDIRECT /orbit/me/research#profile-trials");
   });
 
   it("Research is Research, whatever an old address adds to it", async () => {
@@ -257,7 +264,7 @@ describe("My research", () => {
   });
 
   it("the map is read only for Collaborators, and only for someone with a record", async () => {
-    for (const section of ["overview", "grants", "trials"]) await open({}, section);
+    for (const section of ["overview", "grants", "research"]) await open({}, section);
     expect(world.maps).toEqual([]);
     expect(world.lists).toEqual([]);
     // Here the map could not be read, and its view, the one the section opens on, says so. The co-authors are still listed.
