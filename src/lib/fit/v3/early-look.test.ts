@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkEarlyLooks, EARLY_GRADES, earlyLookInstructions, earlyLookKey, earlyLookProtocol, earlyLookRow, namesPerson, noticeText, personText, summaryText, type EarlyBatch } from "./early-look";
+import { checkEarlyLooks, EARLY_GRADES, earlyLookInstructions, earlyLookKey, earlyLookProtocol, earlyLookRow, earlyLooksNeeded, earlyLooksSuperseded, earlyRequestText, earlyTheme, namesPerson, noticeText, packEarlyRequests, personText, summaryText, type EarlyBatch } from "./early-look";
 
 const TOKEN = "0123456789abcdef01234567";
 const pair = (id: string, again?: boolean) => ({ id, investigator_id: "person-" + id, opportunity_id: "notice-" + id, notice_key: "a".repeat(24), person_key: "b".repeat(24), again });
@@ -93,5 +93,130 @@ describe("the row kept", () => {
   it("holds the grade, the reason and which texts it was made from, and no name", () => {
     const row = earlyLookRow(pair("x1"), two[0] as { id: string; grade: "Strong"; why: string }, "Claude Opus 5.6 Medium (browser)", "2027-01-01T00:00:00.000Z");
     expect(row).toEqual({ investigator_id: "person-x1", opportunity_id: "notice-x1", grade: "Strong", why: two[0]!.why, notice_key: "a".repeat(24), person_key: "b".repeat(24), protocol: "early-look.1", model: "Claude Opus 5.6 Medium (browser)", at: "2027-01-01T00:00:00.000Z" });
+  });
+});
+
+describe("a line of work from its write-up", () => {
+  it("is the questions, then each finding with why it matters, as one run of text", () => {
+    const row = { questions: [{ text: "How do islets  fail?" }], findings: [{ text: "Stress comes first.", matters: "It can be measured." }, { text: "Beta cells recover.", matters: null }] };
+    expect(earlyTheme("islet biology", row)).toEqual({ name: "islet biology", text: "How do islets fail? Stress comes first. It can be measured. Beta cells recover." });
+  });
+
+  it("is empty, not broken, for a row with nothing in it", () => {
+    expect(earlyTheme("islet biology", {})).toEqual({ name: "islet biology", text: "" });
+    expect(earlyTheme("islet biology", null)).toEqual({ name: "islet biology", text: "" });
+  });
+});
+
+describe("which pairs the upkeep asks", () => {
+  const K = "k".repeat(24),
+    OLD = "o".repeat(24);
+  const look = (investigator_id: string, opportunity_id: string, notice_key = K) => ({ investigator_id, opportunity_id, notice_key });
+
+  it("asks everyone on the shortlist of a forecast that has no early look", () => {
+    const got = earlyLooksNeeded([{ id: "n1", key: K, people: ["a", "b"] }], []);
+    expect(got.pairs).toEqual([
+      { investigator_id: "a", opportunity_id: "n1", need: "new" },
+      { investigator_id: "b", opportunity_id: "n1", need: "new" },
+    ]);
+    expect(got.forecasts).toEqual({ new: 1, revised: 0, current: 0 });
+  });
+
+  it("asks everyone again when the sponsor has revised the summary", () => {
+    const got = earlyLooksNeeded([{ id: "n1", key: K, people: ["a", "b"] }], [look("a", "n1", OLD), look("c", "n1", OLD)]);
+    expect(got.pairs.map((p) => [p.investigator_id, p.need])).toEqual([
+      ["a", "revised"],
+      ["b", "revised"],
+    ]);
+    expect(got.forecasts).toEqual({ new: 0, revised: 1, current: 0 });
+  });
+
+  it("leaves a forecast whose looks are current alone, and counts who has joined its shortlist", () => {
+    const got = earlyLooksNeeded([{ id: "n1", key: K, people: ["a", "b", "c"] }], [look("a", "n1"), look("b", "n1")]);
+    expect(got.pairs).toEqual([]);
+    expect(got.forecasts).toEqual({ new: 0, revised: 0, current: 1 });
+    expect(got.joined).toBe(1);
+  });
+
+  it("asks only the people who joined, and only when told to", () => {
+    const got = earlyLooksNeeded([{ id: "n1", key: K, people: ["a", "b", "c"] }], [look("a", "n1"), look("b", "n1")], true);
+    expect(got.pairs).toEqual([{ investigator_id: "c", opportunity_id: "n1", need: "person" }]);
+  });
+
+  it("never asks for a notice that is not among the forecasts given", () => {
+    expect(earlyLooksNeeded([], [look("a", "n9", OLD)]).pairs).toEqual([]);
+  });
+});
+
+describe("pairs laid into requests", () => {
+  const pairs = ["b", "a", "c"].flatMap((p) => ["n2", "n1"].map((n) => ({ investigator_id: p, opportunity_id: n })));
+  const size = { person: () => 100, notice: () => 10 };
+
+  it("keeps a person's pairs together, in a fixed order", () => {
+    const got = packEarlyRequests(pairs, size);
+    expect(got).toHaveLength(1);
+    expect(got[0]!.map((p) => p.investigator_id + p.opportunity_id)).toEqual(["an1", "an2", "bn1", "bn2", "cn1", "cn2"]);
+    expect(packEarlyRequests([...pairs].reverse(), size)).toEqual(got);
+  });
+
+  it("starts a new request at the most pairs one reply should hold", () => {
+    expect(packEarlyRequests(pairs, size, 56000, 4).map((b) => b.length)).toEqual([4, 2]);
+  });
+
+  it("starts a new request when the text would run past the limit, counting each description once", () => {
+    // One person and two notices are 120 characters; a second person would make 220.
+    expect(packEarlyRequests(pairs, size, 200).map((b) => b.length)).toEqual([2, 2, 2]);
+  });
+
+  it("loses no pair and repeats none", () => {
+    const got = packEarlyRequests(pairs, size, 130, 3).flat();
+    expect(got).toHaveLength(pairs.length);
+    expect(new Set(got.map((p) => p.investigator_id + p.opportunity_id)).size).toBe(pairs.length);
+  });
+});
+
+describe("one request as a chat reads it", () => {
+  const asked = [
+    { id: "x0001", investigator_id: "person-1", opportunity_id: "notice-1" },
+    { id: "x0002", investigator_id: "person-1", opportunity_id: "notice-2" },
+    { id: "x0003", investigator_id: "person-2", opportunity_id: "notice-1" },
+  ];
+  const text = earlyRequestText(TOKEN, asked, { person: (id) => "Lines of published work:\n- About " + id.slice(-1), notice: (id) => "Title " + id.slice(-1) + "\nSponsor: NIH.\nSummary." });
+
+  it("opens with the instructions and holds each researcher and notice once, under a label", () => {
+    expect(text.startsWith(earlyLookInstructions(TOKEN) + "\n\n=== RESEARCHERS ===\n\n[R1]\nLines of published work:\n- About 1\n\n[R2]\n")).toBe(true);
+    expect(text).toContain("=== NOTICES ===\n\n[N1] Title 1\nSponsor: NIH.\nSummary.\n\n[N2] Title 2\n");
+    expect(text.match(/\[R\d+\]\n/g)).toHaveLength(2);
+    expect(text.match(/\[N\d+\] /g)).toHaveLength(2);
+  });
+
+  it("ends with the pairs by label, and carries no database id", () => {
+    expect(text.endsWith("=== PAIRS ===\n\nx0001: R1 with N1\nx0002: R1 with N2\nx0003: R2 with N1\n")).toBe(true);
+    expect(text).not.toMatch(/person-\d|notice-\d/);
+  });
+});
+
+describe("looks made from an older summary", () => {
+  const K = "k".repeat(24),
+    OLD = "o".repeat(24);
+  const look = (investigator_id: string, opportunity_id: string, notice_key: string) => ({ investigator_id, opportunity_id, notice_key });
+  const now = new Map([
+    ["n1", K],
+    ["n2", K],
+  ]);
+
+  it("are removed from a forecast that is getting new looks, except the ones being replaced", () => {
+    const onFile = [look("a", "n1", OLD), look("b", "n1", OLD), look("c", "n1", K)];
+    expect(earlyLooksSuperseded(onFile, [{ investigator_id: "a", opportunity_id: "n1" }], now)).toEqual([look("b", "n1", OLD)]);
+  });
+
+  it("are kept on a forecast that gets no new look, and on one whose summary cannot be read", () => {
+    const onFile = [look("a", "n2", OLD), look("a", "n3", OLD)];
+    expect(earlyLooksSuperseded(onFile, [{ investigator_id: "a", opportunity_id: "n1" }], now)).toEqual([]);
+    expect(earlyLooksSuperseded(onFile, [{ investigator_id: "b", opportunity_id: "n3" }], now)).toEqual([]);
+  });
+
+  it("are none when nothing is being saved", () => {
+    expect(earlyLooksSuperseded([look("a", "n1", OLD)], [], now)).toEqual([]);
   });
 });
