@@ -12,6 +12,8 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 const server = vi.hoisted(() => ({ sent: [] as unknown[], marks: [] as unknown[], answer: { ok: true } as unknown, path: "/orbit/me/opportunities" }));
 vi.mock("@/app/actions/orbit-investigator-actions", () => ({ answerCardAction: async (input: unknown) => (server.sent.push(input), server.answer), notMyLinkAction: async () => ({ ok: true }), saveNoticeAction: async (input: unknown) => (server.marks.push(input), { ok: true }) }));
 vi.mock("@/app/actions/orbit-talk-actions", () => ({ sendMessageAction: async () => ({ ok: true }), settleMessageAction: async () => ({ ok: true }), addTaskAction: async () => ({ ok: true }), tickTaskAction: async () => ({ ok: true }), removeTaskAction: async () => ({ ok: true }) }));
+// The search field can ask as someone looking at the pages. That action is the server's, which a browser test cannot load.
+vi.mock("@/app/actions/orbit-search-as-actions", () => ({ searchAsAction: async () => ({ ok: false, error: "" }) }));
 vi.mock("@/app/actions/auth", () => ({ signOut: async () => {} }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }), usePathname: () => server.path }));
 

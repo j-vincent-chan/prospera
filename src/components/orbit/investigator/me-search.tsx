@@ -2,14 +2,19 @@
 
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { removeSavedSearchAction, setSearchAlertAction } from "@/app/actions/orbit-investigator-actions";
+import Link from "next/link";
+import { removeSavedSearchAction, saveSearchAction, searchListAction, setSearchAlertAction } from "@/app/actions/orbit-investigator-actions";
+import { searchAsAction } from "@/app/actions/orbit-search-as-actions";
 import { useLooking, useMeKey } from "@/components/orbit/investigator/me-key";
 import { SEARCH_FIELD } from "@/components/orbit/investigator/me-nav";
 import { overline, primary, quiet } from "@/components/orbit/opportunity/styles";
 import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
+import type { TeamCalendar } from "@/lib/orbit/dates";
+import { QUICK_WORD, type Order, type Quick } from "@/lib/orbit/investigator/opp-order";
+import type { OppRow, OppSearch } from "@/lib/orbit/investigator/opportunities";
 import type { SavedSearch } from "@/lib/orbit/investigator/saved-searches";
-import { opportunitiesPath, type MeView } from "@/lib/orbit/links/paths";
-import { QUERY_MAX } from "@/lib/orbit/search/query";
+import { opportunitiesPath, opportunityFromList, viewAsId, type MeView } from "@/lib/orbit/links/paths";
+import { QUERY_MAX, withoutFilter } from "@/lib/orbit/search/query";
 import { cn } from "@/lib/utils/cn";
 
 /**
@@ -19,7 +24,10 @@ import { cn } from "@/lib/utils/cn";
  *
  * At rest it is one slim field and nothing else. In use, a panel opens under
  * it with what the old bar kept above every list: examples to try, everything
- * open to look through, the person's saved searches, and what is kept.
+ * open to look through, the person's saved searches, and what is kept. Once
+ * there are words it shows what they are understood as, how many notices
+ * answer them, the first few, and what one press would change, each with the
+ * number it would find (step 2).
  *
  * The words are held here, in the page's memory, while the pages are open.
  * They go to the server in a request's body and are never put in an
@@ -47,7 +55,19 @@ type Held = {
   /** Their saved searches. Null where saving is not kept, or for someone looking. */
   saved: readonly SavedSearch[] | null;
   setSaved: (saved: readonly SavedSearch[] | null) => void;
+  /** The list's own filters that are on. The field counts with them, so what it says is what the list will show. */
+  quick: readonly Quick[];
+  setQuick: (quick: readonly Quick[]) => void;
 };
+
+/**
+ * Asks the server, as the person or as someone looking at their pages (who
+ * is checked again there). The words go in the request's body.
+ */
+export function askSearch(token: string, what: { query: string; quick: Quick[]; order: Order; calendar: TeamCalendar; browse?: boolean; peek?: boolean }): Promise<{ ok: true; result: OppSearch } | { ok: false; error: string }> {
+  const person = viewAsId(token);
+  return person ? searchAsAction({ person, ...what }) : searchListAction({ token, ...what });
+}
 
 const Search = createContext<Held | null>(null);
 
@@ -57,6 +77,7 @@ export function MeSearchProvider({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [showing, setShowing] = useState(false);
   const [saved, setSaved] = useState<readonly SavedSearch[] | null>(null);
+  const [quick, setQuick] = useState<readonly Quick[]>([]);
   const n = useRef(0);
   const submit = useCallback((words: string, browse = false) => {
     setQuery(words);
@@ -66,7 +87,7 @@ export function MeSearchProvider({ children }: { children: ReactNode }) {
     setQuery("");
     setAsk(null);
   }, []);
-  const held = useMemo<Held>(() => ({ query, setQuery, ask, submit, clear, busy, setBusy, showing, setShowing, saved, setSaved }), [query, ask, submit, clear, busy, showing, saved]);
+  const held = useMemo<Held>(() => ({ query, setQuery, ask, submit, clear, busy, setBusy, showing, setShowing, saved, setSaved, quick, setQuick }), [query, ask, submit, clear, busy, showing, saved, quick]);
   return <Search.Provider value={held}>{children}</Search.Provider>;
 }
 
@@ -83,6 +104,10 @@ export function useMeSearch(): Held {
 
 /** The panel under the field. */
 const PANEL = "me-search-panel";
+/** How long the typing has to pause before the server is asked, and the fewest letters worth asking about. */
+const PEEK_WAIT = 250;
+const PEEK_MIN = 2;
+const tidy = (words: string) => words.replace(/\s+/g, " ").trim();
 const TRY = ["R01 due before March", "over $300k", "early career", "foundations"];
 const chip = "inline-flex min-h-[44px] items-center gap-2 rounded-full border border-orbit-line px-3.5 text-[14px] font-[560] text-orbit-ink hover:bg-orbit-raised";
 
@@ -156,7 +181,25 @@ function Saved({ office, alerts, run }: { office: string; alerts: SearchAlerts; 
   );
 }
 
-export function MeSearchBar({ view, office, searches, alerts }: { /** The list that is open. Results are shown on "All opportunities". */ view: MeView; office: string; /** Their saved searches, as the server read them. Null where saving is not kept. */ searches: readonly SavedSearch[] | null; alerts: SearchAlerts }) {
+/** One of the first few: its title leads to the opportunity's own page where the person has one, and to the sponsor's page otherwise. */
+function PeekTitle({ row, token }: { row: OppRow; token: string }) {
+  const look = "text-orbit-ink hover:text-orbit-ink hover:underline hover:decoration-1 hover:underline-offset-4";
+  if (row.card)
+    return (
+      <Link href={opportunityFromList(token, row.id)} prefetch={false} className={look}>
+        {row.title}
+      </Link>
+    );
+  if (!row.noticeUrl) return <>{row.title}</>;
+  return (
+    <a href={row.noticeUrl} target="_blank" rel="noopener noreferrer" className={look}>
+      {row.title}
+      <span className="sr-only"> (opens the sponsor’s page in a new tab)</span>
+    </a>
+  );
+}
+
+export function MeSearchBar({ view, office, searches, alerts, calendar }: { /** The list that is open. Results are shown on "All opportunities". */ view: MeView; office: string; /** Their saved searches, as the server read them. Null where saving is not kept. */ searches: readonly SavedSearch[] | null; alerts: SearchAlerts; /** Which holidays the page counts with. */ calendar: TeamCalendar }) {
   const token = useMeKey();
   const looking = useLooking();
   const router = useRouter();
@@ -167,6 +210,42 @@ export function MeSearchBar({ view, office, searches, alerts }: { /** The list t
   const [open, setOpen] = useState(false);
   const closing = useRef(false);
   const { setSaved } = s;
+  const { pending, write } = useOrbitWrite();
+  /** What the server says of the words as they stand: asked for once the typing pauses. */
+  const [peek, setPeek] = useState<OppSearch | null>(null);
+  const [peeking, setPeeking] = useState(false);
+  const asked = useRef(0);
+  const words = tidy(s.query);
+  const typing = words.length >= PEEK_MIN;
+  const quick = s.quick;
+
+  useEffect(() => {
+    const mine = (asked.current += 1);
+    if (!open || !typing) {
+      setPeek(null);
+      setPeeking(false);
+      return;
+    }
+    setPeeking(true);
+    const timer = setTimeout(() => {
+      askSearch(token, { query: words, quick: [...quick], order: "first", calendar, peek: true })
+        .then((r) => mine === asked.current && setPeek(r.ok ? r.result : null))
+        .catch(() => mine === asked.current && setPeek(null))
+        .finally(() => mine === asked.current && setPeeking(false));
+    }, PEEK_WAIT);
+    return () => clearTimeout(timer);
+  }, [open, typing, words, quick, token, calendar]);
+  /** The answer on screen is for the words as they stand now, not for what was there a moment ago. */
+  const fresh = peek != null && peek.query === words;
+  const total = peek ? peek.rows.length + peek.more : 0;
+  const isSaved = (q: string) => (s.saved ?? []).some((x) => x.query.toLowerCase() === q.toLowerCase());
+  /** Changes the words in the field, and leaves the cursor there: the panel answers again. */
+  const retype = (next: string) => {
+    s.setQuery(next);
+    closing.current = true;
+    input.current?.focus();
+    closing.current = false;
+  };
 
   // The server's list is the one to show, each time it answers.
   useEffect(() => setSaved(looking ? null : searches), [setSaved, searches, looking]);
@@ -275,21 +354,105 @@ export function MeSearchBar({ view, office, searches, alerts }: { /** The list t
       </form>
       {open ? (
         <div id={PANEL} role="group" aria-label="Ways to search" data-search-panel className="absolute right-0 top-full z-30 mt-1.5 flex w-full flex-col rounded-[12px] border border-orbit-line bg-orbit-panel px-[18px] pb-3 pt-3.5 shadow-[0_24px_60px_rgba(3,6,13,0.8)] motion-safe:animate-orbit-in min-[901px]:max-w-[640px]">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-[14px] text-orbit-muted">
-            <span className={cn(overline, "text-orbit-muted")}>Try</span>
-            {TRY.map((t) => (
-              <button key={t} type="button" onClick={() => run(t)} className={quiet}>
-                {t}
+          {typing ? (
+            <div data-search-peek aria-busy={peeking} className={cn("flex flex-col motion-safe:transition-opacity", peek && !fresh && "opacity-55")}>
+              {peek ? (
+                <>
+                  {peek.filters.length || quick.length ? (
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2 pb-2">
+                      <span className={cn(overline, "mr-1 text-orbit-muted max-[900px]:w-full")}>Understood as</span>
+                      {peek.filters.map((f) => (
+                        <button key={`${f.label}-${f.raw}`} type="button" onClick={() => retype(withoutFilter(words, f.raw))} aria-label={`Remove ${f.label}`} className={cn(chip, "border-orbit-blue")}>
+                          {f.label} <span aria-hidden="true">×</span>
+                        </button>
+                      ))}
+                      {quick.map((q) => (
+                        <button key={q} type="button" onClick={() => s.setQuick(quick.filter((x) => x !== q))} aria-label={`Remove ${QUICK_WORD[q]}`} className={cn(chip, "border-orbit-blue")}>
+                          {QUICK_WORD[q]} <span aria-hidden="true">×</span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                  <p role="status" data-peek-count className="font-orbit-serif text-[21px] font-[450] leading-[1.25] tracking-[-0.015em] text-orbit-ink">
+                    {peek.headline}
+                  </p>
+                  {peek.notes.map((n) => (
+                    <p key={n} className="pt-0.5 text-[14px] text-orbit-text">
+                      {n}
+                    </p>
+                  ))}
+                  {peek.rows.length ? (
+                    <ul aria-label="The first of them" className="mt-2 flex flex-col border-t border-orbit-rule">
+                      {peek.rows.map((r) => (
+                        <li key={r.id} data-peek-row={r.id} className="border-b border-orbit-rule py-2">
+                          <p className="text-[15px] font-semibold leading-[1.35] text-orbit-ink">
+                            <PeekTitle row={r} token={token} />
+                          </p>
+                          <p className="text-[13px] text-orbit-muted">{[r.source, r.date].filter(Boolean).join(" · ")}</p>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  {peek.changes?.length ? (
+                    <div data-peek-changes className="flex flex-wrap items-center gap-x-2.5 gap-y-2 pt-3">
+                      <span className={cn(overline, "mr-1 text-orbit-muted max-[900px]:w-full")}>{total ? "One press changes it" : "One press finds more"}</span>
+                      {peek.changes.map((c) => (
+                        <button key={`${c.word}-${c.quick ?? c.query}`} type="button" data-peek-change={c.quick ?? "words"} onClick={() => (c.quick ? s.setQuick([...quick, c.quick]) : retype(c.query))} className={cn(chip, "border-orbit-line text-orbit-text")}>
+                          <span aria-hidden="true" className="text-orbit-blue">
+                            {c.quick ? "+" : "−"}
+                          </span>
+                          {c.word}
+                          <span className="font-orbit-mono text-[11.5px] text-orbit-muted">{c.count.toLocaleString("en-US")}</span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                </>
+              ) : (
+                <p className="min-h-[44px] py-2.5 text-[14px] text-orbit-muted">{peeking ? "Looking…" : "That could not be counted just now. Press Search to run it."}</p>
+              )}
+            </div>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-[14px] text-orbit-muted">
+                <span className={cn(overline, "text-orbit-muted")}>Try</span>
+                {TRY.map((t) => (
+                  <button key={t} type="button" onClick={() => run(t)} className={quiet}>
+                    {t}
+                  </button>
+                ))}
+              </div>
+              {looking ? null : <Saved office={office} alerts={alerts} run={run} />}
+            </>
+          )}
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-orbit-rule pt-2.5">
+            {typing ? (
+              // Keeping a search is the person's own press. Someone looking is not offered it.
+              looking || !s.saved || !fresh ? null : isSaved(peek.query) ? (
+                <p data-peek-saved className="inline-flex min-h-[44px] items-center text-[14px] font-semibold text-orbit-ink">
+                  <span aria-hidden="true" className="mr-2 text-orbit-mint">✓</span>Saved
+                </p>
+              ) : (
+                <button
+                  type="button"
+                  data-fk="save-search-peek"
+                  disabled={pending}
+                  className={cn(quiet, "font-semibold")}
+                  onClick={() => {
+                    const kept = peek.query;
+                    write(() => saveSearchAction({ token, query: kept }), (r) => (s.setSaved([r.search, ...(s.saved ?? []).filter((x) => x.id !== r.search.id)]), { message: `“${kept}” is saved. Only you can see it.` }));
+                  }}
+                >
+                  Save this search
+                </button>
+              )
+            ) : (
+              <button type="button" data-fk="browse" onClick={() => run("", true)} className={cn(quiet, "font-semibold")}>
+                Browse everything open
               </button>
-            ))}
-          </div>
-          {looking ? null : <Saved office={office} alerts={alerts} run={run} />}
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-orbit-rule pt-2.5">
-            <button type="button" data-fk="browse" onClick={() => run("", true)} className={cn(quiet, "font-semibold")}>
-              Browse everything open
-            </button>
-            <button type="button" disabled={s.busy || !s.query.trim()} onClick={() => run(s.query)} className={primary}>
-              {s.busy ? "Searching…" : "Search"}
+            )}
+            <button type="button" data-fk="run-search" disabled={s.busy || !words} onClick={() => run(s.query)} className={cn(primary, "ml-auto")}>
+              {s.busy ? "Searching…" : fresh && total ? `See all ${total.toLocaleString("en-US")}` : "Search"}
             </button>
           </div>
           <p data-search-kept className="pt-2 text-[13px] text-orbit-muted">

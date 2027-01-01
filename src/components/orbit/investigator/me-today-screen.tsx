@@ -6,6 +6,7 @@ import { Choices } from "@/components/orbit/investigator/choices";
 import { useLooking } from "@/components/orbit/investigator/me-key";
 import { LeavePutOff, TakeBack, SaveButton } from "@/components/orbit/investigator/me-plan";
 import { MeSearchBar, MeSearchScope, useMeSearch, type SearchAlerts } from "@/components/orbit/investigator/me-search";
+import type { TeamCalendar } from "@/lib/orbit/dates";
 import type { SavedSearch } from "@/lib/orbit/investigator/saved-searches";
 import { button, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
 import { ME_GROUP_WORD, ME_GROUPS, meLead, type MeGroup } from "@/lib/orbit/investigator/me-words";
@@ -42,7 +43,7 @@ const EMPTY: Record<MeGroup, string> = {
 type Rows = Record<MeGroup, MeRow[]>;
 
 /** `chart` is the person's time and money, which the server may still be finishing when the list is already here. */
-type Props = { /** Which of the three lists is open, and the list itself where it is not the first. */ view?: MeView; children?: ReactNode; token: string; page: MeToday; chart?: ReactNode; /** Every conversation with the office. */ talks?: readonly MeTalkRow[]; /** The conversations could not be read. */ talkUnread?: boolean; /** Their saved searches. Null where saving is not kept. */ searches?: readonly SavedSearch[] | null; alerts?: SearchAlerts };
+type Props = { /** Which of the three lists is open, and the list itself where it is not the first. */ view?: MeView; children?: ReactNode; token: string; page: MeToday; chart?: ReactNode; /** Every conversation with the office. */ talks?: readonly MeTalkRow[]; /** The conversations could not be read. */ talkUnread?: boolean; /** Their saved searches. Null where saving is not kept. */ searches?: readonly SavedSearch[] | null; alerts?: SearchAlerts; /** Which holidays the page counts with: the search field counts days as the list does. */ calendar?: TeamCalendar };
 
 /** The search field and the list that shows its results share what was asked for. */
 export function MeTodayScreen(props: Props) {
@@ -55,7 +56,7 @@ export function MeTodayScreen(props: Props) {
 
 const NO_ALERTS: SearchAlerts = { on: false, reaches: false };
 
-function MeToday_({ token, page, chart = null, talks = [], talkUnread = false, view = "today", children = null, searches = null, alerts = NO_ALERTS }: Props) {
+function MeToday_({ token, page, chart = null, talks = [], talkUnread = false, view = "today", children = null, searches = null, alerts = NO_ALERTS, calendar = "ucsf" }: Props) {
   const looking = useLooking();
   /** A search's results are on screen: the lists' line, with the field on it, comes straight after the heading. */
   const { showing } = useMeSearch();
@@ -226,7 +227,7 @@ function MeToday_({ token, page, chart = null, talks = [], talkUnread = false, v
             </Link>
           ))}
         </nav>
-        <MeSearchBar view={view} office={page.office} searches={searches} alerts={alerts} />
+        <MeSearchBar view={view} office={page.office} searches={searches} alerts={alerts} calendar={calendar} />
       </div>
 
       {view !== "today" ? (

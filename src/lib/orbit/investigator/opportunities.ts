@@ -15,13 +15,15 @@
  */
 import { shortDate, type HolidayCalendar } from "@/lib/orbit/dates";
 import { buildInvestigatorPage, type Card, type CardFacts, type InvestigatorFacts } from "@/lib/orbit/investigator/model";
-import { narrowAndOrder, type OppFacts, type Order, type Quick } from "@/lib/orbit/investigator/opp-order";
+import { narrowAndOrder, QUICK, QUICK_WORD, type OppFacts, type Order, type Quick } from "@/lib/orbit/investigator/opp-order";
 import { runOpenSearch, type SearchInput, type SearchResult, type SearchRow } from "@/lib/orbit/investigator/search";
 import { buildMeToday } from "@/lib/orbit/investigator/today";
 import { noticeStanding, type CatalogNotice } from "@/lib/orbit/opportunities/catalog";
 import { money } from "@/lib/orbit/opportunities/model";
 import { timingOf } from "@/lib/orbit/opportunity/model";
 import { RUNUP_DAYS } from "@/lib/orbit/runup";
+import type { SearchFilter } from "@/lib/orbit/search/parse";
+import { withoutFilter } from "@/lib/orbit/search/query";
 
 export type OppRow = {
   id: string;
@@ -63,7 +65,28 @@ export type OppSearch = Pick<SearchResult, "query" | "headline" | "notes" | "mor
   /** What was read as a filter. Taking one away takes its words out of the search. */
   filters: Array<{ label: string; raw: string }>;
   rows: OppRow[];
+  /** Asked for as the words are typed (`peek`): what one press would change, and how many would answer then. */
+  changes?: OppChange[];
 };
+
+/**
+ * One press that changes a search, with the number it would find. Either a
+ * part that was understood is taken away (`query` is the words left), or one
+ * of the list's own filters is put on (`quick`, over the same words).
+ */
+export type OppChange = { word: string; count: number; query: string; quick?: Quick };
+
+/** As the words are typed, the first few are shown, and no more changes than fit a line or two. */
+export const PEEK_SHOWN = 3;
+const CHANGES_MAX = 6;
+
+/** Pure. What taking one understood part away is called: "Any date" where it was the only date asked for. */
+function withoutWord(f: SearchFilter, all: readonly SearchFilter[]): string {
+  const family = (x: SearchFilter) => (x.kind === "institute" || x.kind === "foundations" ? "sponsor" : x.kind);
+  const alone = all.filter((x) => family(x) === family(f)).length === 1;
+  const any: Partial<Record<string, string>> = { due: "Any date", amount: "Any amount", mechanism: "Any kind of award", sponsor: "Any sponsor" };
+  return (alone && any[family(f)]) || `Without “${f.label}”`;
+}
 
 type Seen = { today: string; calendar: HolidayCalendar };
 
@@ -130,30 +153,54 @@ export function buildMeOpportunities(facts: InvestigatorFacts, calendar: Holiday
 }
 
 /** Pure. A search, narrowed and ordered over everything that matched and not only over the rows shown. */
-export function searchMyOpportunities(query: string, input: Omit<SearchInput, "cards" | "office" | "today"> & { facts: InvestigatorFacts; calendar: HolidayCalendar; quick: readonly Quick[]; order: Order; /** What they saved. Absent where saving is not kept. */ saved?: ReadonlySet<string>; /** With no words: everything open or forecast. */ browse?: boolean }): OppSearch {
+export function searchMyOpportunities(query: string, input: Omit<SearchInput, "cards" | "office" | "today"> & { facts: InvestigatorFacts; calendar: HolidayCalendar; quick: readonly Quick[]; order: Order; /** What they saved. Absent where saving is not kept. */ saved?: ReadonlySet<string>; /** With no words: everything open or forecast. */ browse?: boolean; /** Asked as the words are typed: the first few rows, and what one press would change. */ peek?: boolean }): OppSearch {
   const { facts, index, limited } = input;
   const seen: Seen = { today: facts.today, calendar: input.calendar };
   const byId = new Map(facts.cards.map((c) => [c.opportunityId, c]));
   const cards = new Map(buildInvestigatorPage(facts).cards.map((c) => [c.id, c]));
   const isLimited = (id: string) => limited.has(id) || Boolean(byId.get(id)?.limited);
-  const narrow = (notices: CatalogNotice[]) => narrowAndOrder(notices, (n) => factsOf(n, isLimited(n.id), timeOf(n, byId.get(n.id)?.limited?.internalDue ?? null, seen)), input.quick, input.order);
+  const narrowBy = (quick: readonly Quick[]) => (notices: CatalogNotice[]) => narrowAndOrder(notices, (n) => factsOf(n, isLimited(n.id), timeOf(n, byId.get(n.id)?.limited?.internalDue ?? null, seen)), quick, input.order);
+  const ask = (words: string, quick: readonly Quick[]) => runOpenSearch(words, { index, limited, today: facts.today, cards: facts.cards, office: facts.office }, narrowBy(quick), { browse: input.browse });
+  const totalOf = (r: SearchResult) => r.rows.length + r.more;
 
-  const { result, filters } = runOpenSearch(query, { index, limited, today: facts.today, cards: facts.cards, office: facts.office }, narrow, { browse: input.browse });
-  const rows = result.rows.map((r): OppRow => {
+  const { result, filters } = ask(query, input.quick);
+  const total = totalOf(result);
+  const shown = input.peek ? result.rows.slice(0, PEEK_SHOWN) : result.rows;
+  const rows = shown.map((r): OppRow => {
     const row = rowOf(index.byId.get(r.id)!.notice, byId.get(r.id) ?? null, cards.get(r.id) ?? null, isLimited(r.id), seen);
     // Without a card to open, the search's sentence stands: how it relates to them, or why it cannot be applied to now.
     const said = row.card ? {} : r.canAsk || r.relation !== "none" ? { why: r.relationLine } : { notNow: r.relationLine };
     return { ...row, marks: r.marks, canAsk: r.canAsk, ...(input.saved ? { saved: input.saved.has(r.id) } : {}), ...said };
   });
+
+  // The same search, asked again with one thing different: the list is in memory, so each is a count and nothing is read.
+  const changes: OppChange[] = [];
+  if (input.peek && result.query) {
+    for (const f of filters) {
+      const left = withoutFilter(result.query, f.raw);
+      // With nothing left there is no search to count: that is "Browse everything open".
+      if (!left || left === result.query) continue;
+      const count = totalOf(ask(left, input.quick).result);
+      // One that would find nothing, or the same, is not worth a press.
+      if (count > 0 && count !== total) changes.push({ word: withoutWord(f, filters), count, query: left });
+    }
+    for (const q of QUICK) {
+      if (input.quick.includes(q)) continue;
+      const count = totalOf(ask(result.query, [...input.quick, q]).result);
+      if (count > 0 && count < total) changes.push({ word: QUICK_WORD[q], count, query: result.query, quick: q });
+    }
+  }
+
   return {
     query: result.query,
     ...(input.browse && !result.query ? { browse: true } : {}),
     headline: result.headline,
     // What was understood is shown as filters that can be taken away, so it is not said twice.
     notes: result.notes.filter((n) => !n.startsWith("Understood: ")),
-    more: result.more,
+    more: total - rows.length,
     keep: result.keep,
     filters: filters.map((f) => ({ label: f.label, raw: f.raw })),
     rows,
+    ...(input.peek ? { changes: changes.slice(0, CHANGES_MAX) } : {}),
   };
 }

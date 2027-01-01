@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { fixtureCatalog } from "@/lib/orbit/fixtures/catalog";
 import { fixtureInvestigatorFacts, fixtureNoticeDetail } from "@/lib/orbit/fixtures/investigator";
-import { buildMeOpportunities, searchMyOpportunities, type OppRow } from "@/lib/orbit/investigator/opportunities";
+import { buildMeOpportunities, PEEK_SHOWN, searchMyOpportunities, type OppRow } from "@/lib/orbit/investigator/opportunities";
 import { buildMeOpportunity } from "@/lib/orbit/investigator/opportunity";
 import { narrowAndOrder, type OppFacts, type Order, type Quick } from "@/lib/orbit/investigator/opp-order";
 import { runOpenSearch, SEARCH_SHOWN, searchOpen } from "@/lib/orbit/investigator/search";
@@ -94,6 +94,61 @@ describe("a search", () => {
   it("offers a card only for something on the person's own page", () => {
     const own = new Set(buildMeOpportunities(facts, "ucsf").rows.map((r) => r.id));
     for (const q of QUERIES) for (const r of search(q).rows) expect(Boolean(r.card), r.title).toBe(own.has(r.id));
+  });
+});
+
+describe("a search as its words are typed", () => {
+  const peek = (query: string, quick: Quick[] = []) => searchMyOpportunities(query, { index, limited, facts, calendar: "ucsf", quick, order: "first", peek: true });
+
+  it("is the same search: the same count and words, with only the first few rows", () => {
+    for (const q of QUERIES) {
+      const [a, b] = [peek(q), search(q)];
+      expect([a.query, a.headline, a.notes, a.filters, a.keep, a.rows.length + a.more], q).toEqual([b.query, b.headline, b.notes, b.filters, b.keep, b.rows.length + b.more]);
+      expect(a.rows, q).toEqual(b.rows.slice(0, PEEK_SHOWN));
+    }
+    // Asked for in full, a search says nothing of changes.
+    expect(search("R01 due before March").changes).toBeUndefined();
+  });
+
+  it("says what one press would change, and each number is what that search finds", () => {
+    const r = peek("R01 due before March");
+    const total = r.rows.length + r.more;
+    expect(r.changes!.map((c) => [c.word, c.query, c.quick ?? null])).toEqual([
+      ["Any date", "R01", null],
+      ["Any kind of award", "due before March", null],
+      ["Time enough to write", "R01 due before March", "time"],
+      ["No trial needed", "R01 due before March", "no_trial"],
+    ]);
+    for (const c of r.changes!) {
+      const then = search(c.query, { quick: c.quick ? [c.quick] : [] });
+      expect(c.count, c.word).toBe(then.rows.length + then.more);
+      expect(c.count, c.word).not.toBe(total);
+      expect(c.count, c.word).toBeGreaterThan(0);
+    }
+    // Taking a part away finds more, and a filter of the list's finds fewer.
+    expect(r.changes!.filter((c) => !c.quick).every((c) => c.count > total)).toBe(true);
+    expect(r.changes!.filter((c) => c.quick).every((c) => c.count < total)).toBe(true);
+  });
+
+  it("counts with the list's filters that are already on, and does not offer those again", () => {
+    const r = peek("R01 due before March", ["time"]);
+    expect(r.rows.length + r.more).toBe(peek("R01 due before March").changes!.find((c) => c.quick === "time")!.count);
+    expect(r.changes!.some((c) => c.quick === "time")).toBe(false);
+    for (const c of r.changes!) {
+      const then = search(c.query, { quick: c.quick ? ["time", c.quick] : ["time"] });
+      expect(c.count, c.word).toBe(then.rows.length + then.more);
+    }
+  });
+
+  it("a search that finds nothing says which part to take away, where that finds something", () => {
+    const r = peek("foundations early career");
+    expect([r.rows.length + r.more, r.headline]).toEqual([0, "Nothing open or forecast matches that."]);
+    expect(r.changes!.map((c) => [c.word, c.query])).toEqual([["Without “Early-career”", "foundations"], ["Any sponsor", "early career"]]);
+    expect(r.changes!.every((c) => c.count > 0)).toBe(true);
+    // Two of one kind: taking one away is named for what it is, and is left out where nothing would be found.
+    expect(peek("R01 R21 diabetes").changes!.filter((c) => !c.quick)).toEqual([]);
+    // Nothing is offered that would leave no words at all: that is looking through everything.
+    expect(peek("NIH").changes!.every((c) => c.quick)).toBe(true);
   });
 });
 
