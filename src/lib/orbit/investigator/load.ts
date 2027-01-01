@@ -31,6 +31,7 @@ import { readOwnAnswers } from "@/lib/orbit/investigator/private";
 import type { SavedNotice } from "@/lib/orbit/investigator/opportunities";
 import type { ResolvedLink } from "@/lib/orbit/links/store";
 import { CATALOG_COLUMNS, CATALOG_SOURCE, toCatalogNotice, type CatalogRow } from "@/lib/orbit/opportunities/catalog";
+import { recordOf } from "@/lib/orbit/investigator/evidence";
 import { citedKind } from "@/lib/orbit/opportunity/model";
 import { citedAwardsAndTrials, citedPmids } from "@/lib/orbit/people/raise-facts";
 import { loadOverlays } from "@/lib/orbit/today-load";
@@ -44,6 +45,21 @@ const READ_AT_ONCE = 100;
 const KIND_WORD = { paper: "Paper", award: "Award", trial: "Trial", record: "Record" } as const;
 
 const one = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? (v[0] ?? null) : (v ?? null));
+
+/**
+ * One cited record as the person's pages write it. The match stores a
+ * record as one line ("2023 | Title. | last | PMID 1"): it is read the way
+ * the evidence screen reads it (`recordOf`), so the list of records and the
+ * evidence name a record alike, by its title with the year and the person's
+ * part under it. A title that is no such line is left as it is.
+ */
+function citedFact(item: { id: string; title: string; meta?: string | null; source?: string | null; href?: string | null }): CitedFact {
+  const kind = citedKind(item);
+  const meta = item.meta?.trim() || null;
+  if (!item.title.includes("|")) return { title: item.title, meta, kindWord: KIND_WORD[kind] };
+  const read = recordOf(item.id, item.title);
+  return { title: read.title, meta: meta ?? read.meta, kindWord: kind === "record" ? read.kindWord : KIND_WORD[kind] };
+}
 
 /** The records' own numbers, read from the titles stored with the match by the rule the office's profile uses. Nothing is matched by title. */
 function numbersOf(items: ReadonlyArray<{ id: string; title: string }>): CitedNumbers {
@@ -127,7 +143,7 @@ export async function loadInvestigatorFacts(admin: SupabaseClient, link: Pick<Re
     for (const row of surface?.recommended ?? []) {
       // Only the titles and numbers of the person's own cited records are taken from the row.
       numbers.set(row.opportunityId, numbersOf(row.disclosure.items));
-      cited.set(row.opportunityId, row.disclosure.items.map((item) => ({ title: item.title, meta: item.meta?.trim() || null, kindWord: KIND_WORD[citedKind(item)] })));
+      cited.set(row.opportunityId, row.disclosure.items.map(citedFact));
       if (invitations.has(row.opportunityId)) continue;
       const decision = decisions.byKey.get(matchKey(row.opportunityId, investigatorId));
       if (decision && decision.status !== "confirmed") continue;

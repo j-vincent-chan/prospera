@@ -9,7 +9,7 @@ import { cloneElement, act, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
-const server = vi.hoisted(() => ({ searches: [] as Array<Record<string, unknown>>, sent: [] as unknown[], interested: [] as unknown[], hold: null as null | Promise<void>, pushed: [] as string[], kept: [] as unknown[], dropped: [] as unknown[], alerts: [] as unknown[] }));
+const server = vi.hoisted(() => ({ searches: [] as Array<Record<string, unknown>>, searchesAs: [] as Array<Record<string, unknown>>, sent: [] as unknown[], interested: [] as unknown[], hold: null as null | Promise<void>, pushed: [] as string[], kept: [] as unknown[], dropped: [] as unknown[], alerts: [] as unknown[] }));
 // The map of My research is read on the server, by code a browser test cannot load.
 vi.mock("@/lib/orbit/connections/load", () => ({ loadOwnConnections: async () => null }));
 vi.mock("@/lib/orbit/coauthors/load", () => ({ loadOwnCoAuthors: async () => null }));
@@ -37,7 +37,11 @@ vi.mock("@/app/actions/orbit-investigator-actions", async () => {
     setSearchAlertAction: async (input: unknown) => (server.alerts.push(input), { ok: true }),
   };
 });
-vi.mock("@/app/actions/orbit-search-as-actions", () => ({ searchAsAction: async () => ({ ok: false, error: "not here" }) }));
+vi.mock("@/app/actions/orbit-search-as-actions", async () => {
+  const { fixtureListSearch } = await import("@/lib/orbit/fixtures/investigator");
+  // The search someone looking at a person's pages runs: a read, with nothing of the person's own kept.
+  return { searchAsAction: async (input: { person: string; query: string; quick: []; order: "first"; calendar: "ucsf" }) => (server.searchesAs.push(input), { ok: true, result: fixtureListSearch(input.query, input) }) };
+});
 vi.mock("@/app/actions/auth", () => ({ signOut: async () => {} }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: () => {}, push: (to: string) => void server.pushed.push(to) }),
@@ -52,7 +56,7 @@ vi.mock("next/navigation", () => ({
 
 import OwnPages from "@/app/(orbit-me)/orbit/me/[[...page]]/page";
 import { MeShell } from "@/components/orbit/investigator/me-shell";
-import { interestPath } from "@/lib/orbit/links/paths";
+import { interestPath, viewAsToken } from "@/lib/orbit/links/paths";
 
 const open = (page: string[], searchParams: Record<string, string> = {}) => OwnPages({ params: { page }, searchParams });
 beforeEach(() => {
@@ -67,10 +71,16 @@ const listed = async (view: string, searchParams: Record<string, string> = {}) =
 let go: (view: string) => Promise<void> = async () => {};
 
 /** The list named, or the second of the three with more in its address. */
-async function mount(at: string | Record<string, string> = "all", more: Record<string, string> = {}) {
+/** The same page as someone looking at the person's pages is handed it: their key in place of the person's own, and no saved searches. */
+const lookedAt = (page: ReactElement, as: string): ReactElement => {
+  const own = page as ReactElement<{ token: string; children: ReactElement<{ token: string }> }>;
+  return cloneElement(own, { token: as, searches: null, children: cloneElement(own.props.children, { token: as }) } as never);
+};
+
+async function mount(at: string | Record<string, string> = "all", more: Record<string, string> = {}, as: string | null = null) {
   const view = typeof at === "string" ? at : "all";
   const searchParams = typeof at === "string" ? more : at;
-  const child = await listed(view, searchParams);
+  const child = as ? lookedAt(await listed(view, searchParams), as) : await listed(view, searchParams);
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const host = document.createElement("div");
   document.body.appendChild(host);
@@ -79,13 +89,13 @@ async function mount(at: string | Record<string, string> = "all", more: Record<s
     await act(async () => root.unmount());
     host.remove();
     vi.unstubAllGlobals();
-    server.searches.length = server.sent.length = server.interested.length = server.pushed.length = server.kept.length = server.dropped.length = server.alerts.length = 0;
+    server.searches.length = server.searchesAs.length = server.sent.length = server.interested.length = server.pushed.length = server.kept.length = server.dropped.length = server.alerts.length = 0;
     server.hold = null;
   });
   const draw = (page: ReactElement) =>
     act(async () =>
       root.render(
-        <MeShell fontVariables="font-a" fixtures={false} record={false}>
+        <MeShell fontVariables="font-a" fixtures={false} record={false} {...(as ? { token: as } : {})}>
           {page}
         </MeShell>,
       ),
@@ -179,10 +189,12 @@ describe("searching", () => {
     const host = await mount();
     let release = () => {};
     server.hold = new Promise((done) => (release = done));
-    // Two of the suggestions, one after the other, with the first held back.
-    const [first, second] = [button(host, "R01 due before March")!, button(host, "foundations")!];
-    await press(first);
-    await press(second);
+    // Two of the suggestions in the field's panel, one after the other, with the first held back.
+    const field = host.querySelector<HTMLInputElement>('input[type="search"]')!;
+    await act(async () => field.focus());
+    await press(button(host, "R01 due before March"));
+    await act(async () => field.click());
+    await press(button(host, "foundations"));
     const shown = ids(host);
     await act(async () => release());
     expect(ids(host)).toEqual(shown);
@@ -200,28 +212,109 @@ describe("searching", () => {
     expect(server.interested).toEqual([{ token: "me", opportunityId: row.getAttribute("data-row") }]);
     expect(row.textContent).toContain("was told");
   });
+
+  it("someone looking at their pages can search, and is not offered “I'm interested”", async () => {
+    // Saying so is the person's alone. The button was drawn here once, and pressing it was refused as a link "not valid any more".
+    const AS = viewAsToken("00000000-0000-4000-8000-000000000001");
+    const host = await mount("all", {}, AS);
+    const mine = new Set(ids(host));
+    await search(host, "rural");
+    expect(server.searchesAs).toEqual([expect.objectContaining({ person: "00000000-0000-4000-8000-000000000001", query: "rural" })]);
+    expect(server.searches).toEqual([]);
+    const rows = Array.from(host.querySelectorAll("[data-row]")).filter((r) => !mine.has(r.getAttribute("data-row")!) && !r.textContent!.includes("not open yet") && !r.textContent!.includes("The sponsor lists"));
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      await press(button(row, /^Open /));
+      expect(button(row, /^I’m interested/), row.textContent!.slice(0, 60)).toBeUndefined();
+      expect(button(row, /Bookmark/), row.textContent!.slice(0, 60)).toBeUndefined();
+    }
+    expect(host.querySelector('[data-interest-note="theirs"]')!.textContent).toBe("Only they can say they are interested. On their own page a button here tells Fixtures team.");
+    expect(host.querySelector('[data-interest-note="own"]')).toBeNull();
+    expect(server.interested).toEqual([]);
+  });
 });
 
-describe("the search bar", () => {
+describe("the search field", () => {
+  const field = (host: Element) => host.querySelector<HTMLInputElement>('[data-search-bar] input[type="search"]')!;
   const typed = async (host: Element, words: string) => {
-    const field = host.querySelector<HTMLInputElement>('[data-search-bar] input[type="search"]')!;
     await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, words);
-      field.dispatchEvent(new Event("input", { bubbles: true }));
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field(host), words);
+      field(host).dispatchEvent(new Event("input", { bubbles: true }));
     });
   };
+  /** The field is put to use, as a press or a tab into it does. */
+  const used = async (host: Element) => {
+    await act(async () => field(host).focus());
+    return host.querySelector("[data-search-panel]");
+  };
+  const key = async (on: Element, name: string) => act(async () => void on.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true })));
 
-  it("is at the top of each of the three lists, above them, also for someone who has saved nothing", async () => {
+  it("is one slim field on the line of the three lists, and nothing else until it is used, also for someone who has saved nothing", async () => {
     for (const view of ["today", "all", "pursuing"]) {
       const host = await mount(view, { searches: "0" });
       const bar = host.querySelector("[data-search-bar]")!;
       expect(bar.querySelectorAll('form[role="search"] input[type="search"]'), view).toHaveLength(1);
       expect(host.querySelectorAll('input[type="search"]'), view).toHaveLength(1);
-      // Above the three lists, not inside one of them.
-      expect(bar.compareDocumentPosition(host.querySelector("[data-views]")!) & Node.DOCUMENT_POSITION_FOLLOWING, view).toBeTruthy();
-      expect(bar.querySelector("[data-saved-searches]"), view).toBeNull();
-      expect(bar.querySelector("[data-search-kept]")!.textContent, view).toMatch(/^What you search for is not kept, and .+ does not see it, unless you save a search: a saved search is kept for you alone\.$/);
+      // On the lists' line, after the lists: not a block of its own above them.
+      expect(bar.parentElement, view).toBe(host.querySelector("[data-lists-line]"));
+      expect(bar.previousElementSibling, view).toBe(host.querySelector("[data-views]"));
+      // At rest: no button, no examples, no saved searches, no line about what is kept.
+      expect(bar.querySelectorAll("button"), view).toHaveLength(0);
+      expect(bar.querySelector("[data-search-panel]"), view).toBeNull();
+      expect(bar.textContent, view).toBe("Search everything open or forecast, by topic, sponsor, kind of award, amount or month/");
+      const panel = (await used(host))!;
+      expect(panel.querySelector("[data-saved-searches]"), view).toBeNull();
+      expect(panel.querySelector("[data-search-kept]")!.textContent, view).toMatch(/^What you search for is not kept, and .+ does not see it, unless you save a search: a saved search is kept for you alone\.$/);
+      expect(Array.from(panel.querySelectorAll("button")).map((b) => b.textContent), view).toEqual(["R01 due before March", "over $300k", "early career", "foundations", "Browse everything open", "Search"]);
     }
+  });
+
+  it("the header's Search button puts the cursor in the field, which opens its panel", async () => {
+    // The lists' line is under the chart, so the header keeps its way to the field.
+    const host = await mount("today");
+    await act(async () => Array.from(host.querySelectorAll<HTMLAnchorElement>("header a")).find((a) => a.textContent === "Search\u00a0everything")!.click());
+    expect(document.activeElement).toBe(field(host));
+    expect(host.querySelector("[data-search-panel]")).not.toBeNull();
+  });
+
+  it("the panel closes on Escape, on a press elsewhere, and when a search is run: the words stay", async () => {
+    const host = await mount("all");
+    await typed(host, "kidney");
+    expect(host.querySelector("[data-search-panel]")).not.toBeNull();
+    await key(field(host), "Escape");
+    expect(host.querySelector("[data-search-panel]")).toBeNull();
+    expect(field(host).value).toBe("kidney");
+    // A press inside the panel is still the search. One anywhere else is not.
+    const panel = (await act(async () => field(host).click()), host.querySelector("[data-search-panel]")!);
+    await act(async () => void panel.dispatchEvent(new Event("pointerdown", { bubbles: true })));
+    expect(host.querySelector("[data-search-panel]")).not.toBeNull();
+    await act(async () => void host.querySelector("h1")!.dispatchEvent(new Event("pointerdown", { bubbles: true })));
+    expect(host.querySelector("[data-search-panel]")).toBeNull();
+    await act(async () => field(host).click());
+    await press(button(host, "Search"));
+    expect(host.querySelector("[data-search-panel]")).toBeNull();
+    expect(server.searches.map((s) => s.query)).toEqual(["kidney"]);
+    expect(field(host).value).toBe("kidney");
+  });
+
+  it("“/” puts the cursor in the field, and is left alone where something is being typed", async () => {
+    const host = await mount("all");
+    await act(async () => (document.activeElement as HTMLElement | null)?.blur());
+    await key(document.body, "/");
+    expect(document.activeElement).toBe(field(host));
+    expect(host.querySelector("[data-search-panel]")).not.toBeNull();
+    // In the field itself it is a character like any other.
+    const slash = new KeyboardEvent("keydown", { key: "/", bubbles: true, cancelable: true });
+    await act(async () => void field(host).dispatchEvent(slash));
+    expect(slash.defaultPrevented).toBe(false);
+  });
+
+  it("a list with nothing matched to them still leads to everything open, in one press", async () => {
+    const host = await mount({ matches: "0" });
+    expect(ids(host)).toEqual([]);
+    await press(host.querySelector('[data-fk="browse-all"]'));
+    expect(server.searches).toEqual([{ token: "me", query: "", quick: [], order: "first", calendar: "ucsf", browse: true }]);
+    expect(ids(host).length).toBeGreaterThan(5);
   });
 
   it("from another list it moves to All opportunities, whose address holds nothing typed, and the search is run there", async () => {
@@ -241,6 +334,7 @@ describe("the search bar", () => {
 
   it("looks through everything open with no words, also where nothing was matched to them", async () => {
     const host = await mount("all");
+    await used(host);
     await press(host.querySelector('[data-fk="browse"]'));
     expect(server.pushed).toEqual([]);
     expect(server.searches).toEqual([{ token: "me", query: "", quick: [], order: "first", calendar: "ucsf", browse: true }]);
@@ -261,6 +355,9 @@ describe("the search bar", () => {
 
   it("a search is kept only when the person presses to save it, and a saved one runs again in one press", async () => {
     const host = await mount("all");
+    // Their saved searches are in the field's panel, not on the page at rest.
+    expect(host.querySelector("[data-saved-search]")).toBeNull();
+    await used(host);
     expect(Array.from(host.querySelectorAll("[data-saved-search]")).map((b) => b.textContent!.replace(/: run this saved search$/, ""))).toEqual(["islet", "R01 due before March"]);
     await typed(host, "kidney");
     await press(button(host, "Search"));
@@ -269,6 +366,7 @@ describe("the search bar", () => {
     expect(server.kept).toEqual([{ token: "me", query: "kidney" }]);
     expect(host.querySelector("[data-search-saved]")!.textContent).toBe("✓Saved");
     expect(host.querySelector('[data-fk="save-search"]')).toBeNull();
+    await act(async () => field(host).click());
     expect(Array.from(host.querySelectorAll("[data-saved-search]"))[0]!.textContent).toContain("kidney");
     // One already saved says so, and is not offered again.
     await press(Array.from(host.querySelectorAll("[data-saved-search]")).find((b) => b.textContent!.startsWith("islet")));
@@ -278,6 +376,7 @@ describe("the search bar", () => {
 
   it("email is a choice for each saved search, a search can be removed, and the page says whether emails are sent", async () => {
     const host = await mount("today");
+    await used(host);
     expect(host.querySelector("#me-saved-manage")).toBeNull();
     await press(button(host, "Manage"));
     const boxes = () => Array.from(host.querySelectorAll<HTMLInputElement>('#me-saved-manage input[type="checkbox"]'));

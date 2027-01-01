@@ -25,8 +25,8 @@ import { cn } from "@/lib/utils/cn";
  *
  * The words of a search go to the server in a request's body, never in the
  * address, and the page keeps them only while it is open, unless the person
- * presses "Save this search". The field itself is the bar at the top of
- * Opportunities (`me-search.tsx`), on all three lists; this list runs what
+ * presses "Save this search". The field itself sits on the line of
+ * Opportunities' three lists (`me-search.tsx`); this list runs what
  * it asks for and shows the answer. Opened from one of the person's own
  * interests (`start`), it begins on that search: the address named the
  * interest by its id, and the words came with the page. Their own matches
@@ -107,7 +107,8 @@ function Opened({ row, office, token, said, saved, onSaved, onAnswered, onSaid }
     </a>
   ) : null;
 
-  const save = saved == null ? null : <SaveButton id={row.id} title={row.title} saved={saved} onDone={onSaved} />;
+  // A bookmark is the person's to make: someone looking at their pages is not handed the button.
+  const save = saved == null || looking ? null : <SaveButton id={row.id} title={row.title} saved={saved} onDone={onSaved} />;
 
   if (!card)
     return (
@@ -118,7 +119,8 @@ function Opened({ row, office, token, said, saved, onSaved, onAnswered, onSaid }
             <Link href={pursuitsPath(token)} prefetch={false} className={quiet}>
               See it under Pursuing
             </Link>
-          ) : row.canAsk ? (
+          ) : row.canAsk && !looking ? (
+            // Saying so is theirs alone: someone looking at their pages is not offered it (and the server would refuse).
             <button type="button" disabled={pending} className={primary} onClick={() => write(() => interestedAction({ token, opportunityId: row.id }), () => (onSaid(), { message: `${office} was told you are interested. Nothing is committed.` }))}>
               I’m interested<span className="sr-only">: {row.title}</span>
             </button>
@@ -126,7 +128,11 @@ function Opened({ row, office, token, said, saved, onSaved, onAnswered, onSaid }
           {save}
           {notice}
         </div>
-        {row.canAsk && !said ? <p className="text-[13.5px] text-orbit-muted">Saying you’re interested tells {office}, and nothing is committed.</p> : null}
+        {row.canAsk && !said ? (
+          <p data-interest-note={looking ? "theirs" : "own"} className="text-[13.5px] text-orbit-muted">
+            {looking ? `Only they can say they are interested. On their own page a button here tells ${office}.` : `Saying you’re interested tells ${office}, and nothing is committed.`}
+          </p>
+        ) : null}
       </div>
     );
 
@@ -417,7 +423,7 @@ export function MeOpportunitiesScreen({ token, page, calendar, start = null, lis
                   Save this search
                 </button>
               )}
-              <p className="mt-1.5 text-[13px] text-orbit-muted">Kept for you alone, at the top of this page. Prospera can email you when a new notice matches.</p>
+              <p className="mt-1.5 text-[13px] text-orbit-muted">Kept for you alone, under the search field. Prospera can email you when a new notice matches.</p>
             </div>
           ) : null}
           {result.keep ? (
@@ -554,6 +560,11 @@ export function MeOpportunitiesScreen({ token, page, calendar, start = null, lis
           {quick.length ? (
             <button type="button" className={cn(button, "mt-4")} onClick={() => change({ quick: [] })}>
               Take the filters away
+            </button>
+          ) : !result && show === "all" ? (
+            // Nothing was matched to them: everything open is still one press away, as it is from the field above.
+            <button type="button" data-fk="browse-all" className={cn(button, "mt-4")} onClick={() => askFor("", true)}>
+              Look through everything open
             </button>
           ) : null}
         </div>

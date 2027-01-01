@@ -337,8 +337,20 @@ export function MeOverviewScreen({ token, page, record, fix, photo, ring, start 
         {drawing ? (
           <div className="mt-4 flex flex-wrap items-start gap-x-11 gap-y-7">
             <div className="min-w-0 flex-[999_1_560px]">
+              {/* The drawing first; what to read it against comes under it (owner's request, 2026-12-31). */}
+              <div>
+                <OverviewTimeline career={career} papers={papers} lit={lit} order={order} picked={chosen.rec} onPick={pickRec} labels={labels} tints={tints} lanes={overview.lanes} checked={page.asOf} unsure={unsure} onUnsure={toQuestion} />
+              </div>
+              {career.notes
+                .filter((n) => !/not loaded yet/.test(n))
+                .map((n) => (
+                  <p key={n} data-career-note className={cn(fine, "mt-2")}>
+                    {n}
+                  </p>
+                ))}
+
               {overview.opps.length ? (
-                <div role="group" aria-label="Show the records behind an open opportunity" className="flex flex-wrap gap-2.5">
+                <div role="group" aria-label="Show the records behind an open opportunity" className="mt-6 flex flex-wrap gap-2.5">
                   <p className="m-0 flex-[0_0_100%] text-[14px] text-orbit-text">Choose an open opportunity to see which of your records Prospera cited for it.</p>
                   {(allOpps ? overview.opps : overview.opps.slice(0, OPPS_FIRST)).map((o) => {
                     const on = o.id === chosen.against;
@@ -357,7 +369,7 @@ export function MeOverviewScreen({ token, page, record, fix, photo, ring, start 
                   ) : null}
                 </div>
               ) : (
-                <p data-no-opps className="m-0 max-w-[760px] text-[14px] text-orbit-text">
+                <p data-no-opps className="mb-0 mt-6 max-w-[760px] text-[14px] text-orbit-text">
                   No open notice draws on your records right now. When one does, it appears here with the records behind it.
                 </p>
               )}
@@ -379,17 +391,6 @@ export function MeOverviewScreen({ token, page, record, fix, photo, ring, start 
                   </button>
                 </div>
               ) : null}
-
-              <div className="mt-[18px]">
-                <OverviewTimeline career={career} papers={papers} lit={lit} order={order} picked={chosen.rec} onPick={pickRec} labels={labels} tints={tints} lanes={overview.lanes} checked={page.asOf} unsure={unsure} onUnsure={toQuestion} />
-              </div>
-              {career.notes
-                .filter((n) => !/not loaded yet/.test(n))
-                .map((n) => (
-                  <p key={n} data-career-note className={cn(fine, "mt-2")}>
-                    {n}
-                  </p>
-                ))}
             </div>
 
             <aside aria-labelledby="me-records" data-records={opp ? "cited" : "current"} className="min-w-0 flex-[1_1_340px] pt-0.5">
