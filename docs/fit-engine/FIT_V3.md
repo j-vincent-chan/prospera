@@ -217,5 +217,22 @@ An investigator's own Opportunities reads it too (`src/lib/orbit/investigator/co
 
 Early looks are collected through browser chats, so nothing is charged. `npm run fit:early-looks -- plan` counts the forecasts listed, the early looks on file by grade, and the stale ones. `accept <folder> [--apply]` checks each reply against what its request asked and saves those that pass. A pair is left out when its notice is no longer a forecast, when the sponsor has revised the summary, when the person has left the directory, or when the sentence names the person. Keep the folder outside the repository.
 
+### Upkeep
+
+Forecasts arrive and are revised every week, so the early looks on file go stale unless they are kept up. `prepare` finds what needs a look and writes the requests. It only reads the database.
+
+- **What it covers.** NIH forecasts expected to open in the last three months or later, which is what the trial covered. `--all-sponsors` takes every sponsor's. NIH's general (parent) announcements are never covered: they are matched to nobody.
+- **What it asks.** A forecast with no early look is asked for everyone the grading's own shortlist picks for it (`retriever` in `candidates.ts`, the same people a grade would be given to). So is a forecast whose summary the sponsor has revised since its looks were made. A forecast whose looks are current is left alone. `--joined` also asks for people who have since joined such a forecast's shortlist.
+- **What it leaves alone.** A person whose record has changed keeps the look they have. A look for a notice that has since opened is kept too, and the notice's page says it was made while the notice was a forecast.
+
+The weekly steps:
+
+1. `npm run fit:early-looks -- prepare` prints the counts and writes nothing. It takes about four minutes, because it loads the same inventory the grading does.
+2. `npm run fit:early-looks -- prepare <folder>` writes `manifest.json` and one file in `prompts/` for each chat. The folder must be outside the repository, and a folder that already holds requests is refused. The request files describe people by their work and never by name, and no database id is in them.
+3. Each file in `prompts/` is pasted into a new private browser chat, all on one model. The reply is saved as `answers/<batch>.json`: `{ "raw": "<the reply>", "label": "Model: <the model>" }`.
+4. `npm run fit:early-looks -- accept <folder>` checks the replies and prints what would be saved. With `--apply` it saves them. When a revised forecast gets its new looks, the looks made from its older summary are removed, so its page stops saying the summary has changed.
+
+On 2027-01-01, with the trial's 1,806 looks on file, `prepare` found nothing to ask for NIH (127 forecasts covered, all current, the same people on every shortlist as in the trial). With `--all-sponsors` it found 181 forecasts with no look: 2,534 pairs in 85 requests.
+
 The instructions use Fit-v3's own definitions of the four grades. They were tried on 2027-01-01 before anything was built: 240 pairs on open NIH notices that already had a Fit-v3 grade, each notice shown as its summary alone. Against the 135 grades Fit-v3 passes for showing, 21 of the 22 Strong pairs were flagged Strong or Moderate, 41 of the 46 flagged pairs were Strong or Moderate, and no early Strong was below Moderate. About one good pair in five was graded a step too low. Eligibility is not read: an early Strong says the science fits, not that the person qualifies.
 

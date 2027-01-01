@@ -114,6 +114,18 @@ export function personText(p: EarlyPerson): string {
 }
 
 /**
+ * Pure. One line of work as a request holds it, from its row in
+ * `theme_writeups`: the questions, then each finding with why it matters, as
+ * one run of text.
+ */
+export function earlyTheme(theme: string, text: unknown): EarlyTheme {
+  const t = (text ?? {}) as { questions?: Array<{ text?: unknown }>; findings?: Array<{ text?: unknown; matters?: unknown }> };
+  const body = [...(t.questions ?? []).map((q) => q?.text), ...(t.findings ?? []).map((f) => [f?.text, f?.matters].filter(Boolean).join(" "))].filter(Boolean).join(" ");
+  const whole = `${theme}. ${body}`.replace(/\s+/g, " ").trim().slice(0, 8000);
+  return { name: theme, text: whole.slice(theme.length + 2).trim() };
+}
+
+/**
  * Pure. Which text a look was made from: 24 hex characters of the text a
  * request held, for the notice (`noticeText`) or for the person
  * (`personText`). A summary the sponsor revises, or a record that gains a
@@ -188,4 +200,104 @@ export type StoredEarlyLook = { investigator_id: string; opportunity_id: string;
 /** Pure. The row kept for one pair. */
 export function earlyLookRow(pair: EarlyPair, answer: EarlyAnswer, model: string, at: string = new Date().toISOString()): StoredEarlyLook {
   return { investigator_id: pair.investigator_id, opportunity_id: pair.opportunity_id, grade: answer.grade, why: answer.why, notice_key: pair.notice_key, person_key: pair.person_key, protocol: earlyLookProtocol, model, at };
+}
+
+/* ------------------------------------------------------------- upkeep */
+
+/** A forecast the upkeep covers: the key of its summary as it reads today, and the people the grading's own shortlist picks for it. */
+export type EarlyForecast = { id: string; key: string; people: readonly string[] };
+export type EarlyOnFile = { investigator_id: string; opportunity_id: string; notice_key: string };
+/** Why a pair is asked: the forecast has no early look, its summary was revised since its looks were made, or the person is new to its shortlist. */
+export type EarlyNeed = "new" | "revised" | "person";
+export type EarlyAsk = { investigator_id: string; opportunity_id: string; need: EarlyNeed };
+
+/**
+ * Pure. Which pairs to ask now. A forecast with no early look is asked for
+ * everyone on its shortlist. So is one whose looks were all made from a
+ * summary the sponsor has since revised. A forecast whose looks are current
+ * is left alone, unless `people` is set: then the people who have joined its
+ * shortlist since, and have no current look, are asked too. Nobody is asked
+ * twice for a look that is current.
+ */
+export function earlyLooksNeeded(forecasts: readonly EarlyForecast[], onFile: readonly EarlyOnFile[], people = false) {
+  const by = new Map<string, EarlyOnFile[]>();
+  for (const r of onFile) by.set(r.opportunity_id, [...(by.get(r.opportunity_id) ?? []), r]);
+  const pairs: EarlyAsk[] = [];
+  const forecastsOf = { new: 0, revised: 0, current: 0 };
+  let joined = 0;
+  for (const f of forecasts) {
+    const looks = by.get(f.id) ?? [];
+    const current = new Set(looks.filter((l) => l.notice_key === f.key).map((l) => l.investigator_id));
+    const state = !looks.length ? "new" : !current.size ? "revised" : "current";
+    forecastsOf[state]++;
+    const missing = f.people.filter((id) => !current.has(id));
+    if (state === "current") {
+      joined += missing.length;
+      if (!people) continue;
+    }
+    for (const id of new Set(missing)) pairs.push({ investigator_id: id, opportunity_id: f.id, need: state === "current" ? "person" : state });
+  }
+  return { pairs, forecasts: forecastsOf, joined };
+}
+
+/**
+ * Pure. The looks to remove once new ones are saved: those on a forecast that
+ * is getting new looks, made from a summary other than the one it has now,
+ * and not themselves being replaced. A forecast that gets no new look keeps
+ * everything it has, however old.
+ */
+export function earlyLooksSuperseded(onFile: readonly EarlyOnFile[], saving: readonly Pick<EarlyOnFile, "investigator_id" | "opportunity_id">[], keyNow: ReadonlyMap<string, string>): EarlyOnFile[] {
+  const renewed = new Set(saving.map((r) => r.opportunity_id)),
+    replaced = new Set(saving.map((r) => r.investigator_id + " " + r.opportunity_id));
+  return onFile.filter((l) => renewed.has(l.opportunity_id) && keyNow.has(l.opportunity_id) && l.notice_key !== keyNow.get(l.opportunity_id) && !replaced.has(l.investigator_id + " " + l.opportunity_id));
+}
+
+/**
+ * Pure. Pairs laid into requests a chat can answer in one reply: no more
+ * than `most` pairs and about `limit` characters of researchers and notices.
+ * A person's pairs stay next to each other, so their description is sent as
+ * few times as can be. The order is fixed by id, so the same pairs always
+ * give the same requests.
+ */
+export function packEarlyRequests<T extends { investigator_id: string; opportunity_id: string }>(pairs: readonly T[], size: { person: (id: string) => number; notice: (id: string) => number }, limit = 56000, most = 30): T[][] {
+  const sorted = [...pairs].sort((a, b) => a.investigator_id.localeCompare(b.investigator_id) || a.opportunity_id.localeCompare(b.opportunity_id));
+  const out: T[][] = [];
+  let cur: T[] = [],
+    chars = 0,
+    seenP = new Set<string>(),
+    seenN = new Set<string>();
+  for (const p of sorted) {
+    let add = (seenP.has(p.investigator_id) ? 0 : size.person(p.investigator_id)) + (seenN.has(p.opportunity_id) ? 0 : size.notice(p.opportunity_id));
+    if (cur.length && (chars + add > limit || cur.length >= most)) {
+      out.push(cur);
+      cur = [];
+      chars = 0;
+      seenP = new Set();
+      seenN = new Set();
+      add = size.person(p.investigator_id) + size.notice(p.opportunity_id);
+    }
+    cur.push(p);
+    chars += add;
+    seenP.add(p.investigator_id);
+    seenN.add(p.opportunity_id);
+  }
+  if (cur.length) out.push(cur);
+  return out;
+}
+
+/**
+ * Pure. One request as a chat reads it: the instructions, each researcher
+ * and each notice once under a short label, then the pairs by label. No id
+ * from the database is in it, and no name: a pair is known by the id the
+ * manifest gives it.
+ */
+export function earlyRequestText(token: string, pairs: readonly Pick<EarlyPair, "id" | "investigator_id" | "opportunity_id">[], text: { person: (id: string) => string; notice: (id: string) => string }): string {
+  const people = Array.from(new Set(pairs.map((p) => p.investigator_id))),
+    notices = Array.from(new Set(pairs.map((p) => p.opportunity_id)));
+  const out = [earlyLookInstructions(token), "", "=== RESEARCHERS ===", ""];
+  people.forEach((id, i) => out.push(`[R${i + 1}]`, text.person(id), ""));
+  out.push("=== NOTICES ===", "");
+  notices.forEach((id, i) => out.push(`[N${i + 1}] ${text.notice(id)}`, ""));
+  out.push("=== PAIRS ===", "", ...pairs.map((p) => `${p.id}: R${people.indexOf(p.investigator_id) + 1} with N${notices.indexOf(p.opportunity_id) + 1}`));
+  return out.join("\n") + "\n";
 }
