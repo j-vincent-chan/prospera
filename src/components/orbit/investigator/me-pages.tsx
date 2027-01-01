@@ -222,7 +222,7 @@ export async function mePage(visit: MeVisit, parts: readonly string[], searchPar
   const searches = looking ? null : opened ? await readOwnSavedSearches(opened.admin, opened.link.investigatorId) : fixtureSavedSearches(searchParams?.searches);
   const alerts = { on: searchAlertsOn(), reaches: !opened ? true : searches?.length ? await alertReaches(opened.admin, opened.link.investigatorId) : false };
   return (
-    <MeTodayScreen token={token} page={today} chart={chart} talkUnread={talk.state === "unread"} talks={meTalkRows(talk, me, facts, titles)} view={view} searches={searches} alerts={alerts}>
+    <MeTodayScreen token={token} page={today} chart={chart} talkUnread={talk.state === "unread"} talks={meTalkRows(talk, me, facts, titles)} view={view} searches={searches} alerts={alerts} calendar={context.calendar}>
       {list}
     </MeTodayScreen>
   );

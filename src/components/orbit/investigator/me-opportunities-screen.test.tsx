@@ -9,7 +9,7 @@ import { cloneElement, act, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
-const server = vi.hoisted(() => ({ searches: [] as Array<Record<string, unknown>>, searchesAs: [] as Array<Record<string, unknown>>, sent: [] as unknown[], interested: [] as unknown[], hold: null as null | Promise<void>, pushed: [] as string[], kept: [] as unknown[], dropped: [] as unknown[], alerts: [] as unknown[] }));
+const server = vi.hoisted(() => ({ searches: [] as Array<Record<string, unknown>>, peeks: [] as Array<Record<string, unknown>>, searchesAs: [] as Array<Record<string, unknown>>, sent: [] as unknown[], interested: [] as unknown[], hold: null as null | Promise<void>, pushed: [] as string[], kept: [] as unknown[], dropped: [] as unknown[], alerts: [] as unknown[] }));
 // The map of My research is read on the server, by code a browser test cannot load.
 vi.mock("@/lib/orbit/connections/load", () => ({ loadOwnConnections: async () => null }));
 vi.mock("@/lib/orbit/coauthors/load", () => ({ loadOwnCoAuthors: async () => null }));
@@ -21,7 +21,9 @@ vi.mock("react", async (original) => ({ ...(await original<typeof import("react"
 vi.mock("@/app/actions/orbit-investigator-actions", async () => {
   const { fixtureListSearch } = await import("@/lib/orbit/fixtures/investigator");
   return {
-    searchListAction: async (input: { query: string; quick: []; order: "first"; calendar: "ucsf" }) => {
+    searchListAction: async (input: { query: string; quick: []; order: "first"; calendar: "ucsf"; peek?: boolean }) => {
+      // What the field asks as the words are typed is kept apart from a search that is run.
+      if (input.peek) return server.peeks.push(input), { ok: true, result: fixtureListSearch(input.query, input) };
       server.searches.push(input);
       const hold = server.hold;
       server.hold = null;
@@ -40,7 +42,7 @@ vi.mock("@/app/actions/orbit-investigator-actions", async () => {
 vi.mock("@/app/actions/orbit-search-as-actions", async () => {
   const { fixtureListSearch } = await import("@/lib/orbit/fixtures/investigator");
   // The search someone looking at a person's pages runs: a read, with nothing of the person's own kept.
-  return { searchAsAction: async (input: { person: string; query: string; quick: []; order: "first"; calendar: "ucsf" }) => (server.searchesAs.push(input), { ok: true, result: fixtureListSearch(input.query, input) }) };
+  return { searchAsAction: async (input: { person: string; query: string; quick: []; order: "first"; calendar: "ucsf"; peek?: boolean }) => ((input.peek ? server.peeks : server.searchesAs).push(input), { ok: true, result: fixtureListSearch(input.query, input) }) };
 });
 vi.mock("@/app/actions/auth", () => ({ signOut: async () => {} }));
 vi.mock("next/navigation", () => ({
@@ -89,7 +91,7 @@ async function mount(at: string | Record<string, string> = "all", more: Record<s
     await act(async () => root.unmount());
     host.remove();
     vi.unstubAllGlobals();
-    server.searches.length = server.searchesAs.length = server.sent.length = server.interested.length = server.pushed.length = server.kept.length = server.dropped.length = server.alerts.length = 0;
+    server.searches.length = server.peeks.length = server.searchesAs.length = server.sent.length = server.interested.length = server.pushed.length = server.kept.length = server.dropped.length = server.alerts.length = 0;
     server.hold = null;
   });
   const draw = (page: ReactElement) =>
@@ -120,7 +122,7 @@ async function search(host: Element, words: string) {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, words);
     field.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  await press(button(host, "Search"));
+  await press(host.querySelector('[data-fk="run-search"]'));
 }
 
 describe("the addresses", () => {
@@ -189,12 +191,15 @@ describe("searching", () => {
     const host = await mount();
     let release = () => {};
     server.hold = new Promise((done) => (release = done));
-    // Two of the suggestions in the field's panel, one after the other, with the first held back.
+    // Two searches, one after the other, with the first held back. The second is sent with Enter: the button waits for the first.
+    await search(host, "R01 due before March");
     const field = host.querySelector<HTMLInputElement>('input[type="search"]')!;
-    await act(async () => field.focus());
-    await press(button(host, "R01 due before March"));
-    await act(async () => field.click());
-    await press(button(host, "foundations"));
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "foundations");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => void field.form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+    await act(async () => {});
     const shown = ids(host);
     await act(async () => release());
     expect(ids(host)).toEqual(shown);
@@ -291,7 +296,7 @@ describe("the search field", () => {
     await act(async () => void host.querySelector("h1")!.dispatchEvent(new Event("pointerdown", { bubbles: true })));
     expect(host.querySelector("[data-search-panel]")).toBeNull();
     await act(async () => field(host).click());
-    await press(button(host, "Search"));
+    await press(host.querySelector('[data-fk="run-search"]'));
     expect(host.querySelector("[data-search-panel]")).toBeNull();
     expect(server.searches.map((s) => s.query)).toEqual(["kidney"]);
     expect(field(host).value).toBe("kidney");
@@ -317,10 +322,98 @@ describe("the search field", () => {
     expect(ids(host).length).toBeGreaterThan(5);
   });
 
+  /** The typing pauses, and the server's answer is drawn. */
+  const paused = () => act(async () => void (await new Promise((done) => setTimeout(done, 320))));
+  const chips = (host: Element, at: string) => Array.from(host.querySelectorAll(`${at} button`)).map((b) => b.textContent!.replace(/\s+/g, " ").trim());
+
+  it("as the words are typed it says what they are understood as, how many answer, the first few, and what one press would change", async () => {
+    const host = await mount("today");
+    // Letter by letter: only the words the typing stopped on are asked about.
+    for (const words of ["R0", "R01 due", "R01 due before March"]) await typed(host, words);
+    const panel = host.querySelector("[data-search-panel]")!;
+    // The examples and saved searches make way, and nothing is said before the server answers.
+    expect([panel.querySelector("[data-saved-searches]"), panel.querySelector('[data-fk="browse"]')]).toEqual([null, null]);
+    expect(panel.querySelector("[data-search-peek]")!.textContent).toBe("Looking…");
+    await paused();
+    expect(server.peeks).toEqual([{ token: "me", query: "R01 due before March", quick: [], order: "first", calendar: "ucsf", peek: true }]);
+    // A search was not run: the page is still the list it was, and its address has not changed.
+    expect([server.searches, server.pushed]).toEqual([[], []]);
+    expect(Array.from(panel.querySelectorAll('[aria-label^="Remove "]')).map((b) => b.getAttribute("aria-label"))).toEqual(["Remove Due before March", "Remove R01"]);
+    const count = panel.querySelector("[data-peek-count]")!.textContent!;
+    expect(count).toMatch(/^(\d+) opportunities, /);
+    const total = count.match(/^\d+/)![0];
+    expect(panel.querySelectorAll("[data-peek-row]")).toHaveLength(3);
+    expect(chips(panel, "[data-peek-changes]").map((c) => c.replace(/[\d,]+$/, ""))).toEqual(["−Any date", "−Any kind of award", "+Time enough to write", "+No trial needed"]);
+    expect(panel.querySelector('[data-fk="run-search"]')!.textContent).toBe(`See all ${total}`);
+    expect(panel.querySelector("[data-search-kept]")).not.toBeNull();
+    expect(host.innerHTML).not.toMatch(/href="[^"]*(R01|March)/);
+  });
+
+  it("one press changes the words or puts a filter on, the count follows, and See all shows that search with the filter on", async () => {
+    const host = await mount("all");
+    await typed(host, "R01 due before March");
+    await paused();
+    const panel = host.querySelector("[data-search-panel]")!;
+    const number = (chip: Element | undefined) => chip!.textContent!.match(/([\d,]+)$/)![1]!;
+    const change = (word: string) => Array.from(panel.querySelectorAll("[data-peek-changes] button")).find((b) => b.textContent!.includes(word));
+    const shown = () => panel.querySelector("[data-peek-count]")!.textContent!.match(/^[\d,]+/)![0];
+    // Taking the date away: the field holds what is left, and the number is the one the chip promised.
+    const anyDate = number(change("Any date"));
+    await press(change("Any date"));
+    expect(field(host).value).toBe("R01");
+    expect(document.activeElement).toBe(field(host));
+    await paused();
+    expect(shown()).toBe(anyDate);
+    // One of the list's own filters: on in one press, and shown with what was understood, where it can be taken off again.
+    const enough = number(change("Time enough to write"));
+    await press(change("Time enough to write"));
+    await paused();
+    expect(server.peeks.at(-1)).toMatchObject({ query: "R01", quick: ["time"] });
+    expect(shown()).toBe(enough);
+    expect(change("Time enough to write")).toBeUndefined();
+    expect(panel.querySelector('[aria-label="Remove Time enough to write"]')).not.toBeNull();
+    // Taking an understood part away by its own chip.
+    await press(panel.querySelector('[aria-label="Remove R01"]'));
+    expect(field(host).value).toBe("");
+    await typed(host, "R01");
+    await paused();
+    await press(host.querySelector('[data-fk="run-search"]'));
+    expect(server.searches).toEqual([{ token: "me", query: "R01", quick: ["time"], order: "first", calendar: "ucsf" }]);
+    expect(host.querySelector('h2[role="status"]')!.textContent).toMatch(new RegExp(`^${enough} opportunit`));
+    expect(button(host, "Time enough to write")!.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("a search can be saved from the panel, and one that finds nothing says which part to take away", async () => {
+    const host = await mount("all");
+    await typed(host, "kidney");
+    await paused();
+    await press(host.querySelector('[data-fk="save-search-peek"]'));
+    expect(server.kept).toEqual([{ token: "me", query: "kidney" }]);
+    expect([host.querySelector('[data-fk="save-search-peek"]'), host.querySelector("[data-peek-saved]")!.textContent]).toEqual([null, "✓Saved"]);
+    await typed(host, "foundations early career");
+    await paused();
+    const panel = host.querySelector("[data-search-panel]")!;
+    expect(panel.querySelector("[data-peek-count]")!.textContent).toBe("Nothing open or forecast matches that.");
+    expect(panel.querySelectorAll("[data-peek-row]")).toHaveLength(0);
+    expect(panel.querySelector("[data-peek-changes]")!.textContent).toMatch(/^One press finds more−Without “Early-career”\d+−Any sponsor\d+$/);
+    expect(panel.querySelector('[data-fk="run-search"]')!.textContent).toBe("Search");
+  });
+
+  it("someone looking at their pages is answered as they type too, as themselves, and is not offered to save", async () => {
+    const as = viewAsToken("00000000-0000-4000-8000-000000000001");
+    const host = await mount("all", {}, as);
+    await typed(host, "rural");
+    await paused();
+    expect([server.peeks.length, server.peeks[0]]).toEqual([1, expect.objectContaining({ person: "00000000-0000-4000-8000-000000000001", query: "rural", peek: true })]);
+    expect(host.querySelector("[data-peek-count]")!.textContent).toMatch(/opportunit/);
+    expect(host.querySelector('[data-fk="save-search-peek"]')).toBeNull();
+    expect(host.querySelector("[data-search-kept]")!.textContent).toBe("A search you run here is not kept, and it is not shown to them.");
+  });
+
   it("from another list it moves to All opportunities, whose address holds nothing typed, and the search is run there", async () => {
     const host = await mount("today");
     await typed(host, "diabetes");
-    await press(button(host, "Search"));
+    await press(host.querySelector('[data-fk="run-search"]'));
     expect(server.pushed).toEqual(["/orbit/me/opportunities?view=all"]);
     // Nothing is asked of the server until the list that shows results is there.
     expect(server.searches).toEqual([]);
@@ -360,13 +453,14 @@ describe("the search field", () => {
     await used(host);
     expect(Array.from(host.querySelectorAll("[data-saved-search]")).map((b) => b.textContent!.replace(/: run this saved search$/, ""))).toEqual(["islet", "R01 due before March"]);
     await typed(host, "kidney");
-    await press(button(host, "Search"));
+    await press(host.querySelector('[data-fk="run-search"]'));
     expect(server.kept).toEqual([]);
     await press(host.querySelector('[data-fk="save-search"]'));
     expect(server.kept).toEqual([{ token: "me", query: "kidney" }]);
     expect(host.querySelector("[data-search-saved]")!.textContent).toBe("✓Saved");
     expect(host.querySelector('[data-fk="save-search"]')).toBeNull();
-    await act(async () => field(host).click());
+    // With the field empty again, the panel lists what is saved, the newest first.
+    await typed(host, "");
     expect(Array.from(host.querySelectorAll("[data-saved-search]"))[0]!.textContent).toContain("kidney");
     // One already saved says so, and is not offered again.
     await press(Array.from(host.querySelectorAll("[data-saved-search]")).find((b) => b.textContent!.startsWith("islet")));

@@ -27,21 +27,21 @@ import { loadOpenCatalog } from "@/lib/orbit/investigator/research";
 import { loadFactsAs, openViewAs, viewableName } from "@/lib/orbit/investigator/view-as";
 import { QUERY_MAX } from "@/lib/orbit/search/query";
 
-const input = z.object({ person: z.string().uuid(), query: z.string().max(QUERY_MAX), quick: z.array(z.enum(QUICK)).max(QUICK.length), order: z.enum(ORDERS), calendar: z.enum(["ucsf", "us_federal", "none"]), /** With no words: everything open or forecast. */ browse: z.boolean().optional() });
+const input = z.object({ person: z.string().uuid(), query: z.string().max(QUERY_MAX), quick: z.array(z.enum(QUICK)).max(QUICK.length), order: z.enum(ORDERS), calendar: z.enum(["ucsf", "us_federal", "none"]), /** With no words: everything open or forecast. */ browse: z.boolean().optional(), /** Asked as the words are typed: the first few, and what one press would change. */ peek: z.boolean().optional() });
 
 export async function searchAsAction(raw: z.input<typeof input>): Promise<{ ok: true; result: OppSearch } | { ok: false; error: string }> {
   const parsed = input.safeParse(raw);
   if (!parsed.success) return { ok: false, error: "That search could not be read. Try fewer words." };
-  const { person, query, quick, order, calendar, browse } = parsed.data;
+  const { person, query, quick, order, calendar, browse, peek } = parsed.data;
   const context = await getOrbitContext().catch(() => null);
   if (!context) return { ok: false, error: "These pages could not be opened. Please reload and try again." };
-  if (context.fixtures || orbitFixtures()) return { ok: true, result: fixtureListSearch(query, { quick, order, calendar, browse }) };
+  if (context.fixtures || orbitFixtures()) return { ok: true, result: fixtureListSearch(query, { quick, order, calendar, browse, peek }) };
   const admin = await openViewAs(context).catch(() => null);
   if (!admin || !(await viewableName(admin, person))) return { ok: false, error: "These pages could not be opened. Please reload and try again." };
   const today = isoToday();
   const [facts, catalog] = await Promise.all([loadFactsAs(admin, { investigatorId: person, teamId: context.team.id }, today), loadOpenCatalog(admin, today)]);
   if (!facts || !catalog.index) return { ok: false, error: "The list of opportunities could not be read just now. Please try again." };
-  const result = searchMyOpportunities(query, { index: catalog.index, limited: catalog.limited, facts, calendar: calendarOf(calendar, NO_PLAN), quick, order, browse });
+  const result = searchMyOpportunities(query, { index: catalog.index, limited: catalog.limited, facts, calendar: calendarOf(calendar, NO_PLAN), quick, order, browse, peek });
   await addNoticeUrls(admin, result.rows);
   return { ok: true, result };
 }
