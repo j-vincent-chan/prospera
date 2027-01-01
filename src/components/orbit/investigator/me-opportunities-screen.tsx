@@ -2,12 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { addDirectionAction, interestedAction, saveSearchAction, searchListAction } from "@/app/actions/orbit-investigator-actions";
-import { searchAsAction } from "@/app/actions/orbit-search-as-actions";
+import { addDirectionAction, interestedAction, saveSearchAction } from "@/app/actions/orbit-investigator-actions";
 import { useLooking, useMeKey } from "@/components/orbit/investigator/me-key";
 import { Choices } from "@/components/orbit/investigator/choices";
 import { SaveButton, TakeBack } from "@/components/orbit/investigator/me-plan";
-import { useMeSearch } from "@/components/orbit/investigator/me-search";
+import { askSearch, useMeSearch } from "@/components/orbit/investigator/me-search";
 import { OrbitPanel } from "@/components/orbit/orbit-panel";
 import { button, overline, primary, quiet } from "@/components/orbit/opportunity/styles";
 import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
@@ -15,7 +14,7 @@ import type { TeamCalendar } from "@/lib/orbit/dates";
 import { GENERAL_NOTE, GENERAL_OPENED } from "@/lib/orbit/investigator/general";
 import type { MeOpportunities, OppRow, OppSearch } from "@/lib/orbit/investigator/opportunities";
 import { narrowAndOrder, ORDER_WORD, ORDERS, QUICK, QUICK_WORD, type Order, type Quick } from "@/lib/orbit/investigator/opp-order";
-import { opportunityFromList, pursuitsPath, viewAsId } from "@/lib/orbit/links/paths";
+import { opportunityFromList, pursuitsPath } from "@/lib/orbit/links/paths";
 import { withoutFilter } from "@/lib/orbit/search/query";
 import { cn } from "@/lib/utils/cn";
 
@@ -265,14 +264,14 @@ export function MeOpportunitiesScreen({ token, page, calendar, start = null, lis
   const { pending, write } = useOrbitWrite();
   const looking = useLooking();
   const held = useMeSearch();
-  const { ask, submit: askFor, clear: forget, setBusy, setShowing, saved: savedSearches, setSaved: setSavedSearches } = held;
+  // The filters that are on are shared with the field, which counts with them as the words are typed.
+  const { ask, submit: askFor, clear: forget, setBusy, setShowing, saved: savedSearches, setSaved: setSavedSearches, quick, setQuick } = held;
   const [result, setResult] = useState<OppSearch | null>(null);
   const [searching, setSearching] = useState(Boolean(start));
   const [problem, setProblem] = useState<string | null>(null);
   const [show, setShow] = useState<Show>(list === "general" && page.general?.length ? "general" : "all");
   /** Saved, or not any more, since the page was read. A search's rows are not read again after a press. */
   const [savedHere, setSavedHere] = useState<ReadonlyMap<string, boolean>>(() => new Map());
-  const [quick, setQuick] = useState<readonly Quick[]>([]);
   const [order, setOrder] = useState<Order>("first");
   const [opened, setOpened] = useState<string | null>(null);
   const [said, setSaid] = useState<ReadonlySet<string>>(() => new Set());
@@ -301,8 +300,7 @@ export function MeOpportunitiesScreen({ token, page, calendar, start = null, lis
     try {
       const what = { query: words, quick: [...how.quick], order: how.order, calendar, ...(how.browse ? { browse: true } : {}) };
       // Someone looking at these pages asks as themselves, and is checked as the page checked them.
-      const person = viewAsId(token);
-      const r = await (person ? searchAsAction({ person, ...what }) : searchListAction({ token, ...what }));
+      const r = await askSearch(token, what);
       // Another search has started since: its answer is the one to show.
       if (mine !== latest.current) return null;
       if (r.ok) setResult(r.result);
