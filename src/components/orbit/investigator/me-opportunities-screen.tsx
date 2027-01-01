@@ -13,7 +13,7 @@ import { button, overline, primary, quiet } from "@/components/orbit/opportunity
 import { useOrbitWrite } from "@/components/orbit/opportunity/use-orbit-write";
 import type { TeamCalendar } from "@/lib/orbit/dates";
 import { GENERAL_NOTE, GENERAL_OPENED } from "@/lib/orbit/investigator/general";
-import type { MeOpportunities, NarrowGroup, OppRow, OppSearch } from "@/lib/orbit/investigator/opportunities";
+import type { MeOpportunities, NarrowGroup, OppNone, OppRow, OppSearch } from "@/lib/orbit/investigator/opportunities";
 import { narrowAndOrder, ORDER_WORD, ORDERS, QUICK, QUICK_WORD, type Order, type Quick } from "@/lib/orbit/investigator/opp-order";
 import { opportunityFromList, pursuitsPath } from "@/lib/orbit/links/paths";
 import { withoutFilter } from "@/lib/orbit/search/query";
@@ -209,6 +209,52 @@ function Opened({ row, office, token, said, saved, onSaved, onAnswered, onSaid }
           />
         )}
       </section>
+    </div>
+  );
+}
+
+/**
+ * A search that found nothing (search redesign, step 5). It says what
+ * taking each part away would find, each a press, and the closest notices
+ * follow it in the list below. With one part there is nothing to take
+ * away: everything open is offered instead.
+ */
+function Nothing({ none, busy, onDrop, browse }: { none: OppNone; busy: boolean; onDrop: (drop: OppNone["drops"][number]) => void; browse: () => void }) {
+  const helps = none.drops.filter((d) => d.count > 0);
+  const gone = none.gone.length ? `No open or forecast notice has ${none.gone.length > 1 ? `${none.gone.slice(0, -1).join(", ")} or ${none.gone[none.gone.length - 1]}` : none.gone[0]} at all.` : null;
+  return (
+    <div data-none className="mt-5 border-t border-orbit-rule pt-5">
+      {/* Which part is the trouble comes first, where one is: nothing else taken away can help. One part alone is what the headline said. */}
+      {gone && none.parts > 1 ? (
+        <p data-none-gone className="mb-1.5 max-w-[760px] text-orbit-ink">
+          {gone}
+        </p>
+      ) : null}
+      <p className="max-w-[760px] text-orbit-text">
+        {none.parts < 2 ? "Try another word, or look through everything open." : helps.length ? (none.near.length ? "Take one part away, or look at the closest ones below." : "Take one part away.") : "Taking any one part away still finds nothing. Start again with fewer parts."}
+      </p>
+      {helps.length ? (
+        <>
+          <p className={cn(overline, "pb-1 pt-6 text-orbit-ink")}>Take one part away</p>
+          <ul aria-label="Take one part away" className="max-w-[640px]">
+            {helps.map((d) => (
+              <li key={d.word} className="border-b border-orbit-rule">
+                <button type="button" data-drop disabled={busy} onClick={() => onDrop(d)} className="flex min-h-[50px] w-full items-center justify-between gap-4 text-left text-[15.5px] text-orbit-ink hover:text-orbit-blue disabled:opacity-60">
+                  <span className="min-w-0 font-semibold">{d.word}</span>
+                  <span className="whitespace-nowrap text-[14px] text-orbit-text">
+                    {d.count.toLocaleString("en-US")} {d.count === 1 ? "opportunity" : "opportunities"}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <button type="button" data-fk="browse-all" disabled={busy} className={cn(button, "mt-4")} onClick={browse}>
+          Look through everything open
+        </button>
+      )}
+      {none.near.length ? <p className={cn(overline, "pb-3 pt-8 text-orbit-ink")}>{none.near.length === 1 ? "The closest, and what it misses" : `The closest ${none.near.length === 2 ? "two" : "three"}, and what each one misses`}</p> : null}
     </div>
   );
 }
@@ -414,7 +460,9 @@ export function MeOpportunitiesScreen({ token, page, calendar, start = null, lis
   /** The list's own controls are for a list: with none, and the ways in on the page, they are left out. */
   const waysOn = unmatched && !waysFailed;
 
-  const rows = result ? result.rows : matches;
+  /** A search that found nothing: what to take away stands where the list would, over the closest notices. */
+  const none = result?.none ?? null;
+  const rows = result ? (none ? none.near : result.rows) : matches;
   const total = result ? result.rows.length + result.more : matches.length;
   const isPicked = (id: string) => picked.some((p) => p.id === id);
   const pick = (r: OppRow) => setPicked((now) => (now.some((p) => p.id === r.id) ? now.filter((p) => p.id !== r.id) : now.length < COMPARE_MAX ? [...now, r] : now));
@@ -530,7 +578,7 @@ export function MeOpportunitiesScreen({ token, page, calendar, start = null, lis
         <div className={cn(narrowing && "flex flex-col min-[1101px]:flex-row min-[1101px]:items-start min-[1101px]:gap-x-12")}>
           {narrowing ? <Narrow groups={result!.narrow!} busy={searching} onWords={(next) => (next ? search(next) : askFor("", true))} onQuick={(q) => change({ quick: quick.includes(q) ? quick.filter((x) => x !== q) : [...quick, q] })} /> : null}
           <div className="min-w-0 flex-1">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-3 pt-4">
+      <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-3 pt-4", none && "hidden")}>
         {result ? null : showPills}
         <label className="flex items-center gap-2.5 text-[14px] text-orbit-muted min-[901px]:ml-auto">
           Order
@@ -548,8 +596,8 @@ export function MeOpportunitiesScreen({ token, page, calendar, start = null, lis
           {GENERAL_NOTE}
         </p>
       ) : null}
-      <div className="flex flex-wrap items-center gap-2 pb-4 pt-3">
-        {(narrowing ? [] : QUICK).map((q) => {
+      <div className={cn("flex flex-wrap items-center gap-2 pb-4 pt-3", none && "hidden")}>
+        {(narrowing || none ? [] : QUICK).map((q) => {
           const on = quick.includes(q);
           return (
             <button key={q} type="button" aria-pressed={on} onClick={() => change({ quick: on ? quick.filter((x) => x !== q) : [...quick, q] })} className={cn(chip, on ? "border-orbit-blue bg-orbit-raised text-orbit-ink" : "border-orbit-line text-orbit-text")}>
@@ -565,6 +613,7 @@ export function MeOpportunitiesScreen({ token, page, calendar, start = null, lis
         </span>
       </div>
 
+      {none ? <Nothing none={none} busy={searching} onDrop={(d) => (d.quick ? change({ quick: d.quick }) : d.next ? search(d.next) : askFor("", true))} browse={() => (setQuick([]), askFor("", true))} /> : null}
       {rows.length ? (
         <>
           {result ? null : <h2 className="sr-only">The list</h2>}
@@ -573,10 +622,10 @@ export function MeOpportunitiesScreen({ token, page, calendar, start = null, lis
             <span>Opportunity</span>
             <span>Your time</span>
             <span>Award</span>
-            <span>Why it is here</span>
+            <span>{none ? "What it misses" : "Why it is here"}</span>
             <span />
           </div>
-          <ul aria-label={result ? "Results" : "Opportunities"} aria-busy={searching} className={cn("flex flex-col max-[900px]:border-t max-[900px]:border-orbit-line", searching && "opacity-60")}>
+          <ul aria-label={none ? "Closest notices" : result ? "Results" : "Opportunities"} aria-busy={searching} className={cn("flex flex-col max-[900px]:border-t max-[900px]:border-orbit-line", searching && "opacity-60")}>
             {rows.map((r) => {
               const open = opened === r.id;
               const yes = said.has(r.id);
@@ -608,7 +657,8 @@ export function MeOpportunitiesScreen({ token, page, calendar, start = null, lis
                       )}
                     </p>
                     <div className="min-w-0 max-[900px]:col-start-2">
-                      <p className={cn("text-[14.5px]", r.tone === "sent" ? "text-orbit-mint" : r.tone === "found" ? "text-orbit-ink" : "text-orbit-muted")}>{r.why}</p>
+                      {r.miss ? <p data-miss className="text-[14.5px] text-orbit-amber">{r.miss}</p> : null}
+                      <p className={cn(r.miss ? "text-[13px]" : "text-[14.5px]", r.tone === "sent" ? "text-orbit-mint" : r.tone === "found" ? "text-orbit-ink" : "text-orbit-muted")}>{r.why}</p>
                       {r.card?.answer || yes ? <p className="text-[13px] text-orbit-mint">You answered {r.card?.answer?.word ?? "Interested"}</p> : r.notNow ? <p className="text-[13px] text-orbit-amber">{r.notNow}</p> : null}
                       {r.facts.limited ? <p className="text-[13px] text-orbit-muted">The campus limits who applies</p> : null}
                     </div>
@@ -629,7 +679,7 @@ export function MeOpportunitiesScreen({ token, page, calendar, start = null, lis
           </ul>
           {result?.more ? <p className="pt-3 text-[14px] text-orbit-text">{result.more.toLocaleString("en-US")} more match. Add a word to narrow it.</p> : null}
         </>
-      ) : (
+      ) : none ? null : (
         <div className="border-y border-orbit-rule py-9">
           <p className="font-orbit-serif text-orbit-h2 font-[450] text-orbit-ink">{quick.length ? "Nothing passes all of that." : result ? (result.browse ? "Nothing is open just now." : "Nothing to show for those words.") : show === "saved" ? "Nothing saved yet." : "Nothing here yet."}</p>
           <p className="mt-1.5 max-w-[760px] text-orbit-text">{quick.length ? "A notice without that fact on file is left out too. Take one filter away." : result ? (result.browse ? "Look again later, or save a search to hear when something arrives." : "Try fewer words, or a broader one.") : show === "saved" ? `Open a row and press Bookmark to keep it here. ${page.office} can see what you bookmark.` : show === "sent" ? `${page.office} has not sent you anything that is still open.` : page.empty}</p>

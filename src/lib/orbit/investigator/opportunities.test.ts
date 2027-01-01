@@ -262,6 +262,85 @@ describe("what narrows a search that was run", () => {
   });
 });
 
+describe("a search that finds nothing", () => {
+  const run = (query: string, how: { quick?: Quick[]; browse?: boolean; narrow?: boolean; peek?: boolean } = {}) => fixtureListSearch(query, { quick: how.quick ?? [], order: "first", calendar: "ucsf", browse: how.browse, peek: how.peek, narrow: how.narrow ?? true });
+  const totalOf = (r: { rows: unknown[]; more: number }) => r.rows.length + r.more;
+
+  it("is read as parts, and says how many it has", () => {
+    const r = run("R01 islet due in January");
+    expect(totalOf(r)).toBe(0);
+    expect(r.headline).toBe("No open or forecast notice has all three parts.");
+    expect(r.none!.parts).toBe(3);
+    // Nothing to narrow.
+    expect(r.narrow).toBeUndefined();
+    expect(run("NSF R01").headline).toBe("No open or forecast notice has both parts.");
+    // The list's filters that are on are parts too.
+    expect(run("cancer R01 due in February", { quick: ["no_trial", "amount"] }).none!.parts).toBe(5);
+  });
+
+  it("is worked out only for a search that is run and shown, and only where nothing was found", () => {
+    expect(run("R01 islet due in January", { narrow: false }).none).toBeUndefined();
+    expect(run("R01 islet due in January", { peek: true }).none).toBeUndefined();
+    expect(run("islet").none).toBeUndefined();
+  });
+
+  it("every part taken away finds the number beside it", () => {
+    for (const [query, quick] of [["R01 islet due in January", []], ["islet foundations R01", []], ["islet", ["no_trial"]], ["cancer R01 due in February", ["no_trial", "amount"]], ["NSF R01", []], ["islet, imaging NSF", []]] as Array<[string, Quick[]]>) {
+      const r = run(query, { quick });
+      expect([query, r.none!.drops.length]).toEqual([query, r.none!.parts]);
+      for (const d of r.none!.drops) {
+        const after = run(d.next, { quick: d.quick ?? quick, browse: true });
+        expect([query, d.word, totalOf(after)]).toEqual([query, d.word, d.count]);
+        // One of the list's filters taken away leaves the words as they were.
+        if (d.quick) expect(d.next).toBe(r.query);
+      }
+    }
+  });
+
+  it("names what is taken away as the field's own panel does", () => {
+    const r = run("R01 islet due in January");
+    expect(r.none!.drops.map((d) => [d.word, d.next])).toEqual([
+      ["Any date", "R01 islet"],
+      ["Any kind of award", "islet due in January"],
+      ["Without “islet”", "R01 due in January"],
+    ]);
+    expect(run("islet", { quick: ["no_trial"] }).none!.drops.map((d) => [d.word, d.next, d.quick])).toEqual([
+      ["Without “islet”", "", undefined],
+      ["Without “No trial needed”", "islet", []],
+    ]);
+  });
+
+  it("shows the closest few, each with every part but the one it names", () => {
+    const r = run("R01 islet due in January");
+    expect(r.none!.near.map((n) => n.miss)).toEqual(["Misses “R01”", "Does not say “islet”", "Does not say “islet”"]);
+    expect(new Set(r.none!.near.map((n) => n.id)).size).toBe(3);
+    // The first comes from the part whose leaving finds fewest: it is the nearest thing to what was asked.
+    expect(r.none!.near[0]!.title.toLowerCase()).toContain("islet");
+    const without = run("islet due in January");
+    expect(without.rows.map((x) => x.id)).toContain(r.none!.near[0]!.id);
+    // Nothing is listed as close where no single part taken away finds anything.
+    const stuck = run("R01 zzzq due in March", { quick: ["no_trial"] });
+    expect(stuck.none!.drops.every((d) => d.count === 0)).toBe(true);
+    expect(stuck.none!.near).toEqual([]);
+  });
+
+  it("says which part nothing open has at all", () => {
+    expect(run("R01 zzzq due in January").none!.gone).toEqual(["“zzzq”"]);
+    expect(run("R01 islet due in January").none!.gone).toEqual([]);
+  });
+
+  it("one part alone has nothing to take away", () => {
+    const r = run("zzzq");
+    expect(r.headline).toBe("Nothing open or forecast matches that.");
+    expect(r.none).toEqual({ parts: 1, drops: [], gone: ["“zzzq”"], near: [] });
+  });
+
+  it("does not say a word was corrected to itself", () => {
+    // “imaging” is used by a forecast alone, so the open list had to look for its closest word: the same one.
+    expect(run("islet imaging").notes.some((n) => n.includes("Searched for"))).toBe(false);
+  });
+});
+
 describe("looking through everything", () => {
   const all = (how: { quick?: Quick[]; order?: Order } = {}) => searchMyOpportunities("", { index, limited, facts, calendar: "ucsf", quick: how.quick ?? [], order: how.order ?? "first", browse: true });
 

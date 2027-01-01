@@ -239,6 +239,56 @@ describe("searching", () => {
     expect(box(host, "Kind of award", "R21").checked).toBe(false);
   });
 
+  it("a search that finds nothing says what each part taken away would find, and a press finds that many", async () => {
+    const host = await mount();
+    await search(host, "R01 islet due in January");
+    expect(host.querySelector("h2[role=status]")!.textContent).toBe("No open or forecast notice has all three parts.");
+    // Nothing to narrow, and nothing to order: the column and the list's controls are left out.
+    expect(host.querySelector("[data-narrow]")).toBeNull();
+    expect(button(host, "Time enough to write")).toBeUndefined();
+    const drops = () => Array.from(host.querySelectorAll<HTMLButtonElement>("[data-drop]"));
+    // A part whose leaving would still find nothing is not offered.
+    expect(drops().map((b) => b.querySelector("span")!.textContent)).toEqual(["Any kind of award", "Without “islet”"]);
+    // The closest are listed below, each with the one part it does not have.
+    expect(host.querySelector('ul[aria-label="Closest notices"]')).not.toBeNull();
+    expect(Array.from(host.querySelectorAll("[data-miss]")).map((m) => m.textContent)).toEqual(["Misses “R01”", "Does not say “islet”", "Does not say “islet”"]);
+    // Saving it is still offered: that is how to hear when something arrives.
+    expect(host.querySelector('[data-fk="save-search"]')).not.toBeNull();
+
+    const said = Number(drops()[1]!.textContent!.match(/(\d+) opportunit/)![1]);
+    await press(drops()[1]);
+    expect(words(host)).toBe("R01 due in January");
+    expect(headline(host)).toBe(said);
+    expect(host.querySelector("[data-none]")).toBeNull();
+    expect(host.querySelector("[data-narrow]")).not.toBeNull();
+  });
+
+  it("one of the list's filters is a part like any other, and taking it away keeps the words", async () => {
+    const host = await mount();
+    // Put on over their own list, it is still on when the search is run. (Beside results, a box that would find nothing cannot be ticked.)
+    await press(button(host, "No trial needed"));
+    await search(host, "islet");
+    expect(host.querySelector("h2[role=status]")!.textContent).toBe("No open or forecast notice has both parts.");
+    const drop = Array.from(host.querySelectorAll<HTMLButtonElement>("[data-drop]")).find((b) => b.textContent!.startsWith("Without “No trial needed”"))!;
+    await press(drop);
+    expect(server.searches.at(-1)).toMatchObject({ query: "islet", quick: [] });
+    expect(words(host)).toBe("islet");
+    expect(host.querySelector("[data-none]")).toBeNull();
+  });
+
+  it("a word nothing open uses has nothing to take away: everything open is offered", async () => {
+    const host = await mount();
+    await search(host, "zzzq");
+    expect(host.querySelector("h2[role=status]")!.textContent).toBe("Nothing open or forecast matches that.");
+    expect(host.querySelector("[data-drop]")).toBeNull();
+    expect(host.querySelector('ul[aria-label="Closest notices"]')).toBeNull();
+    await press(host.querySelector('[data-none] [data-fk="browse-all"]'));
+    expect(server.searches.at(-1)).toMatchObject({ query: "", browse: true });
+    // With other parts beside it, the page says which part is the trouble.
+    await search(host, "R01 zzzq due in January");
+    expect(host.querySelector("[data-none-gone]")!.textContent).toBe("No open or forecast notice has “zzzq” at all.");
+  });
+
   it("the last box unticked leaves everything open, and not the person's own list", async () => {
     const host = await mount({ matches: "0" });
     await press(host.querySelector('[data-fk="browse-all"]'));
