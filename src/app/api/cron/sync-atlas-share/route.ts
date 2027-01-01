@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { runAtlasShareSyncJob } from "@/lib/atlas-share/sync";
+import { afterPeopleSync } from "@/lib/fit/v3/profile-gaps";
 import { revalidateDirectory } from "@/lib/investigators/cached-directory";
 import { authorizeCronRequest } from "@/lib/cron/authorize-cron-request";
 import { runRecordOutbox } from "@/lib/orbit/record/atlas-send";
@@ -12,14 +13,14 @@ export const maxDuration = 300;
  * Atlas people to Prospera's own investigator records, and make a record for
  * an Atlas person who has none.
  *
- * It does nothing when Atlas shows the same results and page data as the
- * copy. Otherwise it replaces the copy in one step. If Atlas cannot be
- * reached, the old copy stays in place and the run is logged as an error.
+ * Even an unchanged copy can acquire new links. After reconciliation,
+ * fill only missing Fit profiles. If Atlas cannot be reached, the old
+ * copy stays in place and the run is logged as an error.
  *
  * Vercel Cron uses GET; manual runs may use POST.
  * Headers: Authorization: Bearer <CRON_SECRET>
  * Requires SUPABASE_SERVICE_ROLE_KEY and ATLAS_SHARE_DATABASE_URL, and the
- * migrations 20261231100000 to 20261231130000 (atlas_share_*).
+ * copy and link migrations. The Fit check also needs 20270127100000.
  */
 async function handle(req: Request) {
   const denied = authorizeCronRequest(req);
@@ -40,6 +41,7 @@ async function handle(req: Request) {
   const made = result.links && !("error" in result.links) ? result.links.newPeople : null;
   // A new investigator belongs in the directory at once, not when its five-minute cache runs out.
   if (made?.created.length) revalidateDirectory();
+  const fitProfiles = await afterPeopleSync(supabase, result);
   const links =
     result.links && !("error" in result.links)
       ? { summary: result.links.summary, stored: result.links.stored, unmatched: result.links.report.unmatched.length, ambiguous: result.links.report.ambiguous.length, newRecords: made!.created.length, held: made!.held.length, failed: made!.failed.length }
@@ -55,6 +57,7 @@ async function handle(req: Request) {
     before: result.before,
     after: result.after,
     links,
+    fitProfiles,
     corrections,
   });
 }

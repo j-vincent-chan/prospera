@@ -1,9 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadPublicRecords } from "../v2/load";
-import { dossier, type Dossier } from "../v2/evidence";
+import { loadFitEvidenceSource } from "../evidence-source";
+import type { Dossier } from "../v2/evidence";
 import { cosine, parseVector } from "../vectors";
-import { instructions } from "./prompt";
-import { tokenFor } from "./review";
+import { announcementText, directInput } from "./grade-input";
+import { checkFitProfiles } from "./profile-gaps";
+export { announcementText } from "./grade-input";
 
 /**
  * Why a pair is on the list. "search" is the ordinary shortlist. The other
@@ -90,33 +92,34 @@ export function retriever(profiles: Profile[]) {
       .map((r) => r.p);
   };
 }
-export function announcementText(sections: unknown) {
-  if (
-    !Array.isArray(sections) ||
-    !sections.every((s) => typeof s?.heading === "string" && typeof s.text === "string") ||
-    !sections.some((s) => s.text.trim())
-  )
-    return null;
-  const value = sections
-    .map((s) => s.heading + "\n" + s.text)
-    .join("\n\n")
-    .trim();
-  return value.length >= 80 && value.length <= 2000000 ? value : null;
-}
 export async function inventory(db: SupabaseClient, channel: "browser" | "automatic" | "all" = "all") {
   const profiles: Profile[] = [];
+  // A person returning to Fit may still have a vector for an older profile.
+  // Keep word search available without treating that vector as current.
+  const hashes = (await loadFitEvidenceSource(db)) === "atlas" ? new Map<string, string>() : null;
+  if (hashes) {
+    for (let start = 0; ; start += 500) {
+      const { data, error } = await db.from("fit_atlas_records").select("investigator_id,search_hash")
+        .order("investigator_id").range(start, start + 499);
+      if (error) throw Error("Cannot check Fit search text");
+      for (const row of data) hashes.set(row.investigator_id, row.search_hash);
+      if (data.length < 500) break;
+    }
+  }
   const vectors = new Map<string, number[]>();
   for (const kind of ["investigator", "opportunity"]) {
     for (let start = 0; ; start += 500) {
       const key = kind + "_id";
       const { data, error } = await db
         .from(kind + "_embeddings")
-        .select(key + ",embedding")
+        .select(key + ",embedding" + (kind === "investigator" && hashes ? ",content_hash" : ""))
         .order(key)
         .range(start, start + 499);
       if (error) throw Error(error.message);
-      for (const row of data as unknown as Record<string, string>[])
+      for (const row of data as unknown as Record<string, string>[]) {
+        if (kind === "investigator" && hashes && (!row.content_hash || hashes.get(row[key]) !== row.content_hash)) continue;
         vectors.set(row[key], parseVector(row.embedding) ?? []);
+      }
       if (data.length < 500) break;
     }
   }
@@ -139,6 +142,17 @@ export async function inventory(db: SupabaseClient, channel: "browser" | "automa
         )),
       );
     if (data.length < 500) break;
+  }
+  // A link may have arrived since the last sync. Inventory is read-only,
+  // so report gaps without filling them or rebuilding a person's evidence.
+  if (hashes) {
+    const ids = profiles.filter((p) => !hashes.has(p.id)).map((p) => p.id);
+    const gaps = await checkFitProfiles(db, { investigatorIds: ids });
+    if (gaps.ready || gaps.conflicts || gaps.pending || gaps.existing) {
+      const message = "Fit profiles need reconciliation before activation. Run npm run fit:missing-profiles.";
+      if (channel === "automatic") throw Error(message);
+      console.warn(message, gaps);
+    }
   }
   const notices: Announcement[] = [],
     skipped: string[] = [];
@@ -240,14 +254,7 @@ export async function candidates(source: Inventory) {
     const listed = new Set<string>();
     const add = async (p: Profile, why: Why, only?: string) => {
       if (listed.has(p.id)) return;
-      const evidence = dossier.parse({
-        case: "F" + p.id + "-" + n.id,
-        title: n.title,
-        notice: n.notice,
-        sponsor_document: n.sponsor_document,
-        records: p.records,
-      });
-      const token = await tokenFor({ mode: "direct", dossier: evidence }, instructions("direct"));
+      const { evidence, token } = await directInput(p, n);
       // A kept grade describes the evidence it was given. If that has changed, the search decides as usual.
       if (only && only !== token) return;
       listed.add(p.id);

@@ -10,6 +10,8 @@
  * when both fingerprints are the ones the copy holds. Otherwise it reads
  * every view in one read-only transaction. `--apply` then replaces the copy
  * in a single step and ties Atlas people to Prospera's investigators.
+ * Each successful applied link check also fills missing Fit evidence in
+ * Prospera, even when the existing share is current.
  *
  * The dry run works before the migration is applied: it then shows what
  * Atlas holds and says the copy is not set up.
@@ -24,6 +26,7 @@ import { ATLAS_VIEW_NAMES } from "../src/lib/atlas-share/contract";
 import { atlasShareConfigured } from "../src/lib/atlas-share/reader";
 import { MAX_NEW_PEOPLE_PER_RUN } from "../src/lib/atlas-share/new-people";
 import { runAtlasShareSyncJob, type AtlasSyncReport } from "../src/lib/atlas-share/sync";
+import { afterPeopleSync } from "../src/lib/fit/v3/profile-gaps";
 
 config({ path: ".env.local", quiet: true });
 
@@ -102,6 +105,7 @@ async function main() {
   console.log(result.summary);
   printReport(result);
   if (result.state === "held") process.exit(2);
+  if (APPLY) console.log("Fit profiles", await afterPeopleSync(db, result));
 }
 
 main().catch((e) => {

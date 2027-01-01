@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { createServiceRoleClient } from "@/lib/supabase/admin-service";
+import { afterInvestigatorAdd } from "@/lib/fit/v3/profile-gaps";
 import { buildInvestigatorFeatureRow } from "@/lib/investigators/normalize-investigator-features";
 import { requireAdmin } from "@/lib/auth/require-admin";
 import { resolvePubmedInvestigatorName } from "@/lib/community/pubmed-query";
@@ -66,6 +68,7 @@ export async function importInvestigatorsFromSignal(rows: unknown[]) {
 
   let imported = 0;
   let inserted = 0;
+  const addedIds: string[] = [];
   let updated = 0;
   const errors: string[] = [];
 
@@ -210,6 +213,7 @@ export async function importInvestigatorsFromSignal(rows: unknown[]) {
         continue;
       }
       investigatorId = insertedRow.id;
+      addedIds.push(insertedRow.id);
       inserted += 1;
     }
 
@@ -244,6 +248,7 @@ export async function importInvestigatorsFromSignal(rows: unknown[]) {
     imported += 1;
   }
 
+  if (addedIds.length) await afterInvestigatorAdd(createServiceRoleClient(), addedIds);
   revalidatePath("/investigators");
   revalidateDirectory();
   revalidatePath("/portfolio-intelligence");

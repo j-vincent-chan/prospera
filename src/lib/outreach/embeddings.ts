@@ -154,6 +154,13 @@ export async function syncAtlasInvestigatorEmbedding(db: SupabaseClient, investi
   if (!search) return { items: 0, embedded: 0 };
   const { data: cur } = await db.from("investigator_embeddings").select("content_hash").eq("investigator_id", investigatorId).maybeSingle();
   if ((cur as { content_hash?: string } | null)?.content_hash === search.hash) return { items: 1, embedded: 0 };
+  // A missing-only fill authorizes no paid work, including when a later
+  // directory refresh or legacy search reaches this helper. Check the same
+  // text version again immediately before spending.
+  const permission = await db.from("fit_atlas_records").select("embedding_deferred")
+    .eq("investigator_id", investigatorId).eq("search_hash", search.hash).maybeSingle();
+  if (permission.error || !permission.data) throw Error("Cannot verify the Fit profile embedding setting.");
+  if (permission.data.embedding_deferred !== false) return { items: 1, embedded: 0 };
   const v = await embedText(search.text);
   const { error } = await db.from("investigator_embeddings").upsert({ investigator_id: investigatorId, content_hash: search.hash, item_count: 1, embedding: toVector(v), updated_at: new Date().toISOString() }, { onConflict: "investigator_id" });
   if (error) throw new Error(`investigator_embeddings: ${error.message}`);
